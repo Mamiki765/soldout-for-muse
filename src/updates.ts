@@ -169,6 +169,17 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V1110: PatchUpdate = {
+  version: '1.11.0',
+  date: '2026-11-29',
+  title: '干し草の卸値',
+  summary: '市場の干し草の卸値が下がりすぎないようにしました。',
+  notice: '市場の干し草の卸値が下がりすぎないようにしました。詳細は GET /api/v1/updates',
+  notes: [
+    '市場の干し草は、在庫が増えすぎて卸値が大きく下がっていました。市場に置かれる干し草の量を抑え、卸値が下がりすぎないようにしました。干し草は市場に湧く量が多いので、買い切られてもしばらくすると戻ります。',
+  ],
+};
+
 export const V1100: PatchUpdate = {
   version: '1.10.0',
   date: '2026-11-28',
@@ -721,7 +732,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 

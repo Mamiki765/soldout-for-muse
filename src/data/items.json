@@ -66,7 +66,7 @@
       "type7" : "杖",
       "type8" : "アクセサリ",
       "type9" : "地図",
-      "version" : "1.10.0"
+      "version" : "1.11.0"
    },
    "errors" : [],
    "events" : [
@@ -15896,7 +15896,8 @@
          "sort" : 0,
          "type" : 1,
          "uses" : [],
-         "wslimit" : 300
+         "wslimit" : 300,
+         "wsmarket" : 6
       },
       {
          "code" : "dagger",

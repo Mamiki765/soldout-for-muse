@@ -96,6 +96,16 @@ export function getWholeStore(g: Game): WholeStoreCase[] {
   return cases;
 }
 
+/**
+ * 1.11.0 市場の在庫だけの天井 (wsmarket×店数)。店の手持ちは数えない。wsmarket のない品は上限なし (Infinity)。
+ * 手持ち込みの天井 (wslimit) と両方効く。湧く量が多すぎて値崩れする品 (干し草) にだけ付ける
+ */
+export function marketStockCap(g: Game, no: number): number {
+  const cap = g.items[no]?.wsmarket;
+  if (!(cap && cap > 0)) return Infinity;
+  return Math.trunc(cap * (g.shops.length || 1) + 0.99);
+}
+
 /** 原作 CheckWholeStore: 市場在庫を上限 (wslimit×店舗数 − 各店の所持数) に収める */
 export function checkWholeStore(g: Game): void {
   const shopcount = g.shops.length || 1;
@@ -111,6 +121,8 @@ export function checkWholeStore(g: Game): void {
       if (limitcount < limit) limit = limitcount;
       g.world.wholestore[cnt - 1] = limitcount - limit;
     }
+    const mcap = marketStockCap(g, cnt);
+    if (g.world.wholestore[cnt - 1] > mcap) g.world.wholestore[cnt - 1] = mcap;
     if (g.world.wholestore[cnt - 1] < 0) g.world.wholestore[cnt - 1] = 0;
   }
 }
@@ -135,7 +147,7 @@ export function seedWholeStore(g: Game, itemNos: number[], hours: number) {
     let held = 0;
     for (const dt of g.shops) held += dt.item[no - 1];
     const limitcount = item.wslimit < 0 ? -item.wslimit : Math.trunc(item.wslimit * shopcount + 0.99);
-    const after = Math.max(before, Math.min(before + add, limitcount - held));
+    const after = Math.max(before, Math.min(before + add, limitcount - held, marketStockCap(g, no)));
     w.wholestore[no - 1] = after;
     return { no, name: item.name, before, add: after - before, after };
   });
