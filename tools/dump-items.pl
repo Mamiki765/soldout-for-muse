@@ -939,6 +939,18 @@ if (!grep { $_ eq '--original' } @ARGV) {
 		$u1100->{get} = $lines->($g1100->{get}, 1000);
 		push @$uses1100, $u1100;
 		$define{version} = $v1100->{version};
+
+		# 1.11.0 干し草の値崩れ (tools/v1110.json): 市場の在庫だけの天井 (wsmarket、1店あたり。店の手持ちは数えない) を足す
+		open(my $v1110_fh, '<:raw', "$FindBin::Bin/v1110.json") or die $!;
+		my $v1110 = JSON::PP->new->utf8->decode(do { local $/; <$v1110_fh> });
+		close $v1110_fh;
+		for my $pair (@{ $v1110->{wsmarket} }) {
+			my ($no, $cap) = @$pair;
+			my $it = $by_no{$no} or die "v1.11.0: unknown item $no";
+			die "v1.11.0: wsmarket $no must be positive" if $cap <= 0;
+			$it->{wsmarket} = $cap;
+		}
+		$define{version} = $v1110->{version};
 	}
 
 	# 熟練の共有: item の使い方は exp_item (転職で熟練が集まる先) の熟練を読み書きする。

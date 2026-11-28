@@ -5,7 +5,7 @@
 
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
-import { getWholeStore } from './market.js';
+import { getWholeStore, marketStockCap } from './market.js';
 import { getResaleStore, takeResale } from './resale.js';
 import { addItemSub } from './scripts.js';
 import { newShop, type Shop } from './types.js';
@@ -394,6 +394,7 @@ export function trash(g: Game, dt: Shop, itemno: number, countIn: number): strin
     if (limitcount < limit) limit = limitcount;
     w.wholestore[itemno - 1] = limitcount - limit;
   }
+  w.wholestore[itemno - 1] = Math.min(w.wholestore[itemno - 1], marketStockCap(g, itemno));
   if (w.wholestore[itemno - 1] < 0) w.wholestore[itemno - 1] = 0;
   return ret;
 }

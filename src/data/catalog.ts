@@ -69,6 +69,8 @@ export interface ItemDef {
   pricehalf: number;
   limit: number;
   wslimit: number;
+  /** 1.11.0 市場の在庫だけの天井 (1店あたり。店の手持ちは数えない)。ない品は wslimit だけ。ユーザーには見せない */
+  wsmarket?: number;
   popular: number;
   plus: number;
   /** 新版の市場初期投入で一度だけ足す個数。定期入荷には使わない。 */
