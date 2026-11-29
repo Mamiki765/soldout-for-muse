@@ -302,6 +302,14 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
       break;
     }
     default: {
+      const hm = /^\/view\/home\/(som\d{4,})$/.exec(path);
+      if (hm) {
+        const b = homePage(app, hm[1], url.searchParams.get('mode') === 'edit');
+        if (b === undefined) return { status: 404, headers, html: page('なし', menu, 'ページがありません') };
+        title = '部屋';
+        body = b;
+        break;
+      }
       const m = /^\/view\/owner\/(som\d{4,})$/.exec(path);
       const b = m ? ownerPublicPage(app, g, m[1]) : undefined;
       if (b === undefined) return { status: 404, headers, html: page('なし', menu, 'ページがありません') };
@@ -452,6 +460,7 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
   const ad = d.shop ? townAddresses(app, g) : undefined;
   const at = ad?.of(som);
   if (at) s += `<br><b>住所 ${esc(at.long)}</b> (${esc(at.heading)}) <a href="/view/town?lot=${at.lot}">[地図で見る]</a>`;
+  s += `<br><a href="/view/home/${esc(som)}">[部屋を見る]</a>`;
   s += '</div></div>';
   if (ad && at) {
     s += `<hr>●お店のまわり <small>(押すと街の地図へ)</small><br><div class="town-around" data-town-around="${esc(som)}"></div><small>${homeLine(app, ad.town, som)} (色は Muse が決めます)</small>${townEmbed(app, g)}`;
@@ -663,4 +672,34 @@ function itemsPage(g: Game): string {
     s += '</div>';
   }
   return s;
+}
+
+/** 部屋 (2.0.0-alpha)。背景の上にドット絵を重ねるだけ。edit は立ち位置の番号を出す (エフェクトなしの閲覧が既定) */
+function homePage(app: App, som: string, edit: boolean): string | undefined {
+  const ow = app.store.ownerBySom(som);
+  if (!ow) return undefined;
+  const d = app.home.data(ow);
+  const [W, H] = d.bg.size;
+  const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
+  const sprite = (c: { url: string | null; size: [number, number]; x: number; y: number; feet: [number, number] }, alt: string) => {
+    const [w, h] = c.size;
+    // 足もとの点が立ち位置に来るように置く。前後は足もとの y で決める
+    return `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${w}" height="${h}" style="left:${pct(c.x - c.feet[0], W)};top:${pct(c.y - c.feet[1], H)};width:${pct(w, W)};z-index:${c.y}">`;
+  };
+  let layers = sprite(d.chara, d.owner_name);
+  if (d.partner) layers += sprite(d.partner, d.partner.name ?? '相棒');
+  if (edit) {
+    for (const s of d.spots) layers += `<span class="spot" style="left:${pct(s.x, W)};top:${pct(s.y, H)}">${s.no}</span>`;
+  }
+  const kind = { own: '自分で登録したドット絵', seed: '集合絵のドット', default: 'Muse の既定の絵 (Jolly)' }[d.chara.kind] ?? '';
+  return `<style>
+.home{position:relative;width:100%;max-width:${W * 2}px;aspect-ratio:${W}/${H};background:#120d16}
+.home img{position:absolute;height:auto;image-rendering:pixelated}
+.home img.bg{left:0;top:0;width:100%;z-index:0}
+.home .spot{position:absolute;transform:translate(-50%,-50%);z-index:9999;background:#fff8;border:2px solid #fc6;border-radius:50%;width:1.6em;height:1.6em;line-height:1.6em;text-align:center;font-weight:bold;font-size:12px}
+</style>
+<b style="font-size:18px">${esc(d.owner_name)} の部屋</b> <small>${esc(d.som)}</small> <a href="/view/owner/${esc(som)}">[店主ページ]</a>
+${edit ? `<a href="/view/home/${esc(som)}">[閲覧モード]</a>` : `<a href="/view/home/${esc(som)}?mode=edit">[立ち位置の番号を見る]</a>`}
+<div class="home"><img class="bg" src="${esc(d.bg.url)}" alt="部屋" width="${W}" height="${H}">${layers}</div>
+<small>店主: ${esc(kind)}${d.partner ? ` / 相棒${d.partner.name ? ' ' + esc(d.partner.name) : ''}` : ''}。家具はまだ飾れません (ハウジング 2.0.0-alpha)。</small>`;
 }
