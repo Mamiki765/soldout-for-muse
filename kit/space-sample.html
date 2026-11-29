@@ -95,7 +95,7 @@ dialog { border: 1px solid var(--line); border-radius: var(--radius); background
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .hidden { display: none !important; }
 /* 私室 (2.0.0-alpha): 背景の上にドット絵を % で重ねる。拡大は最近傍 (pixelated) */
-.home { position: relative; width: 100%; max-width: 1440px; background: #120d16; border-radius: 8px; overflow: hidden; }
+.home { position: relative; isolation: isolate; width: 100%; max-width: 1440px; background: #120d16; border-radius: 8px; overflow: hidden; }
 .home img { position: absolute; height: auto; image-rendering: pixelated; }
 .home img.bg { left: 0; top: 0; width: 100%; }
 .home .spot { position: absolute; transform: translate(-50%, -50%); z-index: 9999; border: 2px solid var(--accent); background: rgba(255,255,255,.75); color: #2b2118; border-radius: 50%; width: 28px; height: 28px; font: bold 13px/24px var(--font); text-align: center; cursor: pointer; padding: 0; }

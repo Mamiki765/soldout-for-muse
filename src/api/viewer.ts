@@ -693,7 +693,7 @@ function homePage(app: App, som: string, edit: boolean): string | undefined {
   }
   const kind = { own: '自分で登録したドット絵', seed: '集合絵のドット', default: 'Muse の既定の絵 (Jolly)' }[d.chara.kind] ?? '';
   return `<style>
-.home{position:relative;width:100%;max-width:${W * 2}px;aspect-ratio:${W}/${H};background:#120d16}
+.home{position:relative;isolation:isolate;width:100%;max-width:${W * 2}px;aspect-ratio:${W}/${H};background:#120d16}
 .home img{position:absolute;height:auto;image-rendering:pixelated}
 .home img.bg{left:0;top:0;width:100%;z-index:0}
 .home .spot{position:absolute;transform:translate(-50%,-50%);z-index:9999;background:#fff8;border:2px solid #fc6;border-radius:50%;width:1.6em;height:1.6em;line-height:1.6em;text-align:center;font-weight:bold;font-size:12px}
