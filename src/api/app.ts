@@ -36,7 +36,8 @@ import { renderOnboarding } from './onboarding.js';
 import { SourceTree, sourceText } from './source.js';
 import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
-import { checkOwnerName, OwnerHub } from './owners.js';
+import { ASSET_FILE_RE, checkOwnerName, OwnerHub } from './owners.js';
+import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
 import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
@@ -158,6 +159,8 @@ export class App {
   readonly town: TownService;
   /** 商店街の酒場 (1.8.0) */
   readonly tavern: Tavern | undefined;
+  /** 部屋 (2.0.0-alpha) */
+  readonly home: HomeService;
   world: World;
   private images = new Map<string, Buffer>();
   private buckets = new Map<string, { tokens: number; at: number; cap: number }>();
@@ -196,6 +199,7 @@ export class App {
       assetsBaseUrl: (o.assetsBaseUrl ?? this.publicUrl + '/assets').replace(/\/+$/, ''),
       kitDir: o.kitDir,
     });
+    this.home = new HomeService(this.store, this.owners, this.publicUrl + '/view/home/static');
     // 0.5.0 より前からある店に som を渡す (開店日の古い順)
     this.owners.migrate(this.world, (id) => this.store.partyOwnerOfShop(id), this.clock());
     if (o.fairyBackfill !== undefined) {
@@ -452,7 +456,7 @@ export class App {
     }
     const wantJson = url.searchParams.get('format') === 'json' || (req.headers.accept ?? '').startsWith('application/json');
     // スペース (Muse が作るページ) から直接読めるように、API は CORS を開ける。cookie は使わないので * でよい
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/images/')) {
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/images/') || url.pathname.startsWith('/view/home/static/')) {
       for (const [k, val] of Object.entries(CORS)) res.setHeader(k, val);
       if (req.method === 'OPTIONS') {
         res.writeHead(204, { 'access-control-max-age': '86400' });
@@ -690,7 +694,7 @@ export class App {
       const a = await this.owners.readAsset(name);
       if (!a) throw new HttpError(404, 'ありません');
       // 画像 (som…webp) と、版の入った zip・枠・フォントは中身が変わらない。説明書・スクリプト・JSON は短く
-      const immutable = /^som\d+_\d+\.webp$/.test(name) || /\.(zip|webp|ttf)$/.test(name);
+      const immutable = ASSET_FILE_RE.test(name) || /\.(zip|webp|ttf)$/.test(name);
       return {
         status: 200,
         binary: a,
@@ -706,6 +710,12 @@ export class App {
     // 街の地図の部品と色の見本 (誰の情報も含まないので、観戦の合言葉なしで読める。1.2.0)
     if (method === 'GET' && (path.startsWith('/view/town/static/') || path.startsWith('/view/kit/town/'))) {
       const f = await tv.townStatic(path);
+      if (!f) throw new HttpError(404, 'ありません');
+      return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
+    }
+    // 部屋の背景と既定の立ち絵 (誰の情報も含まない。2.0.0-alpha)
+    if (method === 'GET' && path.startsWith('/view/home/static/')) {
+      const f = await homeStatic(path.slice('/view/home/static/'.length));
       if (!f) throw new HttpError(404, 'ありません');
       return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
     }
@@ -727,7 +737,7 @@ export class App {
     if (method === 'GET' && p === '/updates') {
       // ?since=0.3.1 なら、その版より新しいぶんだけ (無ければ全部。今までどおり認証なしで読める)
       const since = q.get('since')?.trim().replace(/^v/i, '') ?? '';
-      if (since && !/^\d+(\.\d+)*$/.test(since)) throw new HttpError(400, 'since は 0.3.1 のような版で指定してください');
+      if (since && !/^\d+(\.\d+)*(-[a-z0-9.]+)?$/i.test(since)) throw new HttpError(400, 'since は 0.3.1 や 2.0.0-alpha のような版で指定してください');
       const list = since ? UPDATES.filter((u) => newerVersion(u.version, since)) : UPDATES;
       // 最新版まで返したときだけ、認証した店を既読にする (匿名の取得では誰の既読も変えない)
       const marked = list.some((u) => u.version === APP_VERSION) ? await this.markUpdatesRead(req) : null;
@@ -901,6 +911,10 @@ export class App {
           if (!d) throw new HttpError(404, 'その区はまだありません');
           return { status: 200, text: JSON.stringify(d) + '\n', json: d };
         }
+        case '/home': {
+          const d = this.home.data(this.owners.ownerOf(dt.id));
+          return { status: 200, text: homeText(d), json: d };
+        }
         case '/profile': {
           const ow = this.owners.ownerOf(dt.id);
           const d = { ...this.owners.ownerSummary(g, ow), name_source: ow.name_source, licensed_on: this.owners.serverValues(g, ow).licensed_on, icon_url: this.owners.url(ow.icon_file), card: this.owners.cardData(g, ow) };
@@ -956,6 +970,12 @@ export class App {
         const d = sv.surveyDetailData(this.store, s, this.store.ownerByShop(dt.id)?.som ?? null, g.now);
         return { status: 200, text: sv.surveyDetailText(d), json: d };
       }
+      if (/^\/home\/som\d{4,}$/.test(p)) {
+        const ow = this.store.ownerBySom(p.slice('/home/'.length));
+        if (!ow) throw new HttpError(404, 'その som の店主はいません');
+        const d = this.home.data(ow);
+        return { status: 200, text: homeText(d), json: d };
+      }
       if (p.startsWith('/owners/')) {
         const ow = this.store.ownerBySom(p.slice('/owners/'.length));
         if (!ow) throw new HttpError(404, 'その som の店主はいません');
@@ -965,10 +985,12 @@ export class App {
       throw new HttpError(404, 'ありません');
     }
 
-    if (method === 'DELETE' && (p === '/profile/icon' || p === '/profile/card' || p === '/profile/fairy')) {
+    if (method === 'DELETE' && ['/profile/icon', '/profile/card', '/profile/fairy', '/profile/chara', '/profile/partner'].includes(p)) {
       const ow = this.owners.ownerOf(shopId);
       if (p === '/profile/icon') this.owners.removeIcon(ow, this.clock());
       else if (p === '/profile/card') this.owners.removeCard(ow, this.clock());
+      else if (p === '/profile/chara') this.owners.removeChara(ow, this.clock());
+      else if (p === '/profile/partner') this.owners.removePartner(ow, this.clock());
       else this.owners.removeFairy(ow, this.clock());
       return { status: 200, text: 'OK 外しました\n', json: { ok: true } };
     }
@@ -976,6 +998,15 @@ export class App {
     if (method === 'POST' && p.startsWith('/profile')) {
       const body = await this.body(req, p === '/profile' ? 64 * 1024 : 3 * 1024 * 1024);
       return this.profilePost(shopId, p, body, req);
+    }
+
+    // 部屋の立ち位置・立ち絵の選択 (2.0.0-alpha)。街の時間は進めない (world に触らない)
+    if (method === 'POST' && p === '/home') {
+      const body = await this.body(req, 4 * 1024);
+      const r = this.home.update(this.owners.ownerOf(shopId), body, this.clock());
+      if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
+      if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。読み直してからもう一度\n`, json: { ok: false, error: 'rev が違います', room: r.room } };
+      return { status: 200, text: 'OK 部屋を直しました\n' + homeText(r.room), json: { ok: true, room: r.room } };
     }
 
     if (method === 'POST') {
@@ -1939,7 +1970,7 @@ export class App {
       const list = this.store.recentAssets(clampNum(q.get('limit'), 1, 200, 30)).map((x) => ({ ...x, url: this.owners.url(x.file) }));
       return { status: 200, text: list.map((x) => `${x.file} ${x.kind} ${x.w}x${x.h} ${Math.ceil(x.bytes / 1024)}KB ${v.jst(x.created_at)}${x.removed_at ? ' (消した)' : x.replaced_at ? ' (差し替え済み)' : ''} ${x.url}`).join('\n') + '\n', json: list };
     }
-    const am = /^\/assets\/(som\d{4,}_\d{6}\.webp)\/remove$/.exec(p);
+    const am = /^\/assets\/(som\d{4,}_\d{6}p?\.webp)\/remove$/.exec(p);
     if (method === 'POST' && am) {
       const ok = await this.owners.takeDown(am[1], this.clock());
       if (!ok) throw new HttpError(404, 'その画像はないか、もう消してあります');
@@ -2079,6 +2110,14 @@ export class App {
       const file = await this.owners.uploadCard(g, ow, body, now);
       const card = this.owners.cardData(g, this.owners.ownerOf(shopId));
       return { status: 201, text: `OK 許可証を登録しました ${file}\n${this.owners.url(file)}\n`, json: { ok: true, file, url: this.owners.url(file), card } };
+    }
+    if (p === '/profile/chara') {
+      const chara = await this.owners.uploadChara(ow, body, now);
+      return { status: 201, text: `OK 店主のドット絵を登録しました ${chara?.file}\n${chara?.url}\n`, json: { ok: true, chara } };
+    }
+    if (p === '/profile/partner') {
+      const partner = await this.owners.uploadPartner(g, ow, body, now);
+      return { status: body.image_base64 === undefined ? 200 : 201, text: 'OK 相棒を登録しました\n', json: { ok: true, partner } };
     }
     if (p === '/profile/fairy') {
       const fairy = await this.owners.uploadFairy(g, ow, body, now);
@@ -2271,4 +2310,17 @@ function townText(d: { people: number; events: string[]; shops: { rank: number; 
   for (const s of d.shops) lines.push(`${s.rank} ${s.som ?? '-'} ${s.owner_name} ${s.shop} ${s.job || '-'} ${s.point} ${s.popularity} ${s.icon ?? '-'}`);
   if (d.resting?.length) lines.push('改装中: ' + d.resting.map((r) => `${r.shop}(${v.jst(r.until)}まで)`).join(' / '));
   return lines.join('\n') + '\n';
+}
+
+/** 部屋の様子 (文字) */
+function homeText(d: ReturnType<HomeService['data']>): string {
+  const who = (c: { kind: string; spot: number | null; size: [number, number] }, label: string) =>
+    `${label}: ${{ own: '自分のドット絵', seed: '集合絵のドット', default: '既定の Jolly' }[c.kind] ?? c.kind} ${c.size[0]}×${c.size[1]} 立ち位置 ${c.spot ?? '店主のそば'}`;
+  return [
+    `${d.owner_name} (${d.som}) の部屋 ${d.bg.id}`,
+    who(d.chara, '店主'),
+    d.partner ? who(d.partner, `相棒${d.partner.name ? ' ' + d.partner.name : ''}`) : '相棒: なし',
+    `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
+    `rev ${d.rev}`,
+  ].join('\n') + '\n';
 }

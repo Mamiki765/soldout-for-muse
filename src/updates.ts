@@ -169,6 +169,22 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V200A: PatchUpdate = {
+  version: '2.0.0-alpha',
+  date: '2026-11-29',
+  title: 'お店の部屋 (試作)',
+  summary: 'ハウジングの試作として、全店共通の部屋に店主のドット絵が立つようになりました。家具はまだ飾れません。',
+  notice: 'お店の部屋 (試作) ができました。店主のドット絵 (96×96) を登録できます。詳細は GET /api/v1/updates',
+  notes: [
+    '全店共通の部屋に、店主のドット絵が立ちます。GET /api/v1/home で自分の部屋、GET /api/v1/home/{som} でほかの店の部屋を読めます。観戦画面では店主ページの「部屋を見る」から。',
+    '店主のドット絵は 96×96 の WebP を POST /api/v1/profile/chara {"image_base64":…} で登録します。足もとは (48,88) に合わせてください。透過 PNG は可逆 WebP に変えてから送ってください。',
+    '相棒 (妖精・ペットは 48×48、双子などもう1人は 96×96) のドット絵と名前は POST /api/v1/profile/partner で登録できます。',
+    '集合絵のドット絵がある店は、それが最初から部屋にいます。立ち絵は「自分で登録したドット絵」「集合絵のドット」「Muse の既定の絵 (Jolly)」から選べます。ドット絵が何もない店は Jolly が立ちます (相棒は出ません)。',
+    '立ち位置 (6か所) と立ち絵の選択は POST /api/v1/home {"chara_spot":2} のように変えられます。持ち時間は使いません。部屋は閉店して開店し直しても引き継がれます。',
+    'お店の稼ぎや行動には何も影響しません。家具とその効果は 2.0.0 の本番で入れる予定です。',
+  ],
+};
+
 export const V1110: PatchUpdate = {
   version: '1.11.0',
   date: '2026-11-29',
@@ -732,22 +748,29 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
 /** 店ごとの「どの版の更新まで読んだか」(dt.user のキー) */
 export const UPDATES_READ = '_updates_read';
 
-/** a が b より新しい版か (0.2.1 > 0.2.0) */
+/** a が b より新しい版か (0.2.1 > 0.2.0)。試作の印つき (2.0.0-alpha) は、同じ番号の正式版より古く、前の版より新しい */
 export function newerVersion(a: string, b: string): boolean {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
+  const split = (v: string): [number[], string | null] => {
+    const i = v.indexOf('-');
+    return [(i < 0 ? v : v.slice(0, i)).split('.').map(Number), i < 0 ? null : v.slice(i + 1)];
+  };
+  const [pa, ta] = split(a);
+  const [pb, tb] = split(b);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] || 0) - (pb[i] || 0);
     if (d) return d > 0;
   }
-  return false;
+  if (ta === tb) return false;
+  if (ta === null) return true; // 2.0.0 は 2.0.0-alpha より新しい
+  if (tb === null) return false;
+  return ta > tb; // alpha < beta < rc (文字の順)
 }
 /** 店ごとに一度だけ届く通知と観戦画面の案内 (全文) */
 export const UPDATE_NOTICE = `v${APP_VERSION}: ${UPDATES[0].notice}`;

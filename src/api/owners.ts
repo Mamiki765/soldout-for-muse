@@ -24,8 +24,21 @@ export const FAIRY_SIZE = [600, 800] as const;
 const FAIRY_MAX_BYTES = 400 * 1024;
 const FAIRY_REPLACED_KEEP = 30 * 86400;
 type AssetKind = StoredAsset['kind'];
-const assetLabel: Record<AssetKind, string> = { icon: 'アイコン', card: '許可証', fairy: 'お手伝い妖精の立ち絵' };
-const assetFileField = { icon: 'icon_file', card: 'card_file', fairy: 'fairy_file' } as const;
+const assetLabel: Record<AssetKind, string> = { icon: 'アイコン', card: '許可証', fairy: 'お手伝い妖精の立ち絵', chara: '店主のドット絵', partner: '相棒のドット絵' };
+const assetFileField = { icon: 'icon_file', card: 'card_file', fairy: 'fairy_file', chara: 'chara_file', partner: 'partner_file' } as const;
+const seedField = { chara: 'chara_seed', partner: 'partner_seed' } as const;
+
+/** 部屋に立つドット絵 (2.0.0-alpha)。店主は 96×96 (足もと 48,88)、相棒は 48×48 (妖精・ペット) か 96×96 (双子など) */
+export const CHARA_SIZE = 96;
+export const PARTNER_SIZES = [48, 96] as const;
+const SPRITE_MAX_BYTES = 64 * 1024;
+/** 初期配置 (全員集合絵のドット) のファイル名の連番。本人の投稿は 000001 から */
+export const SEED_LOT = '000000';
+export function seedFileName(som: string, kind: 'chara' | 'partner'): string {
+  return `${som}_${SEED_LOT}${kind === 'partner' ? 'p' : ''}.webp`;
+}
+/** 配る画像のファイル名 (投稿は som0001_000001.webp、初期配置の相棒だけ末尾に p) */
+export const ASSET_FILE_RE = /^som\d{4,}_\d{6}p?\.webp$/;
 
 /** 1日 (24時間) に上げられる回数 (画像の種類ごと) */
 export const UPLOADS_PER_DAY = 5;
@@ -271,7 +284,7 @@ export class OwnerHub {
   }
 
   /** 書き終えた画像を、差分 (assets) と店主の今の画像に同時に載せる (間に await を挟まない) */
-  private publish(som: string, kind: AssetKind, file: string, w: number, h: number, bytes: number, now: number, extra: Partial<Pick<Owner, 'card_json' | 'fairy_name'>> = {}): void {
+  private publish(som: string, kind: AssetKind, file: string, w: number, h: number, bytes: number, now: number, extra: Partial<Pick<Owner, 'card_json' | 'fairy_name' | 'partner_name'>> = {}): void {
     const field = assetFileField[kind];
     this.store.db.exec('BEGIN');
     try {
@@ -324,12 +337,18 @@ export class OwnerHub {
       : null;
   }
 
-  async uploadFairy(g: Game, ow: Owner, body: Record<string, unknown>, now: number) {
-    const name = body.name === undefined ? undefined : cleanText(body.name, '妖精の名前', 20, true);
+  /** 妖精・相棒の名前 (店名と同じきまり) */
+  private companionName(g: Game, v: unknown, what: string): string | undefined {
+    const name = v === undefined ? undefined : cleanText(v, what, 20, true);
     if (name !== undefined && (sjisLength(name) < 4 || sjisLength(name) > 20 ||
       /[,:;\t\r\n<>&]/.test(name) || g.config.ngShopName.some((word) => name.includes(word)))) {
-      throw new GameError('妖精の名前は店名と同じきまりです (全角2〜10文字相当、使えない文字・語句があります)');
+      throw new GameError(`${what}は店名と同じきまりです (全角2〜10文字相当、使えない文字・語句があります)`);
     }
+    return name;
+  }
+
+  async uploadFairy(g: Game, ow: Owner, body: Record<string, unknown>, now: number) {
+    const name = this.companionName(g, body.name, '妖精の名前');
     if (body.image_base64 !== undefined) {
       const [w, h] = FAIRY_SIZE;
       const info = this.inspect(this.decode(body.image_base64, FAIRY_MAX_BYTES), w, h, assetLabel.fairy);
@@ -348,6 +367,125 @@ export class OwnerHub {
       throw new GameError('妖精の名前 (name) か立ち絵 (image_base64) を送ってください');
     }
     return this.fairyData(this.store.ownerBySom(ow.som)!);
+  }
+
+  // ---- 部屋に立つドット絵 (2.0.0-alpha) ----
+
+  /** 店主のドット絵。本人の投稿 → 初期配置 (000000) の順。どちらも無ければ null (部屋では Muse の既定の絵) */
+  charaData(ow: Owner) {
+    const file = ow.chara_file ?? ow.chara_seed;
+    return file ? { file, url: this.url(file), size: [CHARA_SIZE, CHARA_SIZE] as [number, number], seed: !ow.chara_file } : null;
+  }
+
+  /** 相棒のドット絵と名前。大きさ (48 か 96) は画像の記録から */
+  partnerData(ow: Owner) {
+    const file = ow.partner_file ?? ow.partner_seed;
+    const name = ow.partner_name ?? ow.fairy_name;
+    if (!file) return null;
+    const a = this.store.assetByFile(file);
+    const n = a?.w ?? PARTNER_SIZES[0];
+    return { file, url: this.url(file), size: [n, n] as [number, number], seed: !ow.partner_file, name };
+  }
+
+  /** 部屋で選べるドット絵 (本人の投稿と初期配置)。大きさは画像の記録から */
+  spriteOptions(ow: Owner, kind: 'chara' | 'partner') {
+    const one = (file: string | null) => {
+      if (!file) return null;
+      const n = kind === 'chara' ? CHARA_SIZE : this.store.assetByFile(file)?.w ?? PARTNER_SIZES[0];
+      return { file, url: this.url(file)!, size: [n, n] as [number, number] };
+    };
+    return kind === 'chara'
+      ? { own: one(ow.chara_file), seed: one(ow.chara_seed) }
+      : { own: one(ow.partner_file), seed: one(ow.partner_seed) };
+  }
+
+  private inspectSprite(buf: Buffer, sizes: readonly number[], what: string) {
+    let info;
+    try {
+      info = inspectWebp(buf);
+    } catch (e) {
+      if (e instanceof WebpError) throw new GameError(`${what}: ${e.message}`);
+      throw e;
+    }
+    if (info.width !== info.height || !sizes.includes(info.width)) {
+      throw new GameError(`${what}は ${sizes.map((n) => `${n}×${n}`).join(' か ')} の webp にしてください (送られたのは ${info.width}×${info.height})。透過 PNG は可逆 WebP に変えてから送ってください`);
+    }
+    return info;
+  }
+
+  async uploadChara(ow: Owner, body: Record<string, unknown>, now: number) {
+    const info = this.inspectSprite(this.decode(body.image_base64, SPRITE_MAX_BYTES), [CHARA_SIZE], assetLabel.chara);
+    await this.withQuota(ow.som, 'chara', now, async () => {
+      const file = await this.write(ow.som, info.data);
+      try {
+        this.publish(ow.som, 'chara', file, CHARA_SIZE, CHARA_SIZE, info.data.length, now);
+      } catch (err) {
+        await this.unlinkFile(file);
+        throw err;
+      }
+    });
+    return this.charaData(this.store.ownerBySom(ow.som)!);
+  }
+
+  async uploadPartner(g: Game, ow: Owner, body: Record<string, unknown>, now: number) {
+    const name = this.companionName(g, body.name, '相棒の名前');
+    if (body.image_base64 !== undefined) {
+      const info = this.inspectSprite(this.decode(body.image_base64, SPRITE_MAX_BYTES), PARTNER_SIZES, assetLabel.partner);
+      await this.withQuota(ow.som, 'partner', now, async () => {
+        const file = await this.write(ow.som, info.data);
+        try {
+          this.publish(ow.som, 'partner', file, info.width, info.height, info.data.length, now, name === undefined ? {} : { partner_name: name });
+        } catch (err) {
+          await this.unlinkFile(file);
+          throw err;
+        }
+      });
+    } else if (name !== undefined) {
+      this.store.updateOwner(ow.som, { partner_name: name }, now);
+    } else {
+      throw new GameError('相棒の名前 (name) かドット絵 (image_base64) を送ってください');
+    }
+    return this.partnerData(this.store.ownerBySom(ow.som)!);
+  }
+
+  /** 外す。初期配置 (000000) があればそれに戻る */
+  removeChara(ow: Owner, now: number): void {
+    if (!ow.chara_file) return;
+    this.store.markAssetReplaced(ow.chara_file, now);
+    this.store.updateOwner(ow.som, { chara_file: null }, now);
+  }
+
+  removePartner(ow: Owner, now: number): void {
+    if (!ow.partner_file && !ow.partner_name) return;
+    if (ow.partner_file) this.store.markAssetReplaced(ow.partner_file, now);
+    this.store.updateOwner(ow.som, { partner_file: null, partner_name: null }, now);
+  }
+
+  /**
+   * 初期配置 (全員集合絵のドット) を入れる。ファイル名は som0002_000000.webp (相棒は …_000000p.webp)。
+   * すでに初期配置がある店は飛ばす (同じ名前の中身は変えない)。本人の投稿 (chara_file) には触らない。
+   */
+  async importSeed(som: string, kind: 'chara' | 'partner', data: Buffer, now: number): Promise<'added' | 'exists' | 'no-owner'> {
+    if (!this.o.assetsDir) throw new GameError('画像の保存先が設定されていないので、今は登録できません');
+    const ow = this.store.ownerBySom(som);
+    if (!ow) return 'no-owner';
+    if (ow[seedField[kind]] || this.store.assetByFile(seedFileName(som, kind))) return 'exists';
+    const info = this.inspectSprite(data, kind === 'chara' ? [CHARA_SIZE] : PARTNER_SIZES, assetLabel[kind]);
+    const file = seedFileName(som, kind);
+    const path = join(this.o.assetsDir, file);
+    await writeFile(path + '.tmp', info.data);
+    await rename(path + '.tmp', path);
+    this.store.db.exec('BEGIN');
+    try {
+      this.store.addAsset({ file, som, kind, w: info.width, h: info.height, bytes: info.data.length, now });
+      this.store.updateOwner(som, { [seedField[kind]]: file }, now);
+      this.store.db.exec('COMMIT');
+    } catch (err) {
+      this.store.db.exec('ROLLBACK');
+      await this.unlinkFile(file);
+      throw err;
+    }
+    return 'added';
   }
 
   /** 許可証。画像があれば差し替え、無ければ通り名などの文字だけ直す */
@@ -412,6 +550,10 @@ export class OwnerHub {
     if (ow?.icon_file === file) this.store.updateOwner(ow.som, { icon_file: null }, now);
     if (ow?.card_file === file) this.store.updateOwner(ow.som, { card_file: null, card_json: null }, now);
     if (ow?.fairy_file === file) this.store.updateOwner(ow.som, { fairy_file: null }, now);
+    if (ow?.chara_file === file) this.store.updateOwner(ow.som, { chara_file: null }, now);
+    if (ow?.chara_seed === file) this.store.updateOwner(ow.som, { chara_seed: null }, now);
+    if (ow?.partner_file === file) this.store.updateOwner(ow.som, { partner_file: null }, now);
+    if (ow?.partner_seed === file) this.store.updateOwner(ow.som, { partner_seed: null }, now);
     this.store.removeAsset(file, now);
     await this.unlinkFile(file);
     return true;
@@ -469,6 +611,8 @@ export class OwnerHub {
       icon: ow.icon_file,
       card: ow.card_file,
       fairy: this.fairyData(ow),
+      chara: ow.chara_file ?? ow.chara_seed,
+      partner: ow.partner_file ?? ow.partner_seed,
       rev: ow.rev,
     };
   }
@@ -496,6 +640,8 @@ export class OwnerHub {
       icon: ow.icon_file ? { file: ow.icon_file, url: this.url(ow.icon_file) } : null,
       card: this.cardData(g, ow),
       fairy: this.fairyData(ow),
+      chara: this.charaData(ow),
+      partner: this.partnerData(ow),
       rev: ow.rev,
     };
   }
@@ -506,9 +652,9 @@ export class OwnerHub {
     const removed = since ? this.store.assetsRemovedSince(since) : [];
     const touched = new Set([...added.map((a) => a.som), ...(since ? this.store.assetsReplacedSince(since) : [])]);
     for (const f of removed) touched.add(f.slice(0, f.indexOf('_')));
-    const current: Record<string, { icon: string | null; card: string | null; fairy: string | null }> = {};
+    const current: Record<string, { icon: string | null; card: string | null; fairy: string | null; chara: string | null; partner: string | null }> = {};
     const list = since ? [...touched].map((s) => this.store.ownerBySom(s)).filter((x): x is Owner => !!x) : this.store.ownersSince(0);
-    for (const ow of list) current[ow.som] = { icon: ow.icon_file, card: ow.card_file, fairy: ow.fairy_file };
+    for (const ow of list) current[ow.som] = { icon: ow.icon_file, card: ow.card_file, fairy: ow.fairy_file, chara: ow.chara_file ?? ow.chara_seed, partner: ow.partner_file ?? ow.partner_seed };
     return {
       cursor: this.store.assetsCursor(),
       base: this.o.assetsBaseUrl + '/',
@@ -520,7 +666,7 @@ export class OwnerHub {
 
   /** 画像を配る (assetsDir の直下の som…webp と、kit/ の下) */
   async readAsset(name: string): Promise<{ data: Buffer; type: string } | undefined> {
-    if (/^som\d{4,}_\d{6}\.webp$/.test(name)) {
+    if (ASSET_FILE_RE.test(name)) {
       if (!this.o.assetsDir) return undefined;
       const a = this.store.assetByFile(name);
       if (!a || a.removed_at !== null) return undefined;
