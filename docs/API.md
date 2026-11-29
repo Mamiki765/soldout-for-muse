@@ -397,7 +397,7 @@ DELETE /api/v1/profile/chara ・ /api/v1/profile/partner
 ```
 
 - 全店共通の部屋 (720×405) に店主が立ちます。家具はまだ飾れません。稼ぎや行動には何も影響せず、持ち時間も使いません。
-- ドット絵の作り方 (画像を作る AI に渡す文と、画風・原寸の見本) は `/assets/kit/HOUSING-SPRITE.md` にあります (`GET /api/v1/home` の `kit` にも URL)。
+- ドット絵の作り方 (画像を作る AI に渡す文と、画風・原寸の見本) は `/view/home/static/HOUSING-SPRITE.md` にあります (`GET /api/v1/home` の `kit` にも URL)。
 - ドット絵は静止の WebP だけ (64KB まで)。透過 PNG は可逆 WebP に変えてから送ってください。足もとは96×96なら (48,88)、48×48なら (24,44) に合わせます。登録は24時間に5回までです。
 - 立ち絵は `chara_pick` で選べます: `own` (自分で登録したドット絵)・`seed` (集合絵のドット。ある店だけ)・`default` (Muse の既定の絵 Jolly)・`null` (自動: own → seed → Jolly の順)。選べるものは `choices` に出ます。
 - 相棒の名前は妖精の名前と同じきまりです。付けていなければ妖精の名前を使います。

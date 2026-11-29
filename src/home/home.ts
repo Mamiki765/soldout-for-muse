@@ -35,7 +35,7 @@ export function feetOf(size: number): [number, number] {
   return [size / 2, Math.round((size * 88) / 96)];
 }
 
-/** ドット絵の作り方の見本 (kit/ に置いてあり、/assets/kit/ で配る) */
+/** ドット絵の作り方の見本。画像の箱 (ASSETS_BASE_URL) が別のサーバーでも読めるよう、部屋の背景と同じくこのサーバーが配る */
 export const HOME_KIT_REFS = ['home-ref-mute-style.webp', 'home-ref-mute-96.webp', 'home-ref-fairy-48.webp', 'home-ref-room-scale.webp'];
 
 /** 部屋の書き換えは1店1時間にこの回数まで */
@@ -48,6 +48,11 @@ const PUBLIC_HOME = fileURLToPath(new URL('../../../public/home/', import.meta.u
 const STATIC: Record<string, string> = {
   'room-1.png': 'image/png',
   'jolly-96.webp': 'image/webp',
+  'HOUSING-SPRITE.md': 'text/markdown; charset=utf-8',
+  'home-ref-mute-style.webp': 'image/webp',
+  'home-ref-mute-96.webp': 'image/webp',
+  'home-ref-fairy-48.webp': 'image/webp',
+  'home-ref-room-scale.webp': 'image/webp',
 };
 const staticCache = new Map<string, Buffer>();
 
@@ -139,8 +144,8 @@ export class HomeService {
       picks: { chara: r.chara_pick, partner: r.partner_pick },
       // ドット絵の作り方 (AI に渡す文と見本)
       kit: {
-        guide: `${this.owners.o.assetsBaseUrl}/kit/HOUSING-SPRITE.md`,
-        refs: HOME_KIT_REFS.map((f) => `${this.owners.o.assetsBaseUrl}/kit/${f}`),
+        guide: `${this.staticBase}/HOUSING-SPRITE.md`,
+        refs: HOME_KIT_REFS.map((f) => `${this.staticBase}/${f}`),
       },
       rev: r.rev,
     };
