@@ -51,9 +51,36 @@ export interface Owner {
   card_json: string | null;
   fairy_name: string | null;
   fairy_file: string | null;
+  /** 店主のドット絵 96×96 (本人が投稿したもの。2.0.0-alpha) */
+  chara_file: string | null;
+  /** 初期配置のドット絵 (ロット 000000。本人の投稿が無いときに使う。掃除で消さない) */
+  chara_seed: string | null;
+  /** 相棒 (妖精・ペット 48×48 か 双子など 96×96) のドット絵 */
+  partner_file: string | null;
+  partner_seed: string | null;
+  /** 相棒の名前 (無ければ妖精の名前を使う) */
+  partner_name: string | null;
   rev: number;
   /** som を渡した時刻 = 許可年月日 */
   created_at: number;
+  updated_at: number;
+}
+
+/** updateOwner で書き換えてよい列 */
+export type OwnerField = 'shop_id' | 'display_name' | 'name_source' | 'icon_file' | 'card_file' | 'card_json' | 'fairy_name' | 'fairy_file'
+  | 'chara_file' | 'chara_seed' | 'partner_file' | 'partner_seed' | 'partner_name';
+
+/** 部屋 (2.0.0-alpha) */
+export interface HomeRoom {
+  som: string;
+  bg: string;
+  chara_spot: number;
+  partner_spot: number | null;
+  /** 店主の立ち絵をどれにするか: own (本人の投稿) / seed (集合絵のドット) / default (Jolly)。NULL＝あるものから自動 */
+  chara_pick: string | null;
+  /** 相棒: own / seed / none (出さない)。NULL＝自動 */
+  partner_pick: string | null;
+  rev: number;
   updated_at: number;
 }
 
@@ -61,7 +88,7 @@ export interface StoredAsset {
   seq: number;
   file: string;
   som: string;
-  kind: 'icon' | 'card' | 'fairy';
+  kind: 'icon' | 'card' | 'fairy' | 'chara' | 'partner';
   w: number;
   h: number;
   bytes: number;
@@ -176,6 +203,17 @@ export class Store {
     const columns = new Set(this.db.prepare('PRAGMA table_info(owners)').all().map((row) => row.name));
     if (!columns.has('fairy_name')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_name TEXT');
     if (!columns.has('fairy_file')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_file TEXT');
+    // 2.0.0-alpha: 部屋に立つドット絵 (店主と相棒)。初期配置 (000000) は別の列に持つ
+    for (const c of ['chara_file', 'chara_seed', 'partner_file', 'partner_seed', 'partner_name']) {
+      if (!columns.has(c)) this.db.exec(`ALTER TABLE owners ADD COLUMN ${c} TEXT`);
+    }
+    // 部屋 (2.0.0-alpha)。街のデータ (world) とは別の表で、開いたときだけ読む。鍵は som (閉店しても残る)
+    this.db.exec(`CREATE TABLE IF NOT EXISTS home_rooms (
+      som TEXT PRIMARY KEY, bg TEXT NOT NULL DEFAULT 'room-1',
+      chara_spot INTEGER NOT NULL DEFAULT 1, partner_spot INTEGER,
+      chara_pick TEXT, partner_pick TEXT,
+      rev INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
+    )`);
   }
 
   close(): void {
@@ -537,11 +575,29 @@ export class Store {
     this.db.prepare('UPDATE owners SET rev = ?, updated_at = ? WHERE som = ?').run(this.nextRev(), now, som);
   }
 
-  updateOwner(som: string, f: Partial<Pick<Owner, 'shop_id' | 'display_name' | 'name_source' | 'icon_file' | 'card_file' | 'card_json' | 'fairy_name' | 'fairy_file'>>, now: number): void {
+  updateOwner(som: string, f: Partial<Pick<Owner, OwnerField>>, now: number): void {
     const keys = Object.keys(f) as (keyof typeof f)[];
     if (!keys.length) return;
     const sets = keys.map((k) => `${k} = ?`).join(', ');
     this.db.prepare(`UPDATE owners SET ${sets}, rev = ?, updated_at = ? WHERE som = ?`).run(...keys.map((k) => f[k] ?? null), this.nextRev(), now, som);
+  }
+
+  // ---- 部屋 (2.0.0-alpha) ----
+
+  homeRoom(som: string): HomeRoom | undefined {
+    return this.db.prepare('SELECT * FROM home_rooms WHERE som = ?').get(som) as HomeRoom | undefined;
+  }
+
+  /** 部屋を書く。ifRev があれば今の rev と同じときだけ (違えば false)。rev は1つ進む */
+  saveHomeRoom(r: Omit<HomeRoom, 'rev' | 'updated_at'>, now: number, ifRev?: number): HomeRoom | false {
+    const cur = this.homeRoom(r.som);
+    if (ifRev !== undefined && (cur?.rev ?? 0) !== ifRev) return false;
+    const rev = (cur?.rev ?? 0) + 1;
+    this.db.prepare(`INSERT INTO home_rooms(som,bg,chara_spot,partner_spot,chara_pick,partner_pick,rev,updated_at) VALUES(?,?,?,?,?,?,?,?)
+      ON CONFLICT(som) DO UPDATE SET bg = excluded.bg, chara_spot = excluded.chara_spot, partner_spot = excluded.partner_spot,
+        chara_pick = excluded.chara_pick, partner_pick = excluded.partner_pick, rev = excluded.rev, updated_at = excluded.updated_at`)
+      .run(r.som, r.bg, r.chara_spot, r.partner_spot, r.chara_pick, r.partner_pick, rev, now);
+    return this.homeRoom(r.som)!;
   }
 
   // ---- 画像 (アイコン・許可証)。ファイル名は不変。差し替えた古いものは後で消す ----

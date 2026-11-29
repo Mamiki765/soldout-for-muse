@@ -174,7 +174,7 @@ test('店主ID・アイコン・許可証・差分・合鍵で読む・古い画
     assert.equal(r.status, 200);
     const afterDel = await get('/api/v1/assets?since=' + before.cursor, 'pt-lapis');
     assert.ok(afterDel.cursor > before.cursor);
-    assert.deepEqual(afterDel.current.som0001, { icon: null, card: card.file, fairy: null });
+    assert.deepEqual(afterDel.current.som0001, { icon: null, card: card.file, fairy: null, chara: null, partner: null });
     r = await post('/api/v1/profile/icon', 'pt-mute', { image_base64: webp(200, 200) });
     const icon3 = ((await r.json()) as { file: string }).file;
 

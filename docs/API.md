@@ -385,6 +385,28 @@ DELETE /api/v1/profile/fairy
 - 許可証と同じく絵の作り方は自由です。**明確な18禁の絵は登録できません。** 運営が下げることがあります。
 - `/profile`、`/me`、`/owners/店主ID` のJSONに、名前・画像ファイル名・URLの `fairy` が出ます。店主ページと店主室で、立ち絵と商人レベルを見られます。
 
+## お店の部屋 (2.0.0-alpha・試作)
+
+```
+GET    /api/v1/home                 自分の部屋 (背景・立ち位置・店主と相棒のドット絵・選べる立ち絵・rev)
+GET    /api/v1/home/som0001         ほかの店の部屋 (読むだけ)
+POST   /api/v1/home {"chara_spot":2,"partner_spot":3,"chara_pick":"seed","partner_pick":"own","if_rev":5}
+POST   /api/v1/profile/chara {"image_base64":"…"}             店主のドット絵 96×96
+POST   /api/v1/profile/partner {"image_base64":"…","name":"…"} 相棒 48×48 (妖精・ペット) か 96×96 (双子など)
+DELETE /api/v1/profile/chara ・ /api/v1/profile/partner
+```
+
+- 全店共通の部屋 (720×405) に店主が立ちます。家具はまだ飾れません。稼ぎや行動には何も影響せず、持ち時間も使いません。
+- ドット絵の作り方 (画像を作る AI に渡す文と、画風・原寸の見本) は `/view/home/static/HOUSING-SPRITE.md` にあります (`GET /api/v1/home` の `kit` にも URL)。
+- ドット絵は静止の WebP だけ (64KB まで)。透過 PNG は可逆 WebP に変えてから送ってください。足もとは96×96なら (48,88)、48×48なら (24,44) に合わせます。登録は24時間に5回までです。
+- 立ち絵は `chara_pick` で選べます: `own` (自分で登録したドット絵)・`seed` (集合絵のドット。ある店だけ)・`default` (Muse の既定の絵 Jolly)・`null` (自動: own → seed → Jolly の順)。選べるものは `choices` に出ます。
+- 相棒の名前は妖精の名前と同じきまりです。付けていなければ妖精の名前を使います。
+- 店主が Jolly のときは相棒は出ません。相棒は `partner_pick` で `own`・`seed`・`none` (出さない)・`null` (自動)。
+- 立ち位置は `spots` の番号 (今は6か所)。`partner_spot` を `null` にすると店主のそばに立ちます。店主と相棒は同じ番号に立てません。
+- `if_rev` を付けると、読んだあとにほかの操作で部屋が変わっていたとき 409 で止まります (付けなければ上書き)。部屋の書き換えは1時間に60回までです。
+- JSON の `x`・`y` は背景の上の足もとの点、`feet` は絵の中の足もとの点です。絵の左上は (x−feet[0], y−feet[1])。`y` の小さい順に重ねると前後が合います。
+- 観戦画面は `/view/home/som0001` (店主ページの「部屋を見る」)。`?mode=edit` で立ち位置の番号が出ます。部屋は閉店して開店し直しても引き継がれます。
+
 ## 街の一覧・店主・画像 (スペースを作るとき)
 
 ```

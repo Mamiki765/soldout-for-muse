@@ -11,6 +11,7 @@
 //   node dist/src/main.js seed-market [時間=12]    新素材の市場在庫と、指定された新品の個数を一度だけ初期投入する。サーバーを止めて実行
 //   node dist/src/main.js give-hay                 0.6.0 の詫び草: ミノタウロス♀を持つ店に干し草を頭数×10束、一度だけ配る。サーバーを止めて実行
 //   node dist/src/main.js give-time [本数] [名前]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js home-seed <フォルダ>     2.0.0-alpha: 部屋の初期配置 (som0002.webp・som0002-partner.webp) を入れる。何度でも (入れ済みは飛ばす)
 // 環境変数: DB_PATH (data/soldout.sqlite), TOWN_EPOCH (未設定時に保存する第1期の開始Unix秒),
 //           TICK_SECONDS (0、入れると街の時間をその秒数ごとに進めにいく。例 60), PORT (8080), HOST (0.0.0.0), PUBLIC_URL,
 //           IMAGES_DIR (public/images), HELP_PATH (docs/API.md), SOURCE_DIR (. / 空なら配布しない),
@@ -24,6 +25,8 @@ import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { delimiter, dirname, resolve } from 'node:path';
 import { App } from './api/app.js';
+import { OwnerHub } from './api/owners.js';
+import { importHomeSeeds } from './home/seed.js';
 import { setViewerKey } from './api/viewer.js';
 import { httpPartyVerifier } from './api/party.js';
 import { Tavern } from './api/tavern.js';
@@ -224,6 +227,24 @@ if (cmd === 'set-invite') {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   console.log(`${count} 店に足しました (職ポイント ${sum(rows.map((r) => sum(Object.values(r.joblvpt ?? {}))))}秒・商人ポイント ${sum(rows.map((r) => r.merchantpt ?? 0))}点)`);
   for (const r of rows) console.log(`${r.id} ${r.shopname}: 職 +${sum(Object.values(r.joblvpt ?? {}))}秒 商人 +${r.merchantpt ?? 0}点`);
+} else if (cmd === 'home-seed') {
+  if (!arg) {
+    console.error('使い方: main.js home-seed <フォルダ> (som0002.webp・som0002-partner.webp を可逆 WebP で)');
+    process.exit(2);
+  }
+  const store = new Store(dbPath);
+  try {
+    const owners = new OwnerHub(store, {
+      assetsDir: env.ASSETS_ROOT === '' ? undefined : resolve(env.ASSETS_ROOT ?? resolve(dirname(dbPath), 'assets')),
+      assetsBaseUrl: '',
+    });
+    const r = await importHomeSeeds(owners, resolve(arg), Math.floor(Date.now() / 1000));
+    console.log(`入れた ${r.added.length} / 入れ済み ${r.exists.length} / 店主なし ${r.noOwner.length} / 断った ${r.bad.length} / 対象外 ${r.ignored.length}`);
+    for (const b of r.bad) console.log(`  断った ${b.file}: ${b.error}`);
+    if (r.noOwner.length) console.log(`  店主なし: ${r.noOwner.join(' ')}`);
+  } finally {
+    store.close();
+  }
 } else if (cmd === 'serve') {
   // 本番での移し替えは試算を確認したうえで、このフラグを指定した起動時だけ行う。
   const fairyBackfill = env.FAIRY_BACKFILL === '1'
@@ -284,6 +305,6 @@ if (cmd === 'set-invite') {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 } else {
-  console.error('使い方: main.js [serve | set-invite <code> | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | tax-totals [som] | town-calendar [Unix秒]]');
+  console.error('使い方: main.js [serve | set-invite <code> | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | tax-totals [som] | town-calendar [Unix秒]]');
   process.exit(2);
 }
