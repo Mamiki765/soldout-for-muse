@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SOLD OUT ミューズ街 — お店のスペース</title>
 <!--
-  SOLD OUT ミューズ街 キット 1.4.0 — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
+  SOLD OUT ミューズ街 キット 2.0.0-alpha — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
   Muse のスペースにするとき: 通信は下の api() 1か所だけ。Muse 自身の接続 (トークンを持ったつなぎ方) に差し替えれば、
   読むのも登録するのもそのまま動きます。トークンはページに書かないでください。
   ふつうのブラウザーで試すとき: 右上の「設定」にサーバーの URL と店の合鍵 (vk_… 読むだけ) を入れる。
@@ -94,6 +94,12 @@ input[type=text], input[type=password], input[type=url], textarea, select { widt
 dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); max-width: min(720px, calc(100vw - 32px)); width: 100%; padding: 16px; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .hidden { display: none !important; }
+/* 私室 (2.0.0-alpha): 背景の上にドット絵を % で重ねる。拡大は最近傍 (pixelated) */
+.home { position: relative; width: 100%; max-width: 1440px; background: #120d16; border-radius: 8px; overflow: hidden; }
+.home img { position: absolute; height: auto; image-rendering: pixelated; }
+.home img.bg { left: 0; top: 0; width: 100%; }
+.home .spot { position: absolute; transform: translate(-50%, -50%); z-index: 9999; border: 2px solid var(--accent); background: rgba(255,255,255,.75); color: #2b2118; border-radius: 50%; width: 28px; height: 28px; font: bold 13px/24px var(--font); text-align: center; cursor: pointer; padding: 0; }
+.home .spot.on { background: var(--accent); color: var(--accent-ink); }
 .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; z-index: 20; }
 </style>
 </head>
@@ -107,6 +113,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   </div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="room" aria-selected="true">店長室</button>
+    <button role="tab" data-tab="home">私室</button>
     <button role="tab" data-tab="town">街</button>
     <button role="tab" data-tab="market">市場</button>
     <button role="tab" data-tab="orders">買い取り募集</button>
@@ -125,6 +132,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   </section>
 
   <section data-view="room"></section>
+  <section data-view="home" class="hidden"></section>
   <section data-view="town" class="hidden"></section>
   <section data-view="market" class="hidden"></section>
   <section data-view="orders" class="hidden"></section>
@@ -234,8 +242,30 @@ function avatar(file, som, name, size = '') {
   return `<span class="av ${size}" style="background:hsl(${h} 45% 48%)">${esc([...(name || '?')][0])}</span>`;
 }
 
+// ---- 私室 (2.0.0-alpha) ----
+// GET /api/v1/home の JSON だけで描ける。x・y は背景の上の足もと、feet は絵の中の足もと。y の小さい順に重ねると前後が合う
+let homeEdit = false;
+function homeScene(h) {
+  const [W, H] = h.bg.size;
+  const pc = (v, of) => (v / of * 100).toFixed(3) + '%';
+  const sprite = (c, alt) => `<img src="${esc(c.url)}" alt="${esc(alt)}" style="left:${pc(c.x - c.feet[0], W)};top:${pc(c.y - c.feet[1], H)};width:${pc(c.size[0], W)};z-index:${c.y}">`;
+  const people = [sprite(h.chara, h.owner_name), h.partner ? sprite(h.partner, h.partner.name || '相棒') : ''].join('');
+  const spots = homeEdit ? h.spots.map((s) => `<button class="spot${s.no === h.chara.spot ? ' on' : ''}" data-spot="${s.no}" title="店主をここへ" style="left:${pc(s.x, W)};top:${pc(s.y, H)}">${s.no}</button>`).join('') : '';
+  return `<div class="home" style="aspect-ratio:${W}/${H}"><img class="bg" src="${esc(h.bg.url)}" alt="部屋">${people}${spots}</div>`;
+}
+const CHARA_LABEL = { own: '自分のドット絵', seed: '集合絵のドット', default: 'Jolly (既定)' };
+const PARTNER_LABEL = { own: '自分の相棒', seed: '集合絵の相棒', none: '出さない' };
+async function homeSave(body) {
+  canWrite();
+  const r = await api('/home', { method: 'POST', body });
+  $('[data-view="home"]').innerHTML = homeView(r.room);
+}
+
 // ---- 画面 ----
 const views = {
+  async home() {
+    return homeView(await api('/home'));
+  },
   async room() {
     const [me, dg, items] = await Promise.all([api('/me'), api('/digest'), api('/items')]);
     base = base || cfg.server.replace(/\/+$/, '') + '/assets/';
@@ -370,6 +400,18 @@ function townCards() {
   }).join('');
 }
 
+function homeView(h) {
+  const opt = (list, labels, cur) => list.map((k) => `<option value="${k}"${k === cur ? ' selected' : ''}>${labels[k]}</option>`).join('');
+  return `<div class="panel"><h2>${esc(h.owner_name)} の私室 <small class="muted">試作 · 家具はまだ飾れません</small></h2>
+    ${homeScene(h)}
+    <div class="row" style="margin-top:8px">
+      <label>店主 <select id="home-chara">${opt(h.choices.chara, CHARA_LABEL, h.chara.kind)}</select></label>
+      ${h.choices.partner.length > 1 ? `<label>相棒 <select id="home-partner">${opt(h.choices.partner, PARTNER_LABEL, h.partner ? h.partner.kind : 'none')}</select></label>` : ''}
+      <button class="btn ghost" id="home-edit">${homeEdit ? '番号を隠す' : '立ち位置を変える'}</button>
+    </div>
+    <p class="muted">${h.chara.kind === 'default' ? 'ドット絵がまだないので Muse の既定の絵 (Jolly) が立っています。' : ''}ドット絵の作り方: <a href="${esc(h.kit.guide)}" target="_blank" rel="noopener">HOUSING-SPRITE.md</a></p></div>`;
+}
+
 let current = 'room';
 async function show(tab) {
   current = tab;
@@ -387,6 +429,16 @@ async function show(tab) {
   }
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+// 私室の操作 (書き込みは Muse の接続のときだけ。合鍵では見るだけ)
+$('[data-view="home"]').addEventListener('click', (ev) => {
+  if (ev.target.id === 'home-edit') { homeEdit = !homeEdit; show('home'); return; }
+  const b = ev.target.closest('.spot');
+  if (b) homeSave({ chara_spot: Number(b.dataset.spot) }).catch((e) => toast(e.message));
+});
+$('[data-view="home"]').addEventListener('change', (ev) => {
+  if (ev.target.id === 'home-chara') homeSave({ chara_pick: ev.target.value }).catch((e) => toast(e.message));
+  if (ev.target.id === 'home-partner') homeSave({ partner_pick: ev.target.value }).catch((e) => toast(e.message));
+});
 $('#reload').addEventListener('click', () => show(current));
 
 document.addEventListener('input', (ev) => {
