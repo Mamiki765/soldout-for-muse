@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { registerShop, startServer } from './helpers.js';
 import { HOME_WRITES_PER_HOUR, SPOTS } from '../src/home/home.js';
 import { importHomeSeeds } from '../src/home/seed.js';
@@ -30,7 +30,7 @@ const b64 = (w: number, h: number) => webp(w, h).toString('base64');
 
 async function setup(clock: { now: number }) {
   const assetsDir = mkdtempSync(join(tmpdir(), 'soldout-home-'));
-  const s = await startServer({ assetsDir, clock: () => clock.now, ratePerMinute: 10_000 });
+  const s = await startServer({ assetsDir, kitDir: resolve('kit'), clock: () => clock.now, ratePerMinute: 10_000 });
   const a = await registerShop(s.base, '部屋の店', 'roomA');
   const b = await registerShop(s.base, '隣の店', 'roomB');
   const call = async (auth: Record<string, string>, method: string, path: string, body?: unknown) => {
@@ -54,8 +54,8 @@ test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない'
     assert.equal(r.json.chara.name, 'Jolly');
     assert.equal(r.json.partner, null);
     assert.deepEqual(r.json.choices.chara, ['default']);
-    // 背景と Jolly の絵は合言葉なしで読める
-    for (const url of [r.json.bg.url, r.json.chara.url]) {
+    // 背景と Jolly の絵、ドット絵の作り方と見本は合言葉なしで読める
+    for (const url of [r.json.bg.url, r.json.chara.url, r.json.kit.guide, ...r.json.kit.refs]) {
       const f = await fetch(t.base + new URL(url).pathname);
       assert.equal(f.status, 200);
     }
