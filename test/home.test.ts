@@ -54,8 +54,8 @@ test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない'
     assert.equal(r.json.chara.name, 'Jolly');
     assert.equal(r.json.partner, null);
     assert.deepEqual(r.json.choices.chara, ['default']);
-    // 背景と Jolly の絵は合言葉なしで読める
-    for (const url of [r.json.bg.url, r.json.chara.url]) {
+    // 背景と Jolly の絵、ドット絵の作り方と見本は合言葉なしで読める
+    for (const url of [r.json.bg.url, r.json.chara.url, r.json.kit.guide, ...r.json.kit.refs]) {
       const f = await fetch(t.base + new URL(url).pathname);
       assert.equal(f.status, 200);
     }
