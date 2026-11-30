@@ -294,7 +294,7 @@ const views = {
     $('#me-av').innerHTML = avatar(me.icon, me.som, me.owner_name, 's');
     $('#title').innerHTML = `${esc(me.shop)} <small>${esc(me.owner_name)} · ${esc(me.som ?? '')}</small>`;
     const shelves = me.shelves.map((s) => `<tr><td>${s.slot}</td><td>${s.item ? esc(s.name) : '<span class="muted">空き</span>'}</td><td class="n">${s.item ? yen(s.price) : ''}</td><td class="n">${s.item ? s.stock : ''}</td></tr>`).join('');
-    const stock = me.stock.filter((x) => x.count).map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${x.count}/${x.limit}</td><td class="n">${x.std ? yen(x.std) : ''}</td><td class="n">${x.today}</td><td class="n">${x.exp ? pct(x.exp) : ''}</td><td class="n">${x.durability === undefined ? '' : x.durability === 0 ? '<span class="warn" title="いつ壊れてもおかしくない">0%</span>' : pct(x.durability)}</td></tr>`).join('');
+    const stock = me.stock.filter((x) => x.count).map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${x.count}/${x.limit}</td><td class="n">${x.std ? yen(x.std) : ''}</td><td class="n muted">${x.cost ? `${yen(x.cost)}<br>計${yen(x.cost * x.count)}` : ''}</td><td class="n">${x.today}</td><td class="n">${x.exp ? pct(x.exp) : ''}</td><td class="n">${x.durability === undefined ? '' : x.durability === 0 ? '<span class="warn" title="いつ壊れてもおかしくない">0%</span>' : pct(x.durability)}</td></tr>`).join('');
     const itemNames = new Map(items.map((x) => [Number(x.item), x.name]));
     const merchant = me.merchant || { lv: 0, point: 0, next: null };
     const fairy = me.fairy;
@@ -317,6 +317,7 @@ const views = {
       ${jobRows || '<tr><td colspan="3" class="muted">まだありません</td></tr>'}</table></div></div>`;
     return `
       ${dg.warnings.length ? `<div class="panel warn">${dg.warnings.map(esc).join('<br>')}</div>` : ''}
+      ${dg.events?.length ? `<div class="panel">開催中のイベント: ${dg.events.map(esc).join(' / ')}</div>` : ''}
       ${raised.length ? `<div class="panel">決算で上がりました: ${raised.join('・')}</div>` : ''}
       ${dg.fairy_backfilled ? '<div class="panel">以前までの育ち具合を反映しました。</div>' : ''}
       <div class="panel"><h2>お店</h2><div class="stats">
@@ -331,7 +332,7 @@ const views = {
       </div>${dg.tutorial?.step ? `<p class="muted">手引き ${dg.tutorial.step.no}/${dg.tutorial.step.total}: ${esc(dg.tutorial.step.title)}</p>` : ''}</div>
       ${fairySection}
       <div class="two"><div class="panel scroll"><h2>陳列棚</h2><table><tr><th>#</th><th>品</th><th class="n">値段</th><th class="n">在庫</th></tr>${shelves}</table></div>
-      <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="6" class="muted">空</td></tr>'}</table></div></div>`;
+      <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n" title="1個24時間の維持費と、倉庫の数ぶんの合計">維持費/日</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="7" class="muted">空</td></tr>'}</table></div></div>`;
   },
   async town() {
     // 街で見たいのは「どの店が何を売っているか」。棚の品・値段・在庫をカードの主役にし、アイコンと店主は見出しに
@@ -350,10 +351,10 @@ const views = {
     const bg = new Map((m.bargains || []).map((c) => [c.item, c]));
     const rows = m.items.map((c) => {
       const b = bg.get(c.item);
-      return `<tr><td>${esc(c.name)}</td><td class="n">${c.stock}${b ? `+${b.stock}` : ''}</td><td class="n">${yen(c.price)}${b ? ` <small class="muted">(掘り出し物${yen(b.price)})</small>` : ''}</td><td class="n">${yen(c.std)}</td><td>${c.balance >= 110 ? '飽和' : c.balance && c.balance <= 90 ? '不足' : '均衡'}</td></tr>`;
+      return `<tr><td>${esc(c.name)}</td><td class="n">${c.stock}${b ? `+${b.stock}` : ''}</td><td class="n">${yen(c.price)}${b ? ` <small class="muted">(掘り出し物${yen(b.price)})</small>` : ''}</td><td class="n">${yen(c.std)}</td><td class="n muted">${c.cost ? yen(c.cost) : ''}</td><td>${c.balance >= 110 ? '飽和' : c.balance && c.balance <= 90 ? '不足' : '均衡'}</td></tr>`;
     });
-    for (const b of m.bargains || []) if (!sortOf.has(b.item)) rows.push(`<tr><td>${esc(b.name)} <small class="muted">(掘り出し物)</small></td><td class="n">${b.stock}</td><td class="n">${yen(b.price)}</td><td class="n">${yen(b.std)}</td><td></td></tr>`);
-    return `<div class="panel scroll"><h2>市場 <small class="muted">人口 ${m.people.toLocaleString()}</small></h2><table><tr><th>品</th><th class="n">在庫</th><th class="n">単価</th><th class="n">標準</th><th>需給</th></tr>${rows.join('') || '<tr><td colspan="5" class="muted">今は品がありません</td></tr>'}</table></div>`;
+    for (const b of m.bargains || []) if (!sortOf.has(b.item)) rows.push(`<tr><td>${esc(b.name)} <small class="muted">(掘り出し物)</small></td><td class="n">${b.stock}</td><td class="n">${yen(b.price)}</td><td class="n">${yen(b.std)}</td><td class="n muted">${b.cost ? yen(b.cost) : ''}</td><td></td></tr>`);
+    return `<div class="panel scroll"><h2>市場 <small class="muted">人口 ${m.people.toLocaleString()}</small></h2><table><tr><th>品</th><th class="n">在庫</th><th class="n">単価</th><th class="n">標準</th><th class="n" title="1個24時間の維持費">維持費/日</th><th>需給</th></tr>${rows.join('') || '<tr><td colspan="6" class="muted">今は品がありません</td></tr>'}</table></div>`;
   },
   async orders() {
     const o = await api('/orders');

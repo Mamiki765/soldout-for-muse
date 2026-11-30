@@ -375,6 +375,8 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
     const p = prev.get(c.itemno);
     return {
       item: c.itemno, name: it.name, stock: c.stock, price: c.price, std: it.price, market: it.marketprice, balance: it.uppoint,
+      // 2.0.0-beta: 維持費 (1個24時間。倉庫・棚に置いている間かかる)
+      cost: it.cost,
       // 0.6.0: 普段の標準価格 (価格高騰のイベント中だけ std と違う)・今並んでいる棚の最安/最高・並べている店の数
       std_base: BASE_ITEMS[c.itemno].price,
       shelf_lo: it.marketprice ? it.marketpricelow : 0,
@@ -393,6 +395,7 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
   const r = g.world.resale;
   const bargains = getResaleStore(g).map((c) => ({
     item: c.itemno, name: g.items[c.itemno].name, stock: c.stock, price: c.price, std: g.items[c.itemno].price,
+    cost: g.items[c.itemno].cost,
     deal_time: g.buyTime(c.itemno, c.price, true),
   }));
   // 品ごとの記録 (今期・前期): 戻った数 made・市場で買われた数 bought・上限で戻せなかった数 rejected

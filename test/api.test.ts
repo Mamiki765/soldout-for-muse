@@ -36,9 +36,13 @@ test('API の通し確認', async () => {
     now += 2 * 3600;
     // 市場の品を 1 つ選んで、仕入れて棚に並べる
     r = await fetch(base + '/api/v1/market?format=json', { headers: auth });
-    const market = (await r.json()) as { items: { item: number; price: number; stock: number }[] };
+    const market = (await r.json()) as { items: { item: number; price: number; stock: number; cost: number }[] };
     const pick = market.items.find((x) => x.stock >= 5)!;
     assert.ok(pick, '市場に在庫がある');
+    // 市場の維持費は品の一覧 (/items) と同じ値 (スペースが市場の表に維持費を出すため。2.0.0-beta)
+    const catalog = (await (await fetch(base + '/api/v1/items?format=json', { headers: auth })).json()) as { item: number; cost: number }[];
+    const costOf = new Map(catalog.map((x) => [Number(x.item), x.cost]));
+    for (const c of market.items) assert.equal(c.cost, costOf.get(c.item), `市場の維持費 ${c.item}`);
     r = await fetch(base + '/api/v1/actions', {
       method: 'POST',
       headers: auth,
