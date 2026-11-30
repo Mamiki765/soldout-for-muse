@@ -138,7 +138,12 @@ export function surveyTallyData(store: Store, s: Survey, now: number) {
 }
 
 export function surveyTallyText(d: ReturnType<typeof surveyTallyData>): string {
-  const lines = [`${d.id} 「${d.title}」 ${d.open ? '受付中' : '締切'} ${jst(d.opened_at)}〜${jst(d.closes_at)} 回答${d.respondents}店`, ''];
+  const lines = [
+    `${d.id} 「${d.title}」 ${d.open ? '受付中' : '締切'} ${jst(d.opened_at)}〜${jst(d.closes_at)} 回答${d.respondents}店`,
+    // 自由記述の改行は CSV の1行に収まらない (正しい CSV のまま "…" で囲む)。行数で数えると答えの数より多くなる
+    'CSV (?csv=1) は改行を含む答えを "…" で囲んでいるので、ファイルの行数は回答数より多くなることがあります。件数は上の「回答N店」で数えてください',
+    '',
+  ];
   for (const q of d.questions) {
     if (q.texts) {
       lines.push(`${q.id} ${q.title} (${q.texts.length}件)`);
