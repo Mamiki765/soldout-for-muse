@@ -437,8 +437,8 @@ function decorControls(d, write) {
     const location = d.slots.find(s => s.no === own.slot);
     return `<details><summary>${esc(f.name)} <small>${location ? esc(location.name) : '収納中'}</small></summary>
       ${write ? `<form class="row" data-home-place="${esc(f.id)}"><label>置き場所 <select name="slot"><option value="">収納</option>${options}</select></label>
-        ${f.across_url ? `<label>向き <select name="direction"><option value="along">右下がり</option>
-        <option value="across" ${own.direction === 'across' ? 'selected' : ''}>右上がり</option></select></label>` : ''}
+        ${f.across_url ? `<label>向き <select name="direction"><option value="along">基本向き</option>
+        <option value="across" ${own.direction === 'across' ? 'selected' : ''}>横向き</option></select></label>` : ''}
         <button class="btn">配置を保存</button></form>` : ''}</details>`;
   }).join('');
   return `<section class="home-controls"><h3>飾り家具</h3><p class="muted">家具カタログ1と材料があれば、相棒に1件ずつ頼めます。</p>${list}</section>`;

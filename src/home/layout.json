@@ -6,7 +6,7 @@
     {"id":"plant","name":"鉢植え","mount":"surface","size":[31,47],"feet":[15,47],"materials":[[146,10],[105,3]],"seconds":1800},
     {"id":"table-lamp","name":"卓上ランプ","mount":"tabletop","size":[8,18],"feet":[4,18],"materials":[[118,1],[106,1],[97,1]],"seconds":3600},
     {"id":"wall-hanging","name":"壁掛け布飾り","mount":"wall","size":[35,51],"feet":[17,51],"materials":[[80,5],[102,1]],"seconds":1800},
-    {"id":"stone-bench","name":"石のベンチ","mount":"floor","size":[52,33],"feet":[26,33],"materials":[[146,20],[147,2]],"seconds":3600}
+    {"id":"stone-bench","name":"石のベンチ","mount":"floor","size":[52,33],"feet":[26,33],"across":"stone-bench-across.png","materials":[[146,20],[147,2]],"seconds":3600}
   ],
   "slots": [
     {"no":1,"name":"暖炉前","x":400,"y":248,"mount":"floor","width":75},

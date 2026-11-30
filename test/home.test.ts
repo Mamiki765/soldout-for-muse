@@ -300,6 +300,23 @@ test('家具カタログ1で相棒に製作を頼み、完成した家具を置�
     assert.equal(stowed.status,200);
     assert.ok(stowed.json.room.decor.owned.every((i: {slot:unknown}) => i.slot === null));
     assert.equal(t.store.homeItems('som0001').length,2);
+
+    const bench = decor.catalog.find((f: {id:string}) => f.id === 'stone-bench');
+    t.store.putHomeItem('som0001',bench.id,null);
+    const benchPlace = {action:'place',id:bench.id,slot:bench.fits[0]};
+    const benchBase = await edit(benchPlace,stowed.json.room.rev);
+    assert.equal(benchBase.status,200);
+    const layerForBench = (room: {decor:{layers:{id:string;url:string;feet:number[]}[]}}) =>
+      room.decor.layers.find(layer => layer.id === bench.id)!;
+    const benchAcross = await edit({...benchPlace,direction:'across'},benchBase.json.room.rev);
+    assert.equal(benchAcross.status,200);
+    const base = layerForBench(benchBase.json.room);
+    const across = layerForBench(benchAcross.json.room);
+    assert.deepEqual(across,{...base,url:bench.across_url});
+    const image = await fetch(t.base + new URL(across.url).pathname);
+    assert.equal(image.status,200);
+    const png = Buffer.from(await image.arrayBuffer());
+    assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],bench.size);
   } finally {
     t.done();
   }
