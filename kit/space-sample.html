@@ -469,7 +469,9 @@ function homeView(h) {
     ${decorControls(h.decor,write)}
     ${fixedControls(h.fixed,write)}
     <p><a href="${esc(h.kit.guide)}" target="_blank" rel="noopener">立ち絵の作り方</a>
-    ${h.kit.furniture_guide ? ` · <a href="${esc(h.kit.furniture_guide)}" target="_blank" rel="noopener">家具の遊び方</a>` : ''}</p></div>`;
+    ${h.kit.furniture_guide ? ` · <a href="${esc(h.kit.furniture_guide)}" target="_blank" rel="noopener">家具の遊び方</a>` : ''}
+    ${h.kit.furniture_gallery ? ` · <a href="${esc(h.kit.furniture_gallery)}" target="_blank" rel="noopener">自由家具の画像一覧</a>` : ''}
+    ${h.kit.furniture_art ? ` · <a href="${esc(h.kit.furniture_art)}" target="_blank" rel="noopener">追加家具の作例</a>` : ''}</p></div>`;
 }
 
 let current = 'room';

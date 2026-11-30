@@ -4,6 +4,7 @@
 // 閉店して建て直しても同じ som なので、部屋はそのまま引き継がれる。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import art from './art.json' with { type: 'json' };
 import { decorData, fixedData, decorFiles, planFurniture, planUpgrade } from './furniture.js';
 import type { Shop } from '../engine/types.js';
 import type { Game } from '../engine/game.js';
@@ -49,10 +50,15 @@ export const DEFAULT_CHARA = { name: 'Jolly', file: 'jolly-96.webp', size: [CHAR
 
 const PUBLIC_HOME = fileURLToPath(new URL('../../../public/home/', import.meta.url));
 const KIT_HOME = fileURLToPath(new URL('../../../kit/home/', import.meta.url));
-const KIT_HOME_FILES = ['room-decorated.png','room-alternate.png','fixed/architecture.png','fixed/fixtures.json'];
+const KIT_HOME_FILES = new Set([
+  'room-decorated.png', 'room-alternate.png', 'free-furniture.png', 'furniture-art.png',
+  'fixed/architecture.png', 'fixed/fixtures.json',
+  ...art.map(furniture => 'art/' + furniture.file),
+]);
 const STATIC: Record<string, string> = {
-  ...Object.fromEntries(KIT_HOME_FILES.map(name => [name,name.endsWith('.png') ? 'image/png' : 'application/json'])),
+  ...Object.fromEntries([...KIT_HOME_FILES].map(name => [name,name.endsWith('.png') ? 'image/png' : 'application/json'])),
   'layout.json': 'application/json',
+  'art.json': 'application/json',
   ...Object.fromEntries(decorFiles.map(name => [name,'image/png'])),
   'HOUSING-BETA.md': 'text/markdown; charset=utf-8',
   'room-1.png': 'image/png',
@@ -71,8 +77,10 @@ export async function homeStatic(name: string): Promise<{ data: Buffer; type: st
   if (!type) return undefined;
   let data = staticCache.get(name);
   if (!data) {
-    const dir = KIT_HOME_FILES.includes(name) ? KIT_HOME : PUBLIC_HOME;
-    data = await readFile(name === 'layout.json' ? new URL('layout.json',import.meta.url) : join(dir,name));
+    const source = name === 'layout.json' || name === 'art.json'
+      ? new URL(name, import.meta.url)
+      : join(KIT_HOME_FILES.has(name) ? KIT_HOME : PUBLIC_HOME, name);
+    data = await readFile(source);
     staticCache.set(name, data);
   }
   return { data, type };
@@ -157,6 +165,9 @@ export class HomeService {
       // ドット絵の作り方 (AI に渡す文と見本)
       kit: {
         furniture_guide: this.staticBase + '/HOUSING-BETA.md',
+        furniture_gallery: this.staticBase + '/free-furniture.png',
+        furniture_art: this.staticBase + '/furniture-art.png',
+        furniture_art_catalog: this.staticBase + '/art.json',
         guide: `${this.staticBase}/HOUSING-SPRITE.md`,
         refs: HOME_KIT_REFS.map((f) => `${this.staticBase}/${f}`),
       },

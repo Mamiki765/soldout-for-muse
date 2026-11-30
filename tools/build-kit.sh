@@ -21,8 +21,8 @@ cp kit/frames/* "$WORK/soldout-kit/frames/"
 mkdir -p "$WORK/soldout-kit/items" && cp public/images/item-*.png "$WORK/soldout-kit/items/"
 # ハウジングの論理画素と素材、制作ガイド
 mkdir -p "$WORK/soldout-kit/home"
-cp public/home/*.png public/home/*.webp public/home/*.md src/home/layout.json kit/home/*.png "$WORK/soldout-kit/home/"
-cp -R kit/home/fixed "$WORK/soldout-kit/home/"
+cp public/home/*.png public/home/*.webp public/home/*.md src/home/layout.json src/home/art.json kit/home/*.png "$WORK/soldout-kit/home/"
+cp -R kit/home/fixed kit/home/art "$WORK/soldout-kit/home/"
 # 街の地図 (1.4.0 の見本): 絵と、観戦画面と同じ組み立て・描画のスクリプトと、スペースで描く見本
 mkdir -p "$WORK/soldout-kit/town"
 cp kit/town/README.md kit/town/town-sample.html kit/town/pan-zoom.js kit/town/tileset-v1.js kit/town/tileset-v1.json kit/town/*.png public/town/town-gen.js public/town/tiles.js "$WORK/soldout-kit/town/"
