@@ -294,7 +294,7 @@ const views = {
     $('#me-av').innerHTML = avatar(me.icon, me.som, me.owner_name, 's');
     $('#title').innerHTML = `${esc(me.shop)} <small>${esc(me.owner_name)} · ${esc(me.som ?? '')}</small>`;
     const shelves = me.shelves.map((s) => `<tr><td>${s.slot}</td><td>${s.item ? esc(s.name) : '<span class="muted">空き</span>'}</td><td class="n">${s.item ? yen(s.price) : ''}</td><td class="n">${s.item ? s.stock : ''}</td></tr>`).join('');
-    const stock = me.stock.filter((x) => x.count).map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${x.count}/${x.limit}</td><td class="n">${x.std ? yen(x.std) : ''}</td><td class="n muted">${x.cost ? `${yen(x.cost)}<br>計${yen(x.cost * x.count)}` : ''}</td><td class="n">${x.today}</td><td class="n">${x.exp ? pct(x.exp) : ''}</td><td class="n">${x.durability === undefined ? '' : x.durability === 0 ? '<span class="warn" title="いつ壊れてもおかしくない">0%</span>' : pct(x.durability)}</td></tr>`).join('');
+    const stock = me.stock.filter((x) => x.count).map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${x.count}/${x.limit}</td><td class="n">${x.std ? yen(x.std) : ''}</td><td class="n muted">${x.cost ? `${yen(x.cost)}<br>計${yen(Math.round(x.cost * x.count / (x.shelves?.length ? 10 : 1)))}` : ''}</td><td class="n">${x.today}</td><td class="n">${x.exp ? pct(x.exp) : ''}</td><td class="n">${x.durability === undefined ? '' : x.durability === 0 ? '<span class="warn" title="いつ壊れてもおかしくない">0%</span>' : pct(x.durability)}</td></tr>`).join('');
     const itemNames = new Map(items.map((x) => [Number(x.item), x.name]));
     const merchant = me.merchant || { lv: 0, point: 0, next: null };
     const fairy = me.fairy;
@@ -332,7 +332,7 @@ const views = {
       </div>${dg.tutorial?.step ? `<p class="muted">手引き ${dg.tutorial.step.no}/${dg.tutorial.step.total}: ${esc(dg.tutorial.step.title)}</p>` : ''}</div>
       ${fairySection}
       <div class="two"><div class="panel scroll"><h2>陳列棚</h2><table><tr><th>#</th><th>品</th><th class="n">値段</th><th class="n">在庫</th></tr>${shelves}</table></div>
-      <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n" title="1個24時間の維持費と、倉庫の数ぶんの合計">維持費/日</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="7" class="muted">空</td></tr>'}</table></div></div>`;
+      <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n" title="1個24時間の維持費と、倉庫の数ぶんの合計 (棚に並べている品は1/10)">維持費/日</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="7" class="muted">空</td></tr>'}</table></div></div>`;
   },
   async town() {
     // 街で見たいのは「どの店が何を売っているか」。棚の品・値段・在庫をカードの主役にし、アイコンと店主は見出しに
