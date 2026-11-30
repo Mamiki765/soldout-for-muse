@@ -2,6 +2,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { shelfCost, rank } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import { recordCostReport, resetTracking } from './costs.js';
 import type { Game } from './game.js';
@@ -80,7 +81,7 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
 
   // 維持費
   let cost = Math.trunc(dt.costtoday);
-  const showcaseCost = CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0;
+  const showcaseCost = shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0);
   cost += showcaseCost;
   // 引く額の明細を残す (原作にない追加。合計は cost と同じ)
   recordCostReport(dt, at, showcaseCost, taxtoday);
@@ -117,8 +118,8 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   // 熟練度の自然減少
   for (const key of Object.keys(dt.exp)) {
     const k = Number(key);
-    if (cfg.expDownRate) dt.exp[k] -= Math.trunc((dt.exp[k] * cfg.expDownRate) / 1000);
-    dt.exp[k] -= cfg.expDownPoint;
+    const loss = Math.trunc((dt.exp[k] * cfg.expDownRate) / 1000) + cfg.expDownPoint;
+    dt.exp[k] -= loss * (100 - 10 * rank(dt, 'bed')) / 100;
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
 }
@@ -129,7 +130,7 @@ export function periodCharge(g: Game, dt: Shop): number {
   const cfg = g.config;
   // ギルド無所属ペナルティ (設定があるときだけ。settleShop と同じく今期の売上から)
   const guild = dt.guild === '' && cfg.guildUnattachPenalty ? Math.trunc((dt.saletoday * cfg.guildUnattachPenalty) / 1000) : 0;
-  return Math.trunc(dt.costtoday) + (CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) + taxtoday + guild;
+  return Math.trunc(dt.costtoday) + (shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0)) + taxtoday + guild;
 }
 
 type Prize = [string, [number, number][]];
@@ -145,7 +146,7 @@ function updateResetBefore(g: Game): void {
   const gift = (c: number): Prize => ['ギフト券', [[n('ギフト券'), c]]];
   const top123: Prize[][] = [
     [gift(5), gift(4), gift(3), gift(2), gift(1), ['ロボット', [[n('店番ロボット'), 1]]], ...celebrate],
-    [gift(3), gift(3), gift(2), gift(2), gift(1), ['タイムシガレット', [[n('タイムシガレット'), 16]]], ...celebrate], // 1.0.0: 2位の禁断の書 (15万円) をシガレット16本 (8時間) に
+    [gift(3), gift(3), gift(2), gift(2), gift(1), ['タイムシガレット（ココア味）', [[n('タイムシガレット（ココア味）'), 16]]], ...celebrate], // 1.0.0: 2位の禁断の書 (15万円) をシガレット16本 (8時間) に
     [gift(2), gift(2), gift(2), gift(1), gift(1), ['広告パック', [[n('広告パック'), 1]]], ...celebrate],
     [
       gift(2), gift(1), gift(1),

@@ -3,6 +3,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { rank } from '../home/fixed.js';
 import { EVENTS } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { addItemCost, startTracking } from './costs.js';
@@ -55,6 +56,13 @@ export function turnProc(g: Game): void {
     let dtranksum = 0;
     const temprank = new Map<number, number>();
     for (const dt of g.shops) {
+      const bed = rank(dt,'bed');
+      if (bed) {
+        const end = temptimenow + timespan;
+        const start = Math.min(end, Math.max(temptimenow, Number(dt.user._housing_bed_since || 0)));
+        const bonus = Math.floor(end * bed / 100) - Math.floor(start * bed / 100);
+        dt.time = Math.max(end - cfg.maxStockTime, dt.time - bonus);
+      }
       // 専門店判定: 棚の商品がすべて同じ分類なら人気+10%扱い
       let group = -1;
       for (let i = 0; i < dt.showcasecount; i++) {

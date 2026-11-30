@@ -2,10 +2,11 @@
 // 同じ内容を JSON でも返せるよう、まずデータ (オブジェクト) を作り、テキストはそこから作る。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { shelfCost } from '../home/fixed.js';
 import { restInfo } from '../engine/rest.js';
 import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, itemNote, itemVisibility, itemVisibilityVersion, makesHiddenItem } from '../data/catalog.js';
 import { APP_VERSION } from '../updates.js';
-import { TAX_FREE_MONEYSTOCK, type Game } from '../engine/game.js';
+import type { Game } from '../engine/game.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
 import { shownPeople, type Shop } from '../engine/types.js';
@@ -82,7 +83,7 @@ export interface DigestInput {
  * 両方に当たるときは前者だけ出す。
  */
 export function couponWarning(g: Game, dt: Shop): string | null {
-  const max = g.config.couponTime;
+  const max = g.couponMax(dt);
   if (max <= 0) return null;
   const left = g.couponTime(dt);
   if (left <= 0) return null;
@@ -95,7 +96,7 @@ export function couponWarning(g: Game, dt: Shop): string | null {
 
 /** 入金庫に税が掛かりそうなときの注意 (0.6.0)。税の掛からない上限の9割から出す */
 export function taxWarning(g: Game, dt: Shop): string | null {
-  const line = TAX_FREE_MONEYSTOCK;
+  const line = g.taxFreeLimit(dt);
   if (dt.moneystock < line * 0.9) return null;
   const [tax, rate] = g.taxToday(dt);
   if (tax > 0) return `入金庫が${line}を超えていて、このままだと決算で税${tax} (超えた分の${rate}%) が掛かります。仕入れに使う分は決算の前に資金へ移すと税が減ります`;
@@ -320,12 +321,12 @@ export function meData(g: Game, dt: Shop) {
     time: g.stockTime(dt),
     time_max: g.config.maxStockTime,
     coupon: g.couponTime(dt),
-    coupon_max: g.config.couponTime,
+    coupon_max: g.couponMax(dt),
     coupon_first: g.couponFirst(dt),
     coupon_reset: g.nextCouponTime(),
     sale: { today: dt.saletoday, yesterday: dt.saleyesterday },
     pay: { today: dt.paytoday, yesterday: dt.payyesterday },
-    cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0 },
+    cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) },
     tax: { sale_rate: g.userTaxRate(dt), stock_tax: tax, stock_tax_rate: taxrate },
     next_period: g.nextPeriodTime(),
     comment: dt.comment,

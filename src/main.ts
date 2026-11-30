@@ -127,7 +127,8 @@ if (cmd === 'set-invite') {
   }
   const store = new Store(dbPath);
   // 品を足していない修正版 (1.4.1 など) でも、品を足したいちばん新しい版の初期投入を一度だけ行う
-  const latest = UPDATES.find((u) => u.new_items?.length) ?? UPDATES[0];
+  const seededByMarket = (no: number) => BASE_ITEMS[no].plus > 0 || (BASE_ITEMS[no].seedmarket ?? 0) > 0;
+  const latest = UPDATES.find(u => u.new_items?.some(it => seededByMarket(it.item))) ?? UPDATES[0];
   const seedVersion = latest.version;
   const key = 'market_seeded:' + seedVersion;
   if (store.getSetting(key)) {
@@ -138,7 +139,7 @@ if (cmd === 'set-invite') {
   const now = Math.floor(Date.now() / 1000);
   const world = store.loadWorld(now);
   const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
-  const targets = (latest.new_items ?? []).map((it) => it.item).filter((no) => BASE_ITEMS[no].plus > 0 || (BASE_ITEMS[no].seedmarket ?? 0) > 0);
+  const targets = (latest.new_items ?? []).map(it => it.item).filter(seededByMarket);
   if (!targets.length) {
     console.log(`v${seedVersion} では市場の初期投入対象がありません`);
     store.close();

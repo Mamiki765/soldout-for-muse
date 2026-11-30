@@ -758,7 +758,7 @@ export class App {
       } catch {
         throw new HttpError(404, 'そんなアイテムはないです。');
       }
-      const no = v.findItem(LEGACY_BOOK_NAMES.get(key) ?? key);
+      const no = v.findItem(LEGACY_ITEM_NAMES.get(key) ?? key);
       if (no === undefined) throw new HttpError(404, 'そんなアイテムはないです。');
       if (itemVisibility(no) === 'teaser') {
         const t = v.teaserData(no);
@@ -912,7 +912,7 @@ export class App {
           return { status: 200, text: JSON.stringify(d) + '\n', json: d };
         }
         case '/home': {
-          const d = this.home.data(this.owners.ownerOf(dt.id));
+          const d = this.home.data(this.owners.ownerOf(dt.id), this.clock());
           return { status: 200, text: homeText(d), json: d };
         }
         case '/profile': {
@@ -973,7 +973,7 @@ export class App {
       if (/^\/home\/som\d{4,}$/.test(p)) {
         const ow = this.store.ownerBySom(p.slice('/home/'.length));
         if (!ow) throw new HttpError(404, 'その som の店主はいません');
-        const d = this.home.data(ow);
+        const d = this.home.data(ow, this.clock());
         return { status: 200, text: homeText(d), json: d };
       }
       if (p.startsWith('/owners/')) {
@@ -1000,10 +1000,15 @@ export class App {
       return this.profilePost(shopId, p, body, req);
     }
 
-    // 部屋の立ち位置・立ち絵の選択 (2.0.0-alpha)。街の時間は進めない (world に触らない)
+    // 家具の配置・強化と、立ち位置・立ち絵の選択。
     if (method === 'POST' && p === '/home') {
       const body = await this.body(req, 4 * 1024);
-      const r = this.home.update(this.owners.ownerOf(shopId), body, this.clock());
+      const owner = this.owners.ownerOf(shopId);
+      const editFurniture = () => {
+        const { g } = this.game();
+        return this.home.editFurniture(owner,this.me(g,shopId),body,g,write => this.persist(g.newLogs,g.now,write));
+      };
+      const r = body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture();
       if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
       if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。読み直してからもう一度\n`, json: { ok: false, error: 'rev が違います', room: r.room } };
       return { status: 200, text: 'OK 部屋を直しました\n' + homeText(r.room), json: { ok: true, room: r.room } };
@@ -1316,7 +1321,7 @@ export class App {
           const name = a.use.trim();
           // 本執筆キットの使い方を旧表記で保存していた Muse も実行できるようにする。
           const useName = itemno === 10
-            ? name.replace(/^(.+)を執筆する$/u, (_, title: string) => (LEGACY_BOOK_NAMES.get(title) ?? title) + 'を執筆する')
+            ? name.replace(/^(.+)を執筆する$/u, (_, title: string) => (LEGACY_ITEM_NAMES.get(title) ?? title) + 'を執筆する')
             : name;
           const found = loadUses(g, itemno).find((x) => x.name === useName);
           if (!found) throw new GameError(`使い方「${name}」はありません。GET /api/v1/items/${itemno} の「使い方」を見てください`);
@@ -2262,14 +2267,15 @@ function isYes(x: unknown): boolean {
 }
 
 /** API の入力で受け付ける旧商品名。商品一覧には正式名だけを出す。 */
-const LEGACY_BOOK_NAMES = new Map([
+const LEGACY_ITEM_NAMES = new Map([
+  ['タイムシガレット', 'タイムシガレット（ココア味）'],
   ['『調香の手引き』', '調香の手引き'],
   ['『乳菓のレシピ』', '乳菓のレシピ'],
 ]);
 
 /** 商品名 (または商品コード) から品番 */
 function itemByName(name: string): number {
-  const canonicalName = LEGACY_BOOK_NAMES.get(name) ?? name;
+  const canonicalName = LEGACY_ITEM_NAMES.get(name) ?? name;
   for (let no = 1; no <= MAX_ITEM; no++) {
     const it = BASE_ITEMS[no];
     if (it && (it.name === canonicalName || it.code === name) && isPublicItem(no)) return no;
@@ -2321,6 +2327,9 @@ function homeText(d: ReturnType<HomeService['data']>): string {
     who(d.chara, '店主'),
     d.partner ? who(d.partner, `相棒${d.partner.name ? ' ' + d.partner.name : ''}`) : '相棒: なし',
     `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
+    `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
+    `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
+    `家具一覧・材料・枠は JSON、遊び方は ${d.kit.furniture_guide}`,
     `rev ${d.rev}`,
   ].join('\n') + '\n';
 }

@@ -3,6 +3,7 @@
 // 原作 turn.cgi / period.cgi のまま。ここでは同じ値を品物ごとに分けて覚えておき、決算で引いた額の明細を残すだけ。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { shelfCost } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from './game.js';
 import type { CostReport, Shop } from './types.js';
@@ -130,7 +131,7 @@ export function costReportData(g: Game, dt: Shop, ago: number) {
   if (ago === 0) {
     // 今期ここまで (まだ引かれていない。決算の時点で引く額はこの先も増える)
     const { items, lines, untracked, adjust } = itemCostLines(dt);
-    const showcase = CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0;
+    const showcase = shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0);
     return costView(g, {
       kind: 'current' as const,
       at: g.world.lasttime,

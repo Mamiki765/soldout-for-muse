@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SOLD OUT ミューズ街 — お店のスペース</title>
 <!--
-  SOLD OUT ミューズ街 キット 2.0.0-alpha — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
+  SOLD OUT ミューズ街 キット 2.0.0-beta — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
   Muse のスペースにするとき: 通信は下の api() 1か所だけ。Muse 自身の接続 (トークンを持ったつなぎ方) に差し替えれば、
   読むのも登録するのもそのまま動きます。トークンはページに書かないでください。
   ふつうのブラウザーで試すとき: 右上の「設定」にサーバーの URL と店の合鍵 (vk_… 読むだけ) を入れる。
@@ -94,11 +94,16 @@ input[type=text], input[type=password], input[type=url], textarea, select { widt
 dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); max-width: min(720px, calc(100vw - 32px)); width: 100%; padding: 16px; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .hidden { display: none !important; }
-/* 私室 (2.0.0-alpha): 背景の上にドット絵を % で重ねる。拡大は最近傍 (pixelated) */
-.home { position: relative; isolation: isolate; width: 100%; max-width: 1440px; background: #120d16; border-radius: 8px; overflow: hidden; }
-.home img { position: absolute; height: auto; image-rendering: pixelated; }
-.home img.bg { left: 0; top: 0; width: 100%; }
+/* 私室はすべて同じ論理ピクセル。表示は 1× または 2×。 */
+.home-scroll { max-width: 100%; overflow-x: auto; container-type: inline-size; }
+.home { position: relative; isolation: isolate; width: 720px; height: 405px; background: #120d16; overflow: hidden; }
+@container (min-width: 1440px) { .home { zoom: 2; } }
+.home img { position: absolute; max-width: none; image-rendering: pixelated; }
+.home img.bg { left: 0; top: 0; z-index: 0; }
 .home .spot { position: absolute; transform: translate(-50%, -50%); z-index: 9999; border: 2px solid var(--accent); background: rgba(255,255,255,.75); color: #2b2118; border-radius: 50%; width: 28px; height: 28px; font: bold 13px/24px var(--font); text-align: center; cursor: pointer; padding: 0; }
+.home .decor-spot { background: #decddd; border-color: #8b5d88; cursor: default; }
+.home-controls details { margin: 6px 0; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.home-controls form { margin-block: 6px; }
 .home .spot.on { background: var(--accent); color: var(--accent-ink); }
 .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; z-index: 20; }
 </style>
@@ -229,7 +234,7 @@ async function api(path, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `${r.status}`), {status:r.status});
   return j;
 }
 
@@ -242,23 +247,40 @@ function avatar(file, som, name, size = '') {
   return `<span class="av ${size}" style="background:hsl(${h} 45% 48%)">${esc([...(name || '?')][0])}</span>`;
 }
 
-// ---- 私室 (2.0.0-alpha) ----
-// GET /api/v1/home の JSON だけで描ける。x・y は背景の上の足もと、feet は絵の中の足もと。y の小さい順に重ねると前後が合う
-let homeEdit = false;
+// ---- 私室 ----
+let homeEdit = '';
+let shownHome;
+let homeBusy = false;
 function homeScene(h) {
-  const [W, H] = h.bg.size;
-  const pc = (v, of) => (v / of * 100).toFixed(3) + '%';
-  const sprite = (c, alt) => `<img src="${esc(c.url)}" alt="${esc(alt)}" style="left:${pc(c.x - c.feet[0], W)};top:${pc(c.y - c.feet[1], H)};width:${pc(c.size[0], W)};z-index:${c.y}">`;
-  const people = [sprite(h.chara, h.owner_name), h.partner ? sprite(h.partner, h.partner.name || '相棒') : ''].join('');
-  const spots = homeEdit ? h.spots.map((s) => `<button class="spot${s.no === h.chara.spot ? ' on' : ''}" data-spot="${s.no}" title="店主をここへ" style="left:${pc(s.x, W)};top:${pc(s.y, H)}">${s.no}</button>`).join('') : '';
-  return `<div class="home" style="aspect-ratio:${W}/${H}"><img class="bg" src="${esc(h.bg.url)}" alt="部屋">${people}${spots}</div>`;
+  const [w,hg] = h.bg.size;
+  const position = (x,y) => `left:${x}px;top:${y}px`;
+  const sprite = (c,alt) => `<img src="${esc(c.url)}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" style="${position(c.x-c.feet[0],c.y-c.feet[1])};z-index:${c.depth ?? c.y}">`;
+  const people = sprite(h.chara,h.owner_name) + (h.partner ? sprite(h.partner,h.partner.name || '相棒') : '');
+  const furniture = (h.decor?.layers ?? []).map(c => sprite(c,c.name)).join('');
+  let spots = '';
+  if (homeEdit === 'chara') {
+    spots = h.spots.map(s => `<button class="spot${s.no === h.chara.spot ? ' on' : ''}" data-spot="${s.no}" title="店主をここへ" style="${position(s.x,s.y)}">${s.no}</button>`).join('');
+  } else if (homeEdit === 'decor' && h.decor) {
+    spots = h.decor.slots.filter(s => !h.decor.owned.some(o => o.slot === s.no)).map(s =>
+      `<span class="spot decor-spot" title="${esc(s.name)}" style="${position(s.x,s.y)}">${s.no}</span>`).join('');
+  }
+  return `<div class="home-scroll"><div class="home" style="width:${w}px;height:${hg}px"><img class="bg" src="${esc(h.bg.url)}" alt="部屋" width="${w}" height="${hg}">${furniture}${people}${spots}</div></div>`;
 }
 const CHARA_LABEL = { own: '自分のドット絵', seed: '集合絵のドット', default: 'Jolly (既定)' };
 const PARTNER_LABEL = { own: '自分の相棒', seed: '集合絵の相棒', none: '出さない' };
 async function homeSave(body) {
   canWrite();
-  const r = await api('/home', { method: 'POST', body });
-  $('[data-view="home"]').innerHTML = homeView(r.room);
+  if (homeBusy) return;
+  homeBusy = true;
+  try {
+    const r = await api('/home', {method:'POST', body:{...body,if_rev:shownHome.rev}});
+    $('[data-view="home"]').innerHTML = homeView(r.room);
+  } catch (e) {
+    if (e.status === 409) await show('home');
+    throw e;
+  } finally {
+    homeBusy = false;
+  }
 }
 
 // ---- 画面 ----
@@ -400,16 +422,54 @@ function townCards() {
   }).join('');
 }
 
+function decorControls(d, write) {
+  if (!d) return '';
+  const list = d.catalog.map(f => {
+    const own = d.owned.find(i => i.design === f.id);
+    if (!own) {
+      const recipe = f.materials.map(m => `${esc(m.name)} ×${m.count}`).join('、');
+      return `<details><summary>${esc(f.name)}</summary><p>${recipe} ／ ${hm(f.seconds)}</p>
+        ${write ? `<button class="btn" data-home-craft="${esc(f.id)}" ${d.work ? 'disabled' : ''}>相棒に頼む</button>` : ''}</details>`;
+    }
+    if (own.ready_at > d.now) return `<p>${esc(f.name)}を製作中。完成 ${when(own.ready_at)}</p>`;
+    const options = d.slots.filter(s => f.fits.includes(s.no) && !d.owned.some(i => i.slot === s.no && i.design !== f.id))
+      .map(s => `<option value="${s.no}" ${own.slot === s.no ? 'selected' : ''}>${s.no}　${esc(s.name)}</option>`).join('');
+    const location = d.slots.find(s => s.no === own.slot);
+    return `<details><summary>${esc(f.name)} <small>${location ? esc(location.name) : '収納中'}</small></summary>
+      ${write ? `<form class="row" data-home-place="${esc(f.id)}"><label>置き場所 <select name="slot"><option value="">収納</option>${options}</select></label>
+        ${f.across_url ? `<label>向き <select name="direction"><option value="along">右下がり</option>
+        <option value="across" ${own.direction === 'across' ? 'selected' : ''}>右上がり</option></select></label>` : ''}
+        <button class="btn">配置を保存</button></form>` : ''}</details>`;
+  }).join('');
+  return `<section class="home-controls"><h3>飾り家具</h3><p class="muted">家具カタログ1と材料があれば、相棒に1件ずつ頼めます。</p>${list}</section>`;
+}
+function fixedControls(fixed, write) {
+  if (!fixed) return '';
+  return `<section class="home-controls"><h3>固定家具</h3>${fixed.map(f => {
+    const options = f.accepts.map(m => `<option value="${m.item}">${esc(m.name)}　1個 ${yen(m.value)}／最大${m.limit}個</option>`).join('');
+    return `<details><summary>${esc(f.name)} Rank ${f.rank} · ${esc(f.now)}</summary>${f.next ? `
+      <p>次の効果　${esc(f.next)}<br>家財 ${yen(f.progress)} / ${yen(f.target)}、工賃 ${yen(f.fee)}</p>
+      ${write && options ? `<form class="row" data-home-contribute="${esc(f.id)}"><label>家財 <select name="item">${options}</select></label>
+        <label>個数 <input type="number" name="count" value="1" min="1" required></label><button class="btn">納める</button></form>` : ''}
+      ${write && !options ? `<button class="btn" data-home-upgrade="${esc(f.id)}" data-rank="${f.rank+1}">強化する</button>` : ''}` : ''}</details>`;
+  }).join('')}</section>`;
+}
 function homeView(h) {
+  shownHome = h;
+  const write = CONNECTED;
   const opt = (list, labels, cur) => list.map((k) => `<option value="${k}"${k === cur ? ' selected' : ''}>${labels[k]}</option>`).join('');
-  return `<div class="panel"><h2>${esc(h.owner_name)} の私室 <small class="muted">試作 · 家具はまだ飾れません</small></h2>
+  return `<div class="panel"><h2>${esc(h.owner_name)} の私室</h2>
     ${homeScene(h)}
-    <div class="row" style="margin-top:8px">
+    ${write ? `<div class="row" style="margin-top:8px">
       <label>店主 <select id="home-chara">${opt(h.choices.chara, CHARA_LABEL, h.chara.kind)}</select></label>
       ${h.choices.partner.length > 1 ? `<label>相棒 <select id="home-partner">${opt(h.choices.partner, PARTNER_LABEL, h.partner ? h.partner.kind : 'none')}</select></label>` : ''}
-      <button class="btn ghost" id="home-edit">${homeEdit ? '番号を隠す' : '立ち位置を変える'}</button>
-    </div>
-    <p class="muted">${h.chara.kind === 'default' ? 'ドット絵がまだないので Muse の既定の絵 (Jolly) が立っています。' : ''}ドット絵の作り方: <a href="${esc(h.kit.guide)}" target="_blank" rel="noopener">HOUSING-SPRITE.md</a></p></div>`;
+      <button class="btn ghost" data-home-mode="chara">${homeEdit === 'chara' ? '立ち位置を隠す' : '立ち位置を変える'}</button>
+      ${h.decor ? `<button class="btn ghost" data-home-mode="decor">${homeEdit === 'decor' ? '空き枠を隠す' : '空き枠を見る'}</button>` : ''}
+    </div>` : ''}
+    ${decorControls(h.decor,write)}
+    ${fixedControls(h.fixed,write)}
+    <p><a href="${esc(h.kit.guide)}" target="_blank" rel="noopener">立ち絵の作り方</a>
+    ${h.kit.furniture_guide ? ` · <a href="${esc(h.kit.furniture_guide)}" target="_blank" rel="noopener">家具の遊び方</a>` : ''}</p></div>`;
 }
 
 let current = 'room';
@@ -429,15 +489,39 @@ async function show(tab) {
   }
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
-// 私室の操作 (書き込みは Muse の接続のときだけ。合鍵では見るだけ)
-$('[data-view="home"]').addEventListener('click', (ev) => {
-  if (ev.target.id === 'home-edit') { homeEdit = !homeEdit; show('home'); return; }
-  const b = ev.target.closest('.spot');
-  if (b) homeSave({ chara_spot: Number(b.dataset.spot) }).catch((e) => toast(e.message));
+// 私室の書き込みは Muse の接続で使う。
+const homePanel = $('[data-view="home"]');
+function sendHome(body) {
+  homeSave(body).catch(e => toast(e.message));
+}
+homePanel.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b || !shownHome) return;
+  if (b.dataset.homeMode) {
+    homeEdit = homeEdit === b.dataset.homeMode ? '' : b.dataset.homeMode;
+    homePanel.innerHTML = homeView(shownHome);
+  }
+  if (b.dataset.spot) sendHome({chara_spot:Number(b.dataset.spot)});
+  if (b.dataset.homeCraft) sendHome({action:'craft',id:b.dataset.homeCraft});
+  if (b.dataset.homeUpgrade) sendHome({action:'upgrade',id:b.dataset.homeUpgrade,rank:Number(b.dataset.rank)});
 });
-$('[data-view="home"]').addEventListener('change', (ev) => {
-  if (ev.target.id === 'home-chara') homeSave({ chara_pick: ev.target.value }).catch((e) => toast(e.message));
-  if (ev.target.id === 'home-partner') homeSave({ partner_pick: ev.target.value }).catch((e) => toast(e.message));
+homePanel.addEventListener('submit', ev => {
+  ev.preventDefault();
+  const form = ev.target;
+  const values = new FormData(form);
+  if (form.dataset.homePlace) {
+    const slot = values.get('slot');
+    const direction = values.get('direction');
+    sendHome({action:'place',id:form.dataset.homePlace,slot:slot ? Number(slot) : null,
+      ...(direction ? {direction} : {})});
+  }
+  if (form.dataset.homeContribute) {
+    sendHome({action:'contribute',id:form.dataset.homeContribute,item:Number(values.get('item')),count:Number(values.get('count'))});
+  }
+});
+homePanel.addEventListener('change', ev => {
+  if (ev.target.id === 'home-chara') sendHome({chara_pick:ev.target.value});
+  if (ev.target.id === 'home-partner') sendHome({partner_pick:ev.target.value});
 });
 $('#reload').addEventListener('click', () => show(current));
 

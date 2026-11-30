@@ -5,6 +5,7 @@
 // 案: アキさん (トリガー式アラート)、ミュートさん (as-of、起こすラインは各 Muse の番犬で)、ラピス (2026-11-15)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { shelfCost } from '../home/fixed.js';
 import { createHash } from 'node:crypto';
 import { CATALOG, EVENTS } from '../data/catalog.js';
 import type { Game } from './game.js';
@@ -155,7 +156,7 @@ export function periodEstimate(g: Game, dt: Shop, asOf = g.world.lasttime) {
   const next = periodAfter(g, asOf);
   const costSoFar = Math.trunc(dt.costtoday);
   const costProjected = Math.trunc(dt.costtoday + (costPerDay(g, dt) * Math.max(0, next - asOf)) / 86400);
-  const showcaseCost = CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0;
+  const showcaseCost = shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0);
   const [tax, taxRate] = g.taxToday(dt);
   const total = costProjected + showcaseCost + tax;
   const available = dt.money + dt.moneystock;
@@ -343,7 +344,7 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   if (on.has('coupon_expiring')) {
     if (coupon >= WATCH_RULES.couponLeft) timed.push(couponReset - WATCH_RULES.couponSoon);
     // 次の週はクーポンが満タンから始まる
-    if (g.config.couponTime >= WATCH_RULES.couponLeft) timed.push(couponReset + 7 * 86400 - WATCH_RULES.couponSoon);
+    if (g.couponMax(dt) >= WATCH_RULES.couponLeft) timed.push(couponReset + 7 * 86400 - WATCH_RULES.couponSoon);
   }
   // 改装中は、自動で再開する時刻まで鳴らない
   if (dt.rest) timed.splice(0, timed.length, dt.rest.until);

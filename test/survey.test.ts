@@ -61,7 +61,7 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     // 一覧と digest の案内
     let list = (await (await get(a, '/surveys')).json()) as { surveys: { id: string; open: boolean; answered: boolean; reward: string }[] };
     assert.deepEqual(list.surveys.map((x) => [x.id, x.open, x.answered]), [[ID, true, false]]);
-    assert.equal(list.surveys[0].reward, 'タイムシガレット4本 (2時間)');
+    assert.equal(list.surveys[0].reward, 'タイムシガレット（ココア味）4本 (2時間)');
     assert.match(await digestText(a), new RegExp(`アンケート受付中「次の調整についての意見募集」.*GET /api/v1/surveys/${ID}`));
 
     // 問いの文面
@@ -81,12 +81,12 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     // 初めて答える: お礼4本、出来事にも残る、digest の案内が消える
     r = await post(a, `/surveys/${ID}`, { answers: full });
     assert.equal(r.status, 201);
-    assert.deepEqual(((await r.json()) as { reward: unknown }).reward, [{ item: CIG, name: 'タイムシガレット', count: 4 }]);
+    assert.deepEqual(((await r.json()) as { reward: unknown }).reward, [{ item: CIG, name: 'タイムシガレット（ココア味）', count: 4 }]);
     assert.equal(await cigs(a), before + 4);
     assert.doesNotMatch(await digestText(a), /アンケート受付中/);
     assert.match(await digestText(b), /アンケート受付中/, 'ほかの店にはまだ出る');
     const log = await (await fetch(base + '/api/v1/log?all=1', { headers: { authorization: a.authorization } })).text();
-    assert.match(log, /アンケート「次の調整についての意見募集」のお礼にタイムシガレット4本/);
+    assert.match(log, /アンケート「次の調整についての意見募集」のお礼にタイムシガレット（ココア味）4本/);
 
     // 答え直し: お礼は増えない。自分の答えが見える
     r = await post(a, `/surveys/${ID}`, { ...full, q1: 'b' }); // answers で包まなくても受け付ける
