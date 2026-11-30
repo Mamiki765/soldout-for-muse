@@ -18,7 +18,7 @@ import { wearStep } from '../src/engine/scripts.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newWorld } from '../src/engine/types.js';
 import { itemUseTime, loadUses, useItemAction } from '../src/engine/use.js';
-import { FIXED, shelfTime, type Ranks } from '../src/home/fixed.js';
+import { FIXED, HOUSING_OPEN, shelfTime, type Ranks } from '../src/home/fixed.js';
 import { newerVersion } from '../src/updates.js';
 
 /** 形だけ正しい webp (VP8L の頭だけ。検品は頭しか見ない) */
@@ -352,9 +352,25 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     assert.equal(saved.housingRanks?.coffer,1);
     assert.equal(saved.item[item-1],0);
     assert.equal(up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id).rank,1);
-    t.store.putHomeFixed('som0001','books',2,0);
-    const after = (await read()).fixed.find((f: {id:string}) => f.id === 'books');
-    assert.deepEqual(after.accepts.map((m: {item:number;limit:number}) => [m.item,m.limit]),[[145,2]]);
+    // いま上げられる上限 (2.0.0-beta はランク2、リカさん 11/30) に届いたら、家財も強化も受け付けない
+    t.store.putHomeFixed('som0001','books',HOUSING_OPEN.rank,0);
+    const locked = await read();
+    const lockedBooks = locked.fixed.find((f: {id:string}) => f.id === 'books');
+    assert.equal(lockedBooks.max_rank,HOUSING_OPEN.rank);
+    assert.deepEqual(lockedBooks.accepts,[]);
+    dt.item[10-1] = 5;
+    assert.equal((await edit({action:'contribute',id:'books',item:10,count:1},locked.rev)).status,409);
+    assert.equal((await edit({action:'upgrade',id:'books',rank:HOUSING_OPEN.rank+1},locked.rev)).status,409);
+    // 上限を外すと、書架の上のランクはカタログから納める
+    const open = HOUSING_OPEN.rank;
+    HOUSING_OPEN.rank = 5;
+    try {
+      t.store.putHomeFixed('som0001','books',2,0);
+      const after = (await read()).fixed.find((f: {id:string}) => f.id === 'books');
+      assert.deepEqual(after.accepts.map((m: {item:number}) => m.item),[145]);
+    } finally {
+      HOUSING_OPEN.rank = open;
+    }
   } finally {
     t.done();
   }
@@ -381,6 +397,10 @@ test('固定家具はゲームの課税、決算、取引、製作や持ち時�
   assert.equal(g.taxToday(own)[0],0);
   assert.ok(g.taxToday(other)[0] > 0);
   assert.ok(g.couponMax(own) > g.couponMax({...own,housingRanks:{...maxRanks,armor:0}}),'鏡台は全家具の最低ランク');
+  const vanityOnly = (r: Ranks) => g.couponMax({...other,housingRanks:r});
+  assert.ok(vanityOnly({vanity:1}) > vanityOnly({}),'鏡台を上げていれば、一番低いのが0でも少し効く');
+  assert.ok(vanityOnly({vanity:1}) < vanityOnly(Object.fromEntries(FIXED.map(f => [f.id,1]))),'0のときは1より小さい');
+  assert.equal(vanityOnly({larder:0,armor:3}),vanityOnly({}),'鏡台が0なら効かない');
   assert.ok(g.couponMax(own) > g.couponMax(other),'食料棚と鏡台でクーポンが増える');
   const steel = BASE_ITEMS[5];
   enterShop(g,other,false);

@@ -3,7 +3,7 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, minimumRank, rank, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, HOUSING_OPEN, rank, vanityRank, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
 const catalogItem = 145;
@@ -67,7 +67,7 @@ export function fixedData(store: Store, som: string) {
     if (f.id === 'books' && progress < catalogTarget) allowed = [catalogItem];
     if (f.id === 'hearth' && level < 2) allowed = allowed.filter(no => no < 146);
     const effect = (n: number) => {
-      const effective = f.id === 'vanity' ? minimumRank({...ranks, vanity:n}) : n;
+      const effective = f.id === 'vanity' ? vanityRank({...ranks, vanity:n}) : n;
       const value = Math.round(effective * f.step * 100) / 100;
       let label = f.effect + ' ' + value + f.unit;
       if (f.id === 'hearth') label += '／製作職 ' + (n*4/10) + '%';
@@ -75,8 +75,9 @@ export function fixedData(store: Store, som: string) {
       if (f.id === 'bed') label += '、熟練減少 −' + (10*n) + '%';
       return label;
     };
-    return {id:f.id,name:f.name,job:f.job,rank:level,now:effect(level),next:level<5 ? effect(level+1) : null,
-      progress, target, fee:target / 5, accepts:progress < target ? allowed.map(item => ({
+    const open = level < HOUSING_OPEN.rank;
+    return {id:f.id,name:f.name,job:f.job,rank:level,max_rank:HOUSING_OPEN.rank,now:effect(level),next:level<5 ? effect(level+1) : null,
+      progress, target, fee:target / 5, accepts:open && progress < target ? allowed.map(item => ({
         item,name:BASE_ITEMS[item].name,value:BASE_ITEMS[item].price,
         limit:Math.ceil((currentTarget-progress)/BASE_ITEMS[item].price),
       })) : []};
@@ -132,6 +133,7 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
 export function planUpgrade(store: Store, som: string, body: Record<string,unknown>, shop: Shop, now: number) {
   const f = fixedData(store,som).find(f => f.id === body.id);
   if (!f || !f.next) throw new GameError('強化できる固定家具を指定してください');
+  if (f.rank >= HOUSING_OPEN.rank) throw new GameError(`固定家具はいまランク${HOUSING_OPEN.rank}までです`);
   if (body.action === 'contribute') {
     const material = f.accepts.find(m => m.item === body.item);
     const n = body.count;
