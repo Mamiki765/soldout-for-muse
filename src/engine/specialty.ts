@@ -1,5 +1,5 @@
 // 専門店 (原作 TurnProc の「棚の商品がすべて同じ分類なら人気+10%扱い」)。
-// お客の取り合いの計算 (turn.ts) と、店主に見せる表示 (棚に並べたとき・GET /api/v1/me) を同じ判定にする (2.0.0-alpha.1、目安箱 SOLD OUT #14)。
+// お客の取り合いの計算 (turn.ts) と、店主に見せる表示 (棚に並べたとき・GET /api/v1/me) を同じ判定にする (2.0.0-beta、目安箱 SOLD OUT #14)。
 // 空の棚は判定に入れない (原作の TurnProc どおり)。ランキングの札 (views.ts specialtyType) は原作 inc-html-ranking.cgi どおり空の棚があると出ない。
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from './game.js';

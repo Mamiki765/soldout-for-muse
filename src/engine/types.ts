@@ -7,6 +7,8 @@
  * 原作で未定義(=0)になりうる数値は 0 で持つ。
  */
 export interface Shop {
+  /** SQLiteで保持し、街のJSONからは除く。 */
+  housingRanks?: import('../home/fixed.js').Ranks;
   id: number;
   /** 最後に行動した時刻 (秒) */
   lastlogin: number;

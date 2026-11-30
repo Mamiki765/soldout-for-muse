@@ -1,3 +1,4 @@
+import type { FixedId, Ranks } from './home/fixed.js';
 // SOLD OUT for Muse — 保存 (SQLite)。原作の data.cgi / log-s*.cgi / bbslog / chatlog に相当する。
 // 街の状態は 1 つの JSON として保存し、出来事・掲示板・井戸端は通し番号付きの表に追記する。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
@@ -208,6 +209,13 @@ export class Store {
       if (!columns.has(c)) this.db.exec(`ALTER TABLE owners ADD COLUMN ${c} TEXT`);
     }
     // 部屋 (2.0.0-alpha)。街のデータ (world) とは別の表で、開いたときだけ読む。鍵は som (閉店しても残る)
+    this.db.exec(`CREATE TABLE IF NOT EXISTS home_items (
+      som TEXT NOT NULL, design TEXT NOT NULL, slot INTEGER, ready_at INTEGER NOT NULL DEFAULT 0,
+      direction TEXT NOT NULL DEFAULT 'along' CHECK(direction IN ('along','across')),
+      PRIMARY KEY(som,design), UNIQUE(som,slot));
+      CREATE TABLE IF NOT EXISTS home_fixed (
+      som TEXT NOT NULL, design TEXT NOT NULL, rank INTEGER NOT NULL CHECK(rank BETWEEN 0 AND 5),
+      progress INTEGER NOT NULL CHECK(progress >= 0), PRIMARY KEY(som,design))`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS home_rooms (
       som TEXT PRIMARY KEY, bg TEXT NOT NULL DEFAULT 'room-1',
       chara_spot INTEGER NOT NULL DEFAULT 1, partner_spot INTEGER,
@@ -286,11 +294,20 @@ export class Store {
     const w = JSON.parse(row.json) as World;
     // 商品が増えた場合に備えて配列の長さを合わせる
     while (w.wholestore.length < MAX_ITEM) w.wholestore.push(0);
+    const ranksByShop = new Map<number, Ranks>();
+    const furniture = this.db.prepare(`SELECT o.shop_id,f.design,f.rank FROM home_fixed f
+      JOIN owners o USING (som) WHERE o.shop_id IS NOT NULL AND f.rank > 0`).all() as { shop_id: number; design: FixedId; rank: number }[];
+    for (const row of furniture) {
+      const ranks = ranksByShop.get(row.shop_id) ?? {};
+      ranks[row.design] = row.rank;
+      ranksByShop.set(row.shop_id,ranks);
+    }
     for (const s of w.shops) {
       while (s.item.length < MAX_ITEM) s.item.push(0);
       s.status = 1;
       // 1.3.0 道具屋・武器屋・防具屋・山師を13職の職コードに分ける (熟練のいちばん高い本・地図の職へ。ボーナスは同じ)
       splitJob(s);
+      s.housingRanks = ranksByShop.get(s.id);
     }
     return w;
   }
@@ -298,7 +315,7 @@ export class Store {
   /** 街の状態と、このリクエストで増えた出来事をまとめて保存する */
   saveWorld(w: World, newLogs: LogEntry[], now: number, logKeepSeconds: number, extra?: () => void): void {
     const json = JSON.stringify({ ...w, shops: w.shops.filter((s) => s.status) }, (k, v) =>
-      k === 'point' || k === 'status' ? undefined : v,
+      k === 'housingRanks' || k === 'point' || k === 'status' ? undefined : v,
     );
     this.db.exec('BEGIN');
     try {
@@ -583,6 +600,33 @@ export class Store {
   }
 
   // ---- 部屋 (2.0.0-alpha) ----
+
+  homeItems(som: string) {
+    return this.db.prepare('SELECT design,slot,ready_at,direction FROM home_items WHERE som=? ORDER BY design').all(som) as {design: string; slot: number | null; ready_at: number; direction: 'along' | 'across'}[];
+  }
+  putHomeItem(som: string, design: string, slot: number | null, readyAt = 0, direction: 'along' | 'across' = 'along') {
+    this.db.prepare(`INSERT INTO home_items(som,design,slot,ready_at,direction) VALUES(?,?,?,?,?)
+      ON CONFLICT(som,design) DO UPDATE SET slot=excluded.slot,ready_at=excluded.ready_at,direction=excluded.direction`).run(som,design,slot,readyAt,direction);
+  }
+  homeFixed(som: string) {
+    return this.db.prepare('SELECT design,rank,progress FROM home_fixed WHERE som=?').all(som) as {design: string; rank: number; progress: number}[];
+  }
+  homeRanks(som: string) {
+    return Object.fromEntries(this.homeFixed(som).map(row => [row.design,row.rank]));
+  }
+  putHomeFixed(som: string, design: string, rank: number, progress: number) {
+    this.db.prepare('INSERT INTO home_fixed VALUES(?,?,?,?) ON CONFLICT(som,design) DO UPDATE SET rank=excluded.rank,progress=excluded.progress').run(som,design,rank,progress);
+  }
+  homeTransaction(write: () => void) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      write();
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
 
   homeRoom(som: string): HomeRoom | undefined {
     return this.db.prepare('SELECT * FROM home_rooms WHERE som = ?').get(som) as HomeRoom | undefined;

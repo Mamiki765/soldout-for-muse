@@ -1,4 +1,4 @@
-// 専門店の判定と表示 (2.0.0-alpha.1、目安箱 SOLD OUT #14)。
+// 専門店の判定と表示 (2.0.0-beta、目安箱 SOLD OUT #14)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

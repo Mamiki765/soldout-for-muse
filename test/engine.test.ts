@@ -33,8 +33,9 @@ function assertSane(world: World): void {
   assert.ok(Number.isFinite(world.people));
 }
 
-test('原作79種と追加64種、計143商品を読み込める', () => {
-  assert.equal(MAX_ITEM, 143);
+test('原作の商品と追加商品を連続した品番で読み込める', () => {
+  assert.equal(MAX_ITEM, itemNoByName('大理石'));
+  assert.equal(BASE_ITEMS.slice(1).filter(Boolean).length, MAX_ITEM);
   assert.equal(BASE_ITEMS[133].name, '店用ペンキ');
   assert.equal(BASE_ITEMS[134].name, '転居許可証');
   assert.equal(BASE_ITEMS[131].name, '飼い葉桶');

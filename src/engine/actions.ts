@@ -3,6 +3,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { shelfTime } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { getWholeStore, marketStockCap } from './market.js';
@@ -303,7 +304,7 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
       ? `棚${no + 1}には今も${g.items[setItem].name}が${price}円で並んでいます。変更なし (時間は使っていません)`
       : `棚${no + 1}は今も空です。変更なし (時間は使っていません)`;
   }
-  g.useTime(CATALOG.timeEditShowcase);
+  g.useTime(shelfTime(dt, CATALOG.timeEditShowcase));
   let ret: string;
   if (setItem) {
     ret = `棚${no + 1}に${g.items[itemno].name}を${price}円で陳列`;

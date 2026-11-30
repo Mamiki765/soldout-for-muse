@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "furniture": [
+    {"id":"coffee-table","name":"ローテーブル","mount":"floor","size":[74,37],"feet":[37,37],"materials":[[99,6],[138,4]],"topHeight":26,"topWidth":30,"across":"coffee-table-across.png","seconds":3600},
+    {"id":"side-table","name":"サイドテーブル","mount":"floor","size":[36,31],"feet":[18,31],"materials":[[99,4],[5,2]],"topHeight":24,"topWidth":19,"seconds":3600},
+    {"id":"plant","name":"鉢植え","mount":"surface","size":[31,47],"feet":[15,47],"materials":[[146,10],[105,3]],"seconds":1800},
+    {"id":"table-lamp","name":"卓上ランプ","mount":"tabletop","size":[8,18],"feet":[4,18],"materials":[[118,1],[106,1],[97,1]],"seconds":3600},
+    {"id":"wall-hanging","name":"壁掛け布飾り","mount":"wall","size":[35,51],"feet":[17,51],"materials":[[80,5],[102,1]],"seconds":1800},
+    {"id":"stone-bench","name":"石のベンチ","mount":"floor","size":[52,33],"feet":[26,33],"across":"stone-bench-across.png","materials":[[146,20],[147,2]],"seconds":3600}
+  ],
+  "slots": [
+    {"no":1,"name":"暖炉前","x":400,"y":248,"mount":"floor","width":75},
+    {"no":2,"name":"寝台脇","x":518,"y":270,"mount":"floor","width":38},
+    {"no":3,"name":"帳場の外","x":215,"y":247,"mount":"floor","width":38},
+    {"no":4,"name":"手前の広間","x":386,"y":309,"mount":"floor","width":75},
+    {"no":5,"name":"玄関側","x":146,"y":249,"mount":"floor","width":42},
+    {"no":6,"name":"ソファの右","x":477,"y":288,"mount":"floor","width":42},
+    {"no":7,"name":"窓辺の通路","x":256,"y":253,"mount":"floor","width":42},
+    {"no":8,"name":"寝台の足元側","x":564,"y":285,"mount":"floor","width":42},
+    {"no":9,"name":"寝台の壁","x":617,"y":185,"mount":"wall","width":38},
+    {"no":10,"name":"暖炉右の壁","x":570,"y":172,"mount":"wall","width":38},
+    {"no":11,"name":"帳簿机の左端","x":159,"y":165,"mount":"tabletop","width":16},
+    {"no":12,"name":"鏡台の端","x":252,"y":145,"mount":"tabletop","width":16}
+  ],
+  "supportedSlotOffset": 12
+}

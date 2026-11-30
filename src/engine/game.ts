@@ -4,6 +4,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { couponBonus, doorTime, rank } from '../home/fixed.js';
 import { BASE_ITEMS, CATALOG, EVENTS, MAX_ITEM, type ItemDef } from '../data/catalog.js';
 import type { GameConfig } from '../config.js';
 import type { LogEntry, Shop, World } from './types.js';
@@ -221,7 +222,7 @@ export class Game {
     dt.time -= tm - c;
     if (c > 0 && this.config.couponTime > 0 && week === this.couponWeekStart()) {
       dt.user[COUPON_WEEK] = String(week);
-      dt.user[COUPON_LEFT] = String(Math.min(this.config.couponTime, this.couponTime(dt) + c));
+      dt.user[COUPON_LEFT] = String(Math.min(this.couponMax(dt), this.couponTime(dt) + c));
     }
   }
 
@@ -241,12 +242,17 @@ export class Game {
     return tmp > this.config.maxStockTime ? this.config.maxStockTime : tmp;
   }
 
+  couponMax(dt: Shop): number {
+    return this.config.couponTime > 0 ? this.config.couponTime + couponBonus(dt) : 0;
+  }
+
   /** 今週の時間クーポンの残り (秒)。週が変わっていれば満タン (新しい店も満タンから) */
   couponTime(dt: Shop): number {
-    if (this.config.couponTime <= 0) return 0;
-    if (Number(dt.user[COUPON_WEEK] ?? 0) !== this.couponWeekStart()) return this.config.couponTime;
+    const max = this.couponMax(dt);
+    if (max <= 0) return 0;
+    if (Number(dt.user[COUPON_WEEK] ?? 0) !== this.couponWeekStart()) return max;
     const left = Number(dt.user[COUPON_LEFT] ?? 0);
-    return Number.isFinite(left) && left > 0 ? Math.min(left, this.config.couponTime) : 0;
+    return Number.isFinite(left) && left > 0 ? Math.min(left, max) : 0;
   }
 
   /**
@@ -330,9 +336,13 @@ export class Game {
     this.newTaxes.set(shopId, totals);
   }
 
+  taxFreeLimit(dt: Shop): number {
+    return TAX_FREE_MONEYSTOCK + 200000 * rank(dt,'coffer');
+  }
+
   /** 原作 GetTaxToday: 入金庫の残高にかかる税。[税額, 税率] */
   taxToday(dt: Shop): [number, number] {
-    let tax = dt.moneystock - TAX_FREE_MONEYSTOCK;
+    let tax = dt.moneystock - this.taxFreeLimit(dt);
     let taxrate = 0;
     if (tax < 0) tax = 0;
     if (tax) {
@@ -348,14 +358,14 @@ export class Game {
     if (!itemno) {
       if (!price) return 0;
       const extra = CATALOG.timeSendMoneyPlus ? Math.trunc((CATALOG.timeSendMoney * price) / CATALOG.timeSendMoneyPlus) : 0;
-      return merchantTime(CATALOG.timeSendMoney + extra, dt);
+      return merchantTime(Math.trunc((CATALOG.timeSendMoney + extra) * (100 - 8 * rank(dt,'desk')) / 100), dt);
     }
     if (!itemcount) return 0;
     const std = this.items[itemno].price;
     let mul = 1;
     if (price && std) mul = std / (price / itemcount);
     if ((!price && std) || mul > 20) mul = 20;
-    return merchantTime(Math.trunc(this.timeSendItem * mul), dt);
+    return merchantTime(doorTime(dt,Math.trunc(this.timeSendItem * mul)), dt);
   }
 
   /**
@@ -369,7 +379,9 @@ export class Game {
     let mul = 1;
     if (unitPrice && std) mul = std / unitPrice;
     if ((!unitPrice && std) || mul > 20) mul = 20;
-    return merchantTime(Math.trunc(base * mul), this.dt);
+    const door = doorTime(this.dt, Math.trunc(base * mul));
+    const time = market ? door : Math.trunc(door * (100 - 8 * rank(this.dt,'sofa')) / 100);
+    return merchantTime(time, this.dt);
   }
 
   /**

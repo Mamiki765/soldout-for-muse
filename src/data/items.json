@@ -66,7 +66,7 @@
       "type7" : "杖",
       "type8" : "アクセサリ",
       "type9" : "地図",
-      "version" : "2.0.0-alpha.1"
+      "version" : "2.0.0-beta"
    },
    "errors" : [],
    "events" : [
@@ -3249,6 +3249,56 @@
                "scale" : "往復",
                "time" : 14400,
                "use" : []
+            },
+            {
+               "action" : "採取しに行く",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 10,
+               "exptime" : 5400,
+               "func" : "lostbook",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 18,
+                     "item_no" : 146,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 3,
+                     "item_no" : 147,
+                     "proba" : 500
+                  }
+               ],
+               "info" : "暖炉に使える切り石と大理石を採る。",
+               "jobs" : [
+                  {
+                     "job" : "material",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "石切り場で石材を採る",
+               "needexp" : 200,
+               "ngmsg" : "なにも見つかりませんでした…",
+               "no" : 7,
+               "okmsg" : "石切り場で石材を採る",
+               "params" : [
+                  "50",
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "往復",
+               "time" : 10800,
+               "use" : []
             }
          ],
          "wslimit" : 1.5
@@ -3926,6 +3976,72 @@
                   {
                      "count" : 10,
                      "item_no" : 107,
+                     "proba" : 1000
+                  }
+               ]
+            },
+            {
+               "action" : "書く",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 30,
+               "exptime" : 9720,
+               "func" : null,
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 145,
+                     "proba" : 1000
+                  }
+               ],
+               "info" : "家具カタログ1を1冊書く。",
+               "jobs" : [
+                  {
+                     "job" : "book",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "『家具カタログ1』を執筆する",
+               "needexp" : null,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 10,
+               "okmsg" : "『家具カタログ1』を執筆する",
+               "params" : [
+                  null,
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "冊",
+               "time" : 21600,
+               "use" : [
+                  {
+                     "count" : 2,
+                     "item_no" : 10,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 99,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 5,
+                     "item_no" : 101,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 4,
+                     "item_no" : 102,
                      "proba" : 1000
                   }
                ]
@@ -16371,13 +16487,13 @@
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
-         "info" : "使うと一瞬で時間が経った気持ちになる煙草。未成年・非喫煙者はココアシガレットになります。1本で持ち時間が30分増える (上限48時間まで)。売れない・譲れない",
+         "info" : "『まおーさま』の気まぐれで配られるタバコ型菓子。食べるとｳｫｰﾎｰな気分になり時間が早く流れる気分になる。使用すると持ち時間が1本につき30分回復する。バフ効果の影響を受けない。",
          "limit" : 9999,
          "local_func" : null,
          "local_funcbuy" : null,
          "local_funcsale" : null,
          "local_functurn" : null,
-         "name" : "タイムシガレット",
+         "name" : "タイムシガレット（ココア味）",
          "no" : 132,
          "param" : null,
          "plus" : 0,
@@ -16758,6 +16874,161 @@
          "type" : 10,
          "uses" : [],
          "wslimit" : 1
+      },
+      {
+         "code" : "mint-time-candy",
+         "cost" : 0,
+         "flag" : "smb",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "いいことをすると貰えるタバコ型菓子。食べるとｳｫｰﾎｰな気分になり時間が早く流れる気分になる。使用すると持ち時間が1本につき30分回復する。バフ効果により増える。",
+         "limit" : 999,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "タイムシガレット（ハッカ味）",
+         "no" : 144,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 0,
+         "price" : 1800,
+         "pricebase" : 100,
+         "pricehalf" : 200,
+         "scale" : "本",
+         "sort" : 0,
+         "type" : 10,
+         "uses" : [
+            {
+               "action" : "吸う",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 0,
+               "exptime" : -1800,
+               "func" : null,
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [],
+               "info" : "いいことをすると貰えるタバコ型菓子。食べるとｳｫｰﾎｰな気分になり時間が早く流れる気分になる。使用すると持ち時間が1本につき30分回復する。バフ効果により増える。",
+               "jobs" : [],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "吸う",
+               "needexp" : null,
+               "ngmsg" : null,
+               "no" : 0,
+               "okmsg" : "一瞬で時間が経った気持ちになりました",
+               "params" : [
+                  null,
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "本",
+               "time" : -1800,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 144,
+                     "proba" : 1000
+                  }
+               ]
+            }
+         ],
+         "wslimit" : 0
+      },
+      {
+         "code" : "furniture-catalog",
+         "cost" : 1000,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "相棒に初期の飾り家具6種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。",
+         "limit" : 5,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "家具カタログ1",
+         "no" : 145,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 259200,
+         "price" : 80000,
+         "pricebase" : 0,
+         "pricehalf" : 0,
+         "scale" : "冊",
+         "sort" : 0,
+         "type" : 2,
+         "uses" : [],
+         "wslimit" : 0.2
+      },
+      {
+         "code" : "cut-stone",
+         "cost" : 20,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "石切り場で切り出した石材。暖炉の家財。",
+         "limit" : 999,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "切り石",
+         "no" : 146,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 0,
+         "price" : 800,
+         "pricebase" : 300,
+         "pricehalf" : 800,
+         "scale" : "個",
+         "sort" : 0,
+         "type" : 1,
+         "uses" : [],
+         "wslimit" : 300
+      },
+      {
+         "code" : "marble",
+         "cost" : 20,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "石切り場でまれに採れる縞模様の石材。暖炉の家財。",
+         "limit" : 999,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "大理石",
+         "no" : 147,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 0,
+         "price" : 2400,
+         "pricebase" : 300,
+         "pricehalf" : 800,
+         "scale" : "個",
+         "sort" : 0,
+         "type" : 1,
+         "uses" : [],
+         "wslimit" : 300
       }
    ],
    "source" : "original/soldout/inc/inc-item-data.cgi",

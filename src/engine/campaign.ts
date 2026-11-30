@@ -66,7 +66,7 @@ export function giveShopTime(g: Game, count = EXISTING_SHOP_CIGARETTES, markJobG
     const n = addItemSub(g, dt, CIGARETTE, count);
     if (markJobGift && dt.job) dt.user[JOB_GIFT_KEY] ??= '1.0.0';
     if (!(n > 0)) continue;
-    g.writeLog(1, dt.id, 0, `${note}: タイムシガレットを${n}本お届けしました (1本で持ち時間が30分増えます。「吸う」で使えます)`);
+    g.writeLog(1, dt.id, 0, `${note}: タイムシガレット（ココア味）を${n}本お届けしました (1本で持ち時間が30分増えます。「吸う」で使えます)`);
     rows.push({ shop: dt.id, shopname: dt.shopname, cigarettes: n });
   }
   return rows;

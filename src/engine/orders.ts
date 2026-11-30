@@ -8,6 +8,7 @@
 // 案: 店106「瑠璃のしおり堂」さんより (目安箱 #2, 2026-11)。取引条件はリカさん・ミュートさんより (2026-11)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { doorTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { addMerchantYen } from './merchant.js';
@@ -31,7 +32,7 @@ export const ORDER_RULES = {
   fillsPerDay: 10,
   /** 1セット (1回の deliver) に入れられる募集の数 */
   linesPerSet: 8,
-  /** 納品のお礼 (1.7.0、リカさん案 2026-11-26): 1回の納品 (1セット) が標準価格の合計でこれ以上なら、納品した側にタイムシガレット1本 */
+  /** 納品のお礼 (1.7.0、リカさん案 2026-11-26): 1回の納品 (1セット) が標準価格の合計でこれ以上なら、納品した側にタイムシガレット（ハッカ味）1本 */
   thanksMinStd: 5000,
   /** 納品のお礼をもらえる回数 (1期に)。試験運用 (リカさん 2026-11-26「後から回数制限外せる」) */
   thanksPerPeriod: 2,
@@ -45,7 +46,7 @@ export const ORDER_RULES_LINE =
   `募集は同時に棚の数まで・1期に棚の数×${ORDER_RULES.postsPerShelf}回まで (取り下げても回数は戻らない)、` +
   `標準価格の${ORDER_RULES.warnPercent}%を超える単価は出せるが採算に注意 (納品する側の売却税も上がる)、` +
   `納品は同じ店へ1期1セットまで (その店の募集なら${ORDER_RULES.linesPerSet}種類まで1セットにまとめて届けられる)・応じられるのは全部で1期${ORDER_RULES.fillsPerDay}種類まで、受け取るとき所持上限を超えた分は破棄。` +
-  `1セットが標準価格の合計で${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円ぶん以上なら、納品した側にお礼のタイムシガレット1本 (試験運用、1期${ORDER_RULES.thanksPerPeriod}回まで)。回数は決算で戻る (1期=決算から次の決算まで)。`;
+  `1セットが標準価格の合計で${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円ぶん以上なら、納品した側にお礼のタイムシガレット（ハッカ味）1本 (試験運用、1期${ORDER_RULES.thanksPerPeriod}回まで)。回数は決算で戻る (1期=決算から次の決算まで)。`;
 
 /** 期限切れのときの自動の張り直しの一文。一覧ではきまりの後ろに続ける */
 export const ORDER_RENEW_LINE =
@@ -388,8 +389,8 @@ export function sweepOrders(g: Game, upTo: number = g.now): boolean {
 
 const RENEW_LOOP = 1000;
 
-/** 納品のお礼の品 (タイムシガレット、1本で持ち時間+30分) */
-const THANKS_ITEM = 132;
+/** 納品のお礼の品 (タイムシガレット（ハッカ味）、1本で持ち時間+30分) */
+const THANKS_ITEM = 144;
 
 export interface WantedItem {
   item: number;
@@ -470,7 +471,7 @@ export function thanksLeft(g: Game, dt: Shop): number {
 /** 募集の案内に添える、お礼のおまけの一言 (今期まだもらえるときだけ) */
 export function thanksHint(g: Game, dt: Shop): string {
   const left = thanksLeft(g, dt);
-  return left > 0 ? ` (1セットの標準価格合計が${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円以上で、所持上限に空きがあればタイムシガレット1本。今期あと${left}回)` : '';
+  return left > 0 ? ` (1セットの標準価格合計が${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと${left}回)` : '';
 }
 
 /** 採取・生産から戻ったときの1行 (できた品を欲しがっている募集があるときだけ) */
@@ -527,7 +528,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
     if (o.min && num < o.min && num < o.left) throw new GameError(`募集#${id}: 1回に${Math.min(o.min, o.left)}${item.scale}以上が必要です (残り${o.left}${item.scale}、倉庫の空き${room}${item.scale})`);
 
     // 売り手: 陳列1回ぶんの手間と、棚で売れたのと同じ売却税
-    g.useTime(CATALOG.timeEditShowcase);
+    g.useTime(doorTime(dt, CATALOG.timeEditShowcase));
     const amount = num * o.price;
     stdValue += num * item.price;
     const [, tax] = g.saleTax(o.item, num, amount, g.userTaxRate(dt));
@@ -552,7 +553,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
     if (!o.left) closeOrder(g, o, buyer, '集め終わりました');
   }
   stats.pairs[pair] = 1;
-  // 納品のお礼 (1.7.0): 1セットが標準価格の合計で thanksMinStd 円以上なら、1期 thanksPerPeriod 回までタイムシガレット1本。
+  // 納品のお礼 (1.7.0): 1セットが標準価格の合計で thanksMinStd 円以上なら、1期 thanksPerPeriod 回までタイムシガレット（ハッカ味）1本。
   // 1本だけ投げてお礼をもらう遊び方にならないよう、額は買い手が決める単価ではなく標準価格で数える
   if (stdValue >= ORDER_RULES.thanksMinStd) {
     const thanked = (stats.thanked ??= {});

@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 ASSETS_ROOT="${ASSETS_ROOT:?ASSETS_ROOT (画像の箱のフォルダ) を指定してください}"
-VERSION=2.0.0-alpha
+VERSION=2.0.0-beta
 FONT_BASE=https://raw.githubusercontent.com/google/fonts/main/ofl/shipporiminchob1
 OUT="$ASSETS_ROOT/kit"
 WORK="$(mktemp -d)"
@@ -19,6 +19,10 @@ cp kit/README.md kit/UI-GUIDE.md kit/space-sample.html kit/make_license.py kit/l
 cp kit/frames/* "$WORK/soldout-kit/frames/"
 # アイテムのアイコン (16×16。item-no-品番.png、無い品は item-type分類.png)
 mkdir -p "$WORK/soldout-kit/items" && cp public/images/item-*.png "$WORK/soldout-kit/items/"
+# ハウジングの論理画素と素材、制作ガイド
+mkdir -p "$WORK/soldout-kit/home"
+cp public/home/*.png public/home/*.webp public/home/*.md src/home/layout.json kit/home/*.png "$WORK/soldout-kit/home/"
+cp -R kit/home/fixed "$WORK/soldout-kit/home/"
 # 街の地図 (1.4.0 の見本): 絵と、観戦画面と同じ組み立て・描画のスクリプトと、スペースで描く見本
 mkdir -p "$WORK/soldout-kit/town"
 cp kit/town/README.md kit/town/town-sample.html kit/town/pan-zoom.js kit/town/tileset-v1.js kit/town/tileset-v1.json kit/town/*.png public/town/town-gen.js public/town/tiles.js "$WORK/soldout-kit/town/"

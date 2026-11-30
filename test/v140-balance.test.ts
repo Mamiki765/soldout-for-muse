@@ -128,7 +128,7 @@ test('1.4.0・1.5.0・1.7.0の新しい品のアイコンは16×16のPNG。1.5.0
     const store = new Store(db);
     try {
       const w = store.loadWorld(T0);
-      assert.deepEqual(w.wholestore.slice(138), [0, 0, 0, 1, 1]);
+      assert.deepEqual(w.wholestore.slice(138,143), [0, 0, 0, 1, 1]);
     } finally {
       store.close();
     }

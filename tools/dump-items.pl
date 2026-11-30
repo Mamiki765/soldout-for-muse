@@ -951,12 +951,32 @@ if (!grep { $_ eq '--original' } @ARGV) {
 			$it->{wsmarket} = $cap;
 		}
 		$define{version} = $v1110->{version};
+		open(my $housing_fh, '<:raw', "$FindBin::Bin/v200beta.json") or die $!;
+		my $housing = $as_bytes->(JSON::PP->new->utf8->decode(do { local $/; <$housing_fh> }));
+		close $housing_fh;
+		for my $spec (@{ $housing->{items} }) {
+			die "Duplicate housing item $spec->{no}" if $by_no{$spec->{no}};
+			my $it = $copy->($by_no{$spec->{template}});
+			for my $key (grep { $_ ne 'template' } keys %$spec) { $it->{$key} = $spec->{$key}; }
+			if ($spec->{template} == 132) {
+				$it->{uses}[0]{use}[0]{item_no} = $it->{no};
+				$it->{uses}[0]{info} = $it->{info};
+			}
+			push @items, $it;
+			$by_no{$it->{no}} = $it;
+		}
+		for my $key (keys %{ $housing->{cocoa} }) { $by_no{132}{$key} = $housing->{cocoa}{$key}; }
+		for my $recipe (@{ $housing->{recipes} }) {
+			my $uses = $by_no{$recipe->{book}}{uses};
+			my $u = $copy->($uses->[$recipe->{template}]);
+			$u->{no} = scalar @$uses;
+			@$u{qw(name info okmsg)} = ($recipe->{name}, $recipe->{info}, $recipe->{name});
+			$u->{get} = $lines->($recipe->{get}, 1000);
+			$u->{use} = $lines->($recipe->{use}, 1000) if $recipe->{use};
+			push @$uses, $u;
+		}
+		$define{version} = $housing->{version};
 
-		# 2.0.0-alpha.1 香油・ミノクリームを薬に (tools/v030.json で直した。tools/v200a1.json は版だけ)
-		open(my $v200a1_fh, '<:raw', "$FindBin::Bin/v200a1.json") or die $!;
-		my $v200a1 = JSON::PP->new->utf8->decode(do { local $/; <$v200a1_fh> });
-		close $v200a1_fh;
-		$define{version} = $v200a1->{version};
 	}
 
 	# 熟練の共有: item の使い方は exp_item (転職で熟練が集まる先) の熟練を読み書きする。

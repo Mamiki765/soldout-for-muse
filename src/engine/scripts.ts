@@ -4,6 +4,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { rank, shelfCost } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import type { Game, RtItem } from './game.js';
 import type { Shop } from './types.js';
@@ -78,7 +79,8 @@ export function wearStep(g: Game, dt: Shop, itemno: number, wear: number): boole
   dt.bookwear ??= {};
   const newLife = (): number => BOOK_LIFE_MIN + g.rand(BOOK_LIFE_MAX - BOOK_LIFE_MIN);
   const w = (dt.bookwear[itemno] ??= [0, newLife()]);
-  w[0] += wear;
+  const armor = itemno === 25 || g.items[itemno].functurn ? 0 : rank(dt,'armor');
+  w[0] += wear * (100 - 5 * armor) / 100;
   if (w[0] < w[1]) return false;
   w[0] = Math.max(0, w[0] - w[1]);
   w[1] = newLife();
@@ -265,7 +267,7 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     }
     log(g, 0, dt.id, `陳列棚を${dt.showcasecount}個にしました`);
     log(g, 3, 0, `${dt.shopname}の陳列棚が${dt.showcasecount}個になりました`);
-    return showcaseChangeText(oldcnt, newcnt);
+    return showcaseChangeText(oldcnt, newcnt, dt);
   },
 
   // 禁断の書 悪い噂を流す
@@ -425,9 +427,10 @@ export function showcaseCost(count: number): number {
 }
 
 /** 「棚 5→3: 陳列枠-2、棚の維持費(決算ごと) ￥200000→￥5000」 */
-export function showcaseChangeText(oldcnt: number, newcnt: number): string {
+export function showcaseChangeText(oldcnt: number, newcnt: number, dt?: Shop): string {
   const diff = newcnt - oldcnt;
-  return `棚 ${oldcnt}→${newcnt}: 陳列枠${diff > 0 ? '+' : ''}${diff}、棚の維持費(決算ごと) ￥${showcaseCost(oldcnt)}→￥${showcaseCost(newcnt)}`;
+  const cost = (count: number) => dt ? shelfCost(dt, showcaseCost(count)) : showcaseCost(count);
+  return `棚 ${oldcnt}→${newcnt}: 陳列枠${diff > 0 ? '+' : ''}${diff}、棚の維持費(決算ごと) ￥${cost(oldcnt)}→￥${cost(newcnt)}`;
 }
 
 /**
@@ -465,14 +468,14 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
         if (no) off.push(`棚${i + 1}:${g.items[no].name}`);
       }
       return (
-        `確認: ${showcaseChangeText(oldcnt, newcnt)}` +
+        `確認: ${showcaseChangeText(oldcnt, newcnt, dt)}` +
         (off.length ? ` (外れる: ${off.join(' ')}。在庫は倉庫に残ります)` : '') +
         '。取り壊すなら同じ行動に "confirm":true を付けて送り直してください。キットはなくなり、戻すには費用と時間がかかります (まだ何も変えていません)'
       );
     }
     if (newcnt > oldcnt && !req.confirm) {
       return (
-        `確認: ${showcaseChangeText(oldcnt, newcnt)}、増築費用￥${u.money} 時間${formatHms(u.time)}` +
+        `確認: ${showcaseChangeText(oldcnt, newcnt, dt)}、増築費用￥${u.money} 時間${formatHms(u.time)}` +
         '。棚の維持費は決算ごとにかかり続けます。増築するなら同じ行動に "confirm":true を付けて送り直してください (まだ何も変えていません)'
       );
     }
