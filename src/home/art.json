@@ -10,7 +10,7 @@
   {"id":"telescope","name":"望遠鏡","file":"telescope.png","mount":"floor","size":[62,68],"feet":[31,62]},
   {"id":"alchemy-table","name":"調合台","file":"alchemy-table.png","mount":"floor","size":[75,61],"feet":[37,51]},
   {"id":"bookshelf-ladder","name":"本棚用の梯子","file":"bookshelf-ladder.png","mount":"floor","size":[34,79],"feet":[17,73]},
-  {"id":"rocking-chair","name":"揺り椅子","file":"rocking-chair.png","mount":"floor","size":[57,57],"feet":[29,53]},
+  {"id":"rocking-chair","name":"揺り椅子","file":"rocking-chair.png","mount":"floor","size":[57,57],"feet":[29,46]},
   {"id":"celestial-globe","name":"天球儀","file":"celestial-globe.png","mount":"tabletop","size":[37,45],"feet":[18,41]},
   {"id":"gramophone","name":"蓄音機","file":"gramophone.png","mount":"tabletop","size":[48,46],"feet":[22,38]},
   {"id":"reading-lamp","name":"読書灯","file":"reading-lamp.png","mount":"tabletop","size":[34,47],"feet":[17,43]},

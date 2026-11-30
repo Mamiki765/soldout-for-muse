@@ -51,7 +51,7 @@ export const DEFAULT_CHARA = { name: 'Jolly', file: 'jolly-96.webp', size: [CHAR
 const PUBLIC_HOME = fileURLToPath(new URL('../../../public/home/', import.meta.url));
 const KIT_HOME = fileURLToPath(new URL('../../../kit/home/', import.meta.url));
 const KIT_HOME_FILES = new Set([
-  'room-decorated.png', 'room-alternate.png', 'free-furniture.png', 'furniture-art.png',
+  'room-decorated.png', 'room-alternate.png', 'free-furniture.png', 'furniture-art.png', 'furniture-in-room.png',
   'fixed/architecture.png', 'fixed/fixtures.json',
   ...art.map(furniture => 'art/' + furniture.file),
 ]);
@@ -167,6 +167,7 @@ export class HomeService {
         furniture_guide: this.staticBase + '/HOUSING-BETA.md',
         furniture_gallery: this.staticBase + '/free-furniture.png',
         furniture_art: this.staticBase + '/furniture-art.png',
+        furniture_in_room: this.staticBase + '/furniture-in-room.png',
         furniture_art_catalog: this.staticBase + '/art.json',
         guide: `${this.staticBase}/HOUSING-SPRITE.md`,
         refs: HOME_KIT_REFS.map((f) => `${this.staticBase}/${f}`),

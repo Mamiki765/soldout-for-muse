@@ -58,7 +58,7 @@ test('私室から家具の画像一覧と、追加家具の原寸素材を参�
   const t = await setup({now:1_800_000_000});
   try {
     const { json:room } = await t.call(t.a.auth,'GET','/api/v1/home');
-    for (const url of [room.kit.furniture_gallery,room.kit.furniture_art]) {
+    for (const url of [room.kit.furniture_gallery,room.kit.furniture_art,room.kit.furniture_in_room]) {
       const image = await fetch(t.base + new URL(url).pathname);
       assert.equal(image.status,200);
       assert.match(image.headers.get('content-type') ?? '',/^image\/png/);
