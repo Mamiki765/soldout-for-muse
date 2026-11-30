@@ -22,6 +22,7 @@ import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
 import { JOB_CHILDREN } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
+import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
 export type LastPrices = Map<number, PeriodPriceRow>;
@@ -339,6 +340,11 @@ export function meData(g: Game, dt: Shop) {
     tax_yesterday: dt.taxyesterday,
     exp_total: Math.trunc(Object.values(dt.exp).reduce((a, b) => a + b, 0) / 10),
     shelves: shelfData(g, dt),
+    // 専門店かどうか (2.0.0-alpha.1)。type は専門店の分類名 (でなければ '')、off は分類が違う棚の番号
+    specialty: (() => {
+      const sp = specialtyOf(g, dt);
+      return { type: sp.type ? CATALOG.itemTypes[sp.type] : '', off: sp.off, line: specialtyLine(g, dt, sp) };
+    })(),
     stock,
   };
 }
@@ -349,7 +355,7 @@ export function meText(d: ReturnType<typeof meData>): string {
     `資金${d.money} 入金庫${d.moneystock}(今すぐ入金できる最大${d.deposit_max_now}) 時間${dur(d.time)}/${dur(d.time_max)}${d.coupon_max ? ` 券${dur(d.coupon)}/${dur(d.coupon_max)}(${jst(d.coupon_reset)}に満タン、${d.coupon_first ? 'クーポン' : '持ち時間'}から先に使う)` : ''}`,
     `今期 売上${d.sale.today} 支払${d.pay.today} 維持費${d.cost.today}+棚${d.cost.showcase} | 前期 売上${d.sale.yesterday} 支払${d.pay.yesterday} 維持費${d.cost.yesterday} (内訳 /api/v1/costs)`,
     `税 売上税率+${d.tax.sale_rate}% 入金庫税${d.tax.stock_tax}(${d.tax.stock_tax_rate}%) 決算${jst(d.next_period)}`,
-    '# 棚 番号 品番 名前 価格 在庫',
+    '# 棚 番号 品番 名前 価格 在庫' + (d.specialty.line ? ` | ${d.specialty.line}` : ''),
     ...d.shelves.map((s) => (s.item ? `${s.slot} ${s.item} ${s.name} ${s.price} ${s.stock}` : `${s.slot} - 空`)),
     '# 倉庫 品番 名前 数/上限 今期売/前期売 熟練% 相場',
     ...d.stock.map((s) => `${s.item} ${s.name} ${s.count}/${s.limit} ${s.today}/${s.yesterday} ${s.exp} ${s.market || '-'}`),

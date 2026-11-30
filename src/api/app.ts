@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { DEFAULT_CONFIG, GAME_TITLE, type GameConfig } from '../config.js';
 import { BASE_ITEMS, isPublicItem, itemNoByName, itemVisibility, MAX_ITEM } from '../data/catalog.js';
 import * as act from '../engine/actions.js';
+import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
@@ -1302,10 +1303,14 @@ export class App {
       case 'shelf':
       case 'showcase': {
         const slot = n('slot') - 1;
+        const before = specialtyOf(g, dt);
         const msg = [act.editShowcase(g, dt, { slot, itemno: item('item', 0), price: opt('price'), percent: opt('percent') })];
         // 売値より高い買い取り募集があれば知らせる (1.7.0)
         const hint = ord.shelfOrderHint(g, dt, dt.showcase[slot] ?? 0, dt.price[slot] ?? 0);
         if (hint) msg.push(hint);
+        // 専門店でなくなった・なったら知らせる (2.0.0-alpha.1、目安箱 SOLD OUT #14)
+        const sp = specialtyChange(g, dt, before);
+        if (sp) msg.push(sp);
         return msg;
       }
       case 'use': {

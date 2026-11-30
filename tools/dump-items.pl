@@ -951,6 +951,12 @@ if (!grep { $_ eq '--original' } @ARGV) {
 			$it->{wsmarket} = $cap;
 		}
 		$define{version} = $v1110->{version};
+
+		# 2.0.0-alpha.1 香油・ミノクリームを薬に (tools/v030.json で直した。tools/v200a1.json は版だけ)
+		open(my $v200a1_fh, '<:raw', "$FindBin::Bin/v200a1.json") or die $!;
+		my $v200a1 = JSON::PP->new->utf8->decode(do { local $/; <$v200a1_fh> });
+		close $v200a1_fh;
+		$define{version} = $v200a1->{version};
 	}
 
 	# 熟練の共有: item の使い方は exp_item (転職で熟練が集まる先) の熟練を読み書きする。

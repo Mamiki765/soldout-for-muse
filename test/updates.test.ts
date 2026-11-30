@@ -25,6 +25,8 @@ for (const basePath of ['', '/soldout']) test(`更新履歴HTML・JSON・digest�
     assert.equal(data.version,APP_VERSION);
     assert.equal(data.updates[0].title, UPDATES[0].title);
     data.updates.shift();
+    assert.equal(data.updates[0].title,'お店の部屋 (試作)');
+    data.updates.shift();
     assert.equal(data.updates[0].title,'干し草の卸値');
     data.updates.shift();
     assert.equal(data.updates[0].title,'狩り場');

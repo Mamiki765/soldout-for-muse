@@ -13,6 +13,7 @@ import { closePeriodPrices, observePrices } from './prices.js';
 import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
+import { specialtyOf } from './specialty.js';
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -55,17 +56,8 @@ export function turnProc(g: Game): void {
     let dtranksum = 0;
     const temprank = new Map<number, number>();
     for (const dt of g.shops) {
-      // 専門店判定: 棚の商品がすべて同じ分類なら人気+10%扱い
-      let group = -1;
-      for (let i = 0; i < dt.showcasecount; i++) {
-        const itemno = dt.showcase[i] ?? 0;
-        if (itemno && group !== -1 && group !== g.items[itemno].type) {
-          group = -1;
-          break;
-        }
-        if (itemno) group = g.items[itemno].type;
-      }
-      const tr = dt.rank + (group !== -1 ? 1000 : 0);
+      // 専門店判定: 棚の商品がすべて同じ分類なら人気+10%扱い (空の棚は数えない。表示と同じ判定 specialty.ts)
+      const tr = dt.rank + (specialtyOf(g, dt).type ? 1000 : 0);
       temprank.set(dt.id, tr);
       dtranksum += tr;
     }
