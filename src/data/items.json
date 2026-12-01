@@ -15749,7 +15749,7 @@
          "pricehalf" : 100,
          "scale" : "瓶",
          "sort" : 0,
-         "type" : 1,
+         "type" : 3,
          "uses" : [],
          "wslimit" : 500
       },
@@ -15778,7 +15778,7 @@
          "pricehalf" : 100,
          "scale" : "個",
          "sort" : 0,
-         "type" : 1,
+         "type" : 3,
          "uses" : [],
          "wslimit" : 500
       },
