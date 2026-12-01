@@ -976,7 +976,9 @@ if (!grep { $_ eq '--original' } @ARGV) {
 			my $uses = $by_no{$recipe->{book}}{uses};
 			my $u = $copy->($uses->[$recipe->{template}]);
 			$u->{no} = scalar @$uses;
-			@$u{qw(name info okmsg)} = ($recipe->{name}, $recipe->{info}, $recipe->{name});
+			@$u{qw(name info okmsg)} = ($recipe->{name}, $recipe->{info}, $recipe->{okmsg} // $recipe->{name});
+			# 2.0.0 地図の行き先: 時間・代金を見本から変えてよい
+			for my $key (qw(time exptime money)) { $u->{$key} = $recipe->{$key} if defined $recipe->{$key}; }
 			$u->{get} = $lines->($recipe->{get}, 1000);
 			$u->{use} = $lines->($recipe->{use}, 1000) if $recipe->{use};
 			push @$uses, $u;

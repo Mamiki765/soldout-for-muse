@@ -71,6 +71,8 @@ export interface ItemDef {
   wslimit: number;
   /** 1.11.0 市場の在庫だけの天井 (1店あたり。店の手持ちは数えない)。ない品は wslimit だけ。ユーザーには見せない */
   wsmarket?: number;
+  /** 2.0.0 客に売れた分が掘り出し物に戻る割合 (千分率)。ない品は全体の resalerate */
+  resalerate?: number;
   popular: number;
   plus: number;
   /** 新版の市場初期投入で一度だけ足す個数。定期入荷には使わない。 */
