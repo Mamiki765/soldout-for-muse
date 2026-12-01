@@ -177,7 +177,7 @@ export function itemUseTime(dt: Shop, u: RtUse): number {
   const base = u.time - Math.trunc(((u.time - u.exptime) * exp) / 1000);
   if (u.itemno === 144) return base - 360 * rank(dt, 'medicine');
   if (base > 0 && u.exp > 0 && isJobRecipe(dt,u.expno)) {
-    return Math.trunc(base * (100 - rank(dt, 'books')) / 100);
+    return Math.trunc(base * (100 - 0.6 * rank(dt, 'books')) / 100);
   }
   return base;
 }
@@ -416,7 +416,7 @@ export function useItem(g: Game, dt: Shop, u: RtUse, countIn: number): void {
     const exp = dt.exp[u.expno] ?? 0;
     u.result.expold = exp;
     const skillPct = mainJob ? 100 + 6 * rank(dt, 'books') : 100;
-    let expplus = u.exp * u.result.count * skillPct / 100;
+    let expplus = Math.trunc(u.exp * u.result.count * skillPct / 100);
     if (exp + expplus > 1000) expplus = 1000 - exp;
     dt.exp[u.expno] = exp + expplus;
     let expsum = 0;

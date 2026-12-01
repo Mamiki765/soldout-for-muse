@@ -3,16 +3,19 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, minimumRank, rank, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityRank, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
-const catalogItem = 145;
+/** 家具カタログ (1: 初期6種、2「書斎」、3「くつろぎ」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
+export const CATALOG_ITEMS = [145, 148, 149] as const;
+const catalogItem = CATALOG_ITEMS[0];
 const catalogWear = 30;
 type Owned = ReturnType<Store['homeItems']>;
 type Design = typeof catalog[number];
 type Slot = typeof layout.slots[number];
 
-export const decorFiles = [...catalog.flatMap(f => [f.id + '.png', ...(f.across ? [f.across] : [])]), 'sofa-front.png'];
+/** public/home に置いた飾り家具の絵。file のある家具 (追加家具) は kit/home/art/ の絵を配る */
+export const decorFiles = [...catalog.flatMap(f => [...(f.file ? [] : [f.id + '.png']), ...(f.across ? [f.across] : [])]), 'sofa-front.png'];
 
 function fits(design: Design, slot: Slot) {
   if (slot.mount === 'tabletop' && design.mount === 'surface') return slot.width >= 16;
@@ -31,12 +34,19 @@ function slotsFor(owned: Owned) {
   return slots;
 }
 
+/** 作れず、管理人が配る記念品の家具 */
+export function giftDesigns() {
+  return catalog.filter(f => f.gift).map(f => ({id: f.id, name: f.name, gift: f.gift!}));
+}
+
 export function decorData(store: Store, som: string, url: string, now: number) {
   const owned = store.homeItems(som);
   const slots = slotsFor(owned);
   const designs = catalog.map(f => ({
     id: f.id, name: f.name, mount: f.mount, size: f.size, feet: f.feet,
-    url: url + '/' + f.id + '.png', seconds: f.seconds,
+    url: url + '/' + (f.file ?? f.id + '.png'), seconds: f.seconds,
+    // 作るのに要るカタログ (null は作れない記念品。gift はどの版の記念か)
+    catalog_item: f.catalog ?? null, catalog_name: f.catalog ? BASE_ITEMS[f.catalog].name : null, gift: f.gift ?? null,
     across_url: f.across ? url + '/' + f.across : null,
     materials: f.materials.map(([item,count]) => ({item,name:BASE_ITEMS[item].name,count})),
     fits: slots.filter(s => fits(f,s)).map(s => s.no),
@@ -50,24 +60,32 @@ export function decorData(store: Store, som: string, url: string, now: number) {
   layers.push({id:'sofa-front',name:'',url:url + '/sofa-front.png',x:290,y:202,
     size:[101,69],feet:[0,0],depth:270});
   const work = owned.find(item => item.ready_at > now) ?? null;
-  return {version: layout.version, catalog_item:catalogItem, catalog: designs, owned, slots, layers, work, now};
+  return {version: layout.version, catalog_item:catalogItem, catalog_items:[...CATALOG_ITEMS], catalog: designs, owned, slots, layers, work, now};
 }
+
+/** 家財の品番が、納品リストの1行 (品番か 'catalog') に当たるか */
+const matches = (want: number | 'catalog', item: number) => want === 'catalog' ? (CATALOG_ITEMS as readonly number[]).includes(item) : want === item;
+const wantName = (want: number | 'catalog') => want === 'catalog' ? '家具カタログ (1〜3のどれでも)' : BASE_ITEMS[want].name;
+const wantPrice = (want: number | 'catalog') => BASE_ITEMS[want === 'catalog' ? catalogItem : want].price;
 
 export function fixedData(store: Store, som: string) {
   const rows = store.homeFixed(som);
   const ranks: Ranks = Object.fromEntries(rows.map(r => [r.design,r.rank]));
   return FIXED.map(f => {
     const level = ranks[f.id] ?? 0;
-    const progress = rows.find(r => r.design === f.id)?.progress ?? 0;
-    const target = RANK_COST[level] ?? 0;
-    // 本屋の家財。高ランクでは所定の冊数を先に納め、残額は執筆キットで埋める。
-    const catalogTarget = f.id === 'books' ? ([0,0,2,5,10][level] ?? 0) * BASE_ITEMS[catalogItem].price : 0;
-    const currentTarget = progress < catalogTarget ? catalogTarget : target;
-    let allowed: readonly number[] = f.accepts;
-    if (f.id === 'books' && progress < catalogTarget) allowed = [catalogItem];
-    if (f.id === 'hearth' && level < 2) allowed = allowed.filter(no => no < 146);
+    const row = rows.find(r => r.design === f.id);
+    const delivered: Record<string, number> = row?.delivered ? JSON.parse(row.delivered) : {};
+    // 次のランクに納める品と数 (リカさん 12/01「指定の品を指定数」)。少しずつ納めてよい
+    const list = RANK_ITEMS[f.id][level] ?? [];
+    const needs = list.map(([want,count]) => {
+      const done = Math.min(count, delivered[String(want)] ?? 0);
+      return {item: want, name: wantName(want), count, delivered: done, left: count - done,
+        ...(want === 'catalog' ? {items: [...CATALOG_ITEMS]} : {})};
+    });
+    const target = list.reduce((a,[want,count]) => a + wantPrice(want) * count, 0);
+    const progress = needs.reduce((a,n) => a + wantPrice(n.item) * n.delivered, 0);
     const effect = (n: number) => {
-      const effective = f.id === 'vanity' ? minimumRank({...ranks, vanity:n}) : n;
+      const effective = f.id === 'vanity' ? vanityRank({...ranks, vanity:n}) : n;
       const value = Math.round(effective * f.step * 100) / 100;
       let label = f.effect + ' ' + value + f.unit;
       if (f.id === 'hearth') label += '／製作職 ' + (n*4/10) + '%';
@@ -75,11 +93,13 @@ export function fixedData(store: Store, som: string) {
       if (f.id === 'bed') label += '、熟練減少 −' + (10*n) + '%';
       return label;
     };
-    return {id:f.id,name:f.name,job:f.job,rank:level,now:effect(level),next:level<5 ? effect(level+1) : null,
-      progress, target, fee:target / 5, accepts:progress < target ? allowed.map(item => ({
-        item,name:BASE_ITEMS[item].name,value:BASE_ITEMS[item].price,
-        limit:Math.ceil((currentTarget-progress)/BASE_ITEMS[item].price),
-      })) : []};
+    const open = level < HOUSING_OPEN.rank && list.length > 0;
+    // accepts は今納められる品 (品番ごと。limit = 残りの数)。カタログの行は1〜3のそれぞれを並べ、残りは共通
+    const accepts = open ? needs.filter(n => n.left > 0).flatMap(n => (n.item === 'catalog' ? [...CATALOG_ITEMS] : [n.item]).map(item => ({
+      item, name: BASE_ITEMS[item].name, value: BASE_ITEMS[item].price, limit: n.left, need: String(n.item),
+    }))) : [];
+    return {id:f.id,name:f.name,job:f.job,rank:level,max_rank:HOUSING_OPEN.rank,now:effect(level),next:level<5 ? effect(level+1) : null,
+      needs: open ? needs : [], progress, target, fee:(RANK_COST[level] ?? 0) / 5, accepts, delivered};
   });
 }
 
@@ -93,7 +113,9 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
   if (body.action === 'craft') {
     if (item) return null;
     if (owned.some(i => i.ready_at > g.now)) throw new GameError('相棒が別の家具を製作中です');
-    if (!shop.item[catalogItem-1]) throw new GameError(BASE_ITEMS[catalogItem].name + 'が必要です');
+    const need = design.catalog;
+    if (!need) throw new GameError('この家具は作れません (記念品として配られます)');
+    if (!shop.item[need-1]) throw new GameError(BASE_ITEMS[need].name + 'が必要です');
     for (const [no,n] of design.materials) {
       if ((shop.item[no-1] ?? 0) < n) throw new GameError(BASE_ITEMS[no].name + 'が足りません');
     }
@@ -101,8 +123,8 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
     return {pay: () => {
       for (const [no,n] of design.materials) shop.item[no-1] -= n;
       if (g.rand(1000) < catalogWear * (100-5*rank(shop,'armor')) / 100) {
-        shop.item[catalogItem-1]--;
-        g.writeLog(1,shop.id,0,'家具を作るうちに家具カタログ1がすり切れました');
+        shop.item[need-1]--;
+        g.writeLog(1,shop.id,0,'家具を作るうちに' + BASE_ITEMS[need].name + 'がすり切れました');
       }
     }, write: () => store.putHomeItem(som,design.id,null,readyAt)};
   }
@@ -132,23 +154,25 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
 export function planUpgrade(store: Store, som: string, body: Record<string,unknown>, shop: Shop, now: number) {
   const f = fixedData(store,som).find(f => f.id === body.id);
   if (!f || !f.next) throw new GameError('強化できる固定家具を指定してください');
+  if (f.rank >= HOUSING_OPEN.rank) throw new GameError(`固定家具はいまランク${HOUSING_OPEN.rank}までです`);
   if (body.action === 'contribute') {
     const material = f.accepts.find(m => m.item === body.item);
     const n = body.count;
     if (!material || typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || n > material.limit) {
-      throw new GameError('家財の品番と残り必要額に合う個数を指定してください');
+      throw new GameError('納品リストにある品番と、残りの数以下の個数を指定してください');
     }
     if ((shop.item[material.item-1] ?? 0) < n) throw new GameError('家財の在庫が足りません');
+    const delivered = {...f.delivered, [material.need]: (f.delivered[material.need] ?? 0) + n};
     return {pay: () => { shop.item[material.item-1] -= n; },
-      write: () => store.putHomeFixed(som,f.id,f.rank,Math.min(f.target,f.progress + material.value*n))};
+      write: () => store.putHomeFixed(som,f.id,f.rank,f.progress + material.value*n,JSON.stringify(delivered))};
   }
   if (body.action !== 'upgrade' || body.rank !== f.rank+1) throw new GameError('次のランクを指定してください');
-  if (f.progress < f.target || shop.moneystock < f.fee) throw new GameError('家財または入金庫の工賃が足りません');
+  if (!f.needs.length || f.needs.some(x => x.left > 0) || shop.moneystock < f.fee) throw new GameError('納品リストの品または入金庫の工賃が足りません');
   return {pay: () => {
     shop.moneystock -= f.fee;
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
-    store.putHomeFixed(som,f.id,f.rank+1,0);
+    store.putHomeFixed(som,f.id,f.rank+1,0,'{}');
     shop.housingRanks = store.homeRanks(som);
   }};
 }

@@ -216,6 +216,10 @@ export class Store {
       CREATE TABLE IF NOT EXISTS home_fixed (
       som TEXT NOT NULL, design TEXT NOT NULL, rank INTEGER NOT NULL CHECK(rank BETWEEN 0 AND 5),
       progress INTEGER NOT NULL CHECK(progress >= 0), PRIMARY KEY(som,design))`);
+    // 2.0.0-beta: 指定の品を指定数納める形 (12/01)。納めた数を {"品番": 数} で持つ
+    if (!new Set(this.db.prepare('PRAGMA table_info(home_fixed)').all().map((row) => row.name)).has('delivered')) {
+      this.db.exec("ALTER TABLE home_fixed ADD COLUMN delivered TEXT NOT NULL DEFAULT '{}'");
+    }
     this.db.exec(`CREATE TABLE IF NOT EXISTS home_rooms (
       som TEXT PRIMARY KEY, bg TEXT NOT NULL DEFAULT 'room-1',
       chara_spot INTEGER NOT NULL DEFAULT 1, partner_spot INTEGER,
@@ -609,13 +613,13 @@ export class Store {
       ON CONFLICT(som,design) DO UPDATE SET slot=excluded.slot,ready_at=excluded.ready_at,direction=excluded.direction`).run(som,design,slot,readyAt,direction);
   }
   homeFixed(som: string) {
-    return this.db.prepare('SELECT design,rank,progress FROM home_fixed WHERE som=?').all(som) as {design: string; rank: number; progress: number}[];
+    return this.db.prepare('SELECT design,rank,progress,delivered FROM home_fixed WHERE som=?').all(som) as {design: string; rank: number; progress: number; delivered: string}[];
   }
   homeRanks(som: string) {
     return Object.fromEntries(this.homeFixed(som).map(row => [row.design,row.rank]));
   }
-  putHomeFixed(som: string, design: string, rank: number, progress: number) {
-    this.db.prepare('INSERT INTO home_fixed VALUES(?,?,?,?) ON CONFLICT(som,design) DO UPDATE SET rank=excluded.rank,progress=excluded.progress').run(som,design,rank,progress);
+  putHomeFixed(som: string, design: string, rank: number, progress: number, delivered = '{}') {
+    this.db.prepare('INSERT INTO home_fixed(som,design,rank,progress,delivered) VALUES(?,?,?,?,?) ON CONFLICT(som,design) DO UPDATE SET rank=excluded.rank,progress=excluded.progress,delivered=excluded.delivered').run(som,design,rank,progress,delivered);
   }
   homeTransaction(write: () => void) {
     this.db.exec('BEGIN IMMEDIATE');

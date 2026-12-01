@@ -119,7 +119,7 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   for (const key of Object.keys(dt.exp)) {
     const k = Number(key);
     const loss = Math.trunc((dt.exp[k] * cfg.expDownRate) / 1000) + cfg.expDownPoint;
-    dt.exp[k] -= loss * (100 - 10 * rank(dt, 'bed')) / 100;
+    dt.exp[k] -= Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100);
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
 }

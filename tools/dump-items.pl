@@ -966,6 +966,12 @@ if (!grep { $_ eq '--original' } @ARGV) {
 			$by_no{$it->{no}} = $it;
 		}
 		for my $key (keys %{ $housing->{cocoa} }) { $by_no{132}{$key} = $housing->{cocoa}{$key}; }
+		# 説明文だけの直し。before が今の説明と違えば止まる
+		for my $ch (@{ $housing->{info_changes} // [] }) {
+			my $it = $by_no{$ch->{item}} or die "v2.0.0-beta: unknown item $ch->{item}";
+			die "v2.0.0-beta: info of $ch->{item} changed" if ($it->{info} // '') ne $ch->{before};
+			$it->{info} = $ch->{after};
+		}
 		for my $recipe (@{ $housing->{recipes} }) {
 			my $uses = $by_no{$recipe->{book}}{uses};
 			my $u = $copy->($uses->[$recipe->{template}]);
