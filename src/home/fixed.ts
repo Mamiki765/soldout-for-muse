@@ -11,7 +11,7 @@ export const FIXED = [
   { id: 'rug', name: '絨毯', job: '行商人', accepts: [103, 104, 105], effect: '棚維持費', step: -1, unit: '%' },
   { id: 'larder', name: '食料棚', job: '酪農家', accepts: [26, 35, 36, 110, 111, 114], effect: '週クーポン', step: 96, unit: '分' },
   { id: 'coffer', name: '出金箱', job: '剣屋', accepts: [41, 42, 116, 117], effect: '免税上限加算', step: 200000, unit: '円' },
-  { id: 'pendant', name: '吊り灯', job: '杖屋', accepts: [58, 59, 119, 121], effect: '棚替え時間', step: -16, unit: '%' },
+  { id: 'pendant', name: '吊り灯', job: '杖屋', accepts: [58, 59, 118, 119, 121], effect: '棚替え時間', step: -16, unit: '%' },
   { id: 'door', name: '入口の扉', job: '盾屋', accepts: [47, 48, 122, 123, 124], effect: '品物取引時間', step: -8, unit: '%' },
   { id: 'armor', name: '鎧立て', job: '鎧屋', accepts: [53, 54, 126, 127, 128], effect: '道具の傷み', step: -5, unit: '%' },
   { id: 'medicine', name: '薬棚', job: '薬屋', accepts: [30, 31, 106, 108], effect: 'ハッカ味回復時間加算', step: 6, unit: '分' },

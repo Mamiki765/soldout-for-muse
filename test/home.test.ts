@@ -369,9 +369,13 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     assert.equal((await edit(upgrade,home.rev)).status,409,'まだ家財が無い');
     const fill = await edit({action:'contribute',id:coffer.id,item,count:limit},home.rev);
     assert.equal(fill.status,200);
-    assert.equal(fill.json.room.fixed.find((f: {id:string}) => f.id === coffer.id).progress,coffer.target);
+    // 最後の1個で必要額を超えた分は切り捨てず、次のランクへ持ち越す (リカさん 12/01)
+    const value = coffer.accepts[0].value;
+    assert.equal(fill.json.room.fixed.find((f: {id:string}) => f.id === coffer.id).progress,value * limit);
+    assert.ok(value * limit >= coffer.target && value * (limit - 1) < coffer.target,'個数の上限は必要額に届く最小の数');
     const up = await edit(upgrade,fill.json.room.rev);
     assert.equal(up.status,200);
+    assert.equal(up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id).progress,value * limit - coffer.target,'余りを持ち越す');
     assert.equal((await edit(upgrade,fill.json.room.rev)).status,409);
     const saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
     assert.equal(saved.moneystock,1_200_000);

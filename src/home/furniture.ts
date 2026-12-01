@@ -142,7 +142,8 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     }
     if ((shop.item[material.item-1] ?? 0) < n) throw new GameError('家財の在庫が足りません');
     return {pay: () => { shop.item[material.item-1] -= n; },
-      write: () => store.putHomeFixed(som,f.id,f.rank,Math.min(f.target,f.progress + material.value*n))};
+      // 最後の1個で必要額を超えた分は、次のランクへ持ち越す (2.0.0-beta)
+      write: () => store.putHomeFixed(som,f.id,f.rank,f.progress + material.value*n)};
   }
   if (body.action !== 'upgrade' || body.rank !== f.rank+1) throw new GameError('次のランクを指定してください');
   if (f.progress < f.target || shop.moneystock < f.fee) throw new GameError('家財または入金庫の工賃が足りません');
@@ -150,7 +151,7 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     shop.moneystock -= f.fee;
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
-    store.putHomeFixed(som,f.id,f.rank+1,0);
+    store.putHomeFixed(som,f.id,f.rank+1,f.progress - f.target);
     shop.housingRanks = store.homeRanks(som);
   }};
 }
