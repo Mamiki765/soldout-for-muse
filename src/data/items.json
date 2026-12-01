@@ -66,7 +66,7 @@
       "type7" : "杖",
       "type8" : "アクセサリ",
       "type9" : "地図",
-      "version" : "2.0.1"
+      "version" : "2.0.0-beta2"
    },
    "errors" : [],
    "events" : [
@@ -9024,8 +9024,8 @@
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
-         "info" : "違いが分かると早くなる。持っていると買い物の取引時間が3/4になる。熟練度の合計が400%を超えていると、決算のたびに失うことがある (初心を忘れる)",
-         "limit" : 1,
+         "info" : "違いが分かると早くなる。持っていると買い物の取引時間が3/4になる (2個持っても効き目は1個分)。熟練度の合計が400%を超えていると、決算のたびに1個失うことがある (初心を忘れる)",
+         "limit" : 2,
          "local_func" : null,
          "local_funcbuy" : null,
          "local_funcsale" : null,
@@ -9036,7 +9036,7 @@
          "plus" : 0,
          "point" : 1000,
          "popular" : 604800,
-         "price" : 350000,
+         "price" : 400000,
          "pricebase" : 0,
          "pricehalf" : 0,
          "scale" : "真髄",

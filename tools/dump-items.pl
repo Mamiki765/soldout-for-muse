@@ -983,16 +983,26 @@ if (!grep { $_ eq '--original' } @ARGV) {
 		}
 		$define{version} = $housing->{version};
 
-		# 2.0.1 修行キットで作る技術4品の標準価格 (tools/v201.json)。before が今の値と違えば止まる
-		open(my $v201_fh, '<:raw', "$FindBin::Bin/v201.json") or die $!;
-		my $v201 = JSON::PP->new->utf8->decode(do { local $/; <$v201_fh> });
-		close $v201_fh;
-		for my $ch (@{ $v201->{prices} }) {
-			my $it = $by_no{$ch->{item}} or die "v2.0.1: unknown item $ch->{item}";
-			die "v2.0.1: price of $ch->{item} changed" if $it->{price} != $ch->{before};
+		# 2.0.0-beta2 修行キットで作る技術4品の標準価格と目利きの真髄の所持上限・説明 (tools/v200beta2.json)。before が今の値と違えば止まる
+		open(my $b2_fh, '<:raw', "$FindBin::Bin/v200beta2.json") or die $!;
+		my $b2 = $as_bytes->(JSON::PP->new->utf8->decode(do { local $/; <$b2_fh> }));
+		close $b2_fh;
+		for my $ch (@{ $b2->{prices} }) {
+			my $it = $by_no{$ch->{item}} or die "v2.0.0-beta2: unknown item $ch->{item}";
+			die "v2.0.0-beta2: price of $ch->{item} changed" if $it->{price} != $ch->{before};
 			$it->{price} = $ch->{after};
 		}
-		$define{version} = $v201->{version};
+		for my $ch (@{ $b2->{limits} }) {
+			my $it = $by_no{$ch->{item}} or die "v2.0.0-beta2: unknown item $ch->{item}";
+			die "v2.0.0-beta2: limit of $ch->{item} changed" if $it->{limit} != $ch->{before};
+			$it->{limit} = $ch->{after};
+		}
+		for my $ch (@{ $b2->{info_changes} }) {
+			my $it = $by_no{$ch->{item}} or die "v2.0.0-beta2: unknown item $ch->{item}";
+			die "v2.0.0-beta2: info of $ch->{item} changed" if ($it->{info} // '') ne $ch->{before};
+			$it->{info} = $ch->{after};
+		}
+		$define{version} = $b2->{version};
 
 	}
 

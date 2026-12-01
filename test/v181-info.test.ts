@@ -12,6 +12,9 @@ const v184 = JSON.parse(readFileSync('tools/v184.json', 'utf8')) as { nayuta: { 
 /** 2.0.0-beta で説明だけ直した品 (tools/v200beta.json の info_changes)。前の版の文を土台にしている */
 const v200b = JSON.parse(readFileSync('tools/v200beta.json', 'utf8')) as { info_changes?: { item: number; before: string; after: string }[] };
 const v200bInfo = new Map((v200b.info_changes ?? []).map((x) => [x.item, x]));
+/** 2.0.0-beta2 で説明を書き直した品 (tools/v200beta2.json の info_changes)。1.8.1 の文を土台にしている */
+const v200b2 = JSON.parse(readFileSync('tools/v200beta2.json', 'utf8')) as { info_changes?: { item: number; before: string; after: string }[] };
+const v200b2Info = new Map((v200b2.info_changes ?? []).map((x) => [x.item, x]));
 
 const use = (item: string, name: string) => {
   const u = BASE_ITEMS[itemNoByName(item)].uses.find((x) => x.name === name);
@@ -30,6 +33,13 @@ test('1.8.1: 書き足した説明が items.json に入っている', () => {
       const later = v200bInfo.get(ch.item);
       if (later) assert.equal(later.before, v184.nayuta.info_after, it.name);
       assert.equal(info, later ? later.after : v184.nayuta.info_after, it.name);
+      continue;
+    }
+    const rewritten = ch.use_name === undefined ? v200b2Info.get(ch.item) : undefined;
+    if (rewritten) {
+      // 2.0.0-beta2 が 1.8.1 の文を書き直している
+      assert.equal(rewritten.before, ch.after, it.name);
+      assert.equal(info, rewritten.after, it.name);
       continue;
     }
     assert.equal(info, ch.after, `${it.name}/${ch.use_name ?? ''}`);
