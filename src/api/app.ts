@@ -1390,7 +1390,7 @@ export class App {
         return [editWish(g, dt, a.item === undefined ? 0 : item('item'), type === 'unwish' || isYes(a.remove))];
       case 'keep':
       case 'unkeep':
-        return [editKeep(g, dt, a.item === undefined ? 0 : item('item'), type === 'unkeep')];
+        return [editKeep(g, dt, a.item === undefined ? 0 : item('item'), type === 'unkeep', isYes(a.confirm))];
       case 'cancel_order':
         return [ord.cancelOrder(g, dt, n('order'))];
       case 'renew_order':

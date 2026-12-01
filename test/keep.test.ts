@@ -46,7 +46,7 @@ async function setup(t: TestContext) {
   const act = async (action: Record<string, unknown>, auth = sellerAuth) => {
     const r = await fetch(base + '/api/v1/actions?format=json', { method: 'POST', headers: auth, body: JSON.stringify(action) });
     assert.equal(r.status, 200);
-    const { results } = await r.json() as { results: { ok: boolean; msg: string[] }[] };
+    const { results } = await r.json() as { results: { ok: boolean; msg: string[]; confirm_with?: Record<string, unknown> }[] };
     return results[0];
   };
   const read = (path: string) => fetch(base + '/api/v1/' + path, { headers: sellerAuth });
@@ -54,7 +54,7 @@ async function setup(t: TestContext) {
   return { act, read, storedShop, base, store, buyer };
 }
 
-test('大事なもの印は古い保存データにも付けられ、すべての該当棚を空にし、倉庫と digest に表示される', async (t) => {
+test('大事なもの印は確認してからすべての該当棚を空にし、古い保存データでも倉庫と digest に表示される', async (t) => {
   const { act, read, storedShop, base } = await setup(t);
   assert.equal(storedShop().keep, undefined);
   assert.match((await act({ type: 'keep' })).msg.join(' '), /大事なものはありません/);
@@ -64,7 +64,14 @@ test('大事なもの印は古い保存データにも付けられ、すべて�
   }
 
   const before = storedShop();
-  const marked = await act({ type: 'keep', item: '薬草' });
+  const action = { type: 'keep', item: '薬草' };
+  const pending = await act(action);
+  assert.equal(pending.ok, false);
+  assert.match(pending.msg.join(' '), /^確認: 薬草が棚1・2に並んでいます。棚から下ろして★を付けますか？/);
+  assert.deepEqual(storedShop(), before, '確認を返した時点では印も棚も変わらない');
+  assert.deepEqual(pending.confirm_with, { ...action, confirm: true });
+
+  const marked = await act(pending.confirm_with!);
   assert.equal(marked.ok, true);
   assert.match(marked.msg.join(' '), /棚1・2から薬草を下ろしました/);
   assert.equal((await act({ type: 'keep', item: INSIGHT })).ok, true, '未所持の品にも付けられる');
