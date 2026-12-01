@@ -9,6 +9,16 @@ import { join } from 'node:path';
 import { registerShop, startServer } from './helpers.js';
 import { HOME_WRITES_PER_HOUR, SPOTS } from '../src/home/home.js';
 import { importHomeSeeds } from '../src/home/seed.js';
+import { BASE_ITEMS, CATALOG, MAX_ITEM } from '../src/data/catalog.js';
+import { DEFAULT_CONFIG } from '../src/config.js';
+import { enterShop, openShop } from '../src/engine/actions.js';
+import { Game } from '../src/engine/game.js';
+import { settleShop } from '../src/engine/period.js';
+import { wearStep } from '../src/engine/scripts.js';
+import { turnProc } from '../src/engine/turn.js';
+import { newWorld } from '../src/engine/types.js';
+import { itemUseTime, loadUses, useItemAction } from '../src/engine/use.js';
+import { FIXED, HOUSING_OPEN, shelfTime, type Ranks } from '../src/home/fixed.js';
 import { newerVersion } from '../src/updates.js';
 
 /** 形だけ正しい webp (VP8L の頭だけ。検品は頭しか見ない) */
@@ -44,6 +54,32 @@ async function setup(clock: { now: number }) {
   return { ...s, assetsDir, a, b, call, done };
 }
 
+test('私室から家具の画像一覧と、追加家具の原寸素材を参照できる', async () => {
+  const t = await setup({now:1_800_000_000});
+  try {
+    const { json:room } = await t.call(t.a.auth,'GET','/api/v1/home');
+    for (const url of [room.kit.furniture_gallery,room.kit.furniture_art,room.kit.furniture_in_room]) {
+      const image = await fetch(t.base + new URL(url).pathname);
+      assert.equal(image.status,200);
+      assert.match(image.headers.get('content-type') ?? '',/^image\/png/);
+    }
+    const catalogPath = new URL(room.kit.furniture_art_catalog).pathname;
+    const catalog = await (await fetch(t.base + catalogPath)).json() as {
+      id:string; file:string; size:[number,number]; feet:[number,number]
+    }[];
+    assert.ok(catalog.some(f => f.id === 'telescope'));
+    for (const f of catalog) {
+      const response = await fetch(t.base + catalogPath.replace(/art\.json$/,'art/' + f.file));
+      assert.equal(response.status,200,f.id);
+      const png = Buffer.from(await response.arrayBuffer());
+      assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],f.size);
+      assert.ok(f.feet.every((value,axis) => Number.isInteger(value) && value >= 0 && value <= f.size[axis]),f.id);
+    }
+  } finally {
+    t.done();
+  }
+});
+
 test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない', async () => {
   const clock = { now: 1_800_000_000 };
   const t = await setup(clock);
@@ -55,7 +91,7 @@ test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない'
     assert.equal(r.json.partner, null);
     assert.deepEqual(r.json.choices.chara, ['default']);
     // 背景と Jolly の絵、ドット絵の作り方と見本は合言葉なしで読める
-    for (const url of [r.json.bg.url, r.json.chara.url, r.json.kit.guide, ...r.json.kit.refs]) {
+    for (const url of [r.json.bg.url, r.json.chara.url, r.json.kit.guide, r.json.kit.furniture_guide, ...r.json.kit.refs]) {
       const f = await fetch(t.base + new URL(url).pathname);
       assert.equal(f.status, 200);
     }
@@ -224,6 +260,236 @@ test('観戦の部屋ページ: 閲覧は番号なし、編集モードは立ち
   } finally {
     t.done();
   }
+});
+
+test('家具カタログ1で相棒に製作を頼み、完成した家具を置いて収納する', async () => {
+  const clock = { now: 1_800_000_000 };
+  const t = await setup(clock);
+  try {
+    const path = '/api/v1/home';
+    const read = async () => (await t.call(t.a.auth,'GET',path)).json;
+    const edit = (body: object, rev: number) => t.call(t.a.auth,'POST',path,{...body,if_rev:rev});
+    const home = await read();
+    const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
+    const decor = home.decor;
+    assert.equal(BASE_ITEMS[decor.catalog_item].name,'家具カタログ1');
+    assert.deepEqual(decor.catalog.filter((f: {catalog_item:number}) => f.catalog_item === decor.catalog_item).map((f: {id:string}) => f.id),[
+      'coffee-table','side-table','plant','table-lamp','wall-hanging','stone-bench',
+    ]);
+    const table = decor.catalog.find((f: {id:string}) => f.id === 'coffee-table');
+    const lamp = decor.catalog.find((f: {id:string}) => f.id === 'table-lamp');
+    const make = {action:'craft',id:table.id};
+    assert.equal((await edit(make,home.rev)).status,409,'カタログが必要');
+    for (const {item,count} of [...table.materials,...lamp.materials]) dt.item[item-1] = count;
+    dt.item[decor.catalog_item-1] = 2;
+    const made = await edit(make,home.rev);
+    assert.equal(made.status,200);
+    let room = made.json.room;
+    assert.equal(room.decor.work.ready_at,clock.now+table.seconds);
+    assert.equal((await edit(make,home.rev)).status,409,'古い依頼は再適用しない');
+    assert.equal((await edit(make,room.rev)).json.room.rev,room.rev,'同じ家具の再依頼は何も消費しない');
+    assert.equal((await edit({action:'craft',id:lamp.id},room.rev)).status,409,'相棒の作業は一件ずつ');
+    const floor = room.decor.slots.find((s: {mount:string;no:number}) => s.mount === 'floor' && table.fits.includes(s.no));
+    const putTable = {action:'place',id:table.id,slot:floor.no};
+    assert.equal((await edit(putTable,room.rev)).status,409,'完成までは置けない');
+    for (const m of table.materials) assert.equal(t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!.item[m.item-1],0);
+    clock.now += table.seconds;
+    const placed = await edit(putTable,room.rev);
+    assert.equal(placed.status,200);
+    room = placed.json.room;
+    const onTop = room.decor.slots.find((s: {support:number}) => s.support === floor.no);
+    assert.ok(onTop);
+    const startLamp = await edit({action:'craft',id:lamp.id},room.rev);
+    assert.equal(startLamp.status,200);
+    clock.now += lamp.seconds;
+    assert.equal((await edit({action:'place',id:lamp.id,slot:floor.no},startLamp.json.room.rev)).status,409);
+    const placedLamp = await edit({action:'place',id:lamp.id,slot:onTop.no},startLamp.json.room.rev);
+    assert.equal(placedLamp.status,200);
+    const scene = placedLamp.json.room.decor.layers;
+    const tableLayer = scene.find((l: {id:string}) => l.id === table.id);
+    const lampLayer = scene.find((l: {id:string}) => l.id === lamp.id);
+    assert.equal(lampLayer.depth,tableLayer.depth+1);
+    for (const layer of scene) {
+      const r = await fetch(t.base + new URL(layer.url).pathname);
+      assert.equal(r.status,200);
+      const png = Buffer.from(await r.arrayBuffer());
+      assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],layer.size);
+    }
+    const html = await (await fetch(t.base + '/view/home/som0001')).text();
+    assert.match(html,/table-lamp\.png/);
+    const turned = await edit({...putTable,direction:'across'},placedLamp.json.room.rev);
+    assert.equal(turned.status,200);
+    assert.equal(turned.json.room.decor.layers.find((l: {id:string}) => l.id === table.id).url,table.across_url);
+    assert.equal(turned.json.room.decor.owned.find((i: {design:string}) => i.design === lamp.id).slot,onTop.no);
+    assert.equal((await edit({action:'place',id:lamp.id,slot:onTop.no,direction:'across'},turned.json.room.rev)).status,409);
+    const stowed = await edit({action:'place',id:table.id,slot:null},turned.json.room.rev);
+    assert.equal(stowed.status,200);
+    assert.ok(stowed.json.room.decor.owned.every((i: {slot:unknown}) => i.slot === null));
+    assert.equal(t.store.homeItems('som0001').length,2);
+
+    const bench = decor.catalog.find((f: {id:string}) => f.id === 'stone-bench');
+    t.store.putHomeItem('som0001',bench.id,null);
+    const benchPlace = {action:'place',id:bench.id,slot:bench.fits[0]};
+    const benchBase = await edit(benchPlace,stowed.json.room.rev);
+    assert.equal(benchBase.status,200);
+    const layerForBench = (room: {decor:{layers:{id:string;url:string;feet:number[]}[]}}) =>
+      room.decor.layers.find(layer => layer.id === bench.id)!;
+    const benchAcross = await edit({...benchPlace,direction:'across'},benchBase.json.room.rev);
+    assert.equal(benchAcross.status,200);
+    const base = layerForBench(benchBase.json.room);
+    const across = layerForBench(benchAcross.json.room);
+    assert.deepEqual(across,{...base,url:bench.across_url});
+    const image = await fetch(t.base + new URL(across.url).pathname);
+    assert.equal(image.status,200);
+    const png = Buffer.from(await image.arrayBuffer());
+    assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],bench.size);
+  } finally {
+    t.done();
+  }
+});
+
+test('固定家具の家財と工賃は一度だけ消費し、保存から効果を復元できる', async () => {
+  const clock = { now: 1_800_000_000 };
+  const t = await setup(clock);
+  try {
+    const path = '/api/v1/home';
+    const read = async () => (await t.call(t.a.auth,'GET',path)).json;
+    const edit = (body: object, rev: number) => t.call(t.a.auth,'POST',path,{...body,if_rev:rev});
+    const home = await read();
+    assert.equal(home.fixed.length,13);
+    assert.ok(home.fixed.every((f: {rank:number}) => f.rank === 0));
+    const books = home.fixed.find((f: {id:string}) => f.id === 'books');
+    assert.deepEqual(books.accepts.map((m: {item:number}) => m.item),[10]);
+    // 家財は「指定の品を指定数」(リカさん 12/01)。少しずつ納めてよく、全部そろうまでは強化できない
+    const coffer = home.fixed.find((f: {id:string}) => f.id === 'coffer');
+    type Need = {item:number;count:number;delivered:number;left:number};
+    assert.ok(coffer.needs.length >= 2,'ランク1の納品リストに2品以上');
+    assert.ok(coffer.needs.every((n: Need) => n.delivered === 0 && n.left === n.count));
+    const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
+    const upgrade = {action:'upgrade',id:coffer.id,rank:1};
+    for (const n of coffer.needs as Need[]) dt.item[n.item-1] = n.count + 3;
+    dt.moneystock = 1_200_000 + coffer.fee;
+    assert.equal((await edit(upgrade,home.rev)).status,409,'まだ家財が無い');
+    const [first,...rest] = coffer.needs as Need[];
+    assert.equal((await edit({action:'contribute',id:coffer.id,item:first.item,count:first.count+1},home.rev)).status,409,'残りの数より多くは納められない');
+    assert.equal((await edit({action:'contribute',id:coffer.id,item:dt.item.findIndex((c,i) => c > 0 && !coffer.needs.some((n: Need) => n.item === i+1)) + 1 || 1,count:1},home.rev)).status,409,'リストに無い品は納められない');
+    // 少しずつ納める
+    let room = (await edit({action:'contribute',id:coffer.id,item:first.item,count:1},home.rev)).json.room;
+    let now = room.fixed.find((f: {id:string}) => f.id === coffer.id);
+    assert.equal(now.needs[0].left,first.count - 1);
+    assert.equal((await edit(upgrade,room.rev)).status,409,'そろうまでは強化できない');
+    room = (await edit({action:'contribute',id:coffer.id,item:first.item,count:first.count - 1},room.rev)).json.room;
+    for (const n of rest) room = (await edit({action:'contribute',id:coffer.id,item:n.item,count:n.count},room.rev)).json.room;
+    now = room.fixed.find((f: {id:string}) => f.id === coffer.id);
+    assert.ok(now.needs.every((n: Need) => n.left === 0) && now.accepts.length === 0);
+    assert.equal(now.progress,now.target);
+    const up = await edit(upgrade,room.rev);
+    assert.equal(up.status,200);
+    assert.equal((await edit(upgrade,room.rev)).status,409);
+    const saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.moneystock,1_200_000);
+    assert.equal(saved.housingRanks?.coffer,1);
+    for (const n of coffer.needs as Need[]) assert.equal(saved.item[n.item-1],3,'納めた数だけ倉庫から減る (余りは残る)');
+    const next = up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id);
+    assert.equal(next.rank,1);
+    assert.ok(next.needs.every((n: Need) => n.delivered === 0),'次のランクは0から');
+    assert.ok(next.target > coffer.target,'上のランクほど多く要る');
+    // いま上げられる上限 (2.0.0-beta はランク2、リカさん 11/30) に届いたら、家財も強化も受け付けない
+    t.store.putHomeFixed('som0001','books',HOUSING_OPEN.rank,0);
+    const locked = await read();
+    const lockedBooks = locked.fixed.find((f: {id:string}) => f.id === 'books');
+    assert.equal(lockedBooks.max_rank,HOUSING_OPEN.rank);
+    assert.deepEqual(lockedBooks.accepts,[]);
+    dt.item[10-1] = 5;
+    assert.equal((await edit({action:'contribute',id:'books',item:10,count:1},locked.rev)).status,409);
+    assert.equal((await edit({action:'upgrade',id:'books',rank:HOUSING_OPEN.rank+1},locked.rev)).status,409);
+    // 上限を外すと、書架の上のランクはカタログから納める
+    const open = HOUSING_OPEN.rank;
+    HOUSING_OPEN.rank = 5;
+    try {
+      t.store.putHomeFixed('som0001','books',2,0);
+      const fresh = await read();
+      const after = fresh.fixed.find((f: {id:string}) => f.id === 'books');
+      const catalogs = after.accepts.filter((m: {need:string}) => m.need === 'catalog').map((m: {item:number}) => m.item);
+      assert.deepEqual(catalogs,[145,148,149],'カタログ1〜3のどれでも1冊');
+      // カタログは共通で数える: 2と3を1冊ずつ納めると、カタログの行が2冊進む
+      dt.item[148-1] = 1; dt.item[149-1] = 1;
+      let r = (await edit({action:'contribute',id:'books',item:148,count:1},fresh.rev)).json.room;
+      r = (await edit({action:'contribute',id:'books',item:149,count:1},r.rev)).json.room;
+      const line = r.fixed.find((f: {id:string}) => f.id === 'books').needs.find((n: {item:unknown}) => n.item === 'catalog');
+      assert.equal(line.delivered,2);
+    } finally {
+      HOUSING_OPEN.rank = open;
+    }
+  } finally {
+    t.done();
+  }
+});
+
+test('固定家具はゲームの課税、決算、取引、製作や持ち時間に反映される', () => {
+  const now = 1_800_000_000;
+  const world = newWorld(now,MAX_ITEM);
+  const rng = { next: () => 0.01 };
+  const g = new Game(world,DEFAULT_CONFIG,rng,now);
+  const own = openShop(g,{name:'own',shopname:'強化した店'});
+  const other = openShop(g,{name:'other',shopname:'素の店'});
+  const maxRanks: Ranks = Object.fromEntries(FIXED.map(f => [f.id,5]));
+  own.housingRanks = maxRanks;
+  for (const dt of [own,other]) {
+    dt.job = 'mine';
+    dt.money = 1_000_000;
+    dt.moneystock = 1_500_000;
+    dt.exp[9] = 500;
+    dt.item[9-1] = 4;
+    dt.time = now-3_600;
+    enterShop(g,dt,true);
+  }
+  assert.equal(g.taxToday(own)[0],0);
+  assert.ok(g.taxToday(other)[0] > 0);
+  assert.ok(g.couponMax(own) > g.couponMax({...own,housingRanks:{...maxRanks,armor:0}}),'鏡台は全家具の最低ランク');
+  const vanityOnly = (r: Ranks) => g.couponMax({...other,housingRanks:r});
+  assert.ok(vanityOnly({vanity:1}) > vanityOnly({}),'鏡台を上げていれば、一番低いのが0でも少し効く');
+  assert.ok(vanityOnly({vanity:1}) < vanityOnly(Object.fromEntries(FIXED.map(f => [f.id,1]))),'0のときは1より小さい');
+  assert.equal(vanityOnly({larder:0,armor:3}),vanityOnly({}),'鏡台が0なら効かない');
+  assert.ok(g.couponMax(own) > g.couponMax(other),'食料棚と鏡台でクーポンが増える');
+  const steel = BASE_ITEMS[5];
+  enterShop(g,other,false);
+  const marketBefore = g.buyTime(steel.no,steel.price,true);
+  const shelfBefore = g.buyTime(steel.no,steel.price,false);
+  const cashBefore = g.timeDeal(100_000);
+  enterShop(g,own,false);
+  assert.ok(g.buyTime(steel.no,steel.price,true) < marketBefore,'扉で市場の取引が速くなる');
+  assert.ok(g.buyTime(steel.no,steel.price,false)/shelfBefore < g.buyTime(steel.no,steel.price,true)/marketBefore,'ソファは棚だけ追加で効く');
+  assert.ok(g.timeDeal(100_000) < cashBefore,'帳簿机は出金に効く');
+  assert.ok(shelfTime(own,CATALOG.timeEditShowcase) < shelfTime(other,CATALOG.timeEditShowcase),'吊り灯は棚替えに効く');
+  wearStep(g,own,9,0.25);
+  wearStep(g,other,9,0.25);
+  assert.ok(own.bookwear![9][0] < other.bookwear![9][0],'鎧立てで地図が長持ちする');
+  const [cocoa] = loadUses(g,132);
+  const [mint] = loadUses(g,144);
+  assert.equal(itemUseTime(own,cocoa),itemUseTime(other,cocoa));
+  assert.ok(itemUseTime(own,mint) < itemUseTime(other,mint),'薬棚はハッカ味だけに効く');
+  const recipe = loadUses(g,9).find(u => u.result.create.some(line => line.no === 146))!;
+  assert.ok(itemUseTime(own,recipe) < itemUseTime(other,recipe),'書架で本業が速くなる');
+  for (const dt of [other,own]) {
+    enterShop(g,dt,true);
+    useItemAction(g,dt,recipe.itemno,recipe.no,{count:1});
+  }
+  const ore = recipe.result.create[0].no;
+  assert.ok(own.item[ore-1] > other.item[ore-1],'暖炉で本業の収穫が増える');
+  assert.ok(own.exp[9] > other.exp[9],'書架で本業の熟練が多く上がる');
+  for (const dt of [own,other]) {
+    dt.exp[9] = 500;
+    dt.costtoday = 0;
+    dt.showcasecount = CATALOG.showcaseCost.findIndex(cost => cost > 0)+1;
+    dt.moneystock = 0;
+    dt.time = now;
+    settleShop(g,dt,now,0);
+  }
+  assert.ok(own.exp[9] > other.exp[9],'寝台で熟練の自然減少が減る');
+  assert.ok(own.costyesterday < other.costyesterday,'絨毯で決算の棚維持費が下がる');
+  turnProc(new Game(world,DEFAULT_CONFIG,rng,now+600));
+  assert.ok(own.time < other.time,'寝台で持ち時間が速くたまる');
 });
 
 test('版の比べ方: 試作 (2.0.0-alpha) は 1.11.0 より新しく、2.0.0 より古い', () => {

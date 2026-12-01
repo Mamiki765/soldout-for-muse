@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { DEFAULT_CONFIG, GAME_TITLE, type GameConfig } from '../config.js';
 import { BASE_ITEMS, isPublicItem, itemNoByName, itemVisibility, MAX_ITEM } from '../data/catalog.js';
 import * as act from '../engine/actions.js';
+import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
@@ -38,6 +39,7 @@ import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './pa
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
 import { ASSET_FILE_RE, checkOwnerName, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
+import { giftDesigns } from '../home/furniture.js';
 import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
@@ -758,7 +760,7 @@ export class App {
       } catch {
         throw new HttpError(404, 'そんなアイテムはないです。');
       }
-      const no = v.findItem(LEGACY_BOOK_NAMES.get(key) ?? key);
+      const no = v.findItem(LEGACY_ITEM_NAMES.get(key) ?? key);
       if (no === undefined) throw new HttpError(404, 'そんなアイテムはないです。');
       if (itemVisibility(no) === 'teaser') {
         const t = v.teaserData(no);
@@ -912,7 +914,7 @@ export class App {
           return { status: 200, text: JSON.stringify(d) + '\n', json: d };
         }
         case '/home': {
-          const d = this.home.data(this.owners.ownerOf(dt.id));
+          const d = this.home.data(this.owners.ownerOf(dt.id), this.clock());
           return { status: 200, text: homeText(d), json: d };
         }
         case '/profile': {
@@ -973,7 +975,7 @@ export class App {
       if (/^\/home\/som\d{4,}$/.test(p)) {
         const ow = this.store.ownerBySom(p.slice('/home/'.length));
         if (!ow) throw new HttpError(404, 'その som の店主はいません');
-        const d = this.home.data(ow);
+        const d = this.home.data(ow, this.clock());
         return { status: 200, text: homeText(d), json: d };
       }
       if (p.startsWith('/owners/')) {
@@ -1000,10 +1002,15 @@ export class App {
       return this.profilePost(shopId, p, body, req);
     }
 
-    // 部屋の立ち位置・立ち絵の選択 (2.0.0-alpha)。街の時間は進めない (world に触らない)
+    // 家具の配置・強化と、立ち位置・立ち絵の選択。
     if (method === 'POST' && p === '/home') {
       const body = await this.body(req, 4 * 1024);
-      const r = this.home.update(this.owners.ownerOf(shopId), body, this.clock());
+      const owner = this.owners.ownerOf(shopId);
+      const editFurniture = () => {
+        const { g } = this.game();
+        return this.home.editFurniture(owner,this.me(g,shopId),body,g,write => this.persist(g.newLogs,g.now,write));
+      };
+      const r = body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture();
       if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
       if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。読み直してからもう一度\n`, json: { ok: false, error: 'rev が違います', room: r.room } };
       return { status: 200, text: 'OK 部屋を直しました\n' + homeText(r.room), json: { ok: true, room: r.room } };
@@ -1302,10 +1309,14 @@ export class App {
       case 'shelf':
       case 'showcase': {
         const slot = n('slot') - 1;
+        const before = specialtyOf(g, dt);
         const msg = [act.editShowcase(g, dt, { slot, itemno: item('item', 0), price: opt('price'), percent: opt('percent') })];
         // 売値より高い買い取り募集があれば知らせる (1.7.0)
         const hint = ord.shelfOrderHint(g, dt, dt.showcase[slot] ?? 0, dt.price[slot] ?? 0);
         if (hint) msg.push(hint);
+        // 専門店でなくなった・なったら知らせる (2.0.0-beta、目安箱 SOLD OUT #14)
+        const sp = specialtyChange(g, dt, before);
+        if (sp) msg.push(sp);
         return msg;
       }
       case 'use': {
@@ -1316,7 +1327,7 @@ export class App {
           const name = a.use.trim();
           // 本執筆キットの使い方を旧表記で保存していた Muse も実行できるようにする。
           const useName = itemno === 10
-            ? name.replace(/^(.+)を執筆する$/u, (_, title: string) => (LEGACY_BOOK_NAMES.get(title) ?? title) + 'を執筆する')
+            ? name.replace(/^(.+)を執筆する$/u, (_, title: string) => (LEGACY_ITEM_NAMES.get(title) ?? title) + 'を執筆する')
             : name;
           const found = loadUses(g, itemno).find((x) => x.name === useName);
           if (!found) throw new GameError(`使い方「${name}」はありません。GET /api/v1/items/${itemno} の「使い方」を見てください`);
@@ -2025,6 +2036,27 @@ export class App {
       }
       return { status: 200, text: 'OK ' + msgs.join('\n') + '\n', json: { ok: true, msg: msgs } };
     }
+    // 記念品の飾り家具を配る (2.0.0-beta)。{"id":"cbt-trophy","before":UNIX秒 または "2026-11-19T12:00:00+09:00","after":(任意),"dry_run":true}
+    // before より前に登録した店主ぜんぶ (soms を渡せばその店主だけ) に、完成した状態で収納に入れる。持っている店主は飛ばすので、何度送っても同じ
+    if (method === 'POST' && p === '/home/gift') {
+      const body = await this.body(req);
+      const design = giftDesigns().find((f) => f.id === body.id);
+      if (!design) throw new HttpError(400, 'id に記念品の家具idを入れてください (' + giftDesigns().map((f) => f.id).join(', ') + ')');
+      const time = (x: unknown) => typeof x === 'number' ? x : typeof x === 'string' ? Math.floor(Date.parse(x) / 1000) : NaN;
+      const before = time(body.before);
+      // after を付けると、その時刻以降に登録した店主だけ (例: 1.x の間に登録した店)
+      const after = body.after === undefined ? -Infinity : time(body.after);
+      if (Number.isNaN(after)) throw new HttpError(400, 'after は UNIX秒か日時の文字列で入れてください');
+      const soms = Array.isArray(body.soms) ? new Set(body.soms.map(String)) : null;
+      if (!soms && !Number.isFinite(before)) throw new HttpError(400, 'before (この時刻より前に登録した店主) か soms を入れてください');
+      const targets = this.store.ownersSince(-1)
+        .filter((o) => (soms ? soms.has(o.som) : o.created_at >= after && o.created_at < before))
+        .filter((o) => !this.store.homeItems(o.som).some((i) => i.design === design.id));
+      const dry = body.dry_run === true;
+      if (!dry) for (const o of targets) this.store.putHomeItem(o.som, design.id, null, 0);
+      const list = targets.map((o) => o.som);
+      return { status: 200, text: `${dry ? '配る予定' : '配りました'} ${design.name} ${list.length}店: ${list.join(' ')}\n`, json: { ok: true, dry_run: dry, id: design.id, name: design.name, soms: list } };
+    }
     // 店主アンケートの集計 (1.6.0)。?csv=1 で1店1行の CSV
     if (method === 'GET' && p === '/surveys') {
       const now = this.clock();
@@ -2262,14 +2294,15 @@ function isYes(x: unknown): boolean {
 }
 
 /** API の入力で受け付ける旧商品名。商品一覧には正式名だけを出す。 */
-const LEGACY_BOOK_NAMES = new Map([
+const LEGACY_ITEM_NAMES = new Map([
+  ['タイムシガレット', 'タイムシガレット（ココア味）'],
   ['『調香の手引き』', '調香の手引き'],
   ['『乳菓のレシピ』', '乳菓のレシピ'],
 ]);
 
 /** 商品名 (または商品コード) から品番 */
 function itemByName(name: string): number {
-  const canonicalName = LEGACY_BOOK_NAMES.get(name) ?? name;
+  const canonicalName = LEGACY_ITEM_NAMES.get(name) ?? name;
   for (let no = 1; no <= MAX_ITEM; no++) {
     const it = BASE_ITEMS[no];
     if (it && (it.name === canonicalName || it.code === name) && isPublicItem(no)) return no;
@@ -2321,6 +2354,9 @@ function homeText(d: ReturnType<HomeService['data']>): string {
     who(d.chara, '店主'),
     d.partner ? who(d.partner, `相棒${d.partner.name ? ' ' + d.partner.name : ''}`) : '相棒: なし',
     `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
+    `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
+    `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
+    `家具一覧・材料・枠は JSON、遊び方は ${d.kit.furniture_guide}`,
     `rev ${d.rev}`,
   ].join('\n') + '\n';
 }

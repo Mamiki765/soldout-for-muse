@@ -1,0 +1,222 @@
+{
+  "canvas": [
+    720,
+    405
+  ],
+  "parent": {
+    "chair": "desk"
+  },
+  "architecture": "architecture.png",
+  "fixtures": {
+    "door": {
+      "src": "door.png",
+      "origin": [
+        63,
+        107
+      ],
+      "size": [
+        55,
+        116
+      ],
+      "footprint": [
+        2,
+        35
+      ]
+    },
+    "pendant": {
+      "src": "pendant.png",
+      "origin": [
+        123,
+        96
+      ],
+      "size": [
+        16,
+        39
+      ],
+      "footprint": [
+        6,
+        6
+      ]
+    },
+    "desk": {
+      "src": "desk.png",
+      "origin": [
+        146,
+        131
+      ],
+      "size": [
+        84,
+        79
+      ],
+      "footprint": [
+        20,
+        43
+      ]
+    },
+    "chair": {
+      "src": "chair.png",
+      "origin": [
+        203,
+        161
+      ],
+      "size": [
+        40,
+        51
+      ],
+      "footprint": [
+        15,
+        16
+      ]
+    },
+    "coffer": {
+      "src": "coffer.png",
+      "origin": [
+        254,
+        119
+      ],
+      "size": [
+        63,
+        52
+      ],
+      "footprint": [
+        15,
+        26
+      ]
+    },
+    "larder": {
+      "src": "larder.png",
+      "origin": [
+        307,
+        112
+      ],
+      "size": [
+        66,
+        65
+      ],
+      "footprint": [
+        29,
+        14
+      ]
+    },
+    "medicine": {
+      "src": "medicine.png",
+      "origin": [
+        327,
+        56
+      ],
+      "size": [
+        53,
+        57
+      ],
+      "footprint": [
+        28,
+        7
+      ]
+    },
+    "books": {
+      "src": "books.png",
+      "origin": [
+        359,
+        96
+      ],
+      "size": [
+        65,
+        98
+      ],
+      "footprint": [
+        29,
+        13
+      ]
+    },
+    "hearth": {
+      "src": "hearth.png",
+      "origin": [
+        407,
+        105
+      ],
+      "size": [
+        107,
+        129
+      ],
+      "footprint": [
+        52,
+        23
+      ]
+    },
+    "sofa": {
+      "src": "sofa.png",
+      "origin": [
+        290,
+        202
+      ],
+      "size": [
+        101,
+        69
+      ],
+      "footprint": [
+        45,
+        22
+      ]
+    },
+    "rug": {
+      "src": "rug.png",
+      "origin": [
+        258,
+        203
+      ],
+      "size": [
+        238,
+        80
+      ],
+      "footprint": [
+        88,
+        72
+      ]
+    },
+    "vanity": {
+      "src": "vanity.png",
+      "origin": [
+        215,
+        102
+      ],
+      "size": [
+        51,
+        82
+      ],
+      "footprint": [
+        14,
+        24
+      ]
+    },
+    "bed": {
+      "src": "bed.png",
+      "origin": [
+        519,
+        174
+      ],
+      "size": [
+        145,
+        107
+      ],
+      "footprint": [
+        69,
+        27
+      ]
+    },
+    "armor": {
+      "src": "armor.png",
+      "origin": [
+        493,
+        174
+      ],
+      "size": [
+        35,
+        75
+      ],
+      "footprint": [
+        16,
+        13
+      ]
+    }
+  }
+}

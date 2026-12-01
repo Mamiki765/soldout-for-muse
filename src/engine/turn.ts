@@ -3,6 +3,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { rank } from '../home/fixed.js';
 import { EVENTS } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { addItemCost, startTracking } from './costs.js';
@@ -13,6 +14,7 @@ import { closePeriodPrices, observePrices } from './prices.js';
 import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
+import { specialtyOf } from './specialty.js';
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -55,17 +57,15 @@ export function turnProc(g: Game): void {
     let dtranksum = 0;
     const temprank = new Map<number, number>();
     for (const dt of g.shops) {
-      // 専門店判定: 棚の商品がすべて同じ分類なら人気+10%扱い
-      let group = -1;
-      for (let i = 0; i < dt.showcasecount; i++) {
-        const itemno = dt.showcase[i] ?? 0;
-        if (itemno && group !== -1 && group !== g.items[itemno].type) {
-          group = -1;
-          break;
-        }
-        if (itemno) group = g.items[itemno].type;
+      const bed = rank(dt,'bed');
+      if (bed) {
+        const end = temptimenow + timespan;
+        const start = Math.min(end, Math.max(temptimenow, Number(dt.user._housing_bed_since || 0)));
+        const bonus = Math.floor(end * bed / 100) - Math.floor(start * bed / 100);
+        dt.time = Math.max(end - cfg.maxStockTime, dt.time - bonus);
       }
-      const tr = dt.rank + (group !== -1 ? 1000 : 0);
+      // 専門店判定: 棚の商品がすべて同じ分類なら人気+10%扱い (空の棚は数えない。表示と同じ判定 specialty.ts)
+      const tr = dt.rank + (specialtyOf(g, dt).type ? 1000 : 0);
       temprank.set(dt.id, tr);
       dtranksum += tr;
     }

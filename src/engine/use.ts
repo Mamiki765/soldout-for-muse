@@ -2,6 +2,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { harvestJob, isJobRecipe, rank } from '../home/fixed.js';
 import { HIDDEN_NAME, isPublicItem, makesHiddenItem, type UseDef } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { checkWholeStore } from './market.js';
@@ -173,7 +174,12 @@ function useNgReason(g: Game, dt: Shop, u: RtUse): string {
 /** 原作 GetItemUseTime: 熟練度に応じた 1 回あたりの所要時間 */
 export function itemUseTime(dt: Shop, u: RtUse): number {
   const exp = u.result.expold !== undefined ? u.result.expold : dt.exp[u.expno] ?? 0;
-  return u.time - Math.trunc(((u.time - u.exptime) * exp) / 1000);
+  const base = u.time - Math.trunc(((u.time - u.exptime) * exp) / 1000);
+  if (u.itemno === 144) return base - 360 * rank(dt, 'medicine');
+  if (base > 0 && u.exp > 0 && isJobRecipe(dt,u.expno)) {
+    return Math.trunc(base * (100 - 0.6 * rank(dt, 'books')) / 100);
+  }
+  return base;
 }
 
 /** 使用のときに必要な追加情報 */
@@ -358,7 +364,9 @@ export function useItem(g: Game, dt: Shop, u: RtUse, countIn: number): void {
       }
     }
   }
-  const yieldPct = 100 + JOBLV_YIELD_PCT * joblv;
+  const mainJob = earnsJoblv && isJobRecipe(dt,u.expno);
+  const hearthPct = mainJob ? (harvestJob(dt.job) ? 2.4 : 0.4) * rank(dt,'hearth') : 0;
+  const yieldPct = 100 + JOBLV_YIELD_PCT * joblv + hearthPct;
   for (const line of u.result.create) {
     const roll = (units: number, pct: number): number => {
       const proba = Math.max(0, Math.min(1000, line.proba)) * pct / 100;
@@ -407,7 +415,8 @@ export function useItem(g: Game, dt: Shop, u: RtUse, countIn: number): void {
   if (u.exp) {
     const exp = dt.exp[u.expno] ?? 0;
     u.result.expold = exp;
-    let expplus = u.exp * u.result.count;
+    const skillPct = mainJob ? 100 + 6 * rank(dt, 'books') : 100;
+    let expplus = Math.trunc(u.exp * u.result.count * skillPct / 100);
     if (exp + expplus > 1000) expplus = 1000 - exp;
     dt.exp[u.expno] = exp + expplus;
     let expsum = 0;

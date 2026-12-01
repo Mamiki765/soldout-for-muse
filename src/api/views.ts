@@ -2,10 +2,11 @@
 // 同じ内容を JSON でも返せるよう、まずデータ (オブジェクト) を作り、テキストはそこから作る。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { shelfCost } from '../home/fixed.js';
 import { restInfo } from '../engine/rest.js';
 import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, itemNote, itemVisibility, itemVisibilityVersion, makesHiddenItem } from '../data/catalog.js';
 import { APP_VERSION } from '../updates.js';
-import { TAX_FREE_MONEYSTOCK, type Game } from '../engine/game.js';
+import type { Game } from '../engine/game.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
 import { shownPeople, type Shop } from '../engine/types.js';
@@ -22,6 +23,7 @@ import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
 import { JOB_CHILDREN } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
+import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
 export type LastPrices = Map<number, PeriodPriceRow>;
@@ -82,7 +84,7 @@ export interface DigestInput {
  * 両方に当たるときは前者だけ出す。
  */
 export function couponWarning(g: Game, dt: Shop): string | null {
-  const max = g.config.couponTime;
+  const max = g.couponMax(dt);
   if (max <= 0) return null;
   const left = g.couponTime(dt);
   if (left <= 0) return null;
@@ -95,7 +97,7 @@ export function couponWarning(g: Game, dt: Shop): string | null {
 
 /** 入金庫に税が掛かりそうなときの注意 (0.6.0)。税の掛からない上限の9割から出す */
 export function taxWarning(g: Game, dt: Shop): string | null {
-  const line = TAX_FREE_MONEYSTOCK;
+  const line = g.taxFreeLimit(dt);
   if (dt.moneystock < line * 0.9) return null;
   const [tax, rate] = g.taxToday(dt);
   if (tax > 0) return `入金庫が${line}を超えていて、このままだと決算で税${tax} (超えた分の${rate}%) が掛かります。仕入れに使う分は決算の前に資金へ移すと税が減ります`;
@@ -320,12 +322,12 @@ export function meData(g: Game, dt: Shop) {
     time: g.stockTime(dt),
     time_max: g.config.maxStockTime,
     coupon: g.couponTime(dt),
-    coupon_max: g.config.couponTime,
+    coupon_max: g.couponMax(dt),
     coupon_first: g.couponFirst(dt),
     coupon_reset: g.nextCouponTime(),
     sale: { today: dt.saletoday, yesterday: dt.saleyesterday },
     pay: { today: dt.paytoday, yesterday: dt.payyesterday },
-    cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0 },
+    cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) },
     tax: { sale_rate: g.userTaxRate(dt), stock_tax: tax, stock_tax_rate: taxrate },
     next_period: g.nextPeriodTime(),
     comment: dt.comment,
@@ -339,6 +341,11 @@ export function meData(g: Game, dt: Shop) {
     tax_yesterday: dt.taxyesterday,
     exp_total: Math.trunc(Object.values(dt.exp).reduce((a, b) => a + b, 0) / 10),
     shelves: shelfData(g, dt),
+    // 専門店かどうか (2.0.0-beta)。type は専門店の分類名 (でなければ '')、off は分類が違う棚の番号
+    specialty: (() => {
+      const sp = specialtyOf(g, dt);
+      return { type: sp.type ? CATALOG.itemTypes[sp.type] : '', off: sp.off, line: specialtyLine(g, dt, sp) };
+    })(),
     stock,
   };
 }
@@ -349,7 +356,7 @@ export function meText(d: ReturnType<typeof meData>): string {
     `資金${d.money} 入金庫${d.moneystock}(今すぐ入金できる最大${d.deposit_max_now}) 時間${dur(d.time)}/${dur(d.time_max)}${d.coupon_max ? ` 券${dur(d.coupon)}/${dur(d.coupon_max)}(${jst(d.coupon_reset)}に満タン、${d.coupon_first ? 'クーポン' : '持ち時間'}から先に使う)` : ''}`,
     `今期 売上${d.sale.today} 支払${d.pay.today} 維持費${d.cost.today}+棚${d.cost.showcase} | 前期 売上${d.sale.yesterday} 支払${d.pay.yesterday} 維持費${d.cost.yesterday} (内訳 /api/v1/costs)`,
     `税 売上税率+${d.tax.sale_rate}% 入金庫税${d.tax.stock_tax}(${d.tax.stock_tax_rate}%) 決算${jst(d.next_period)}`,
-    '# 棚 番号 品番 名前 価格 在庫',
+    '# 棚 番号 品番 名前 価格 在庫' + (d.specialty.line ? ` | ${d.specialty.line}` : ''),
     ...d.shelves.map((s) => (s.item ? `${s.slot} ${s.item} ${s.name} ${s.price} ${s.stock}` : `${s.slot} - 空`)),
     '# 倉庫 品番 名前 数/上限 今期売/前期売 熟練% 相場',
     ...d.stock.map((s) => `${s.item} ${s.name} ${s.count}/${s.limit} ${s.today}/${s.yesterday} ${s.exp} ${s.market || '-'}`),
@@ -374,6 +381,8 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
     const p = prev.get(c.itemno);
     return {
       item: c.itemno, name: it.name, stock: c.stock, price: c.price, std: it.price, market: it.marketprice, balance: it.uppoint,
+      // 2.0.0-beta: 維持費 (1個24時間。倉庫・棚に置いている間かかる)
+      cost: it.cost,
       // 0.6.0: 普段の標準価格 (価格高騰のイベント中だけ std と違う)・今並んでいる棚の最安/最高・並べている店の数
       std_base: BASE_ITEMS[c.itemno].price,
       shelf_lo: it.marketprice ? it.marketpricelow : 0,
@@ -392,6 +401,7 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
   const r = g.world.resale;
   const bargains = getResaleStore(g).map((c) => ({
     item: c.itemno, name: g.items[c.itemno].name, stock: c.stock, price: c.price, std: g.items[c.itemno].price,
+    cost: g.items[c.itemno].cost,
     deal_time: g.buyTime(c.itemno, c.price, true),
   }));
   // 品ごとの記録 (今期・前期): 戻った数 made・市場で買われた数 bought・上限で戻せなかった数 rejected

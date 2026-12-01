@@ -194,6 +194,7 @@ export const MAX_ITEM = BASE_ITEMS.length - 1;
 export const EVENTS: Map<string, EventDef> = new Map(file.events.map((e) => [e.code, e]));
 
 export function itemNoByName(name: string): number {
+  if (name === 'タイムシガレット') return 132;
   for (const item of file.items) {
     if (item.name === name || item.code === name) return item.no;
   }

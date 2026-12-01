@@ -61,7 +61,7 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     // 一覧と digest の案内
     let list = (await (await get(a, '/surveys')).json()) as { surveys: { id: string; open: boolean; answered: boolean; reward: string }[] };
     assert.deepEqual(list.surveys.map((x) => [x.id, x.open, x.answered]), [[ID, true, false]]);
-    assert.equal(list.surveys[0].reward, 'タイムシガレット4本 (2時間)');
+    assert.equal(list.surveys[0].reward, 'タイムシガレット（ココア味）4本 (2時間)');
     assert.match(await digestText(a), new RegExp(`アンケート受付中「次の調整についての意見募集」.*GET /api/v1/surveys/${ID}`));
 
     // 問いの文面
@@ -81,12 +81,12 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     // 初めて答える: お礼4本、出来事にも残る、digest の案内が消える
     r = await post(a, `/surveys/${ID}`, { answers: full });
     assert.equal(r.status, 201);
-    assert.deepEqual(((await r.json()) as { reward: unknown }).reward, [{ item: CIG, name: 'タイムシガレット', count: 4 }]);
+    assert.deepEqual(((await r.json()) as { reward: unknown }).reward, [{ item: CIG, name: 'タイムシガレット（ココア味）', count: 4 }]);
     assert.equal(await cigs(a), before + 4);
     assert.doesNotMatch(await digestText(a), /アンケート受付中/);
     assert.match(await digestText(b), /アンケート受付中/, 'ほかの店にはまだ出る');
     const log = await (await fetch(base + '/api/v1/log?all=1', { headers: { authorization: a.authorization } })).text();
-    assert.match(log, /アンケート「次の調整についての意見募集」のお礼にタイムシガレット4本/);
+    assert.match(log, /アンケート「次の調整についての意見募集」のお礼にタイムシガレット（ココア味）4本/);
 
     // 答え直し: お礼は増えない。自分の答えが見える
     r = await post(a, `/surveys/${ID}`, { ...full, q1: 'b' }); // answers で包まなくても受け付ける
@@ -116,6 +116,18 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     const csv = await (await fetch(base + `/api/v1/admin/surveys/${ID}?csv=1`, { headers: adm })).text();
     assert.match(csv, /^﻿?som,shop,job,first_at,updated_at,q1,q2,q3,q4,q5,q6\n/);
     assert.match(csv, /紅茶と栞,.*,b,b,c,d,a,"道具の3職は\n新しい品がほしい"/);
+    // 改行を含む答えがあっても、"…" を読める読み方なら 見出し+回答数 の行になる (行数で数えると多くなる)
+    const records = (text: string) => {
+      let n = 0, quoted = false;
+      for (const ch of text.replace(/^\ufeff/, '')) {
+        if (ch === '"') quoted = !quoted;
+        else if (ch === '\n' && !quoted) n++;
+      }
+      return n;
+    };
+    assert.equal(records(csv), tally.respondents + 1);
+    assert.ok(csv.split('\n').length - 1 > tally.respondents + 1, '自由記述の改行で、ただの行数は回答数より多くなる');
+    assert.match(await (await fetch(base + `/api/v1/admin/surveys/${ID}`, { headers: adm })).text(), /回答2店[\s\S]*行数/);
     assert.equal((await get(a, `/admin/surveys/${ID}`)).status, 403, '店のトークンでは集計を見られない');
     // CSV はキャッシュさせない。式に見える答えは ' を付けて出す
     await post(b, `/surveys/${ID}`, { answers: { q1: 'a', q2: 'a', q3: 'b', q4: 'a', q5: 'f', q6: '=1+1' } });

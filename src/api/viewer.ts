@@ -4,6 +4,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { shelfCost } from '../home/fixed.js';
 import type { IncomingMessage } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
@@ -414,7 +415,7 @@ function homeLine(app: App, town: Town, som: string): string {
 }
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
-const TOP_IMAGE = 'top-2.0.0-alpha.jpg';
+const TOP_IMAGE = 'top-2.0.0-beta.jpg';
 
 function topPage(app: App, g: Game): string {
   const start = app.party && app.partyPublicUrl && app.store.getSetting('viewer_key_hash') && app.store.getSetting('party_join_invite')
@@ -589,7 +590,7 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   if (g.config.couponTime > 0) {
     s += `<tr>${td('時間クーポン', formatHms(g.couponTime(dt)) + (g.couponFirst(dt) ? '<br><small>(クーポンから先に使う)</small>' : ''))}${td('次の配布', jst(g.nextCouponTime()))}</tr>`;
   }
-  s += `<tr>${td('今期維持費<br><small>(決算時徴収)</small>', `￥${Math.trunc(dt.costtoday)}+￥${CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0}`)}${td('前期維持費', '￥' + dt.costyesterday)}</tr>`;
+  s += `<tr>${td('今期維持費<br><small>(決算時徴収)</small>', `￥${Math.trunc(dt.costtoday)}+￥${shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0)}`)}${td('前期維持費', '￥' + dt.costyesterday)}</tr>`;
   s += `<tr>${td('今期税金<br><small>(決算時徴収)</small>', `￥${tax}<br><small>${taxrate ? '税率:' + taxrate + '%' : '免税'}</small>`)}${td('前期税金', '￥' + dt.taxyesterday)}</tr>`;
   s += `<tr>${td('支払済売却税', '￥' + dt.taxtoday)}${td('基本売却税率', g.userTaxRate(dt) + '%')}</tr>`;
   s += `<tr>${td('熟練度合計', Math.trunc(expsum / 10) + '%')}<td>　</td><td>　</td></tr>`;
@@ -674,32 +675,35 @@ function itemsPage(g: Game): string {
   return s;
 }
 
-/** 部屋 (2.0.0-alpha)。背景の上にドット絵を重ねるだけ。edit は立ち位置の番号を出す (エフェクトなしの閲覧が既定) */
+/** 共通の論理画素で部屋、家具、店主、相棒を重ねる。 */
 function homePage(app: App, som: string, edit: boolean): string | undefined {
   const ow = app.store.ownerBySom(som);
   if (!ow) return undefined;
-  const d = app.home.data(ow);
-  const [W, H] = d.bg.size;
-  const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
-  const sprite = (c: { url: string | null; size: [number, number]; x: number; y: number; feet: [number, number] }, alt: string) => {
-    const [w, h] = c.size;
-    // 足もとの点が立ち位置に来るように置く。前後は足もとの y で決める
-    return `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${w}" height="${h}" style="left:${pct(c.x - c.feet[0], W)};top:${pct(c.y - c.feet[1], H)};width:${pct(w, W)};z-index:${c.y}">`;
-  };
-  let layers = sprite(d.chara, d.owner_name);
-  if (d.partner) layers += sprite(d.partner, d.partner.name ?? '相棒');
+  const d = app.home.data(ow, app.clock());
+  const [w, h] = d.bg.size;
+  const position = (x: number, y: number) => `left:${x}px;top:${y}px`;
+  const sprite = (c: {url: string | null; size: number[]; x: number; y: number; feet: number[]; depth?: number}, alt: string) =>
+    `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" style="${position(c.x-c.feet[0],c.y-c.feet[1])};z-index:${c.depth ?? c.y}">`;
+  let layers = d.decor.layers.map(c => sprite(c,c.name)).join('');
+  layers += sprite(d.chara,d.owner_name);
+  if (d.partner) layers += sprite(d.partner,d.partner.name ?? '相棒');
   if (edit) {
-    for (const s of d.spots) layers += `<span class="spot" style="left:${pct(s.x, W)};top:${pct(s.y, H)}">${s.no}</span>`;
+    for (const s of d.spots) layers += `<span class="spot" title="人物" style="${position(s.x,s.y)}">${s.no}</span>`;
+    for (const s of d.decor.slots) {
+      if (d.decor.owned.some(i => i.slot === s.no)) continue;
+      layers += `<span class="spot decor-spot" title="${esc(s.name)}" style="${position(s.x,s.y)}">${s.no}</span>`;
+    }
   }
-  const kind = { own: '自分で登録したドット絵', seed: '集合絵のドット', default: 'Muse の既定の絵 (Jolly)' }[d.chara.kind] ?? '';
   return `<style>
-.home{position:relative;isolation:isolate;width:100%;max-width:${W * 2}px;aspect-ratio:${W}/${H};background:#120d16}
-.home img{position:absolute;height:auto;image-rendering:pixelated}
-.home img.bg{left:0;top:0;width:100%;z-index:0}
-.home .spot{position:absolute;transform:translate(-50%,-50%);z-index:9999;background:#fff8;border:2px solid #fc6;border-radius:50%;width:1.6em;height:1.6em;line-height:1.6em;text-align:center;font-weight:bold;font-size:12px}
+.home-scroll{max-width:100%;overflow-x:auto;container-type:inline-size}
+.home{position:relative;isolation:isolate;width:${w}px;height:${h}px;background:#120d16;overflow:hidden}
+@container (min-width:${w*2}px){.home{zoom:2}}
+.home img{position:absolute;image-rendering:pixelated;max-width:none}
+.home .spot{position:absolute;transform:translate(-50%,-50%);z-index:9999;background:#f3dcac;color:#2b2118;border:2px solid #b77a37;border-radius:50%;width:1.6em;line-height:1.6em;text-align:center;font-weight:bold;font-size:12px}
+.home .decor-spot{background:#decddd;border-color:#8b5d88}
 </style>
 <b style="font-size:18px">${esc(d.owner_name)} の部屋</b> <small>${esc(d.som)}</small> <a href="/view/owner/${esc(som)}">[店主ページ]</a>
-${edit ? `<a href="/view/home/${esc(som)}">[閲覧モード]</a>` : `<a href="/view/home/${esc(som)}?mode=edit">[立ち位置の番号を見る]</a>`}
-<div class="home"><img class="bg" src="${esc(d.bg.url)}" alt="部屋" width="${W}" height="${H}">${layers}</div>
-<small>店主: ${esc(kind)}${d.partner ? ` / 相棒${d.partner.name ? ' ' + esc(d.partner.name) : ''}` : ''}。家具はまだ飾れません (ハウジング 2.0.0-alpha)。</small>`;
+${edit ? `<a href="/view/home/${esc(som)}">[閲覧モード]</a>` : `<a href="/view/home/${esc(som)}?mode=edit">[立ち位置・空き枠の番号を見る]</a>`}
+<div class="home-scroll"><div class="home"><img src="${esc(d.bg.url)}" alt="部屋" width="${w}" height="${h}" style="left:0;top:0;z-index:0">${layers}</div></div>
+<small>店主 ${esc(d.owner_name)}${d.partner ? ` ／ 相棒 ${esc(d.partner.name ?? '')}` : ''}</small>`;
 }

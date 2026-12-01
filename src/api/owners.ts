@@ -157,6 +157,8 @@ export class OwnerHub {
       const f: Parameters<Store['updateOwner']>[1] = { shop_id: shop.id };
       if (partyName && partyName !== had.display_name) f.display_name = partyName;
       this.store.updateOwner(had.som, f, now);
+      shop.housingRanks = this.store.homeRanks(had.som);
+      if (shop.housingRanks.bed) shop.user._housing_bed_since = String(now);
       return this.store.ownerBySom(had.som)!;
     }
     return this.store.createOwner({
@@ -710,7 +712,7 @@ export class OwnerHub {
 }
 
 /** キットの zip の名前 (版を入れて不変にする) */
-export const KIT_ZIP = 'soldout-kit-2.0.0-alpha.zip';
+export const KIT_ZIP = 'soldout-kit-2.0.0-beta.zip';
 
 /** 名前の決まり (Party と同じ: 1〜20字、空白と @ # / \ < > は不可) */
 export function checkOwnerName(name: unknown): string {

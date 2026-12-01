@@ -1,0 +1,90 @@
+// SOLD OUT for Muse — 2.0.0-beta 追加の飾り家具・記念品・固定家具の納品リストの決まり。
+// This program is free software under the GNU GPL v2 or later. See LICENSE.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import layout from '../src/home/layout.json' with { type: 'json' };
+import { BASE_ITEMS } from '../src/data/catalog.js';
+import { CATALOG_ITEMS, giftDesigns } from '../src/home/furniture.js';
+import { FIXED, RANK_COST, RANK_ITEMS } from '../src/home/fixed.js';
+import { sha256, newToken } from '../src/store.js';
+import { registerShop, startServer } from './helpers.js';
+
+type Design = { id: string; mount: string; size: number[]; catalog?: number | null; gift?: string; materials: number[][]; topWidth?: number; seconds: number };
+const designs = layout.furniture as Design[];
+
+test('飾り家具はどれも、どこか1つの枠 (台の天板を含む) に置ける', () => {
+  const tops = designs.filter((f) => f.topWidth).map((f) => f.topWidth!);
+  for (const f of designs) {
+    const slot = layout.slots.some((s) => (s.mount === f.mount || (s.mount === 'floor' && f.mount === 'surface')) && s.width >= f.size[0])
+      || (f.mount === 'surface' && layout.slots.some((s) => s.mount === 'tabletop' && s.width >= 16));
+    const onTable = (f.mount === 'tabletop' || f.mount === 'surface') && tops.some((w) => w >= f.size[0]);
+    assert.ok(slot || onTable, f.id);
+  }
+});
+
+test('作れる飾り家具はカタログ1〜3のどれかに載り、材料はある品で、記念品は作れない', () => {
+  for (const f of designs) {
+    if (f.gift) {
+      assert.equal(f.catalog ?? null, null, f.id);
+      assert.equal(f.materials.length, 0, f.id);
+      continue;
+    }
+    assert.ok((CATALOG_ITEMS as readonly number[]).includes(f.catalog!), f.id);
+    assert.ok(f.materials.length > 0 && f.seconds > 0, f.id);
+    for (const [no, n] of f.materials) assert.ok(BASE_ITEMS[no] && n > 0 && n <= BASE_ITEMS[no].limit, `${f.id} ${no}`);
+  }
+  for (const no of CATALOG_ITEMS) assert.ok(designs.some((f) => f.catalog === no), `カタログ ${no} に家具がある`);
+  assert.deepEqual(giftDesigns().map((f) => f.id).sort(), designs.filter((f) => f.gift).map((f) => f.id).sort());
+});
+
+test('固定家具の納品リスト: ランク1〜2は全家具にあり、合計はおよそ目安の額、上のランクほど多く要る', () => {
+  const price = (w: number | 'catalog') => BASE_ITEMS[w === 'catalog' ? CATALOG_ITEMS[0] : w].price;
+  for (const f of FIXED) {
+    const lists = RANK_ITEMS[f.id];
+    assert.ok(lists.length >= 2, f.id);
+    let prev = 0;
+    lists.forEach((list, level) => {
+      const total = list.reduce((a, [w, n]) => a + price(w) * n, 0);
+      assert.ok(Math.abs(total - RANK_COST[level]) <= RANK_COST[level] * 0.1, `${f.id} ランク${level + 1} 合計${total}`);
+      assert.ok(total > prev, `${f.id} ランク${level + 1} は前より多い`);
+      prev = total;
+      for (const [w, n] of list) assert.ok(n > 0 && (w === 'catalog' || BASE_ITEMS[w]), `${f.id} ${w}`);
+    });
+  }
+});
+
+test('記念品は管理人が登録の時刻で配り、予定だけ見られ、二重には配らない', async () => {
+  const admin = newToken('sa_');
+  const clock = { now: 1_800_000_000 };
+  const assetsDir = mkdtempSync(join(tmpdir(), 'soldout-gift-'));
+  const s = await startServer({ assetsDir, clock: () => clock.now, ratePerMinute: 10_000, prepare: (st) => st.setSetting('admin_token_hash', sha256(admin)) });
+  try {
+    const early = await registerShop(s.base, '古い店', 'giftA');
+    clock.now += 3600;
+    const cut = clock.now;
+    clock.now += 3600;
+    const late = await registerShop(s.base, '新しい店', 'giftB');
+    const adm = { authorization: 'Bearer ' + admin, accept: 'application/json' };
+    const gift = async (body: object) => (await fetch(s.base + '/api/v1/admin/home/gift', { method: 'POST', headers: adm, body: JSON.stringify(body) })).json() as Promise<{ soms: string[] }>;
+    const id = giftDesigns()[0].id;
+    const owned = async (auth: Record<string, string>) => ((await (await fetch(s.base + '/api/v1/home', { headers: { ...auth, accept: 'application/json' } })).json()) as { decor: { owned: { design: string }[] } }).decor.owned.some((i) => i.design === id);
+    const dry = await gift({ id, before: cut, dry_run: true });
+    assert.equal(dry.soms.length, 1);
+    assert.equal(await owned(early.auth), false, '予定だけなら配らない');
+    assert.deepEqual((await gift({ id, before: cut })).soms, dry.soms);
+    assert.equal(await owned(early.auth), true);
+    assert.equal(await owned(late.auth), false, '区切りより後の店には配らない');
+    assert.deepEqual((await gift({ id, before: cut })).soms, [], '二重には配らない');
+    assert.equal((await gift({ id, after: cut, before: clock.now + 1 })).soms.length, 1, 'after で後の店だけ');
+    // 記念品は作れない
+    const r = await fetch(s.base + '/api/v1/home', { method: 'POST', headers: { ...late.auth, accept: 'application/json' }, body: JSON.stringify({ action: 'craft', id: giftDesigns()[1].id }) });
+    assert.equal(r.status, 409);
+  } finally {
+    s.server.close();
+    rmSync(assetsDir, { recursive: true, force: true });
+  }
+});

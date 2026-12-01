@@ -1,9 +1,13 @@
-// SOLD OUT for Muse — 部屋 (ハウジング 2.0.0-alpha)。
-// 全店共通の部屋の背景に、各店の店主 (と相棒) のドット絵を立たせるだけ。家具とバフはまだ無い。
-// 街のデータ (world) には触らない。部屋は home_rooms 表 (鍵は som) に置き、開いたときだけ読む。
+// SOLD OUT for Muse — 部屋 (ハウジング 2.0.0-beta)。
+// 部屋の表示・店主の選択・家具の操作。
+// 部屋は som にひも付ける。家財と工賃を使う操作は、街の在庫や資金と同じトランザクションで保存する。
 // 閉店して建て直しても同じ som なので、部屋はそのまま引き継がれる。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import art from './art.json' with { type: 'json' };
+import { decorData, fixedData, decorFiles, planFurniture, planUpgrade } from './furniture.js';
+import type { Shop } from '../engine/types.js';
+import type { Game } from '../engine/game.js';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -45,7 +49,18 @@ export const HOME_WRITES_PER_HOUR = 60;
 export const DEFAULT_CHARA = { name: 'Jolly', file: 'jolly-96.webp', size: [CHARA_SIZE, CHARA_SIZE] as [number, number] };
 
 const PUBLIC_HOME = fileURLToPath(new URL('../../../public/home/', import.meta.url));
+const KIT_HOME = fileURLToPath(new URL('../../../kit/home/', import.meta.url));
+const KIT_HOME_FILES = new Set([
+  'room-decorated.png', 'room-alternate.png', 'free-furniture.png', 'furniture-art.png', 'furniture-in-room.png',
+  'fixed/architecture.png', 'fixed/fixtures.json',
+  ...art.map(furniture => 'art/' + furniture.file),
+]);
 const STATIC: Record<string, string> = {
+  ...Object.fromEntries([...KIT_HOME_FILES].map(name => [name,name.endsWith('.png') ? 'image/png' : 'application/json'])),
+  'layout.json': 'application/json',
+  'art.json': 'application/json',
+  ...Object.fromEntries(decorFiles.map(name => [name,'image/png'])),
+  'HOUSING-BETA.md': 'text/markdown; charset=utf-8',
   'room-1.png': 'image/png',
   'jolly-96.webp': 'image/webp',
   'HOUSING-SPRITE.md': 'text/markdown; charset=utf-8',
@@ -58,11 +73,14 @@ const staticCache = new Map<string, Buffer>();
 
 /** /view/home/static/… (誰の情報も含まないので合言葉なしで読める) */
 export async function homeStatic(name: string): Promise<{ data: Buffer; type: string } | undefined> {
-  const type = STATIC[name];
+  const type = Object.hasOwn(STATIC,name) ? STATIC[name] : undefined;
   if (!type) return undefined;
   let data = staticCache.get(name);
   if (!data) {
-    data = await readFile(join(PUBLIC_HOME, name));
+    const source = name === 'layout.json' || name === 'art.json'
+      ? new URL(name, import.meta.url)
+      : join(KIT_HOME_FILES.has(name) ? KIT_HOME : PUBLIC_HOME, name);
+    data = await readFile(source);
     staticCache.set(name, data);
   }
   return { data, type };
@@ -111,7 +129,7 @@ export class HomeService {
   }
 
   /** 部屋の様子 (GET /api/v1/home と観戦ページで共通) */
-  data(ow: Owner) {
+  data(ow: Owner, now = Math.floor(Date.now() / 1000)) {
     const r = this.room(ow.som);
     const bgId: RoomId = r.bg in ROOMS ? (r.bg as RoomId) : DEFAULT_ROOM;
     const bg = ROOMS[bgId];
@@ -134,6 +152,8 @@ export class HomeService {
       owner_name: ow.display_name,
       bg: { id: bgId, url: `${this.staticBase}/${bg.file}`, size: bg.size },
       spots: SPOTS,
+      decor: decorData(this.store,ow.som,this.staticBase,now),
+      fixed: fixedData(this.store,ow.som),
       chara,
       partner,
       // 選べるもの (chara_pick / partner_pick に送る値)
@@ -144,11 +164,48 @@ export class HomeService {
       picks: { chara: r.chara_pick, partner: r.partner_pick },
       // ドット絵の作り方 (AI に渡す文と見本)
       kit: {
+        furniture_guide: this.staticBase + '/HOUSING-BETA.md',
+        furniture_gallery: this.staticBase + '/free-furniture.png',
+        furniture_art: this.staticBase + '/furniture-art.png',
+        furniture_in_room: this.staticBase + '/furniture-in-room.png',
+        furniture_art_catalog: this.staticBase + '/art.json',
         guide: `${this.staticBase}/HOUSING-SPRITE.md`,
         refs: HOME_KIT_REFS.map((f) => `${this.staticBase}/${f}`),
       },
       rev: r.rev,
     };
+  }
+
+  editFurniture(ow: Owner, shop: Shop, body: Record<string,unknown>, g: Game, save: (write: () => void) => void) {
+    const now = g.now;
+    const cur = this.room(ow.som);
+    if (!Number.isSafeInteger(body.if_rev)) throw new GameError('家具操作には現在の if_rev が必要です');
+    if (body.if_rev !== cur.rev) return {conflict:true, room:this.data(ow,now)};
+    const plan = body.action === 'contribute' || body.action === 'upgrade'
+      ? planUpgrade(this.store,ow.som,body,shop,now) : planFurniture(this.store,ow.som,body,shop,g);
+    if (!plan) return {conflict:false, room:this.data(ow,now)};
+    const recent = this.recentWrites(ow.som,now);
+    if (recent.length >= HOME_WRITES_PER_HOUR) return {limited:Math.max(1,recent[0]+3600-now)};
+    const write = () => {
+      if (!this.store.saveHomeRoom(cur,now,cur.rev)) throw new GameError('部屋が更新されました。読み直してください');
+      plan.write();
+    };
+    if ('pay' in plan && plan.pay) {
+      plan.pay();
+      save(write);
+    } else this.store.homeTransaction(write);
+    this.recordWrite(ow.som,now,recent);
+    return {conflict:false, room:this.data(ow,now)};
+  }
+
+  private recentWrites(som: string, now: number) {
+    return (this.writes.get(som) ?? []).filter(t => t > now-3600);
+  }
+
+  private recordWrite(som: string, now: number, recent: number[]) {
+    recent.push(now);
+    this.writes.set(som,recent);
+    if (this.writes.size > 2000) for (const [k,v] of this.writes) if (!v.some(t => t > now-3600)) this.writes.delete(k);
   }
 
   /** 立ち位置を変える。{chara_spot?, partner_spot? (null で店主のそば), if_rev?} */
@@ -185,14 +242,11 @@ export class HomeService {
       if (typeof body.if_rev !== 'number' || !Number.isInteger(body.if_rev) || body.if_rev < 0) throw new GameError('if_rev は GET /api/v1/home の rev (整数) です');
       ifRev = body.if_rev;
     }
-    const recent = (this.writes.get(ow.som) ?? []).filter((t) => t > now - 3600);
+    const recent = this.recentWrites(ow.som,now);
     if (recent.length >= HOME_WRITES_PER_HOUR) return { limited: Math.max(1, recent[0] + 3600 - now) };
     const saved = this.store.saveHomeRoom({ som: ow.som, bg: cur.bg, chara_spot: charaSpot, partner_spot: partnerSpot, chara_pick: charaPick, partner_pick: partnerPick }, now, ifRev);
-    if (saved === false) return { conflict: true as const, room: this.data(ow) };
-    recent.push(now);
-    this.writes.set(ow.som, recent);
-    // 古い記録が溜まらないよう、時々まとめて掃除する
-    if (this.writes.size > 2000) for (const [k, v] of this.writes) if (!v.some((t) => t > now - 3600)) this.writes.delete(k);
-    return { conflict: false as const, room: this.data(ow) };
+    if (saved === false) return { conflict: true as const, room: this.data(ow, now) };
+    this.recordWrite(ow.som,now,recent);
+    return { conflict: false as const, room: this.data(ow, now) };
   }
 }

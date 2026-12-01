@@ -75,7 +75,7 @@ const SMOKE = 0;
 
 test('タイムシガレット: 吸った本数に比例して持ち時間が増え、待ち中でも吸え、持ち時間の上限を超える分は吸えない。売れない・譲れない', () => {
   const it = BASE_ITEMS[CIG];
-  assert.equal(it.name, 'タイムシガレット');
+  assert.equal(it.name, 'タイムシガレット（ココア味）');
   const { g, dt } = fixture();
   assert.ok(g.itemFlag(CIG, 'noshowcase') && g.itemFlag(CIG, 'nosend') && g.itemFlag(CIG, 'nobuy'), '売れない・譲れない');
   dt.item[CIG - 1] = 1000;

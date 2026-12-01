@@ -17,7 +17,7 @@ const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
 const HERB = itemNoByName('薬草');
 const LEATHER = itemNoByName('獣の革');
-const CIGARETTE = 132;
+const CIGARETTE = itemNoByName('タイムシガレット（ハッカ味）');
 
 /** 標準価格 (データから) と、その何%かの単価 */
 const std = (no: number) => BASE_ITEMS[no].price;
@@ -109,7 +109,7 @@ test('1.7.0: 納品のお礼は標準価格の合計がきまり以上の1セッ
     assert.ok(!m1.some((m) => m.includes('お礼')));
     const m2 = deliver(g, me, buyer2.id, [{ order: o2.id, count: herbs }]);
     assert.equal(cig(), 1);
-    assert.ok(m2.some((m) => m.includes('納品のお礼にタイムシガレットを1本受け取りました (今期あと1回)')), m2.join('\n'));
+    assert.ok(m2.some((m) => m.includes('納品のお礼にタイムシガレット（ハッカ味）を1本受け取りました (今期あと1回)')), m2.join('\n'));
     deliver(g, me, buyer3.id, [{ order: o3.id, count: big }]);
     assert.equal(cig(), 2);
   });
@@ -135,7 +135,7 @@ test('1.7.0: 自分の在庫を欲しがる募集は、今納品できるもの�
     const all = wantedFor(g, me);
     assert.deepEqual(all.map((w) => [w.name, w.orders, w.price, w.left]), [['薬草', 2, 30, 150], ['獣の革', 1, 100, 5]]);
     assert.deepEqual(wantedFor(g, me, [HERB]).map((w) => w.item), [HERB]);
-    assert.equal(wantedLine(g, me, wantedFor(g, me, [HERB])), '募集中: 薬草 2件 (最高￥30・残り150本) → GET /api/v1/orders?item=品番 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット1本。今期あと2回)');
+    assert.equal(wantedLine(g, me, wantedFor(g, me, [HERB])), '募集中: 薬草 2件 (最高￥30・残り150本) → GET /api/v1/orders?item=品番 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと2回)');
     assert.equal(wantedLine(g, me, []), null);
     // その店へ今期もう納品したら、その店の募集は数えない
     const lv = world.orders!.find((o) => o.shop === buyer2.id && o.item === LEATHER)!;
@@ -166,7 +166,7 @@ test('1.7.0: 棚の売値より高い募集があれば、単価がいちばん�
   act(world, seller, T0 + 60, (g, me) => {
     assert.equal(
       shelfOrderHint(g, me, HERB, 20),
-      'その売値 (￥20) より高い買い取り募集があります: 最高￥40 (残り30本) / 最多 残り300本 (￥25) → GET /api/v1/orders?item=1 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット1本。今期あと2回)',
+      'その売値 (￥20) より高い買い取り募集があります: 最高￥40 (残り30本) / 最多 残り300本 (￥25) → GET /api/v1/orders?item=1 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと2回)',
       '￥18の募集は売値より安いので数えない',
     );
     assert.match(shelfOrderHint(g, me, HERB, 30)!, /: 最高￥40 \(残り30本\) → /, '高い募集が1件だけなら1つ');
