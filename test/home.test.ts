@@ -54,6 +54,32 @@ async function setup(clock: { now: number }) {
   return { ...s, assetsDir, a, b, call, done };
 }
 
+test('私室から家具の画像一覧と、追加家具の原寸素材を参照できる', async () => {
+  const t = await setup({now:1_800_000_000});
+  try {
+    const { json:room } = await t.call(t.a.auth,'GET','/api/v1/home');
+    for (const url of [room.kit.furniture_gallery,room.kit.furniture_art,room.kit.furniture_in_room]) {
+      const image = await fetch(t.base + new URL(url).pathname);
+      assert.equal(image.status,200);
+      assert.match(image.headers.get('content-type') ?? '',/^image\/png/);
+    }
+    const catalogPath = new URL(room.kit.furniture_art_catalog).pathname;
+    const catalog = await (await fetch(t.base + catalogPath)).json() as {
+      id:string; file:string; size:[number,number]; feet:[number,number]
+    }[];
+    assert.ok(catalog.some(f => f.id === 'telescope'));
+    for (const f of catalog) {
+      const response = await fetch(t.base + catalogPath.replace(/art\.json$/,'art/' + f.file));
+      assert.equal(response.status,200,f.id);
+      const png = Buffer.from(await response.arrayBuffer());
+      assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],f.size);
+      assert.ok(f.feet.every((value,axis) => Number.isInteger(value) && value >= 0 && value <= f.size[axis]),f.id);
+    }
+  } finally {
+    t.done();
+  }
+});
+
 test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない', async () => {
   const clock = { now: 1_800_000_000 };
   const t = await setup(clock);

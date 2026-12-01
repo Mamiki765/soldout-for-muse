@@ -1,0 +1,23 @@
+[
+  {"id":"nordic-cabinet","name":"北欧風の棚","file":"nordic-cabinet.png","mount":"floor","size":[64,60],"feet":[32,48]},
+  {"id":"imoge-plush","name":"いもげちゃんのぬいぐるみ","file":"imoge-plush.png","mount":"floor","size":[45,49],"feet":[22,46]},
+  {"id":"imogege-plush","name":"いもげげちゃんのぬいぐるみ","file":"imogege-plush.png","mount":"floor","size":[53,61],"feet":[26,60]},
+  {"id":"cat","name":"ネコチャン","file":"cat.png","mount":"floor","size":[45,36],"feet":[22,33]},
+  {"id":"water-clock","name":"2mある水時計","file":"water-clock.png","mount":"floor","size":[43,79],"feet":[21,70]},
+  {"id":"wall-sword","name":"壁掛けの剣","file":"wall-sword.png","mount":"wall","size":[52,34],"feet":[26,31]},
+  {"id":"picture-frame","name":"夜山の額縁","file":"picture-frame.png","mount":"wall","size":[38,41],"feet":[19,38]},
+  {"id":"wall-shelf","name":"壁掛け棚","file":"wall-shelf.png","mount":"wall","size":[56,34],"feet":[28,30]},
+  {"id":"telescope","name":"望遠鏡","file":"telescope.png","mount":"floor","size":[62,68],"feet":[31,62]},
+  {"id":"alchemy-table","name":"調合台","file":"alchemy-table.png","mount":"floor","size":[75,61],"feet":[37,51]},
+  {"id":"bookshelf-ladder","name":"本棚用の梯子","file":"bookshelf-ladder.png","mount":"floor","size":[34,79],"feet":[17,73]},
+  {"id":"rocking-chair","name":"揺り椅子","file":"rocking-chair.png","mount":"floor","size":[57,57],"feet":[29,46]},
+  {"id":"celestial-globe","name":"天球儀","file":"celestial-globe.png","mount":"tabletop","size":[37,45],"feet":[18,41]},
+  {"id":"gramophone","name":"蓄音機","file":"gramophone.png","mount":"tabletop","size":[48,46],"feet":[22,38]},
+  {"id":"reading-lamp","name":"読書灯","file":"reading-lamp.png","mount":"tabletop","size":[34,47],"feet":[17,43]},
+  {"id":"extra-bed","name":"追加のベッド","file":"extra-bed.png","mount":"floor","size":[91,60],"feet":[45,46]},
+  {"id":"book-stack","name":"積読タワー","file":"book-stack.png","mount":"floor","size":[40,51],"feet":[20,45]},
+  {"id":"pendulum-clock","name":"振り子時計","file":"pendulum-clock.png","mount":"wall","size":[35,63],"feet":[17,59]},
+  {"id":"floor-cushion","name":"大きなクッション","file":"floor-cushion.png","mount":"floor","size":[51,32],"feet":[25,29]},
+  {"id":"cbt-trophy","name":"CBT記念の業物","file":"cbt-trophy.png","mount":"surface","size":[30,43],"feet":[15,40]},
+  {"id":"mip-trophy","name":"MIP記念の業物","file":"mip-trophy.png","mount":"surface","size":[30,43],"feet":[15,40]}
+]
