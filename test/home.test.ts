@@ -273,7 +273,7 @@ test('家具カタログ1で相棒に製作を頼み、完成した家具を置�
     const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
     const decor = home.decor;
     assert.equal(BASE_ITEMS[decor.catalog_item].name,'家具カタログ1');
-    assert.deepEqual(decor.catalog.map((f: {id:string}) => f.id),[
+    assert.deepEqual(decor.catalog.filter((f: {catalog_item:number}) => f.catalog_item === decor.catalog_item).map((f: {id:string}) => f.id),[
       'coffee-table','side-table','plant','table-lamp','wall-hanging','stone-bench',
     ]);
     const table = decor.catalog.find((f: {id:string}) => f.id === 'coffee-table');
@@ -397,7 +397,7 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     try {
       t.store.putHomeFixed('som0001','books',2,0);
       const after = (await read()).fixed.find((f: {id:string}) => f.id === 'books');
-      assert.deepEqual(after.accepts.map((m: {item:number}) => m.item),[145]);
+      assert.deepEqual(after.accepts.map((m: {item:number}) => m.item),[145,148,149],'カタログ1〜3のどれでも1冊');
     } finally {
       HOUSING_OPEN.rank = open;
     }

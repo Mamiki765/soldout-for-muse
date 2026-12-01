@@ -4045,6 +4045,138 @@
                      "proba" : 1000
                   }
                ]
+            },
+            {
+               "action" : "書く",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 30,
+               "exptime" : 9720,
+               "func" : null,
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 148,
+                     "proba" : 1000
+                  }
+               ],
+               "info" : "家具カタログ2「書斎」を1冊書く。",
+               "jobs" : [
+                  {
+                     "job" : "book",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "『家具カタログ2「書斎」』を執筆する",
+               "needexp" : null,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 11,
+               "okmsg" : "『家具カタログ2「書斎」』を執筆する",
+               "params" : [
+                  null,
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "冊",
+               "time" : 21600,
+               "use" : [
+                  {
+                     "count" : 2,
+                     "item_no" : 10,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 99,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 4,
+                     "item_no" : 97,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 4,
+                     "item_no" : 150,
+                     "proba" : 1000
+                  }
+               ]
+            },
+            {
+               "action" : "書く",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 30,
+               "exptime" : 9720,
+               "func" : null,
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 149,
+                     "proba" : 1000
+                  }
+               ],
+               "info" : "家具カタログ3「くつろぎ」を1冊書く。",
+               "jobs" : [
+                  {
+                     "job" : "book",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "『家具カタログ3「くつろぎ」』を執筆する",
+               "needexp" : null,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 12,
+               "okmsg" : "『家具カタログ3「くつろぎ」』を執筆する",
+               "params" : [
+                  null,
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "冊",
+               "time" : 21600,
+               "use" : [
+                  {
+                     "count" : 2,
+                     "item_no" : 10,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 99,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 80,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 5,
+                     "item_no" : 101,
+                     "proba" : 1000
+                  }
+               ]
             }
          ],
          "wslimit" : 5
@@ -13760,6 +13892,72 @@
                      "proba" : 1000
                   }
                ]
+            },
+            {
+               "action" : "作りまくる",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 10,
+               "exptime" : 4800,
+               "func" : "lostbook",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 24,
+                     "item_no" : 150,
+                     "proba" : 1000
+                  }
+               ],
+               "info" : "切り石と石炭から硝子板を作る。",
+               "jobs" : [
+                  {
+                     "job" : "tool",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "硝子板を作成する",
+               "needexp" : null,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 9,
+               "okmsg" : "硝子板を作成する",
+               "params" : [
+                  "50",
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 7200,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 18,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 19,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 20,
+                     "item_no" : 146,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 5,
+                     "item_no" : 139,
+                     "proba" : 1000
+                  }
+               ]
             }
          ],
          "wslimit" : 2
@@ -17025,6 +17223,93 @@
          "pricebase" : 300,
          "pricehalf" : 800,
          "scale" : "個",
+         "sort" : 0,
+         "type" : 1,
+         "uses" : [],
+         "wslimit" : 300
+      },
+      {
+         "code" : "furniture-catalog-2",
+         "cost" : 1000,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "相棒に書斎の飾り家具9種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。",
+         "limit" : 5,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "家具カタログ2「書斎」",
+         "no" : 148,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 259200,
+         "price" : 80000,
+         "pricebase" : 0,
+         "pricehalf" : 0,
+         "scale" : "冊",
+         "sort" : 0,
+         "type" : 2,
+         "uses" : [],
+         "wslimit" : 0.2
+      },
+      {
+         "code" : "furniture-catalog-3",
+         "cost" : 1000,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "相棒にくつろぎの飾り家具10種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。",
+         "limit" : 5,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "家具カタログ3「くつろぎ」",
+         "no" : 149,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 259200,
+         "price" : 80000,
+         "pricebase" : 0,
+         "pricehalf" : 0,
+         "scale" : "冊",
+         "sort" : 0,
+         "type" : 2,
+         "uses" : [],
+         "wslimit" : 0.2
+      },
+      {
+         "code" : "glass-pane",
+         "cost" : 20,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "切り石を石炭の火で溶かして作る透明な板。望遠鏡や時計などの飾り家具と、鏡台の家財に使う。",
+         "limit" : 999,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "硝子板",
+         "no" : 150,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 0,
+         "price" : 2000,
+         "pricebase" : 300,
+         "pricehalf" : 800,
+         "scale" : "枚",
          "sort" : 0,
          "type" : 1,
          "uses" : [],
