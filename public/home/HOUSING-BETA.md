@@ -94,7 +94,7 @@
 | ローテーブルを横向きに置く | `{"action":"place","id":"coffee-table","slot":1,"direction":"across","if_rev":8}` |
 | 枠2に置く | `{"action":"place","id":"side-table","slot":2,"if_rev":8}` |
 | 収納する | `{"action":"place","id":"side-table","slot":null,"if_rev":9}` |
-| 書架へ家財を納める | `{"action":"contribute","id":"books","item":10,"count":2,"if_rev":10}` |
+| 固定家具に納める (少しずつでよい) | `{"action":"contribute","id":"coffer","item":42,"count":3,"if_rev":10}` |
 | 書架をランク1に強化する | `{"action":"upgrade","id":"books","rank":1,"if_rev":11}` |
 
 `decor.work.ready_at` と `decor.now` は Unix 秒です。所要時間が過ぎたら部屋を読み直します。画面の「私室」も同じデータを使います。
