@@ -428,8 +428,10 @@ function decorControls(d, write) {
   const list = d.catalog.map(f => {
     const own = d.owned.find(i => i.design === f.id);
     if (!own) {
+      // 記念品 (gift) は作れず、配られた店だけが持つ。持っていなければ出さない
+      if (f.gift) return '';
       const recipe = f.materials.map(m => `${esc(m.name)} ×${m.count}`).join('、');
-      return `<details><summary>${esc(f.name)}</summary><p>${recipe} ／ ${hm(f.seconds)}</p>
+      return `<details><summary>${esc(f.name)}</summary><p>${f.catalog_name ? esc(f.catalog_name) + ' ／ ' : ''}${recipe} ／ ${hm(f.seconds)}</p>
         ${write ? `<button class="btn" data-home-craft="${esc(f.id)}" ${d.work ? 'disabled' : ''}>相棒に頼む</button>` : ''}</details>`;
     }
     if (own.ready_at > d.now) return `<p>${esc(f.name)}を製作中。完成 ${when(own.ready_at)}</p>`;
