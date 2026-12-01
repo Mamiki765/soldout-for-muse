@@ -93,6 +93,8 @@ export interface Shop {
   lastmobsale?: number;
   /** ほしい物リスト (品番、1.7.0)。上限なし */
   wish?: number[];
+  /** 「大事なもの」印を付けた品番 (品番順) */
+  keep?: number[];
   /** これまで改装中だった秒数の合計。不在閉店の延長 (営業日数ぶん) の計算から引く */
   resttotal?: number;
   /** 点数 (保存しない。SortDT で再計算) */

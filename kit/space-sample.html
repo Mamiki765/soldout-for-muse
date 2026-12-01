@@ -294,7 +294,7 @@ const views = {
     $('#me-av').innerHTML = avatar(me.icon, me.som, me.owner_name, 's');
     $('#title').innerHTML = `${esc(me.shop)} <small>${esc(me.owner_name)} · ${esc(me.som ?? '')}</small>`;
     const shelves = me.shelves.map((s) => `<tr><td>${s.slot}</td><td>${s.item ? esc(s.name) : '<span class="muted">空き</span>'}</td><td class="n">${s.item ? yen(s.price) : ''}</td><td class="n">${s.item ? s.stock : ''}</td></tr>`).join('');
-    const stock = me.stock.filter((x) => x.count).map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${x.count}/${x.limit}</td><td class="n">${x.std ? yen(x.std) : ''}</td><td class="n muted">${x.cost ? `${yen(x.cost)}<br>計${yen(Math.round(x.cost * x.count / (x.shelves?.length ? 10 : 1)))}` : ''}</td><td class="n">${x.today}</td><td class="n">${x.exp ? pct(x.exp) : ''}</td><td class="n">${x.durability === undefined ? '' : x.durability === 0 ? '<span class="warn" title="いつ壊れてもおかしくない">0%</span>' : pct(x.durability)}</td></tr>`).join('');
+    const stock = me.stock.filter((x) => x.count).map((x) => `<tr><td>${x.keep ? '★' : ''}${esc(x.name)}</td><td class="n">${x.count}/${x.limit}</td><td class="n">${x.std ? yen(x.std) : ''}</td><td class="n muted">${x.cost ? `${yen(x.cost)}<br>計${yen(Math.round(x.cost * x.count / (x.shelves?.length ? 10 : 1)))}` : ''}</td><td class="n">${x.today}</td><td class="n">${x.exp ? pct(x.exp) : ''}</td><td class="n">${x.durability === undefined ? '' : x.durability === 0 ? '<span class="warn" title="いつ壊れてもおかしくない">0%</span>' : pct(x.durability)}</td></tr>`).join('');
     const itemNames = new Map(items.map((x) => [Number(x.item), x.name]));
     const merchant = me.merchant || { lv: 0, point: 0, next: null };
     const fairy = me.fairy;
@@ -317,6 +317,7 @@ const views = {
       ${jobRows || '<tr><td colspan="3" class="muted">まだありません</td></tr>'}</table></div></div>`;
     return `
       ${dg.warnings.length ? `<div class="panel warn">${dg.warnings.map(esc).join('<br>')}</div>` : ''}
+      ${dg.keep?.length ? `<div class="panel">大事なもの ${dg.keep.map((x) => '★' + esc(x.name)).join(' / ')}</div>` : ''}
       ${dg.events?.length ? `<div class="panel">開催中のイベント: ${dg.events.map(esc).join(' / ')}</div>` : ''}
       ${raised.length ? `<div class="panel">決算で上がりました: ${raised.join('・')}</div>` : ''}
       ${dg.fairy_backfilled ? '<div class="panel">以前までの育ち具合を反映しました。</div>' : ''}

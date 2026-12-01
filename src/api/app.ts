@@ -27,6 +27,7 @@ import * as ord from '../engine/orders.js';
 import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
 import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
+import { editKeep } from '../engine/keep.js';
 import * as tut from '../engine/tutorial.js';
 import * as rest from '../engine/rest.js';
 import { newToken, sha256, Store, SUGGESTION_CATEGORY, SUGGESTION_STATUS } from '../store.js';
@@ -1387,6 +1388,9 @@ export class App {
       case 'unwish':
         // ほしい物リスト (1.7.0)。時間はかからない。item なしなら今のリスト
         return [editWish(g, dt, a.item === undefined ? 0 : item('item'), type === 'unwish' || isYes(a.remove))];
+      case 'keep':
+      case 'unkeep':
+        return [editKeep(g, dt, a.item === undefined ? 0 : item('item'), type === 'unkeep')];
       case 'cancel_order':
         return [ord.cancelOrder(g, dt, n('order'))];
       case 'renew_order':
@@ -1464,7 +1468,7 @@ export class App {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
           '知らない行動です: ' + typeIn + (hint ? ` (${hint})` : '') +
-            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order wish unwish coupon alerts tutorial comment rename paint move rest reopen close。くわしくは GET /api/v1/help',
+            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close。くわしくは GET /api/v1/help',
         );
       }
     }
@@ -2253,7 +2257,7 @@ const ACTION_ALIASES: Record<string, string> = {
 };
 
 /** doAction が受け付ける行動 (改装中の確認は、知らない行動には行わない。知らない行動の案内を先に出すため) */
-const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'wish', 'unwish', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close']);
+const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close']);
 
 /** 別名にはしないが、送られがちな名前への案内 */
 /** renew の値。日本語の名前でも受ける */
@@ -2265,6 +2269,8 @@ function renewIn(v: unknown): string | undefined {
 }
 
 const ACTION_HINTS: Record<string, string> = {
+  protect: '大事なものに★を付けるには keep、外すには unkeep に item を付けます',
+  unprotect: '大事なものの★を外すには unkeep に item を付けます',
   sell: '売るには shelf で棚に並べます。お客が買っていきます',
   price: '値段は shelf の price か percent で付けます',
   craft: '作るのは use です。GET /api/v1/items/品番 で使い方を見られます',
