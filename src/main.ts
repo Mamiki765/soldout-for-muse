@@ -38,7 +38,7 @@ import { seedWholeStore } from './engine/market.js';
 import { APOLOGY_HAY_PER_HEAD, giveApologyHay } from './engine/apology.js';
 import { EXISTING_SHOP_CIGARETTES, giveShopTime } from './engine/campaign.js';
 import { shownPeople } from './engine/types.js';
-import { UPDATES } from './updates.js';
+import { APP_VERSION, UPDATES } from './updates.js';
 import { readFairyBackfillInput } from './fairy-backfill-input.js';
 import { applyFairyBackfill, planFairyBackfill } from './engine/fairy-backfill.js';
 
@@ -177,7 +177,7 @@ if (cmd === 'set-invite') {
 } else if (cmd === 'give-time') {
   // 1.0.0: タイムシガレット (1本30分) を全店に配る。名前ごとに一度だけ。サーバーを止めて実行する。
   //   give-time                → 既存店への4時間 (8本)。職のある店は転職のお祝いを配布済みにする
-  //   give-time 48 apology     → アップデートのお詫び 24時間 (48本)。名前を変えれば別の配布として配れる
+  //   give-time 48 cocoa-200   → 今の版のお祝い 24時間 (48本)。「2.0.0 のお祝いとして、『まおーさま』から…」と届く。名前を変えれば別の配布として配れる
   const count = Math.trunc(Number(process.argv[3] ?? EXISTING_SHOP_CIGARETTES));
   const label = process.argv[4] ?? 'existing';
   if (!(count > 0) || !/^[a-z0-9-]+$/.test(label)) {
@@ -195,7 +195,7 @@ if (cmd === 'set-invite') {
   const world = store.loadWorld(now);
   const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
   const existing = label === 'existing';
-  const rows = giveShopTime(g, count, existing, existing ? '1.0.0 のお知らせ' : '1.0.0 のお詫び');
+  const rows = giveShopTime(g, count, existing, existing ? '1.0.0 のお知らせとして' : `${APP_VERSION.replace(/-.*/, '')} のお祝いとして`);
   store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
   store.setSetting(key, `${new Date(now * 1000).toISOString()} ${count}本 ${rows.length}店`);
   store.close();
