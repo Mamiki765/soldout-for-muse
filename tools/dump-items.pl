@@ -983,6 +983,17 @@ if (!grep { $_ eq '--original' } @ARGV) {
 		}
 		$define{version} = $housing->{version};
 
+		# 2.0.1 修行キットで作る技術4品の標準価格 (tools/v201.json)。before が今の値と違えば止まる
+		open(my $v201_fh, '<:raw', "$FindBin::Bin/v201.json") or die $!;
+		my $v201 = JSON::PP->new->utf8->decode(do { local $/; <$v201_fh> });
+		close $v201_fh;
+		for my $ch (@{ $v201->{prices} }) {
+			my $it = $by_no{$ch->{item}} or die "v2.0.1: unknown item $ch->{item}";
+			die "v2.0.1: price of $ch->{item} changed" if $it->{price} != $ch->{before};
+			$it->{price} = $ch->{after};
+		}
+		$define{version} = $v201->{version};
+
 	}
 
 	# 熟練の共有: item の使い方は exp_item (転職で熟練が集まる先) の熟練を読み書きする。
