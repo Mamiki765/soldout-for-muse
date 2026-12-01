@@ -116,6 +116,18 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     const csv = await (await fetch(base + `/api/v1/admin/surveys/${ID}?csv=1`, { headers: adm })).text();
     assert.match(csv, /^﻿?som,shop,job,first_at,updated_at,q1,q2,q3,q4,q5,q6\n/);
     assert.match(csv, /紅茶と栞,.*,b,b,c,d,a,"道具の3職は\n新しい品がほしい"/);
+    // 改行を含む答えがあっても、"…" を読める読み方なら 見出し+回答数 の行になる (行数で数えると多くなる)
+    const records = (text: string) => {
+      let n = 0, quoted = false;
+      for (const ch of text.replace(/^\ufeff/, '')) {
+        if (ch === '"') quoted = !quoted;
+        else if (ch === '\n' && !quoted) n++;
+      }
+      return n;
+    };
+    assert.equal(records(csv), tally.respondents + 1);
+    assert.ok(csv.split('\n').length - 1 > tally.respondents + 1, '自由記述の改行で、ただの行数は回答数より多くなる');
+    assert.match(await (await fetch(base + `/api/v1/admin/surveys/${ID}`, { headers: adm })).text(), /回答2店[\s\S]*行数/);
     assert.equal((await get(a, `/admin/surveys/${ID}`)).status, 403, '店のトークンでは集計を見られない');
     // CSV はキャッシュさせない。式に見える答えは ' を付けて出す
     await post(b, `/surveys/${ID}`, { answers: { q1: 'a', q2: 'a', q3: 'b', q4: 'a', q5: 'f', q6: '=1+1' } });
