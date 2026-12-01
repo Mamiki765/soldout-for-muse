@@ -18,6 +18,6 @@
   {"id":"book-stack","name":"積読タワー","file":"book-stack.png","mount":"floor","size":[40,53],"feet":[24,52]},
   {"id":"pendulum-clock","name":"振り子時計","file":"pendulum-clock.png","mount":"wall","size":[27,62],"feet":[13,58]},
   {"id":"floor-cushion","name":"大きなクッション","file":"floor-cushion.png","mount":"floor","size":[55,30],"feet":[28,28]},
-  {"id":"cbt-trophy","name":"黎明の業物","file":"cbt-trophy.png","mount":"surface","size":[29,29],"feet":[16,28]},
-  {"id":"mip-trophy","name":"栄冠の業物","file":"mip-trophy.png","mount":"surface","size":[29,29],"feet":[16,28]}
+  {"id":"cbt-trophy","name":"黎明の業物(ver0参加記念)","file":"cbt-trophy.png","mount":"surface","size":[29,29],"feet":[16,28]},
+  {"id":"mip-trophy","name":"栄冠の業物(ver1参加記念)","file":"mip-trophy.png","mount":"surface","size":[29,29],"feet":[16,28]}
 ]

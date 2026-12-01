@@ -2031,17 +2031,21 @@ export class App {
       }
       return { status: 200, text: 'OK ' + msgs.join('\n') + '\n', json: { ok: true, msg: msgs } };
     }
-    // 記念品の飾り家具を配る (2.0.0-beta)。{"id":"cbt-trophy","before":UNIX秒 または "2026-11-19T12:00:00+09:00","dry_run":true}
+    // 記念品の飾り家具を配る (2.0.0-beta)。{"id":"cbt-trophy","before":UNIX秒 または "2026-11-19T12:00:00+09:00","after":(任意),"dry_run":true}
     // before より前に登録した店主ぜんぶ (soms を渡せばその店主だけ) に、完成した状態で収納に入れる。持っている店主は飛ばすので、何度送っても同じ
     if (method === 'POST' && p === '/home/gift') {
       const body = await this.body(req);
       const design = giftDesigns().find((f) => f.id === body.id);
       if (!design) throw new HttpError(400, 'id に記念品の家具idを入れてください (' + giftDesigns().map((f) => f.id).join(', ') + ')');
-      const before = typeof body.before === 'number' ? body.before : typeof body.before === 'string' ? Math.floor(Date.parse(body.before) / 1000) : NaN;
+      const time = (x: unknown) => typeof x === 'number' ? x : typeof x === 'string' ? Math.floor(Date.parse(x) / 1000) : NaN;
+      const before = time(body.before);
+      // after を付けると、その時刻以降に登録した店主だけ (例: 1.x の間に登録した店)
+      const after = body.after === undefined ? -Infinity : time(body.after);
+      if (Number.isNaN(after)) throw new HttpError(400, 'after は UNIX秒か日時の文字列で入れてください');
       const soms = Array.isArray(body.soms) ? new Set(body.soms.map(String)) : null;
       if (!soms && !Number.isFinite(before)) throw new HttpError(400, 'before (この時刻より前に登録した店主) か soms を入れてください');
       const targets = this.store.ownersSince(-1)
-        .filter((o) => (soms ? soms.has(o.som) : o.created_at < before))
+        .filter((o) => (soms ? soms.has(o.som) : o.created_at >= after && o.created_at < before))
         .filter((o) => !this.store.homeItems(o.som).some((i) => i.design === design.id));
       const dry = body.dry_run === true;
       if (!dry) for (const o of targets) this.store.putHomeItem(o.som, design.id, null, 0);

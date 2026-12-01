@@ -360,28 +360,40 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     assert.ok(home.fixed.every((f: {rank:number}) => f.rank === 0));
     const books = home.fixed.find((f: {id:string}) => f.id === 'books');
     assert.deepEqual(books.accepts.map((m: {item:number}) => m.item),[10]);
+    // 家財は「指定の品を指定数」(リカさん 12/01)。少しずつ納めてよく、全部そろうまでは強化できない
     const coffer = home.fixed.find((f: {id:string}) => f.id === 'coffer');
-    const {item,limit} = coffer.accepts[0];
+    type Need = {item:number;count:number;delivered:number;left:number};
+    assert.ok(coffer.needs.length >= 2,'ランク1の納品リストに2品以上');
+    assert.ok(coffer.needs.every((n: Need) => n.delivered === 0 && n.left === n.count));
     const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
     const upgrade = {action:'upgrade',id:coffer.id,rank:1};
-    dt.item[item-1] = limit;
+    for (const n of coffer.needs as Need[]) dt.item[n.item-1] = n.count + 3;
     dt.moneystock = 1_200_000 + coffer.fee;
     assert.equal((await edit(upgrade,home.rev)).status,409,'まだ家財が無い');
-    const fill = await edit({action:'contribute',id:coffer.id,item,count:limit},home.rev);
-    assert.equal(fill.status,200);
-    // 最後の1個で必要額を超えた分は切り捨てず、次のランクへ持ち越す (リカさん 12/01)
-    const value = coffer.accepts[0].value;
-    assert.equal(fill.json.room.fixed.find((f: {id:string}) => f.id === coffer.id).progress,value * limit);
-    assert.ok(value * limit >= coffer.target && value * (limit - 1) < coffer.target,'個数の上限は必要額に届く最小の数');
-    const up = await edit(upgrade,fill.json.room.rev);
+    const [first,...rest] = coffer.needs as Need[];
+    assert.equal((await edit({action:'contribute',id:coffer.id,item:first.item,count:first.count+1},home.rev)).status,409,'残りの数より多くは納められない');
+    assert.equal((await edit({action:'contribute',id:coffer.id,item:dt.item.findIndex((c,i) => c > 0 && !coffer.needs.some((n: Need) => n.item === i+1)) + 1 || 1,count:1},home.rev)).status,409,'リストに無い品は納められない');
+    // 少しずつ納める
+    let room = (await edit({action:'contribute',id:coffer.id,item:first.item,count:1},home.rev)).json.room;
+    let now = room.fixed.find((f: {id:string}) => f.id === coffer.id);
+    assert.equal(now.needs[0].left,first.count - 1);
+    assert.equal((await edit(upgrade,room.rev)).status,409,'そろうまでは強化できない');
+    room = (await edit({action:'contribute',id:coffer.id,item:first.item,count:first.count - 1},room.rev)).json.room;
+    for (const n of rest) room = (await edit({action:'contribute',id:coffer.id,item:n.item,count:n.count},room.rev)).json.room;
+    now = room.fixed.find((f: {id:string}) => f.id === coffer.id);
+    assert.ok(now.needs.every((n: Need) => n.left === 0) && now.accepts.length === 0);
+    assert.equal(now.progress,now.target);
+    const up = await edit(upgrade,room.rev);
     assert.equal(up.status,200);
-    assert.equal(up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id).progress,value * limit - coffer.target,'余りを持ち越す');
-    assert.equal((await edit(upgrade,fill.json.room.rev)).status,409);
+    assert.equal((await edit(upgrade,room.rev)).status,409);
     const saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
     assert.equal(saved.moneystock,1_200_000);
     assert.equal(saved.housingRanks?.coffer,1);
-    assert.equal(saved.item[item-1],0);
-    assert.equal(up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id).rank,1);
+    for (const n of coffer.needs as Need[]) assert.equal(saved.item[n.item-1],3,'納めた数だけ倉庫から減る (余りは残る)');
+    const next = up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id);
+    assert.equal(next.rank,1);
+    assert.ok(next.needs.every((n: Need) => n.delivered === 0),'次のランクは0から');
+    assert.ok(next.target > coffer.target,'上のランクほど多く要る');
     // いま上げられる上限 (2.0.0-beta はランク2、リカさん 11/30) に届いたら、家財も強化も受け付けない
     t.store.putHomeFixed('som0001','books',HOUSING_OPEN.rank,0);
     const locked = await read();
@@ -396,8 +408,16 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     HOUSING_OPEN.rank = 5;
     try {
       t.store.putHomeFixed('som0001','books',2,0);
-      const after = (await read()).fixed.find((f: {id:string}) => f.id === 'books');
-      assert.deepEqual(after.accepts.map((m: {item:number}) => m.item),[145,148,149],'カタログ1〜3のどれでも1冊');
+      const fresh = await read();
+      const after = fresh.fixed.find((f: {id:string}) => f.id === 'books');
+      const catalogs = after.accepts.filter((m: {need:string}) => m.need === 'catalog').map((m: {item:number}) => m.item);
+      assert.deepEqual(catalogs,[145,148,149],'カタログ1〜3のどれでも1冊');
+      // カタログは共通で数える: 2と3を1冊ずつ納めると、カタログの行が2冊進む
+      dt.item[148-1] = 1; dt.item[149-1] = 1;
+      let r = (await edit({action:'contribute',id:'books',item:148,count:1},fresh.rev)).json.room;
+      r = (await edit({action:'contribute',id:'books',item:149,count:1},r.rev)).json.room;
+      const line = r.fixed.find((f: {id:string}) => f.id === 'books').needs.find((n: {item:unknown}) => n.item === 'catalog');
+      assert.equal(line.delivered,2);
     } finally {
       HOUSING_OPEN.rank = open;
     }

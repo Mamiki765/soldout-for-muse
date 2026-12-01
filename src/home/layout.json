@@ -26,8 +26,8 @@
     {"id":"book-stack","name":"積読タワー","mount":"floor","size":[40,53],"feet":[24,52],"materials":[[10,3]],"file":"art/book-stack.png","seconds":1800,"catalog":148},
     {"id":"pendulum-clock","name":"振り子時計","mount":"wall","size":[27,62],"feet":[13,58],"materials":[[99,4],[97,2],[150,1],[102,1]],"file":"art/pendulum-clock.png","seconds":3600,"catalog":148},
     {"id":"floor-cushion","name":"大きなクッション","mount":"floor","size":[55,30],"feet":[28,28],"materials":[[80,4],[96,20],[101,1]],"file":"art/floor-cushion.png","seconds":1800,"catalog":149},
-    {"id":"cbt-trophy","name":"黎明の業物","mount":"surface","size":[29,29],"feet":[16,28],"materials":[],"file":"art/cbt-trophy.png","seconds":0,"catalog":null,"gift":"1.0.0"},
-    {"id":"mip-trophy","name":"栄冠の業物","mount":"surface","size":[29,29],"feet":[16,28],"materials":[],"file":"art/mip-trophy.png","seconds":0,"catalog":null,"gift":"2.0.0"}
+    {"id":"cbt-trophy","name":"黎明の業物(ver0参加記念)","mount":"surface","size":[29,29],"feet":[16,28],"materials":[],"file":"art/cbt-trophy.png","seconds":0,"catalog":null,"gift":"1.0.0"},
+    {"id":"mip-trophy","name":"栄冠の業物(ver1参加記念)","mount":"surface","size":[29,29],"feet":[16,28],"materials":[],"file":"art/mip-trophy.png","seconds":0,"catalog":null,"gift":"2.0.0"}
   ],
   "slots": [
     {"no":1,"name":"暖炉前","x":400,"y":248,"mount":"floor","width":75},

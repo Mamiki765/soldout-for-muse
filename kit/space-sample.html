@@ -442,17 +442,19 @@ function decorControls(d, write) {
         <option value="across" ${own.direction === 'across' ? 'selected' : ''}>横向き</option></select></label>` : ''}
         <button class="btn">配置を保存</button></form>` : ''}</details>`;
   }).join('');
-  return `<section class="home-controls"><h3>飾り家具</h3><p class="muted">家具カタログ1と材料があれば、相棒に1件ずつ頼めます。</p>${list}</section>`;
+  return `<section class="home-controls"><h3>飾り家具</h3><p class="muted">家具ごとのカタログ (1〜3) と材料があれば、相棒に1件ずつ頼めます。記念品は作れません。</p>${list}</section>`;
 }
 function fixedControls(fixed, write) {
   if (!fixed) return '';
   return `<section class="home-controls"><h3>固定家具</h3>${fixed.map(f => {
-    const options = f.accepts.map(m => `<option value="${m.item}">${esc(m.name)}　1個 ${yen(m.value)}／最大${m.limit}個</option>`).join('');
+    // 納品リスト: 決まった品を決まった数だけ。少しずつ納めてよい (accepts の limit は残りの数)
+    const options = f.accepts.map(m => `<option value="${m.item}">${esc(m.name)}　あと${m.limit}個</option>`).join('');
+    const needs = (f.needs || []).map(n => `${esc(n.name)} ${n.delivered}/${n.count}`).join('・');
     return `<details><summary>${esc(f.name)} Rank ${f.rank} · ${esc(f.now)}</summary>${f.next ? `
-      <p>次の効果　${esc(f.next)}<br>家財 ${yen(f.progress)} / ${yen(f.target)}、工賃 ${yen(f.fee)}</p>
+      <p>次の効果　${esc(f.next)}<br>${needs ? `納品 ${needs}、` : 'まだ上げられません、'}工賃 ${yen(f.fee)}</p>
       ${write && options ? `<form class="row" data-home-contribute="${esc(f.id)}"><label>家財 <select name="item">${options}</select></label>
         <label>個数 <input type="number" name="count" value="1" min="1" required></label><button class="btn">納める</button></form>` : ''}
-      ${write && !options ? `<button class="btn" data-home-upgrade="${esc(f.id)}" data-rank="${f.rank+1}">強化する</button>` : ''}` : ''}</details>`;
+      ${write && !options && needs ? `<button class="btn" data-home-upgrade="${esc(f.id)}" data-rank="${f.rank+1}">強化する</button>` : ''}` : ''}</details>`;
   }).join('')}</section>`;
 }
 function homeView(h) {
