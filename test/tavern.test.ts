@@ -332,6 +332,11 @@ test('2.0.1 前の目安箱の投書は一度だけ Party へ移す (返事・�
     assert.equal(gone.name, '閉じた店', 'Party にいない店は店名を付けて残す');
     assert.equal(await app.importLegacySuggestions(), null, '二度目は送らない');
     assert.equal(sentItems.length, 2);
+    // 移したあとは、こちらの管理 API で返事を付けられない (本人に届かないため)
+    store.setSetting('admin_token_hash', sha256('sa_admin'));
+    const r2 = await fetch(base + '/api/v1/admin/suggestions/' + a, { method: 'POST', headers: { authorization: 'Bearer sa_admin' }, body: JSON.stringify({ reply: 'x' }) });
+    assert.equal(r2.status, 410);
+    assert.equal(store.getSuggestion(a)!.reply, '採用します');
   });
 });
 

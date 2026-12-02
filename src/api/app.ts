@@ -2026,6 +2026,10 @@ export class App {
     }
     const sm = /^\/suggestions\/(\d+)$/.exec(p);
     if (method === 'POST' && sm) {
+      // 2.0.1: Party へ移したあとは、こちらで返事を付けても本人に届かない (GET /suggest は Party から読む) ので断る
+      if (this.store.getSetting('suggestions_imported') === '1') {
+        throw new HttpError(410, '目安箱は Muse Party に移りました。返事は Party の POST /api/admin/suggestions/{番号} か ./chatctl suggestion-set で付けてください (この番号の投書は Party に game soldout として移してあります)');
+      }
       const body = await this.body(req);
       const s = this.store.getSuggestion(Number(sm[1]));
       if (!s) throw new HttpError(404, 'その案はありません');
