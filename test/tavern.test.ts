@@ -334,3 +334,22 @@ test('2.0.1 前の目安箱の投書は一度だけ Party へ移す (返事・�
     assert.equal(sentItems.length, 2);
   });
 });
+
+test('2.0.1 Party の中の鍵がない設定では、目安箱はこちらに入れたまま (返事の未読を数えられるように)', async () => {
+  const store = new Store(':memory:');
+  const p = fakeParty(() => ({ status: 200, json: { ok: true } }));
+  const tavern = new Tavern({ partyUrl: 'http://party', publicUrl: 'https://party.example', fetchImpl: p.fetchImpl });
+  const app = new App({ store, clock: () => 1_800_000_000, tavern, partyVerifier: async (k) => (k === 'mct_a' ? { ownerId: 'owner-a', name: 'あい' } : undefined) });
+  const server = createServer((req, res) => void app.handle(req, res));
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    const r = await post(base, '/api/v1/suggest', 'mct_a', { category: 'bug', text: '不具合' });
+    assert.equal(r.status, 201);
+    assert.equal(store.listSuggestions({ status: 'all', limit: 10 }).length, 1);
+    assert.ok(!p.calls.some((c) => c.path === '/api/suggestions'));
+  } finally {
+    server.close();
+  }
+});

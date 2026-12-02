@@ -949,7 +949,7 @@ export class App {
           return { status: 200, text: JSON.stringify(d) + '\n', json: d };
         }
         case '/suggest': {
-          if (this.tavern) return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10));
+          if (this.tavern?.internalReady) return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10));
           const list = this.store.suggestionsOf(dt.id, clampNum(q.get('limit'), 1, 50, 10));
           const latest = Math.max(0, ...list.map((s) => s.updated_at));
           if (latest > Number(dt.user[SEEN_SUGGEST] ?? 0)) {
@@ -1571,7 +1571,7 @@ export class App {
       newChat: this.tavern?.internalReady
         ? this.tavernUnread(dt)
         : countAbove(this.store.lastPostId('chat'), Number(dt.user[SEEN_CHAT] ?? 0), () => this.store.readPosts('chat', Number(dt.user[SEEN_CHAT] ?? 0), 100).length),
-      newReplies: this.tavern ? this.partyRepliesOf(dt.id) : this.store.countSuggestionUpdates(dt.id, Number(dt.user[SEEN_SUGGEST] ?? 0)),
+      newReplies: this.tavern?.internalReady ? this.partyRepliesOf(dt.id) : this.store.countSuggestionUpdates(dt.id, Number(dt.user[SEEN_SUGGEST] ?? 0)),
       newBbs: this.tavern?.internalReady ? 0 : countAbove(this.store.lastPostId('bbs'), Number(dt.user[SEEN_BBS] ?? 0), () => this.store.readPosts('bbs', Number(dt.user[SEEN_BBS] ?? 0), 100).length),
       ...this.mailUnread(dt.id),
     };
@@ -1901,8 +1901,9 @@ export class App {
       ? raw
       : Object.entries(v.CATEGORY_JA).find(([, ja]) => ja === raw)?.[0];
     if (!category) throw new GameError('category は feature(追加実装) / bug(不具合) / balance(調整) / other(その他) のどれかです');
-    // 2.0.1: Party の目安箱へ、本人のトークンのまま送る (Party で直接出したものと同じ目安箱。運営は1か所で読む)
-    if (this.tavern) {
+    // 2.0.1: Party の目安箱へ、本人のトークンのまま送る (Party で直接出したものと同じ目安箱。運営は1か所で読む)。
+    // 返事の未読は中の受け口で数えるので、中の受け口でつながっているときだけ切り替える
+    if (this.tavern?.internalReady) {
       let id: number;
       try {
         ({ id } = await this.tavern.suggest(token, { category: toPartyCategory(category), text, game: 'soldout' }));
@@ -1915,7 +1916,7 @@ export class App {
         json: { ok: true, id, party: true },
       };
     }
-    // Party とつながっていないとき (開発用) だけ、こちらの目安箱に入れる
+    // Party と中の受け口でつながっていないとき (開発用) だけ、こちらの目安箱に入れる
     if (this.store.countSuggestionsSince(dt.id, g.now - 86400) >= SUGGEST_PER_DAY) {
       throw new GameError(`目安箱に入れられるのは24時間に${SUGGEST_PER_DAY}件までです`);
     }
