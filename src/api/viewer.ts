@@ -152,6 +152,7 @@ function specialtySign(g: Game, dt: Shop): string {
 const JOB_SIGNS = new Set([
   'book', 'cow', 'deco', 'drug', 'leather', 'mail', 'mine',
   'peddle', 'shield', 'staff', 'sword', 'wood', 'woodwork',
+  'handy',
 ]);
 
 function jobSign(dt: Shop): string {

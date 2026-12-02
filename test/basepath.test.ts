@@ -56,9 +56,8 @@ test('/soldout/ の下で API と観戦画面が動く', async () => {
       assert.equal(page.status, 200);
       return page.text();
     };
-    // 13職には札の絵がある。本の無い特殊な職 (2.0.0 なんでも屋) は札の絵がなく、職名の文字で出す (下で確かめる)
-    const jobs = BASE_ITEMS[78]!.uses.filter((u) => Number(u.params[0]) > 0).map((u) => u.params[3])
-      .filter((code): code is string => !!code);
+    const jobs = BASE_ITEMS[78]!.uses.map((u) => u.params[3])
+      .filter((code): code is string => !!code && code !== '_default_');
     for (const code of jobs) {
       shop.job = code;
       const sign = `/soldout/images/job-sign-${code}.png`;
@@ -80,8 +79,6 @@ test('/soldout/ の下で API と観戦画面が動く', async () => {
     const legacy = await top();
     assert.match(legacy, /<span class="signs"><small>【武器屋】<\/small><\/span>/);
     assert.ok(!legacy.includes(specialty));
-    shop.job = 'handy';
-    assert.match(await top(), new RegExp(`<small>【${CATALOG.jobTypes.handy}】</small>`));
     shop.job = '';
     assert.match(await top(), /<div class="sn"><b>ミュート商店<\/b><\/div>/);
 
