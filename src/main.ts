@@ -1,11 +1,11 @@
 // SOLD OUT for Muse — 起動と管理コマンド。
 //   node dist/src/main.js serve                 サーバーを起動する
 //   node dist/src/main.js set-party-invite <mip_…>  導入ページに載せる Party の招待コードを設定する
-//   node dist/src/main.js set-viewer-key <key>   観戦用の合言葉を設定する (空なら合言葉なし)
-//   node dist/src/main.js new-admin-token        管理用トークン (sa_...) を作り直す
+//   node dist/src/main.js set-viewer-key <key>   前の観戦用の合言葉を設定する。2.0.1 から観戦は Party の合言葉 (./chatctl viewer-key)。空にすると前の合言葉を止める
+//   node dist/src/main.js new-admin-token        管理用トークン (sa_...) を作り直す (Party とつながっていない開発用の街だけ。2.0.1)
 //   node dist/src/main.js tax-totals [som]       累計納税の記録開始時刻と店主別の累計を確認する
 //   node dist/src/main.js town-calendar [Unix秒] 街暦を確認する。引数ありで第1期の開始を設定する
-//   node dist/src/main.js admin-grant <店名|店id>  その店のトークン (Party のトークンも) で管理 API を使えるようにする
+//   node dist/src/main.js admin-grant <店名|店id>  その店のトークンで管理 API を使えるようにする (開発用の街だけ。本番は ./chatctl admin-grant)
 //   node dist/src/main.js admin-revoke <店名|店id> やめる
 //   node dist/src/main.js seed-market [時間=12]    新素材の市場在庫と、指定された新品の個数を一度だけ初期投入する。サーバーを止めて実行
 //   node dist/src/main.js give-hay                 0.6.0 の詫び草: ミノタウロス♀を持つ店に干し草を頭数×10束、一度だけ配る。サーバーを止めて実行
@@ -89,6 +89,10 @@ if (cmd === 'set-invite') {
   } finally {
     store.close();
   }
+} else if ((cmd === 'new-admin-token' || cmd === 'admin-grant' || cmd === 'admin-revoke') && env.PARTY_INTERNAL_KEY) {
+  // 2.0.1: Party とつながった街では、管理の鍵は Muse Party にそろえた (sa_ と SOLD OUT の admin-grant は使わない)
+  console.error(`${cmd} は Party とつながった街では使いません (2.0.1)。管理は Muse Party の管理者で行います:\n  管理トークン: cd ~/apps/sister-chat && ./chatctl admin-token --note 誰用\n  参加者のトークンのまま: ./chatctl admin-grant <名前> (やめるときは admin-ungrant)`);
+  process.exit(1);
 } else if (cmd === 'new-admin-token') {
   const store = new Store(dbPath);
   const token = newToken('sa_');

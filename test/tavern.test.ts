@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { App } from '../src/api/app.js';
 import { Tavern, isNews } from '../src/api/tavern.js';
 import { sha256, Store } from '../src/store.js';
+import { setViewerKey } from '../src/api/viewer.js';
 import type { LogEntry } from '../src/engine/types.js';
 import { fakePartyVerifier, registerVia } from './helpers.js';
 
@@ -62,12 +63,13 @@ test('1.8.0 街の噂: 1時間6件まで。あふれた分は次に「ほか N �
   assert.deepEqual(none.pending, { queued: 0, held: 0 });
 });
 
-async function withApp(handler: (c: Call) => { status: number; json?: unknown }, fn: (o: { base: string; app: App; store: Store; calls: Call[] }) => Promise<void>) {
+async function withApp(handler: (c: Call) => { status: number; json?: unknown }, fn: (o: { base: string; app: App; store: Store; calls: Call[] }) => Promise<void>, opt: { clock?: () => number; prepare?: (s: Store) => void; partyPublicUrl?: string } = {}) {
   const store = new Store(':memory:');
+  opt.prepare?.(store);
   const p = fakeParty(handler);
   const tavern = new Tavern({ partyUrl: 'http://party', publicUrl: 'https://party.example', internalKey: 'k', fetchImpl: p.fetchImpl });
   const app = new App({
-    store, clock: () => 1_800_000_000, tavern,
+    store, clock: opt.clock ?? (() => 1_800_000_000), tavern, partyPublicUrl: opt.partyPublicUrl,
     partyVerifier: async (key) => (key === 'mct_a' ? { ownerId: 'owner-a', name: 'あい' } : key === 'mct_b' ? { ownerId: 'owner-b', name: 'びい' } : fakePartyVerifier(key)),
   });
   const server = createServer((req, res) => void app.handle(req, res));
@@ -310,6 +312,7 @@ test('2.0.1 前の目安箱の投書は一度だけ Party へ移す (返事・�
       assert.equal(c.body.game, 'soldout');
       return { status: 200, json: { ok: true, posted: c.body.items.length, skipped: 0 } };
     }
+    if (c.path === '/api/internal/admin-check') return { status: 200, json: { admin: c.body.token === 'mat_admin' } };
     return { status: 200, json: { ok: true } };
   }, async ({ base, app, store }) => {
     await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
@@ -333,8 +336,7 @@ test('2.0.1 前の目安箱の投書は一度だけ Party へ移す (返事・�
     assert.equal(await app.importLegacySuggestions(), null, '二度目は送らない');
     assert.equal(sentItems.length, 2);
     // 移したあとは、こちらの管理 API で返事を付けられない (本人に届かないため)
-    store.setSetting('admin_token_hash', sha256('sa_admin'));
-    const r2 = await fetch(base + '/api/v1/admin/suggestions/' + a, { method: 'POST', headers: { authorization: 'Bearer sa_admin' }, body: JSON.stringify({ reply: 'x' }) });
+    const r2 = await fetch(base + '/api/v1/admin/suggestions/' + a, { method: 'POST', headers: { authorization: 'Bearer mat_admin' }, body: JSON.stringify({ reply: 'x' }) });
     assert.equal(r2.status, 410);
     assert.equal(store.getSuggestion(a)!.reply, '採用します');
   });
@@ -354,6 +356,114 @@ test('2.0.1 Party の中の鍵がない設定では、目安箱はこちらに�
     assert.equal(r.status, 201);
     assert.equal(store.listSuggestions({ status: 'all', limit: 10 }).length, 1);
     assert.ok(!p.calls.some((c) => c.path === '/api/suggestions'));
+  } finally {
+    server.close();
+  }
+});
+
+test('2.0.1 管理 API は Muse Party の管理者 (mat_ か admin-grant した人) だけ。sa_ と SOLD OUT の admin-grant は使わない', async () => {
+  let partyUp = true;
+  await withApp((c) => {
+    if (c.path === '/api/internal/admin-check') {
+      assert.equal(c.key, 'k', '中の受け口は鍵つき');
+      if (!partyUp) return { status: 502 };
+      return { status: 200, json: { admin: c.body.token === 'mat_admin' || c.body.token === 'mct_a' } };
+    }
+    if (c.path === '/api/internal/owners') return { status: 200, json: { owners: { 'owner-a': { name: 'あい', suggestion_replies: 0, admin: true }, 'owner-b': { name: 'びい', suggestion_replies: 0 } } } };
+    return { status: 200, json: { ok: true } };
+  }, async ({ base, app, store }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    await post(base, '/api/v1/register', 'mct_b', { shopname: 'ビイナ商店' });
+    const shopB = store.shopIdByPartyOwner('owner-b')!;
+    store.setSetting('admin_token_hash', sha256('sa_old'));
+    store.setSetting('admin_shops', String(shopB));
+    const get = (path: string, token: string) => fetch(base + path, { headers: { authorization: 'Bearer ' + token } });
+    assert.equal((await get('/api/v1/admin/suggestions', 'mat_admin')).status, 200, 'Party の管理トークン');
+    assert.equal((await get('/api/v1/admin/suggestions', 'mct_a')).status, 200, 'Party で admin-grant した人のトークン');
+    assert.equal((await get('/api/v1/admin/suggestions', 'mct_b')).status, 403, 'SOLD OUT の admin-grant だけでは通らない');
+    assert.equal((await get('/api/v1/admin/suggestions', 'sa_old')).status, 403, 'sa_ は通らない');
+    assert.equal((await get('/api/v1/admin/suggestions', 'mat_other')).status, 403);
+    const me = await get('/api/v1/me?format=json', 'mat_admin');
+    assert.equal(me.status, 200);
+    assert.deepEqual(await me.json(), { role: 'admin' }, '接続確認の /me は mat_ にも答える');
+    assert.equal((await get('/api/v1/me?format=json', 'mat_other')).status, 401);
+    partyUp = false;
+    assert.equal((await get('/api/v1/admin/suggestions', 'mat_admin')).status, 503, 'Party に聞けないときは「許可されていない」にしない');
+    // 管理の知らせ (peek) は Party の管理者の店へ (店主名と一緒に読み直す)
+    assert.deepEqual(app.adminShops(), []);
+    await app.syncOwnerNames();
+    assert.deepEqual(app.adminShops(), [store.shopIdByPartyOwner('owner-a')]);
+  });
+});
+
+test('2.0.1 観戦の合言葉は Party と同じ1本。移る間は前の合言葉も通し、Party で出し直した合言葉の cookie は10分で切れる', async () => {
+  let now = 1_800_000_000;
+  let live = new Set([sha256('みんなの合言葉')]);
+  let partyUp = true;
+  const checked: string[] = [];
+  await withApp((c) => {
+    if (c.path === '/api/internal/viewer-check') {
+      checked.push(c.body.key_hash);
+      if (!partyUp) return { status: 502 };
+      return { status: 200, json: { ok: live.has(c.body.key_hash) } };
+    }
+    return { status: 200, json: { ok: true } };
+  }, async ({ base, store }) => {
+    const open = (path: string, cookieHeader = '') => fetch(base + path, { headers: cookieHeader ? { cookie: cookieHeader } : {}, redirect: 'manual' });
+    assert.equal((await open('/')).status, 401, '合言葉がなければ入れない');
+    assert.equal((await open('/?k=' + encodeURIComponent('ちがう'))).status, 401);
+    const r = await open('/?k=' + encodeURIComponent('みんなの合言葉'));
+    assert.equal(r.status, 200);
+    assert.ok(checked.every((h) => /^[0-9a-f]{64}$/.test(h)), 'Party へは合言葉そのものでなくハッシュを送る');
+    const set = r.headers.get('set-cookie')!;
+    assert.match(set, /^so_pv=/);
+    assert.doesNotMatch(set, new RegExp(sha256('みんなの合言葉')), 'cookie に合言葉のハッシュは入れない');
+    const pv = set.split(';')[0];
+    assert.equal((await open('/', pv)).status, 200, 'cookie で入れる');
+    assert.equal((await open('/', 'so_pv=forged')).status, 401);
+    // Party で出し直すと、遅くとも10分で前の cookie は通らない
+    live = new Set([sha256('新しい合言葉')]);
+    assert.equal((await open('/', pv)).status, 200, '10分のあいだは前の答えを使う');
+    now += 601;
+    assert.equal((await open('/', pv)).status, 401);
+    assert.equal((await open('/?k=' + encodeURIComponent('新しい合言葉'))).status, 200);
+    // Party に聞けないあいだ: 前に聞いた cookie は通し、新しく入れた合言葉は 503
+    const pv2 = (await open('/?k=' + encodeURIComponent('新しい合言葉'))).headers.get('set-cookie')!.split(';')[0];
+    partyUp = false;
+    now += 601;
+    assert.equal((await open('/', pv2)).status, 200);
+    assert.equal((await open('/?k=' + encodeURIComponent('まだ知らない合言葉'))).status, 503);
+    partyUp = true;
+    // 移る間は前の SOLD OUT の合言葉も通す (消せば止まる)
+    assert.equal((await open('/?k=' + encodeURIComponent('前の合言葉'))).status, 200);
+    store.setSetting('viewer_key_hash', undefined);
+    assert.equal((await open('/?k=' + encodeURIComponent('前の合言葉'))).status, 401);
+    // 導入ページも同じ合言葉
+    const start = await fetch(base + '/start', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'password=' + encodeURIComponent('新しい合言葉') });
+    assert.equal(start.status, 200);
+    assert.match(await start.text(), /mip_test/);
+  }, {
+    clock: () => now,
+    partyPublicUrl: 'https://party.example',
+    prepare: (s) => {
+      setViewerKey({ store: s }, '前の合言葉');
+      s.setSetting('party_join_invite', 'mip_test');
+    },
+  });
+});
+
+test('2.0.1 Party とつながっていない街では、mat_ の形をしただけのトークンで管理 API は使えない', async () => {
+  const store = new Store(':memory:');
+  store.setSetting('admin_token_hash', sha256('sa_dev'));
+  const app = new App({ store, clock: () => 1_800_000_000, partyVerifier: fakePartyVerifier });
+  const server = createServer((req, res) => void app.handle(req, res));
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const get = (token: string) => fetch(base + '/api/v1/admin/suggestions', { headers: { authorization: 'Bearer ' + token } }).then((r) => r.status);
+    assert.equal(await get('mat_forged'), 403);
+    assert.equal(await get('sa_dev'), 200, '開発用の街の sa_ は使える');
+    assert.equal((await fetch(base + '/api/v1/me', { headers: { authorization: 'Bearer mat_forged' } })).status, 401);
   } finally {
     server.close();
   }
