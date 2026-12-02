@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import layout from '../src/home/layout.json' with { type: 'json' };
 import { BASE_ITEMS } from '../src/data/catalog.js';
 import { CATALOG_ITEMS, giftDesigns } from '../src/home/furniture.js';
-import { FIXED, RANK_COST, RANK_ITEMS } from '../src/home/fixed.js';
+import { FIXED, HOUSING_OPEN, RANK_COST, RANK_ITEMS } from '../src/home/fixed.js';
 import { sha256, newToken } from '../src/store.js';
 import { registerShop, startServer } from './helpers.js';
 
@@ -41,11 +41,12 @@ test('作れる飾り家具はカタログ1〜3のどれかに載り、材料は
   assert.deepEqual(giftDesigns().map((f) => f.id).sort(), designs.filter((f) => f.gift).map((f) => f.id).sort());
 });
 
-test('固定家具の納品リスト: ランク1〜2は全家具にあり、合計はおよそ目安の額、上のランクほど多く要る', () => {
+test('固定家具の納品リスト: ランク1〜5が全家具にあり (全部開いている)、合計はおよそ目安の額、上のランクほど多く要る', () => {
+  assert.equal(HOUSING_OPEN.rank, RANK_COST.length);
   const price = (w: number | 'catalog') => BASE_ITEMS[w === 'catalog' ? CATALOG_ITEMS[0] : w].price;
   for (const f of FIXED) {
     const lists = RANK_ITEMS[f.id];
-    assert.ok(lists.length >= 2, f.id);
+    assert.equal(lists.length, RANK_COST.length, f.id);
     let prev = 0;
     lists.forEach((list, level) => {
       const total = list.reduce((a, [w, n]) => a + price(w) * n, 0);
@@ -86,5 +87,13 @@ test('記念品は管理人が登録の時刻で配り、予定だけ見られ�
   } finally {
     s.server.close();
     rmSync(assetsDir, { recursive: true, force: true });
+  }
+});
+
+test('固定家具に納める品は、どれも作るか採るか、市場に自然に入荷して手に入る', () => {
+  const made = new Set<number>();
+  for (const it of BASE_ITEMS) for (const u of it?.uses ?? []) for (const l of u.get) if (l.count > 0 && l.proba > 0) made.add(l.item_no);
+  for (const f of FIXED) for (const list of RANK_ITEMS[f.id]) for (const [w] of list) {
+    for (const no of w === 'catalog' ? CATALOG_ITEMS : [w]) assert.ok(made.has(no) || BASE_ITEMS[no].plus > 0, `${f.id} ${BASE_ITEMS[no].name}`);
   }
 });

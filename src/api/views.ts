@@ -7,6 +7,7 @@ import { restInfo } from '../engine/rest.js';
 import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, itemNote, itemVisibility, itemVisibilityVersion, makesHiddenItem } from '../data/catalog.js';
 import { APP_VERSION } from '../updates.js';
 import type { Game } from '../engine/game.js';
+import { isKept, keepList } from '../engine/keep.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
 import { shownPeople, type Shop } from '../engine/types.js';
@@ -151,7 +152,12 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
   const est = periodEstimate(g, dt);
   if (est.short > 0) {
     // 決算は資金+入金庫の合計から払うので、引き出しでは不足は縮まない (縮むのは入金庫の税だけ)。何を減らせば縮むかを添える (1.9.0)
-    const cuts = ['棚を減らして棚の維持費を下げる', '売れない在庫を処分するか棚に並べて維持費を下げる', ...(est.tax > 0 ? ['入金庫の税は決算前に資金へ移すと減る'] : [])];
+    const cuts = ['棚を減らして棚の維持費を下げる'];
+    if (!dt.keep?.length) cuts.push('売れない在庫を処分するか棚に並べて維持費を下げる');
+    else if (dt.item.some((count, i) => count > 0 && !isKept(dt, i + 1))) {
+      cuts.push('★が付いていない在庫のうち、売れない品を処分するか棚に並べて維持費を下げる');
+    }
+    if (est.tax > 0) cuts.push('入金庫の税は決算前に資金へ移すと減る');
     warnings.push(
       `このままだと決算で倒産の恐れ (見込み支払い${est.total} = 維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax} に対し資金+入金庫${est.available}、不足${est.short})。` +
         `決算は資金と入金庫の合計から払うので、入金庫から資金へ移しても不足は縮みません。縮めるには: ${cuts.join('、')}`,
@@ -205,6 +211,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     mail_from: n.mailFrom ?? [],
     events: g.eventMessages,
     warnings,
+    keep: keepList(g, dt),
     /** 自分が持っている品の買い取り募集のうち、今納品できるもの (GET /api/v1/orders で詳しく)。left は残りの合計 (1.7.0) */
     wanted: wantedFor(g, dt),
     /** wanted に添える納品のお礼の一言 (今期まだもらえるときだけ。1.7.0 試験運用) */
@@ -255,6 +262,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   if (d.events.length) tail.push('イベント ' + d.events.join('/'));
   if (d.warnings.length) tail.push('注意 ' + d.warnings.join('/'));
   if (tail.length) lines.push(tail.join(' | '));
+  if (d.keep.length) lines.push('大事なもの ' + d.keep.map(({ name }) => '★' + name).join(' / '));
   const ords: string[] = [];
   if (d.wanted.length) ords.push('あなたの在庫が募集中 ' + d.wanted.map((w) => `${w.name}@${w.price}${w.orders > 1 ? `(${w.orders}件)` : ''}`).join(' ') + ' → deliver' + (d.wanted_bonus ? ' ' + d.wanted_bonus : ''));
   if (d.my_orders.length) ords.push('自分の募集 ' + d.my_orders.join(' '));
@@ -289,7 +297,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
 
 export function meData(g: Game, dt: Shop) {
   getMarketStatus(g);
-  const stock: { item: number; name: string; count: number; limit: number; today: number; yesterday: number; exp: number; market: number; std: number; cost: number; balance: number; shelves: number[]; durability?: number }[] = [];
+  const stock: { item: number; name: string; count: number; limit: number; today: number; yesterday: number; exp: number; market: number; std: number; cost: number; balance: number; shelves: number[]; keep?: true; durability?: number }[] = [];
   for (let no = 1; no <= g.maxItem; no++) {
     const c = dt.item[no - 1];
     const today = dt.itemtoday[no] ?? 0;
@@ -302,7 +310,7 @@ export function meData(g: Game, dt: Shop) {
     for (let k = 0; k < dt.showcasecount; k++) if (dt.showcase[k] === no) shelves.push(k + 1);
     // durability=本・地図・牛・桶・ナユタの首飾り (1.9.0) の耐久% (新品100、0になるといつ壊れてもおかしくない。使ったことのあるものだけ。1.1.0)
     const durability = bookDurability(dt, no);
-    stock.push({ item: no, name: it.name, count: c, limit: it.limit, today, yesterday, exp: Math.trunc(exp / 10), market: it.marketprice, std: it.price, cost: it.cost, balance: it.uppoint, shelves, ...(durability !== undefined ? { durability } : {}) });
+    stock.push({ item: no, name: it.name, count: c, limit: it.limit, today, yesterday, exp: Math.trunc(exp / 10), market: it.marketprice, std: it.price, cost: it.cost, balance: it.uppoint, shelves, ...(isKept(dt, no) ? { keep: true } : {}), ...(durability !== undefined ? { durability } : {}) });
   }
   stock.sort((a, b) => g.items[a.item].sort - g.items[b.item].sort);
   const [tax, taxrate] = g.taxToday(dt);
@@ -359,7 +367,7 @@ export function meText(d: ReturnType<typeof meData>): string {
     '# 棚 番号 品番 名前 価格 在庫' + (d.specialty.line ? ` | ${d.specialty.line}` : ''),
     ...d.shelves.map((s) => (s.item ? `${s.slot} ${s.item} ${s.name} ${s.price} ${s.stock}` : `${s.slot} - 空`)),
     '# 倉庫 品番 名前 数/上限 今期売/前期売 熟練% 相場',
-    ...d.stock.map((s) => `${s.item} ${s.name} ${s.count}/${s.limit} ${s.today}/${s.yesterday} ${s.exp} ${s.market || '-'}`),
+    ...d.stock.map((s) => `${s.item} ${s.keep ? '★' : ''}${s.name} ${s.count}/${s.limit} ${s.today}/${s.yesterday} ${s.exp} ${s.market || '-'}`),
   ];
   const joblv = Object.entries(d.joblv);
   if (joblv.length) {

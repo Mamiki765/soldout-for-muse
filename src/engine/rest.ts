@@ -13,7 +13,7 @@ import type { Shop } from './types.js';
 export const REST_MAX_DAYS = 30;
 
 /** 改装中でもできる行動 (これ以外の行動は、再開できる時刻を過ぎていれば店を再開してから行う) */
-export const REST_ALLOWED_ACTIONS: ReadonlySet<string> = new Set(['rest', 'reopen', 'alerts', 'tutorial', 'coupon', 'comment', 'rename', 'close']);
+export const REST_ALLOWED_ACTIONS: ReadonlySet<string> = new Set(['rest', 'reopen', 'alerts', 'tutorial', 'coupon', 'comment', 'rename', 'keep', 'unkeep', 'close']);
 
 function fmt(g: Game, t: number): string {
   const d = new Date((t + g.config.tzOffset) * 1000);

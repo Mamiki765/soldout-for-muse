@@ -4,6 +4,7 @@
 // 作る側には、登録した品がほかの店の棚・市場に出たら digest の「他店の棚に」の1行で知らせる (engine/onshelf.ts)。
 import { isPublicItem } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
+import { isKept } from './keep.js';
 import { deliverableOrders, thanksHint } from './orders.js';
 import type { Shop } from './types.js';
 
@@ -54,7 +55,7 @@ export function wishedFor(g: Game, dt: Shop, items: Iterable<number>): WishedIte
   for (const s of g.shops) {
     if (s.id === dt.id) continue;
     for (const no of s.wish ?? []) {
-      if (!only.has(no)) continue;
+      if (!only.has(no) || isKept(dt, no)) continue;
       if (!want.has(no)) want.set(no, new Set());
       want.get(no)!.add(s.id);
     }

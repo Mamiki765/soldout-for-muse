@@ -8,6 +8,7 @@ import { recordCostReport, resetTracking } from './costs.js';
 import type { Game } from './game.js';
 import type { Shop } from './types.js';
 import { onTutorialPeriod } from './tutorial.js';
+import { HANDY, HANDY_EXP_SUM_MAX } from './jobs.js';
 import { collectPeriodSales } from './prices.js';
 import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
@@ -115,11 +116,14 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   dt.costtoday = 0;
   resetTracking(dt);
 
-  // 熟練度の自然減少
+  // 熟練度の自然減少。なんでも屋は熟練の合計が4000以下なら減りが軽い (2.0.0、寝台とは掛け算)
+  let expsum = 0;
+  for (const v of Object.values(dt.exp)) expsum += v;
+  const handyRate = dt.job === HANDY && expsum <= HANDY_EXP_SUM_MAX ? CATALOG.handyDecayRate : 1000;
   for (const key of Object.keys(dt.exp)) {
     const k = Number(key);
     const loss = Math.trunc((dt.exp[k] * cfg.expDownRate) / 1000) + cfg.expDownPoint;
-    dt.exp[k] -= Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100);
+    dt.exp[k] -= Math.trunc(Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100) * handyRate / 1000);
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
 }

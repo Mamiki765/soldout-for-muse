@@ -6,6 +6,7 @@
 import { shelfTime } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
+import { assertNotKept } from './keep.js';
 import { getWholeStore, marketStockCap } from './market.js';
 import { getResaleStore, takeResale } from './resale.js';
 import { addItemSub } from './scripts.js';
@@ -288,6 +289,7 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
   if (no < 0 || no >= dt.showcasecount) throw new GameError(`不正な要求です (棚は1〜${dt.showcasecount}番です)`);
   if (itemno < 0 || itemno > g.maxItem) throw new GameError(`不正な要求です (品番は1〜${g.maxItem}、棚を空にするときは0です)`);
   if (per <= 0 && yen <= 0) throw new GameError('不正な要求です (price か percent を指定してください)');
+  if (itemno > 0) assertNotKept(g, dt, itemno, '棚に並べる');
   if (g.itemFlag(itemno, 'noshowcase')) throw new GameError('不正な要求です (この品は棚に並べられません)');
   let price = 0;
   if (itemno > 0) {
@@ -377,6 +379,7 @@ export function maxDeposit(g: Game, dt: Shop): number {
 export function trash(g: Game, dt: Shop, itemno: number, countIn: number): string {
   itemno = Math.trunc(itemno);
   if (itemno < 1 || itemno > g.maxItem) throw new GameError('そんなアイテムはないです。');
+  assertNotKept(g, dt, itemno, '処分する');
   if (!dt.item[itemno - 1]) throw new GameError('アイテムの在庫がありません。');
   const item = g.items[itemno];
   const count = clampInt(countIn, 0, dt.item[itemno - 1]);

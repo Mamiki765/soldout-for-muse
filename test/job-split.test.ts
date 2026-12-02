@@ -26,8 +26,13 @@ function fixture(job = '') {
 }
 
 test('転職のススメ: 13の行き先がそれぞれ別の職コードで、名前がある', () => {
-  const change = BASE_ITEMS[78].uses.filter((u) => u.params[3] && u.params[3] !== '_default_');
+  // 13職 = 熟練を集める本・地図のある行き先。なんでも屋 (2.0.0) と看板を下ろすは本が無く、熟練を移さない
+  const change = BASE_ITEMS[78].uses.filter((u) => Number(u.params[0]) > 0);
   assert.equal(change.length, 13);
+  for (const u of BASE_ITEMS[78].uses.filter((x) => !(Number(x.params[0]) > 0))) {
+    assert.equal(u.params[1], '', `${u.name}: 熟練を消さない`);
+    assert.ok(u.params[3] === '_default_' || CATALOG.jobTypes[u.params[3]!], u.name!);
+  }
   const codes = change.map((u) => u.params[3]!);
   assert.equal(new Set(codes).size, 13);
   for (const u of change) {

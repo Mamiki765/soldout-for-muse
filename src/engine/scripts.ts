@@ -12,6 +12,7 @@ import { formatHms, itemUseTime, type RtUse } from './use.js';
 
 /** 1.0.0 の飼い葉桶 (干し草を与えて搾るの牛乳が 頭数×1本 増える) */
 import { giveJobGift } from './campaign.js';
+import { HANDY } from './jobs.js';
 
 const TROUGH = 131;
 
@@ -386,7 +387,7 @@ export const USE_FUNCS: Record<string, UseFunc> = {
       dt.job = p4;
       ret += '職業が「' + (CATALOG.jobTypes[p4] ?? '') + '」になりました';
       // 1.0.0 の転職キャンペーン (1店1回)
-      const gift = giveJobGift(g, dt, plan.target);
+      const gift = giveJobGift(g, dt, plan.target, p4);
       if (gift) ret += '<br>' + gift;
     }
     if (p4 === '_default_') {
@@ -433,6 +434,12 @@ export function showcaseChangeText(oldcnt: number, newcnt: number, dt?: Shop): s
   return `棚 ${oldcnt}→${newcnt}: 陳列枠${diff > 0 ? '+' : ''}${diff}、棚の維持費(決算ごと) ￥${cost(oldcnt)}→￥${cost(newcnt)}`;
 }
 
+/** 2.0.0 なんでも屋・職なしへ転職するときの確認に添える文 */
+export const JOB_CHANGE_WARN = {
+  handy: '今の熟練はそのままで、なんでも屋になります。職ボーナスのある作業がどれも少し速くなり、熟練の合計が400%以下なら熟練が減りにくくなりますが、その効き目は専門の職に大きく劣ります',
+  none: '職なしになります。職の恩恵はすべてなくなり、良いことはありません。1つの職に縛られたくないなら、全ての仕事を少しずつ速くこなせる「なんでも屋」があります',
+};
+
 /**
  * 使う前の取りやめ判定。文字列を返したら、何も消費せずに NG にする。
  * キーは USE_FUNCS と同じ。
@@ -446,6 +453,10 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
     const now = dt.job ? CATALOG.jobTypes[dt.job] ?? dt.job : '職なし';
     const to = p.job === '_default_' ? '職なし' : p.job ? CATALOG.jobTypes[p.job] ?? p.job : now;
     const parts = [`確認: 「${u.name}」で ${now}→${to}`];
+    // 2.0.0 なんでも屋・職なしへの転職は、熟練の扱いと効き目を先に伝える (リカさんの叩き台から)
+    if (p.job === HANDY) parts.push(JOB_CHANGE_WARN.handy);
+    if (p.job === '_default_') parts.push(JOB_CHANGE_WARN.none);
+    if (dt.job === HANDY && p.target) parts.push('なんでも屋に戻っても、ここで消えた熟練は戻りません');
     // 転職先の本も一覧に入っていて一度0になるが、すぐ足し直すので「消える」には出さない
     const lost = p.lost.filter((l) => l.item !== p.target);
     parts.push(lost.length ? `消える熟練: ${lost.map((l) => `${g.items[l.item].name} ${pct(l.exp)}`).join('・')}` : '消える熟練: なし');

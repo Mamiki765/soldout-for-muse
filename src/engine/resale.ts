@@ -69,11 +69,13 @@ function room(g: Game, no: number): number {
 
 /** 客に sold 個売れたとき (turn.ts の売上処理から)。戻した数を返す */
 export function addResale(g: Game, no: number, sold: number): number {
-  if (!(sold > 0) || !(CATALOG.resaleRate > 0) || !resaleItems(g).has(no)) return 0;
+  // 2.0.0 品ごとの割合 (銘木・舶来の織物は高め) があればそちら
+  const rate = g.items[no].resalerate ?? CATALOG.resaleRate;
+  if (!(sold > 0) || !(rate > 0) || !resaleItems(g).has(no)) return 0;
   // 線まであと何個入るか。1回にたくさん売れても、線を超えては戻さない (線の下なら卸値は標準以上)
   const below = Math.floor(resaleLine(g, no)) - (g.world.wholestore[no - 1] ?? 0) - resaleStock(g, no);
   if (below <= 0) return 0;
-  let add = (sold * CATALOG.resaleRate) / 1000;
+  let add = (sold * rate) / 1000;
   if (add < 1 && add > 0) add = g.rand(1 / add) < 1 ? 1 : 0;
   add = Math.min(Math.trunc(add), below);
   if (!add) return 0;
