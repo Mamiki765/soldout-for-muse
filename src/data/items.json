@@ -17,12 +17,15 @@
       "costshowcase7" : 400000,
       "costshowcase8" : 1000000,
       "dirname" : "soldout",
+      "handydecay" : 500,
+      "handytime" : 800,
       "itemusetimerate" : 1,
       "job-armor" : "防具屋",
       "job-book" : "本屋",
       "job-cow" : "酪農家",
       "job-deco" : "装飾細工屋",
       "job-drug" : "薬屋",
+      "job-handy" : "なんでも屋",
       "job-leather" : "革細工屋",
       "job-mail" : "鎧屋",
       "job-material" : "山師",
@@ -66,7 +69,7 @@
       "type7" : "杖",
       "type8" : "アクセサリ",
       "type9" : "地図",
-      "version" : "2.0.0-beta2"
+      "version" : "2.0.0"
    },
    "errors" : [],
    "events" : [
@@ -14974,6 +14977,44 @@
                   "",
                   "0",
                   "_default_"
+               ],
+               "scale" : "セット",
+               "time" : 21600,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 78,
+                     "proba" : 1000
+                  }
+               ]
+            },
+            {
+               "action" : "転職修行開始",
+               "arg" : "nocount",
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 0,
+               "exptime" : 21600,
+               "func" : "_local_1",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [],
+               "info" : "専門を持たない特殊な職になります。熟練はそのまま残り、職ボーナスのある作業がどれも少し速くなります。得意な職には及びません",
+               "jobs" : [],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "なんでも屋になりたい（熟練はそのまま）",
+               "needexp" : null,
+               "ngmsg" : null,
+               "no" : 14,
+               "okmsg" : null,
+               "params" : [
+                  "0",
+                  "",
+                  "0",
+                  "handy"
                ],
                "scale" : "セット",
                "time" : 21600,

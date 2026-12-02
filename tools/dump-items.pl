@@ -1006,6 +1006,31 @@ if (!grep { $_ eq '--original' } @ARGV) {
 		}
 		$define{version} = $b2->{version};
 
+		# 2.0.0 14番目の職「なんでも屋」(tools/v200-handy.json): 職の名前と倍率を足し、転職のススメの「看板を下ろしたい」の前に使い方を1つ足す。
+		# 熟練は変えない (params は看板を下ろすと同じ形)。原作の使い方の後ろに足す決まりなので末尾に足し、
+		# 見せる並びは engine/use.ts loadUses で「看板を下ろしたい」を最後にする
+		open(my $handy_fh, '<:raw', "$FindBin::Bin/v200-handy.json") or die $!;
+		my $handy = $as_bytes->(JSON::PP->new->utf8->decode(do { local $/; <$handy_fh> }));
+		close $handy_fh;
+		@define{keys %{ $handy->{define} }} = values %{ $handy->{define} };
+		{
+			my $jc = $handy->{job_change};
+			my $uses = $by_no{78}{uses};
+			my @at = grep { ($uses->[$_]{name} // '') eq $jc->{before} } 0 .. $#$uses;
+			die "v2.0.0 handy: use $jc->{before} not found (or not unique)" if @at != 1;
+			die "v2.0.0 handy: no name for $jc->{job}" if !defined $define{"job-$jc->{job}"};
+			die "v2.0.0 handy: already has $jc->{job}" if grep { ($_->{params}[3] // '') eq $jc->{job} } @$uses;
+			my $u = $copy->($uses->[$at[0]]);
+			my $max = 0;
+			for (@$uses) { $max = $_->{no} if $_->{no} > $max; }
+			$u->{no} = $max + 1;
+			$u->{name} = $jc->{name};
+			$u->{info} = $jc->{info};
+			$u->{params} = ['0', '', '0', $jc->{job}];
+			push @$uses, $u;
+		}
+		$define{version} = $handy->{version};
+
 	}
 
 	# 熟練の共有: item の使い方は exp_item (転職で熟練が集まる先) の熟練を読み書きする。

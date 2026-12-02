@@ -166,6 +166,10 @@ export const CATALOG = {
   timeSendMoneyPlus: num('timesendmoneyplus'),
   /** アイテム分類 (@ITEMTYPE)。index = type 番号 */
   itemTypes: Array.from({ length: 11 }, (_, i) => define['type' + i] ?? ''),
+  /** 2.0.0 なんでも屋: 職ボーナスのあるレシピの時間・熟練時間の倍率 (千分率) */
+  handyTimeRate: num('handytime'),
+  /** 2.0.0 なんでも屋: 熟練の合計が4000以下のとき、決算の熟練の減りの倍率 (千分率) */
+  handyDecayRate: num('handydecay'),
   /** 職業 (%JOBTYPE) code → 名前 */
   jobTypes: Object.fromEntries(
     Object.keys(define)

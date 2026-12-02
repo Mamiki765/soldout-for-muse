@@ -97,10 +97,17 @@ export function shelfTime(shop: Shop, base: number) {
 const jobBooks = new Map(BASE_ITEMS[itemNoByName('転職のススメ')].uses
   .filter(u => Number(u.params[0]) > 0 && u.params[3] && CATALOG.jobTypes[u.params[3]])
   .map(u => [u.params[3]!, Number(u.params[0])]));
-export function isJobRecipe(shop: Shop, expno: number) {
+/** 本業のレシピか (暖炉・書架が効く)。なんでも屋は職ボーナスのあるレシピ全部が本業 (2.0.0) */
+export function isJobRecipe(shop: Shop, expno: number, jobs: readonly { job: string }[] = []) {
+  if (shop.job === 'handy') return jobs.length > 0;
   return jobBooks.get(shop.job) === expno;
 }
 export function doorTime(shop: Shop | undefined, base: number) {
   return Math.trunc(base * (100 - 8 * rank(shop,'door')) / 100);
 }
 export function harvestJob(job: string) { return ['mine', 'wood', 'peddle', 'cow'].includes(job); }
+/** 暖炉で採る職の率を使うか。なんでも屋は作業したレシピに採る職 (親の山師を含む) のボーナスが付いているかで決める (2.0.0) */
+export function harvestRecipe(shop: Shop, jobs: readonly { job: string }[]) {
+  if (shop.job === 'handy') return jobs.some((j) => harvestJob(j.job) || j.job === 'material');
+  return harvestJob(shop.job);
+}

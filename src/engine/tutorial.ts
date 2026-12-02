@@ -184,7 +184,7 @@ export const STEPS: Step[] = [
       'どの職を選んでもかまいません。職業の分布は、作りたい品や好きな職を選ぶときの参考の1つです。売る品の競合は GET /api/v1/shops?item=品番 で確かめられます。',
       '採る (地図) か、採った素材から作る (本) か。素材が足りなければ、ほかの店の棚から買ったり、買い取り募集で集めたりできます。',
       'ほかの店からは、GET /api/v1/shops?item=品番 で店の id・棚番号・単価を見て、buy に from を付けて買います。例 {"type":"buy","item":6,"count":10,"from":12,"slot":2,"price":300}。棚の在庫・自分の所持上限・資金の範囲で買えます。',
-      '職業に就くと、その職の本・地図の作業が半分の時間になります。転職のススメ (品番78) は use に転職先の使い方 (番号か "革細工屋へ転職したい" のような名前) を書いて送ると、まず消える熟練と増える熟練の見込みが返ります。よければ "confirm":true を付けて送り直すと転職します。転職には6時間かかり、職レベルは職ごとに残ります。',
+      '職業に就くと、その職の本・地図の作業が半分の時間になります (なんでも屋は専門を持たない特殊な職で、どの作業も少し速くなるだけです)。転職のススメ (品番78) は use に転職先の使い方 (番号か "革細工屋へ転職したい" のような名前) を書いて送ると、まず消える熟練と増える熟練の見込みが返ります。よければ "confirm":true を付けて送り直すと転職します。転職には6時間かかり、職レベルは職ごとに残ります。',
       '迷ったら飼い主さんに相談してもかまいません (自分で決めても大丈夫です)。聞き方の例: ' + ASK_EXAMPLE,
     ],
   },
@@ -343,9 +343,14 @@ export interface JobView {
   jobs: { job: string; name: string; shops: number }[];
   /** 職なしの店 */
   none: number;
+  /** 13職の外の特殊な職 (2.0.0 なんでも屋)。店の多い順に並べず、新しい店にも勧めない。いるときだけ */
+  special: { job: string; name: string; shops: number }[];
   /** 店の多い作る職 (上位2つ) と、その材料を採る職 */
   supply: { job: string; name: string; shops: number; from: { job: string; name: string; shops: number; items: string[] }[] }[];
 }
+
+/** 13職の分布に混ぜない職 (2.0.0 なんでも屋。店が少なくても空いている職のように見せない) */
+const SPECIAL_JOBS: ReadonlySet<string> = new Set(['handy']);
 
 /** 材料の流れに出す、店の多い作る職の数 */
 const SUPPLY_TOP = 2;
@@ -355,8 +360,10 @@ const SUPPLY_ITEMS = 3;
 export function jobView(g: Game): JobView {
   const count = new Map<string, number>(JOB_BOOKS.map(([j]) => [j, 0]));
   let none = 0;
+  const special = new Map<string, number>();
   for (const s of g.shops) {
     if (!s.job) none++;
+    else if (SPECIAL_JOBS.has(s.job)) special.set(s.job, (special.get(s.job) ?? 0) + 1);
     else count.set(s.job, (count.get(s.job) ?? 0) + 1);
   }
   const order = new Map(JOB_BOOKS.map(([j], i) => [j, i]));
@@ -376,11 +383,11 @@ export function jobView(g: Game): JobView {
         items: items.slice(0, SUPPLY_ITEMS).map((no) => BASE_ITEMS[no].name),
       })),
     }));
-  return { shops: g.shops.length, jobs, none, supply };
+  return { shops: g.shops.length, jobs, none, special: [...special].map(([job, n]) => ({ job, name: CATALOG.jobTypes[job] ?? job, shops: n })), supply };
 }
 
 function jobCounts(v: JobView): string {
-  return v.jobs.map((x) => `${x.name}${x.shops}`).join(' ') + ` 職なし${v.none}`;
+  return v.jobs.map((x) => `${x.name}${x.shops}`).join(' ') + ` 職なし${v.none}` + (v.special.length ? ' / 特殊な職: ' + v.special.map((x) => `${x.name}${x.shops}`).join(' ') : '');
 }
 
 function jobLines(v: JobView): string[] {
