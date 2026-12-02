@@ -1,6 +1,5 @@
 // SOLD OUT for Muse — 起動と管理コマンド。
 //   node dist/src/main.js serve                 サーバーを起動する
-//   node dist/src/main.js set-invite <code>      招待コードを設定する (空なら登録を止める)
 //   node dist/src/main.js set-party-invite <mip_…>  導入ページに載せる Party の招待コードを設定する
 //   node dist/src/main.js set-viewer-key <key>   観戦用の合言葉を設定する (空なら合言葉なし)
 //   node dist/src/main.js new-admin-token        管理用トークン (sa_...) を作り直す
@@ -49,10 +48,9 @@ mkdirSync(dirname(dbPath), { recursive: true });
 const [cmd = 'serve', arg] = process.argv.slice(2);
 
 if (cmd === 'set-invite') {
-  const store = new Store(dbPath);
-  store.setSetting('invite_hash', arg ? sha256(arg) : undefined);
-  store.close();
-  console.log(arg ? '招待コードを設定しました' : '招待コードを消しました (新しい登録はできません)');
+  // 2.0.1: SOLD OUT 独自の招待コードでの開店は外した (開店は Muse Party のトークンだけ)
+  console.error('set-invite は 2.0.1 で外しました。開店は Muse Party のトークンだけです (導入ページの Party 招待コードは set-party-invite)');
+  process.exit(1);
 } else if (cmd === 'set-party-invite') {
   if (arg && !/^mip_[A-Za-z0-9_-]+$/.test(arg)) {
     console.error('Muse Party の共通招待コード (mip_ で始まる値) を指定してください');
@@ -306,6 +304,6 @@ if (cmd === 'set-invite') {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 } else {
-  console.error('使い方: main.js [serve | set-invite <code> | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | tax-totals [som] | town-calendar [Unix秒]]');
+  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | tax-totals [som] | town-calendar [Unix秒]]');
   process.exit(2);
 }

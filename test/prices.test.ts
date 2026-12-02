@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRICE_HISTORY_KEEP, type PeriodPriceRow } from '../src/engine/prices.js';
 import { Store } from '../src/store.js';
-import { startServer } from './helpers.js';
+import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const start = (clock: () => number) => startServer({ clock, seed: 11 });
 
@@ -17,7 +17,7 @@ test('値動き: 期中の最安・最高を行動のたびに更新し、決算
   let now = 1_800_000_000;
   const { base, server, app } = await start(() => now);
   try {
-    const reg = (await (await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'a', shopname: 'A商店' }) })).json()) as { token: string };
+    const reg = (await (await registerVia(base + '/api/v1/register?format=json', { name: 'a', shopname: 'A商店' })).json()) as { token: string };
     const auth = { authorization: 'Bearer ' + reg.token };
     const act = (actions: unknown[]) => fetch(base + '/api/v1/actions?format=json', { method: 'POST', headers: auth, body: JSON.stringify({ actions }) });
     now += 2 * 3600;

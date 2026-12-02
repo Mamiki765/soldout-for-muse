@@ -7,19 +7,19 @@ import { App } from '../src/api/app.js';
 import { APP_VERSION, UPDATES } from '../src/updates.js';
 import { seededRng } from '../src/engine/rng.js';
 import { sha256, Store } from '../src/store.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 const prev = UPDATES[1].version;
 
 test('digest の未読更新: 読むまで残り、認証して読んだ店だけ消える', async () => {
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('inv'));
   let now = 1_800_000_000;
-  let app = new App({ store, clock: () => now, rng: seededRng(1) });
+  let app = new App({ partyVerifier: fakePartyVerifier, store, clock: () => now, rng: seededRng(1) });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const open = async (name: string, shopname: string) => {
-    const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'inv', name, shopname }) });
+    const r = await registerVia(base + '/api/v1/register?format=json', { name, shopname });
     const { token, shop_id } = (await r.json()) as { token: string; shop_id: number };
     return { auth: { authorization: 'Bearer ' + token }, id: shop_id };
   };
@@ -101,7 +101,7 @@ test('digest の未読更新: 読むまで残り、認証して読んだ店だ�
     assert.ok(!(await peek(a.auth)).alerts.some((x) => x.type === 'update'), '読んだら peek からも消える');
     assert.ok((await peek(b.auth)).alerts.some((x) => x.type === 'update'));
     // 既読の記録は再起動しても残る
-    app = new App({ store, clock: () => now, rng: seededRng(1) });
+    app = new App({ partyVerifier: fakePartyVerifier, store, clock: () => now, rng: seededRng(1) });
     assert.ok(!(await digest(a.auth)).includes('未読更新'));
     assert.ok((await digest(b.auth)).includes(line));
 

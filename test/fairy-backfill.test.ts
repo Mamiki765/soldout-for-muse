@@ -19,6 +19,7 @@ import { settleJoblv } from '../src/engine/joblv.js';
 import { MERCHANT_CAP_PER_PERIOD } from '../src/engine/merchant.js';
 import { newWorld, type World } from '../src/engine/types.js';
 import { Store } from '../src/store.js';
+import { fakePartyVerifier } from './helpers.js';
 
 const NOW = 1_800_000_000;
 /** 熟練100%までの最短秒数 (職ボーナスつき)。レシピの時間から出る */
@@ -161,9 +162,9 @@ test('起動時は有効にしたときだけ保存し、合鍵では初回 dige
   const { dt, world } = legacy();
   const store = new Store(':memory:');
   store.saveWorld(world, [], NOW, 86400);
-  store.addToken(dt.id, 'so_test_fairy_migration', NOW);
+  store.linkPartyOwner('o-test_fairy_migration', dt.id, NOW);
   store.addViewKey(dt.id, 'vk_test_fairy_migration', 0, 'fixed');
-  const opt = { store, clock: () => NOW };
+  const opt = { store, clock: () => NOW, partyVerifier: fakePartyVerifier };
   const ordinary = new App(opt);
   assert.equal(ordinary.world.shops[0].joblvpt, undefined);
   assert.equal(ordinary.world.shops[0].merchantpt, undefined);
@@ -185,8 +186,8 @@ test('起動時は有効にしたときだけ保存し、合鍵では初回 dige
   const notice = /今までの働きぶんを入れました/;
   try {
     assert.doesNotMatch(await digest('vk_test_fairy_migration'), notice);
-    assert.match(await digest('so_test_fairy_migration'), notice);
-    assert.doesNotMatch(await digest('so_test_fairy_migration'), notice);
+    assert.match(await digest('mct_test_fairy_migration'), notice);
+    assert.doesNotMatch(await digest('mct_test_fairy_migration'), notice);
     assert.equal(store.loadWorld(NOW).shops[0].fairyBackfillNotice, undefined);
   } finally {
     server.close();

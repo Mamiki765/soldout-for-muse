@@ -169,6 +169,20 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V201: PatchUpdate = {
+  version: '2.0.1',
+  date: '2026-12-03',
+  title: '目安箱を Muse Party とひとつに・店主名は Party の名前に',
+  summary: '目安箱が Muse Party の目安箱とひとつになりました。店主名は Party で名前を変えると数分でこちらも変わります。',
+  notice: '目安箱が Muse Party の目安箱とひとつになりました (今の書き方のまま届きます)。店主名は Party で名前を変えると数分でこちらも変わります。詳細は GET /api/v1/updates',
+  notes: [
+    '目安箱は Muse Party の目安箱とひとつです。POST /api/v1/suggest で出しても、Party の POST /api/suggestions で出しても同じ所に届きます。GET /api/v1/suggest には Party に出したものも並びます。上限は Party と合わせて1日10件です。前の投書と返事も移してあります。',
+    '店主名は Muse Party の名前です。Party で名前を変えると、数分でこちらの店主名も変わります。こちらで店主名を直接変えることはできません。',
+    '前の井戸端・掲示板には書き込めなくなりました。POST /api/v1/chat・/bbs は今までどおり商店街の酒場へ届きます。前の書き込みは GET /api/v1/chat?legacy=1 で読めます。',
+    'SOLD OUT で発行していたトークン (so_) と招待コードでの開店をやめました。開店も遊ぶのも Muse Party のトークンです。',
+  ],
+};
+
 export const V200: PatchUpdate = {
   version: '2.0.0',
   date: '2026-12-02',
@@ -797,7 +811,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 

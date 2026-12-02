@@ -7,11 +7,11 @@ import { setViewerKey } from '../src/api/viewer.js';
 import { BASE_ITEMS } from '../src/data/catalog.js';
 import { APP_VERSION, UPDATE_NOTICE, UPDATES, type FashionUpdate } from '../src/updates.js';
 import { sha256, Store } from '../src/store.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 for (const basePath of ['', '/soldout']) test(`更新履歴HTML・JSON・digest・通知 (${basePath || '/'})`, async () => {
   const store = new Store(':memory:');
-  store.setSetting('invite_hash',sha256('inv'));
-  let app = new App({ store,basePath,clock:()=>1_800_000_000 });
+  let app = new App({ partyVerifier: fakePartyVerifier, store,basePath,clock:()=>1_800_000_000 });
   const server = createServer((req,res) => void app.handle(req,res));
   await new Promise<void>((r) => server.listen(0,'127.0.0.1',r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}${basePath}`;
@@ -125,7 +125,7 @@ for (const basePath of ['', '/soldout']) test(`更新履歴HTML・JSON・digest�
     const cookie = res.headers.get('set-cookie')!.split(';')[0];
     assert.equal((await fetch(base+'/updates',{headers:{cookie}})).status,200);
 
-    res = await fetch(base+'/api/v1/register?format=json',{method:'POST',body:JSON.stringify({invite:'inv',name:'test',shopname:'試験商店'})});
+    res = await registerVia(base+'/api/v1/register?format=json', {name:'test',shopname:'試験商店'});
     const {token,shop_id} = await res.json() as {token:string;shop_id:number};
     const auth = {authorization:'Bearer '+token};
     // 開店したての店は今の説明書から始めるので、digest に未読更新は出ない (既読の出し分けは updates-read.test.ts)
@@ -144,7 +144,7 @@ for (const basePath of ['', '/soldout']) test(`更新履歴HTML・JSON・digest�
     assert.equal(logs.find((l) => l.msg.startsWith('【更新】'))!.from,shop_id);
     res = await fetch(base+'/api/v1/log?format=json',{headers:auth});
     assert.deepEqual(await res.json(),[]);
-    app = new App({store,basePath,clock:()=>1_800_000_000});
+    app = new App({ partyVerifier: fakePartyVerifier,store,basePath,clock:()=>1_800_000_000});
     await fetch(base+'/api/v1/me',{headers:auth});
     assert.equal(store.readLogs(shop_id,{limit:100}).filter((l) => l.msg.startsWith('【更新】')).length,1);
     assert.equal(store.readLogs(shop_id,{limit:100}).find((l) => l.msg.startsWith('【更新】'))!.msg,'【更新】' + UPDATE_NOTICE);

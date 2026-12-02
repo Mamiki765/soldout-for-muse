@@ -1,4 +1,4 @@
-// 目安箱と管理用 API (ミュート用)
+// 目安箱と管理用 API (ミュート用)。Party とつながっていない街 (開発用) では、SOLD OUT の目安箱に入る
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -6,14 +6,14 @@ import type { AddressInfo } from 'node:net';
 import { App } from '../src/api/app.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newToken, sha256, Store } from '../src/store.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 test('目安箱に入れて、管理用トークンで回収して返事する', async () => {
   let now = 1_800_000_000;
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('muse-invite'));
   const admin = newToken('sa_');
   store.setSetting('admin_token_hash', sha256(admin));
-  const app = new App({ store, rng: seededRng(5), clock: () => now });
+  const app = new App({ partyVerifier: fakePartyVerifier, store, rng: seededRng(5), clock: () => now });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -21,7 +21,7 @@ test('目安箱に入れて、管理用トークンで回収して返事する',
     fetch(base + path, { method: 'POST', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
   const get = (path: string, token: string) => fetch(base + path, { headers: { authorization: 'Bearer ' + token } });
   try {
-    const reg = (await (await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) })).json()) as { token: string };
+    const reg = (await (await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' })).json()) as { token: string };
     const t = reg.token;
 
     // 投函
@@ -58,15 +58,13 @@ test('目安箱に入れて、管理用トークンで回収して返事する',
     assert.match(await (await get('/api/v1/suggest', t)).text(), /採用\n {2}ギルドを実装してほしい\n {2}→ 次にやります/);
     assert.doesNotMatch(await (await get('/api/v1/digest', t)).text(), /目安箱の返事/);
 
-    // お知らせ・街の様子・招待コード
+    // お知らせ・街の様子。2.0.1: 招待コードの管理 API は外した
     r = await post('/api/v1/admin/notice', admin, { text: '今夜メンテします' });
     assert.equal(r.status, 200);
     assert.match(await (await get('/api/v1/log?all=1', t)).text(), /【お知らせ】今夜メンテします/);
     assert.match(await (await get('/api/v1/admin/stats', admin)).text(), /^店1 人口/);
     r = await post('/api/v1/admin/invite', admin, { code: null });
-    assert.equal(r.status, 200);
-    r = await fetch(base + '/api/v1/register', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'lapis', shopname: 'ラピス堂' }) });
-    assert.equal(r.status, 403, '招待コードを止めたら登録できない');
+    assert.equal(r.status, 410);
   } finally {
     server.close();
   }
