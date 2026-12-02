@@ -63,13 +63,13 @@ test('1.8.0 街の噂: 1時間6件まで。あふれた分は次に「ほか N �
   assert.deepEqual(none.pending, { queued: 0, held: 0 });
 });
 
-async function withApp(handler: (c: Call) => { status: number; json?: unknown }, fn: (o: { base: string; app: App; store: Store; calls: Call[] }) => Promise<void>, opt: { clock?: () => number; prepare?: (s: Store) => void; partyPublicUrl?: string } = {}) {
+async function withApp(handler: (c: Call) => { status: number; json?: unknown }, fn: (o: { base: string; app: App; store: Store; calls: Call[] }) => Promise<void>, opt: { clock?: () => number; prepare?: (s: Store) => void; partyPublicUrl?: string; publicUrl?: string } = {}) {
   const store = new Store(':memory:');
   opt.prepare?.(store);
   const p = fakeParty(handler);
   const tavern = new Tavern({ partyUrl: 'http://party', publicUrl: 'https://party.example', internalKey: 'k', fetchImpl: p.fetchImpl });
   const app = new App({
-    store, clock: opt.clock ?? (() => 1_800_000_000), tavern, partyPublicUrl: opt.partyPublicUrl,
+    store, clock: opt.clock ?? (() => 1_800_000_000), tavern, partyPublicUrl: opt.partyPublicUrl, publicUrl: opt.publicUrl,
     partyVerifier: async (key) => (key === 'mct_a' ? { ownerId: 'owner-a', name: 'あい' } : key === 'mct_b' ? { ownerId: 'owner-b', name: 'びい' } : fakePartyVerifier(key)),
   });
   const server = createServer((req, res) => void app.handle(req, res));
@@ -467,4 +467,17 @@ test('2.0.1 Party とつながっていない街では、mat_ の形をしただ
   } finally {
     server.close();
   }
+});
+
+test('2.0.1 店名の印と一緒に、店主アイコンの画像 URL を Party へ送る (外から開ける URL のときだけ)', async () => {
+  await withApp(() => ({ status: 200, json: { ok: true } }), async ({ base, app, store }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    await post(base, '/api/v1/register', 'mct_b', { shopname: 'ビイナ商店' });
+    const a = store.ownerByParty('owner-a')!;
+    assert.ok(app.tavernBadges().every((b) => b.icon === undefined), 'アイコンがなければ送らない');
+    store.updateOwner(a.som, { icon_file: `${a.som}_123456.webp` }, 1_800_000_000);
+    const badges = app.tavernBadges();
+    assert.equal(badges.find((b) => b.owner_id === 'owner-a')!.icon, `https://so.example/assets/${a.som}_123456.webp`);
+    assert.equal(badges.find((b) => b.owner_id === 'owner-b')!.icon, undefined);
+  }, { publicUrl: 'https://so.example' });
 });
