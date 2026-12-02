@@ -445,8 +445,9 @@ export class App {
     this.store.unlinkPartyShop(shopId);
     dropViewSessions(shopId);
     // 閉じた店に付けていた管理の許可も外す (同じ店idがまた使われることはないが、残しておく理由もない)
-    const admins = this.adminShops();
+    const admins = this.localAdminShops();
     if (admins.includes(shopId)) this.store.setSetting('admin_shops', admins.filter((x) => x !== shopId).join(',') || undefined);
+    this.partyAdminShops.delete(shopId);
   }
 
   // ---------------------------------------------------------------------------
@@ -803,6 +804,8 @@ export class App {
     if (p.startsWith('/admin/')) return this.admin(req, method, p.slice('/admin'.length), q);
     // 保管庫の接続確認などが「自分は誰か」を聞いたとき、管理用トークンにも 200 で答える
     if (method === 'GET' && p === '/me' && this.isAdminToken(this.bearer(req))) {
+      const tok = this.bearer(req)!;
+      if (tok.startsWith('mat_') && !(this.partyAdmin && await this.askPartyAdmin(tok))) throw new HttpError(401, 'この管理トークンは使えません');
       return { status: 200, text: 'role admin (管理用トークン)\n', json: { role: 'admin' } };
     }
 
@@ -1765,6 +1768,8 @@ export class App {
 
   /** 目安箱の返事の未読 (Party の数。数分ごとに syncOwnerNames で読み直す) */
   private partyReplies = new Map<string, number>();
+  /** Party の管理者の店 (syncOwnerNames で揃える。管理の知らせを出す先) */
+  private partyAdminShops = new Set<number>();
 
   private partyRepliesOf(shopId: number): number {
     const id = this.store.ownerByShop(shopId)?.party_owner_id;
@@ -1784,15 +1789,18 @@ export class App {
     const got = await t.owners(rows.map((o) => o.party_owner_id!));
     const now = this.clock();
     let changed = 0;
+    const admins = new Set<number>();
     for (const o of rows) {
       const x = got[o.party_owner_id!];
       if (!x) continue;
       this.partyReplies.set(o.party_owner_id!, Number(x.suggestion_replies) || 0);
+      if (x.admin === true) admins.add(o.shop_id!);
       if (x.name && x.name !== o.display_name) {
         this.owners.syncPartyName(o.shop_id!, x.name, now);
         changed++;
       }
     }
+    this.partyAdminShops = admins;
     return changed;
   }
 
@@ -1991,29 +1999,63 @@ export class App {
   // ---------------------------------------------------------------------------
   // 管理用 (管理用トークン sa_... を持つ人だけ。ミュート用)
 
-  /** 管理用トークン (sa_) が正しいか */
-  private isAdminToken(token: string | undefined): boolean {
-    const hash = this.store.getSetting('admin_token_hash');
-    return !!token && !!hash && token.startsWith('sa_') && sha256(token) === hash;
+  /**
+   * 2.0.1: 管理の鍵は Muse Party にそろえる。Party の中の鍵 (INTERNAL_KEY) があれば、管理 API は
+   * Party の管理者 (管理トークン mat_ か chatctl admin-grant した人のトークン) だけが使える。
+   * sa_ と SOLD OUT の admin-grant は、Party とつながっていない街 (開発用) でだけ使う
+   */
+  private get partyAdmin(): boolean {
+    return !!this.tavern?.internalReady;
   }
 
-  /** 管理者として許可した店 (admin-grant)。その店のトークン (Party のトークンも) で管理 API が使える */
+  /** 店のトークンではない管理用の鍵か (mat_ は Party の管理トークン。sa_ は開発用の街だけ) */
+  private isAdminToken(token: string | undefined): boolean {
+    if (!token) return false;
+    if (token.startsWith('mat_')) return true;
+    if (this.partyAdmin) return false;
+    const hash = this.store.getSetting('admin_token_hash');
+    return !!hash && token.startsWith('sa_') && sha256(token) === hash;
+  }
+
+  /** Party にそのトークンが管理者かを聞く。Party に確かめられないときは 503 (待てば通る) */
+  private async askPartyAdmin(token: string): Promise<boolean> {
+    try {
+      return (await this.tavern!.adminCheck(token)).admin;
+    } catch {
+      throw new HttpError(503, 'Muse Party に管理者かどうかを確かめられません。少し待ってからもう一度');
+    }
+  }
+
+  /**
+   * 管理の知らせ (peek の admin) を出す店。Party とつながった街では、Party の管理者 (chatctl admin-grant) の店。
+   * 店主名と同じ5分ごとの読み直しで揃う。開発用の街では SOLD OUT の admin-grant の店
+   */
   adminShops(): number[] {
+    return this.partyAdmin ? [...this.partyAdminShops] : this.localAdminShops();
+  }
+
+  /** SOLD OUT の admin-grant (開発用の街だけで使う) */
+  private localAdminShops(): number[] {
     return (this.store.getSetting('admin_shops') ?? '').split(',').filter(Boolean).map(Number);
   }
 
   private async adminAuth(req: IncomingMessage): Promise<void> {
     const token = this.bearer(req);
     this.rateLimit('a:' + sha256(token ?? '').slice(0, 16));
-    if (this.isAdminToken(token)) return;
     if (!token) throw new HttpError(403, '管理用のトークンが必要です');
+    if (this.partyAdmin) {
+      if (await this.askPartyAdmin(token)) return;
+      throw new HttpError(403, '管理者として許可されていません (2.0.1 から管理は Muse Party の管理者で行います。Party の管理トークン mat_ か、./chatctl admin-grant した人のトークンを使ってください)');
+    }
+    if (this.isAdminToken(token)) return;
+    if (token.startsWith('mat_')) throw new HttpError(403, '管理者として許可されていません');
     // Party の混雑・障害 (429 / 503) は「許可されていない」にせず、そのまま返す (待てば通る。監査 B02)
     const shopId = await this.auth(req, true).catch((e: unknown) => {
       if (e instanceof HttpError && (e.status === 429 || e.status === 503)) throw e;
       return undefined;
     });
     // 許可した店でも、営業中であること (不在閉店・倒産のあとに残ったトークンで管理できないように。監査 A04)
-    if (shopId === undefined || !this.adminShops().includes(shopId) || !this.world.shops.some((x) => x.id === shopId && x.status)) {
+    if (shopId === undefined || !this.localAdminShops().includes(shopId) || !this.world.shops.some((x) => x.id === shopId && x.status)) {
       throw new HttpError(403, '管理者として許可されていません');
     }
   }

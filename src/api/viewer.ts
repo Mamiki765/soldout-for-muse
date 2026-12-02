@@ -6,7 +6,7 @@
 
 import { shelfCost } from '../home/fixed.js';
 import type { IncomingMessage } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
 import { isKept } from '../engine/keep.js';
@@ -217,20 +217,21 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     else sessions.delete(shopCookie);
   }
 
-  // ---- 観戦合言葉 (Muse Party と共通にする) ----
-  const viewHash = app.store.getSetting('viewer_key_hash');
-  if (viewHash && shopId === undefined) {
+  // ---- 観戦合言葉 (Muse Party と同じ1本。2.0.1) ----
+  if (viewerGateOn(app) && shopId === undefined) {
     const k = url.searchParams.get('k');
-    if (k && sha256(k) === viewHash) {
-      headers['set-cookie'] = viewerCookieHeader(app, k);
-    } else if (!hasViewerCookie(app, req)) {
+    const accepted = k ? await acceptViewerKey(app, k) : undefined;
+    if (accepted && accepted !== 'unavailable') {
+      headers['set-cookie'] = accepted;
+    } else if (!(await viewerAllowed(app, req))) {
+      const note = accepted === 'unavailable' ? '<p>いま Muse Party に合言葉を確かめられません。少し待ってからもう一度どうぞ。</p>' : '';
       return {
-        status: 401,
+        status: accepted === 'unavailable' ? 503 : 401,
         headers,
         html: page(
           '観戦',
           GAME_TITLE,
-          `<form method="get" action="${esc(url.pathname)}">観戦用の合言葉 <input name="k" type="password"> <input type="submit" value="入る"></form><small>Muse Party と同じ合言葉です。</small>`,
+          `${note}<form method="get" action="${esc(url.pathname)}">観戦用の合言葉 <input name="k" type="password"> <input type="submit" value="入る"></form><small>Muse Party と同じ合言葉です。</small>`,
         ),
       };
     }
@@ -354,6 +355,93 @@ ${u.recipe_changes.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(materialText
 <h4>数値の考え方</h4><p>${esc(u.balance)}</p></article>`).join('');
 }
 
+// ---------------------------------------------------------------------------
+// 観戦の合言葉は Muse Party の1本にそろえる (2.0.1)。Party の中の鍵があれば、Party の合言葉 (全部の部屋用か酒場用) で開く。
+// 移る間は、前の SOLD OUT の合言葉 (set-viewer-key) と、その cookie もそのまま通す。
+// Party の合言葉で入った人の cookie (so_pv) は、合言葉のハッシュに署名したもの。10分ごとに Party へ「まだ使えるか」を聞き直す
+// (出し直した・止めた合言葉の cookie は、遅くとも10分で通らなくなる)。Party に聞けないあいだは、前に聞いた答えを使う
+
+const PARTY_VIEWER_RECHECK = 600;
+const partyViewerCache = new Map<string, { ok: boolean; at: number }>();
+
+/** 観戦の合言葉が要るか (Party とつながっているか、前の合言葉が残っているか) */
+export function viewerGateOn(app: App): boolean {
+  return !!app.tavern?.internalReady || !!app.store.getSetting('viewer_key_hash');
+}
+
+function viewerSecret(app: App): string {
+  let s = app.store.getSetting('viewer_secret');
+  if (!s) {
+    s = randomBytes(32).toString('base64url');
+    app.store.setSetting('viewer_secret', s);
+  }
+  return s;
+}
+
+function partyCookieValue(app: App, keyHash: string): string {
+  return createHmac('sha256', viewerSecret(app)).update('pv:' + keyHash).digest('base64url');
+}
+
+/** cookie の値 → 合言葉のハッシュ (入った合言葉を新しい順に8つまで覚える。合言葉そのものは持たない) */
+function partySeen(app: App): Record<string, string> {
+  try {
+    return JSON.parse(app.store.getSetting('viewer_party_seen') ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+async function partyViewerOk(app: App, keyHash: string, fresh: boolean): Promise<boolean> {
+  const now = app.clock();
+  const c = partyViewerCache.get(keyHash);
+  if (!fresh && c && now - c.at < PARTY_VIEWER_RECHECK) return c.ok;
+  try {
+    const ok = await app.tavern!.viewerCheck(keyHash);
+    partyViewerCache.set(keyHash, { ok, at: now });
+    return ok;
+  } catch {
+    if (c) return c.ok;
+    throw new Error('party');
+  }
+}
+
+/**
+ * 入れられた合言葉を確かめる。合っていれば入れる cookie (Set-Cookie の値)、違えば undefined。
+ * Party に確かめられないときは 'unavailable'
+ */
+export async function acceptViewerKey(app: App, key: string): Promise<string | undefined | 'unavailable'> {
+  const legacy = app.store.getSetting('viewer_key_hash');
+  if (legacy && sha256(key) === legacy) return viewerCookieHeader(app, key);
+  if (!app.tavern?.internalReady || !key) return undefined;
+  const h = sha256(key);
+  let ok: boolean;
+  try {
+    ok = await partyViewerOk(app, h, true);
+  } catch {
+    return 'unavailable';
+  }
+  if (!ok) return undefined;
+  const v = partyCookieValue(app, h);
+  const seen = Object.entries(partySeen(app)).filter(([k]) => k !== v).slice(-7);
+  app.store.setSetting('viewer_party_seen', JSON.stringify(Object.fromEntries([...seen, [v, h]])));
+  const secure = app.publicUrl.startsWith('https://') ? '; Secure' : '';
+  return `so_pv=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}`;
+}
+
+/** 観戦の cookie を持っているか (前の合言葉の cookie か、Party の合言葉の cookie で、その合言葉が今も使えるもの) */
+export async function viewerAllowed(app: App, req: IncomingMessage): Promise<boolean> {
+  if (hasViewerCookie(app, req)) return true;
+  const v = cookie(req, 'so_pv');
+  if (!v || !app.tavern?.internalReady) return false;
+  const h = partySeen(app)[v];
+  if (!h || partyCookieValue(app, h) !== v) return false;
+  try {
+    return await partyViewerOk(app, h, false);
+  } catch {
+    return false;
+  }
+}
+
 export function hasViewerCookie(app: App, req: IncomingMessage): boolean {
   const v = cookie(req, 'so_vk');
   if (!v) return false;
@@ -436,7 +524,7 @@ function topFloors(): string {
 }
 
 function topPage(app: App, g: Game): string {
-  const start = app.party && app.partyPublicUrl && app.store.getSetting('viewer_key_hash') && app.store.getSetting('party_join_invite')
+  const start = app.party && app.partyPublicUrl && viewerGateOn(app) && app.store.getSetting('party_join_invite')
     ? ' <a href="./start">[Museでもわかる！導入法]</a>' : '';
   // トップの看板絵 (1.8.0)。版が変わって絵を替えるときはファイル名ごと替える (画像は1週間キャッシュされる)
   let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors()}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;

@@ -243,11 +243,30 @@ export class Tavern {
   }
 
   /** 店主の今の名前と、目安箱の返事の未読 (中の受け口。Party にいない owner_id は返らない) */
-  async owners(ownerIds: string[]): Promise<Record<string, { name: string; suggestion_replies: number }>> {
+  async owners(ownerIds: string[]): Promise<Record<string, { name: string; suggestion_replies: number; admin?: boolean }>> {
     if (!this.key) return {};
     const r = await this.call('POST', '/api/internal/owners', undefined, { owner_ids: ownerIds }, true);
     if (r.status !== 200) throw new Error('party owners: HTTP ' + r.status);
-    return (r.json?.owners ?? {}) as Record<string, { name: string; suggestion_replies: number }>;
+    return (r.json?.owners ?? {}) as Record<string, { name: string; suggestion_replies: number; admin?: boolean }>;
+  }
+
+  /**
+   * 観戦の合言葉が Party で今も使えるか (2.0.1。合言葉は Party の1本にそろえる)。平文は送らず sha256 だけ送る。
+   * Party に確かめられないときは投げる
+   */
+  async viewerCheck(keyHash: string): Promise<boolean> {
+    if (!this.key) return false;
+    const r = await this.call('POST', '/api/internal/viewer-check', undefined, { key_hash: keyHash }, true);
+    if (r.status !== 200) throw new Error('party viewer-check: HTTP ' + r.status);
+    return r.json?.ok === true;
+  }
+
+  /** そのトークンが Party の管理者か (管理トークン mat_ か、chatctl admin-grant した人)。確かめられないときは投げる */
+  async adminCheck(token: string): Promise<{ admin: boolean; who?: string }> {
+    if (!this.key) return { admin: false };
+    const r = await this.call('POST', '/api/internal/admin-check', undefined, { token }, true);
+    if (r.status !== 200) throw new Error('party admin-check: HTTP ' + r.status);
+    return { admin: r.json?.admin === true, who: typeof r.json?.who === 'string' ? r.json.who : undefined };
   }
 
   /** SOLD OUT の目安箱に残っていた投書を Party へ移す (何度送っても二重にならない) */
