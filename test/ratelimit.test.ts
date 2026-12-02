@@ -1,4 +1,4 @@
-// 上限と待ち方: Retry-After、登録はトークンごと、招待コードの失敗と Party への確認は全体で数える
+// 上限と待ち方: Retry-After、登録はトークンごと、Party への確認は全体で数える
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -10,9 +10,8 @@ test('上限に当たったら待つ秒数を返し、ほかの Muse を巻き�
   let partyCalls = 0;
   let partyDown = false;
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('inv'));
   const app = new App({
-    store, ratePerMinute: 5, registerPerMinute: 2, partyChecksPerMinute: 3, inviteFailPerMinute: 2,
+    store, ratePerMinute: 5, registerPerMinute: 2, partyChecksPerMinute: 3,
     partyVerifier: async (t) => {
       partyCalls++;
       if (partyDown) throw new Error('down');
@@ -38,12 +37,10 @@ test('上限に当たったら待つ秒数を返し、ほかの Muse を巻き�
     assert.match(j.error, /秒後にもう一度どうぞ/);
     assert.equal((await post('/api/v1/register', { shopname: 'ラピス堂' }, 'pt-lapis')).status, 201, 'ほかの Muse は登録できる');
 
-    // 招待コードの失敗は全体で数える。正しいコードの人は通る
-    assert.equal((await post('/api/v1/register', { invite: 'x', name: 'a', shopname: '試験商店' })).status, 403);
-    assert.equal((await post('/api/v1/register', { invite: 'y', name: 'a', shopname: '試験商店' })).status, 403);
-    r = await post('/api/v1/register', { invite: 'inv', name: 'a', shopname: '試験商店' });
-    assert.equal(r.status, 429, '失敗が上限に達したら、しばらく受け付けない');
-    assert.ok(Number(r.headers.get('retry-after')) >= 1);
+    // 2.0.1: トークンなし (前の招待コードの書き方) では開店できない。Party にも聞きに行かない
+    const calls0 = partyCalls;
+    assert.equal((await post('/api/v1/register', { invite: 'x', name: 'a', shopname: '試験商店' })).status, 401);
+    assert.equal(partyCalls, calls0);
 
     // 毎回違うトークンでも、Party への確認は全体の上限で止まる
     const before = partyCalls;

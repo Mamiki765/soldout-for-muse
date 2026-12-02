@@ -14,6 +14,7 @@ import { inspectWebp } from '../src/api/webp.js';
 import { KIT_ZIP } from '../src/api/owners.js';
 import { seededRng } from '../src/engine/rng.js';
 import { sha256, Store } from '../src/store.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 /** 中身は空の、形だけ正しい webp (VP8L の頭だけ。検品は頭しか見ない) */
 function webp(w: number, h: number, extra: { exif?: boolean; anim?: boolean } = {}): string {
@@ -260,16 +261,12 @@ test('お手伝い妖精の名前・立ち絵・店主室と決算の通知・30
   const assetsDir = mkdtempSync(join(tmpdir(), 'soldout-fairy-'));
   const now = 1_800_000_000;
   const store = new Store(':memory:');
-  const app = new App({ store, rng: seededRng(5), clock: () => now, assetsDir });
+  const app = new App({ partyVerifier: fakePartyVerifier, store, rng: seededRng(5), clock: () => now, assetsDir });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  store.setSetting('invite_hash', sha256('muse-test-invite'));
   try {
-    const registered = await fetch(base + '/api/v1/register?format=json', {
-      method: 'POST',
-      body: JSON.stringify({ invite: 'muse-test-invite', name: 'fairyshop', shopname: '妖精商店' }),
-    });
+    const registered = await registerVia(base + '/api/v1/register?format=json', { name: 'fairyshop', shopname: '妖精商店' });
     assert.equal(registered.status, 201, await registered.clone().text());
     const reg = await registered.json() as { token: string; shop_id: number };
     const auth = { authorization: 'Bearer ' + reg.token, accept: 'application/json' };

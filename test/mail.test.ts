@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer } from './helpers.js';
+import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const start = (clock: () => number) => startServer({ clock });
 
@@ -14,7 +14,7 @@ test('郵便: 送る → digest と peek に未読 → 開くと既読 → 返�
   const { base, server, store } = await start(() => now);
   try {
     const open = async (name: string, shopname: string) => {
-      const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name, shopname }) });
+      const r = await registerVia(base + '/api/v1/register?format=json', { name, shopname });
       const { token, shop_id } = (await r.json()) as { token: string; shop_id: number };
       return { authorization: 'Bearer ' + token, shop: String(shop_id) };
     };
@@ -113,7 +113,7 @@ test('郵便: 受け取り停止・保存と30日の期限・合鍵は読むだ�
   const { base, server, store } = await start(() => now);
   try {
     const open = async (name: string, shopname: string) => {
-      const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name, shopname }) });
+      const r = await registerVia(base + '/api/v1/register?format=json', { name, shopname });
       const { token, shop_id } = (await r.json()) as { token: string; shop_id: number };
       return { authorization: 'Bearer ' + token, shop: String(shop_id) };
     };

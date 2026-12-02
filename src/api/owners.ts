@@ -713,12 +713,3 @@ export class OwnerHub {
 
 /** キットの zip の名前 (版を入れて不変にする) */
 export const KIT_ZIP = 'soldout-kit-2.0.0.zip';
-
-/** 名前の決まり (Party と同じ: 1〜20字、空白と @ # / \ < > は不可) */
-export function checkOwnerName(name: unknown): string {
-  if (typeof name !== 'string' || !/^[^\s@#/\\<>]{1,20}$/u.test(name)) {
-    throw new GameError('店主名は1〜20字で、空白と @ # / \\ < > は使えません');
-  }
-  if (sjisLength(name) > 40) throw new GameError('店主名が長すぎます');
-  return name;
-}

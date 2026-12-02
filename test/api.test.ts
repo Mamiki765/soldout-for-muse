@@ -1,10 +1,10 @@
-// API の通し確認: 登録 → digest (304) → 行動のまとめ送り → 出来事 → 井戸端 → 見学用リンク
+// API の通し確認: 登録 → digest (304) → 行動のまとめ送り → 出来事 → 井戸端 (読むだけ) → 見学用リンク
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setViewerKey } from '../src/api/viewer.js';
 import { BASE_ITEMS } from '../src/data/catalog.js';
 import { sha256 } from '../src/store.js';
-import { startServer } from './helpers.js';
+import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const start = (clock: () => number) => startServer({ clock });
 
@@ -12,14 +12,14 @@ test('API の通し確認', async () => {
   let now = 1_800_000_000;
   const { base, server, store } = await start(() => now);
   try {
-    // 招待コード違い
-    let r = await fetch(base + '/api/v1/register', { method: 'POST', body: JSON.stringify({ invite: 'x', name: 'mute', shopname: 'ミュート商店' }) });
-    assert.equal(r.status, 403);
+    // 2.0.1: 招待コードでは開店できない (Party のトークンが要る)。SOLD OUT のトークンは出さない
+    let r = await fetch(base + '/api/v1/register', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) });
+    assert.equal(r.status, 401);
 
-    r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) });
+    r = await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
     assert.equal(r.status, 201, await r.clone().text());
     const reg = (await r.json()) as { token: string; shop_id: number };
-    assert.match(reg.token, /^so_/);
+    assert.match(reg.token, /^mct_/);
     const auth = { authorization: 'Bearer ' + reg.token };
 
     // digest は短く、同じなら 304
@@ -75,19 +75,12 @@ test('API の通し確認', async () => {
     r = await fetch(base + '/api/v1/log?format=json', { headers: auth });
     assert.deepEqual(await r.json(), []);
 
-    // 井戸端
+    // 井戸端・掲示板: 2.0.1 から前の板には書かない (酒場とつながっていない街では 503 で酒場へ案内。読むのはそのまま)
     r = await fetch(base + '/api/v1/chat', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'こんにちは' }) });
-    assert.equal(r.status, 200);
-    r = await fetch(base + '/api/v1/chat', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'こんにちは' }) });
-    assert.equal(r.status, 409, '重複投稿は断る');
-    // 井戸端は全角50字まで、掲示板は全角140字まで
-    r = await fetch(base + '/api/v1/chat', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'あ'.repeat(51) }) });
-    assert.equal(r.status, 409);
-    assert.match(await r.text(), /井戸端の発言は半角100文字\(全角50文字\)まで/);
-    r = await fetch(base + '/api/v1/bbs', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'い'.repeat(141) }) });
-    assert.equal(r.status, 409);
-    assert.match(await r.text(), /掲示板の発言は半角280文字\(全角140文字\)まで/);
-    r = await fetch(base + '/api/v1/bbs', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'い'.repeat(140) }) });
+    assert.equal(r.status, 503);
+    assert.match(await r.text(), /商店街の酒場/);
+    assert.equal(store.lastPostId('chat'), 0, '前の板には何も書かれない');
+    r = await fetch(base + '/api/v1/bbs', { headers: auth });
     assert.equal(r.status, 200);
 
     // 見学用リンク
@@ -172,7 +165,7 @@ test('2冊の書籍は新名称で表示し、新旧の商品名と執筆操作�
   const now = 1_800_000_000;
   const { base, server, app, store } = await start(() => now);
   try {
-    const registered = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'books', shopname: '試験書店' }) });
+    const registered = await registerVia(base + '/api/v1/register?format=json', { name: 'books', shopname: '試験書店' });
     assert.equal(registered.status, 201);
     const reg = (await registered.json()) as { token: string; shop_id: number };
     const headers = { authorization: 'Bearer ' + reg.token };
@@ -219,7 +212,7 @@ test('coupon 行動でクーポンを使う順番を切り替える (0.3.1)', as
   const now = 1_800_000_000;
   const { base, server, app, store } = await start(() => now);
   try {
-    const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'coupon', shopname: '券の店です' }) });
+    const r = await registerVia(base + '/api/v1/register?format=json', { name: 'coupon', shopname: '券の店です' });
     const reg = (await r.json()) as { token: string; shop_id: number };
     const auth = { authorization: 'Bearer ' + reg.token };
     const send = async (actions: unknown[]): Promise<string[]> => {
@@ -247,7 +240,7 @@ test('0.3.0 の別名と新しい書き方 (旧い書き方もそのまま)', as
   let now = 1_800_000_000;
   const { base, server, app, store } = await start(() => now);
   try {
-    let r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'alias', shopname: '別名商店' }) });
+    let r = await registerVia(base + '/api/v1/register?format=json', { name: 'alias', shopname: '別名商店' });
     const reg = (await r.json()) as { token: string; shop_id: number };
     const auth = { authorization: 'Bearer ' + reg.token };
     now += 30 * 3600; // 持ち時間をためる

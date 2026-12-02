@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newToken, sha256, Store } from '../src/store.js';
 import { normalizeAnswers, SURVEY_2026_12_BALANCE, SURVEYS, SurveyInputError } from '../src/surveys.js';
-import { startServer } from './helpers.js';
+import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const CIG = 132;
 const ID = SURVEY_2026_12_BALANCE.id;
@@ -46,7 +46,7 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
   const { base, server, store, admin } = await start(() => now);
   try {
     const open = async (name: string, shopname: string) => {
-      const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name, shopname }) });
+      const r = await registerVia(base + '/api/v1/register?format=json', { name, shopname });
       const { token, shop_id } = (await r.json()) as { token: string; shop_id: number };
       return { authorization: 'Bearer ' + token, shop: shop_id };
     };

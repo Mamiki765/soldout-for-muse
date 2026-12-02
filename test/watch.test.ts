@@ -14,7 +14,7 @@ import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
 import { discardPlan, peekData, periodAfter, periodEstimate } from '../src/engine/watch.js';
 import { sha256, Store } from '../src/store.js';
-import { startServer } from './helpers.js';
+import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const start = (clock: () => number) => startServer({ clock });
 
@@ -33,7 +33,7 @@ test('peek は読むだけ: 時間を進めず、as_of と古さを返し、seen
   let now = 1_800_000_000;
   const { base, server, store } = await start(() => now);
   try {
-    let r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) });
+    let r = await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
     const { token } = (await r.json()) as { token: string };
     const auth = { authorization: 'Bearer ' + token };
 
@@ -121,7 +121,7 @@ test('見張りの設定: mode と on/off、知らない種類は NG', async () 
   const now = 1_800_000_000;
   const { base, server } = await start(() => now);
   try {
-    let r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) });
+    let r = await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
     const { token } = (await r.json()) as { token: string };
     const auth = { authorization: 'Bearer ' + token };
     const act = async (a: unknown) => (await fetch(base + '/api/v1/actions', { method: 'POST', headers: auth, body: JSON.stringify(a) })).text();
@@ -155,7 +155,7 @@ test('募集の締まりは、ほかの記録が30件あとに続いても知ら
   const now = 1_800_000_000;
   const { base, server, store } = await start(() => now);
   try {
-    const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) });
+    const r = await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
     const { token } = (await r.json()) as { token: string };
     const auth = { authorization: 'Bearer ' + token };
     const id = store.loadWorld(now).shops[0].id;
@@ -200,13 +200,12 @@ test('倒産の見込み: 決算で払えなければ bankrupt_risk と digest �
 test('サーバーのタイマー (tick) で、誰も読まなくても街の時間が進む', async () => {
   let now = 1_800_000_000;
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('muse-invite'));
-  const app = new App({ store, rng: seededRng(7), clock: () => now, helpText: 'HELP' });
+  const app = new App({ partyVerifier: fakePartyVerifier, store, rng: seededRng(7), clock: () => now, helpText: 'HELP' });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
-    const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) });
+    const r = await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
     const { token } = (await r.json()) as { token: string };
     const auth = { authorization: 'Bearer ' + token };
     now += 3 * 60;

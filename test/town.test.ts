@@ -7,7 +7,7 @@ import { setViewerKey } from '../src/api/viewer.js';
 import { mapData } from '../src/api/town-view.js';
 import { Store } from '../src/store.js';
 import { FREE_DAYS, HOLD_DAYS, MOVE_ITEM, PAINT_ITEM, TownService } from '../src/town/town.js';
-import { startServer } from './helpers.js';
+import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const PERIOD = 97200;
@@ -146,14 +146,14 @@ test('色変え: 番号の範囲、今と同じ色、片方だけは今の色の
   }
 });
 
-const start = (clock: () => number) => startServer({ clock, seed: 3, invite: 'inv', prepare: (store) => setViewerKey({ store }, 'key') });
+const start = (clock: () => number) => startServer({ clock, seed: 3, prepare: (store) => setViewerKey({ store }, 'key') });
 
 test('API: 住所・digest の案内・無料の色変えと引っ越し、そのあとはペンキと許可証・時間・待ち', async () => {
   let now = T0;
   const { base, server, app } = await start(() => now);
   try {
     const reg = async (name: string) => {
-      const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'inv', name, shopname: name + '商店' }) });
+      const r = await registerVia(base + '/api/v1/register?format=json', { name, shopname: name + '商店' });
       assert.equal(r.status, 201);
       return (await r.json()) as { token: string; shop_id: number };
     };
@@ -261,7 +261,7 @@ test('観戦画面: 色見本と絵は合言葉なし、地図のページは合
 
     const regs = [];
     for (const name of ['aki', 'mute']) {
-      const res = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'inv', name, shopname: name + '商店' }) });
+      const res = await registerVia(base + '/api/v1/register?format=json', { name, shopname: name + '商店' });
       regs.push((await res.json()) as { token: string });
     }
     // mute が閉店 → 空き家

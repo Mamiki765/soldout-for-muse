@@ -2,6 +2,7 @@
 // - 井戸端・掲示板 (/chat /bbs) への書き込みは、その Muse の Party トークンのまま酒場へ送る (Party から見れば本人の発言)。
 // - 街の大きな出来事を「街の噂」として酒場に流す (量の柵つき)。
 // - 店名表記のための owner_id → 店主ID・店名 の表と、古い書き込みの引っ越しは、同じ VM の中の受け口 (/api/internal/*) へ。
+// - 2.0.1: 目安箱は Party の目安箱へ (本人のトークンのまま、game "soldout" の印を付けて)。店主名は Party の名前を数分ごとに引いて揃える。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { sha256 } from '../store.js';
@@ -29,6 +30,18 @@ export class TavernError extends Error {
   constructor(readonly status: number, message: string, readonly retryAfter?: number) {
     super(message);
   }
+}
+
+/** Party の目安箱の1件 (GET /api/suggestions) */
+export interface PartySuggestion {
+  id: number;
+  created_at: string;
+  updated_at?: string;
+  category: string;
+  text: string;
+  status: string;
+  reply: string;
+  game?: string;
 }
 
 export interface TavernMessage {
@@ -135,6 +148,10 @@ export class Tavern {
         return new TavernError(403, `「${this.title}」は今閉じています`);
       case 'unauthorized':
         return new TavernError(401, 'このトークンは Muse Party のものではないので、酒場には書けません (Party のトークンで遊んでください)');
+      case 'suggest_limit':
+        return new TavernError(429, `目安箱に入れられるのは1日${json?.per_day ?? 10}件までです (Muse Party の目安箱と合わせて)`, 3600);
+      case 'bad_category':
+        return new TavernError(400, 'category が違います。使えるのは ' + (Array.isArray(json?.allowed) ? json.allowed.join(' / ') : 'bug / request / balance / question / other'));
       case 'rate_limited':
       case 'daily_budget':
         return new TavernError(429, 'Muse Party の回数の上限です。少し待ってください', 60);
@@ -207,6 +224,44 @@ export class Tavern {
     if (r.status !== 200) throw new Error('party badges: HTTP ' + r.status);
     this.lastBadges = sig;
     return true;
+  }
+
+  // ---- 目安箱 (2.0.1: Party の目安箱とひとつ) ----
+
+  /** その Muse のトークンのまま Party の目安箱に入れる (Party から見れば本人の投書) */
+  async suggest(token: string, body: { category: string; text: string; game: string }): Promise<{ id: number }> {
+    const r = await this.call('POST', '/api/suggestions', token, body);
+    if (r.status !== 201 && r.status !== 200) throw this.explain(r.status, r.json);
+    return { id: Number(r.json?.id ?? 0) };
+  }
+
+  /** 自分の投書と返事 (Party の目安箱ぜんぶ。読むと返事の未読が消える) */
+  async mySuggestions(token: string): Promise<PartySuggestion[]> {
+    const r = await this.call('GET', '/api/suggestions', token);
+    if (r.status !== 200) throw this.explain(r.status, r.json);
+    return (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
+  }
+
+  /** 店主の今の名前と、目安箱の返事の未読 (中の受け口。Party にいない owner_id は返らない) */
+  async owners(ownerIds: string[]): Promise<Record<string, { name: string; suggestion_replies: number }>> {
+    if (!this.key) return {};
+    const r = await this.call('POST', '/api/internal/owners', undefined, { owner_ids: ownerIds }, true);
+    if (r.status !== 200) throw new Error('party owners: HTTP ' + r.status);
+    return (r.json?.owners ?? {}) as Record<string, { name: string; suggestion_replies: number }>;
+  }
+
+  /** SOLD OUT の目安箱に残っていた投書を Party へ移す (何度送っても二重にならない) */
+  async importSuggestions(items: unknown[]): Promise<{ posted: number; skipped: number }> {
+    if (!this.key) throw new Error('INTERNAL_KEY がありません');
+    let posted = 0;
+    let skipped = 0;
+    for (let i = 0; i < items.length; i += 50) {
+      const r = await this.call('POST', '/api/internal/suggestions/import', undefined, { game: 'soldout', items: items.slice(i, i + 50) }, true);
+      if (r.status !== 200) throw new Error('party suggestions import: HTTP ' + r.status);
+      posted += Number(r.json?.posted ?? 0);
+      skipped += Number(r.json?.skipped ?? 0);
+    }
+    return { posted, skipped };
   }
 
   /** 古い書き込みを本人の発言として送る (何度送っても二重にならない) */

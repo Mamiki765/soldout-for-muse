@@ -19,6 +19,7 @@ import { closingAt, peekData } from '../src/engine/watch.js';
 import { collectPeriodSales } from '../src/engine/prices.js';
 import { digestData, digestText } from '../src/api/views.js';
 import { newToken, sha256, Store } from '../src/store.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
@@ -230,10 +231,9 @@ test('digest・peek: 改装中の案内だけ出し、店の様子の知らせ�
 test('API: rest / reopen の行動と、管理人の代理', async () => {
   let now = T0;
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('muse-invite'));
   const admin = newToken('sa_');
   store.setSetting('admin_token_hash', sha256(admin));
-  const app = new App({ store, rng: seededRng(5), clock: () => now });
+  const app = new App({ partyVerifier: fakePartyVerifier, store, rng: seededRng(5), clock: () => now });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -241,8 +241,8 @@ test('API: rest / reopen の行動と、管理人の代理', async () => {
     fetch(base + path, { method: 'POST', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
   const get = (path: string, token: string) => fetch(base + path, { headers: { authorization: 'Bearer ' + token } });
   try {
-    const reg = (await (await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) })).json()) as { token: string; shop_id: number };
-    const reg2 = (await (await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'aki', shopname: 'アキ商店' }) })).json()) as { token: string; shop_id: number };
+    const reg = (await (await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' })).json()) as { token: string; shop_id: number };
+    const reg2 = (await (await registerVia(base + '/api/v1/register?format=json', { name: 'aki', shopname: 'アキ商店' })).json()) as { token: string; shop_id: number };
     // confirm が無ければ見込みだけ (何も変わらない)
     let r = await post('/api/v1/actions?format=json', reg.token, { type: 'rest', days: 7, request_id: 'rest-preview' });
     const j = (await r.json()) as { results: { ok: boolean; msg: string[]; confirm_with?: Record<string, unknown> }[] };

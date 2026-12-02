@@ -31,6 +31,8 @@ export interface Suggestion {
   status: string;
   reply: string;
   updated_at: number;
+  /** どのゲームの話か (Party の目安箱から読んだときだけ。soldout / 空は Party のこと) */
+  game?: string;
 }
 
 export const SUGGESTION_STATUS = ['open', 'seen', 'accepted', 'done', 'rejected'] as const;
@@ -414,32 +416,7 @@ export class Store {
   }
 
   // ---- トークン ----
-
-  addToken(shopId: number, token: string, now: number): void {
-    this.db.prepare('INSERT INTO tokens(token_hash,shop_id,hint,created_at) VALUES(?,?,?,?)').run(sha256(token), shopId, token.slice(0, 8), now);
-  }
-
-  shopIdByToken(token: string): number | undefined {
-    const row = this.db.prepare('SELECT shop_id FROM tokens WHERE token_hash = ?').get(sha256(token)) as { shop_id: number } | undefined;
-    return row?.shop_id;
-  }
-
-  /** 店のトークンを1本に差し替える (前のものは全部消す)。1つのトランザクションで */
-  replaceTokens(shopId: number, token: string, now: number): void {
-    this.db.exec('BEGIN');
-    try {
-      this.deleteTokensOf(shopId);
-      this.addToken(shopId, token, now);
-      this.db.exec('COMMIT');
-    } catch (e) {
-      this.db.exec('ROLLBACK');
-      throw e;
-    }
-  }
-
-  deleteTokensOf(shopId: number): void {
-    this.db.prepare('DELETE FROM tokens WHERE shop_id = ?').run(shopId);
-  }
+  // 2.0.1: SOLD OUT 独自のトークン (so_) は外した。tokens 表は前の版の DB との互換のために作るだけで、読み書きしない
 
   // ---- 目安箱 ----
 

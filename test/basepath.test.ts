@@ -9,6 +9,7 @@ import { BASE_ITEMS, CATALOG } from '../src/data/catalog.js';
 import { seededRng } from '../src/engine/rng.js';
 import { sha256, Store } from '../src/store.js';
 import { setViewerKey } from '../src/api/viewer.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 test('withBase は / で始まるリンクにだけ頭を付ける', () => {
   assert.equal(
@@ -19,14 +20,13 @@ test('withBase は / で始まるリンクにだけ頭を付ける', () => {
 
 test('/soldout/ の下で API と観戦画面が動く', async () => {
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('inv'));
   setViewerKey({ store }, 'vk');
-  const app = new App({ store, rng: seededRng(1), clock: () => 1_800_000_000, basePath: '/soldout', publicUrl: 'https://party.example/soldout', imagesDir: resolve('public/images') });
+  const app = new App({ partyVerifier: fakePartyVerifier, store, rng: seededRng(1), clock: () => 1_800_000_000, basePath: '/soldout', publicUrl: 'https://party.example/soldout', imagesDir: resolve('public/images') });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
-    let r = await fetch(base + '/soldout/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'inv', name: 'mute', shopname: 'ミュート商店' }) });
+    let r = await registerVia(base + '/soldout/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
     assert.equal(r.status, 201);
     const { token } = (await r.json()) as { token: string };
     r = await fetch(base + '/soldout/api/v1/digest', { headers: { authorization: 'Bearer ' + token } });
