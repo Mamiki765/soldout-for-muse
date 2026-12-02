@@ -32,9 +32,14 @@ export const JOB_GIFTS: Record<number, [number, number][]> = {
   25: [[25, 7]], // 酪農家
 };
 
+/** 熟練の本が無い職 (2.0.0 なんでも屋) の贈り物 [品番, 個数]。ほかの職と同じく約7万円ぶん */
+export const JOB_GIFTS_BY_JOB: Record<string, [number, number][]> = {
+  handy: [[CIGARETTE, 7]],
+};
+
 /** 転職したときに呼ぶ。配ったら文を返す (配らなければ空) */
-export function giveJobGift(g: Game, dt: Shop, toolNo: number): string {
-  const gift = JOB_GIFTS[toolNo];
+export function giveJobGift(g: Game, dt: Shop, toolNo: number, job = ''): string {
+  const gift = JOB_GIFTS[toolNo] ?? (toolNo ? undefined : JOB_GIFTS_BY_JOB[job]);
   if (!gift || dt.user[JOB_GIFT_KEY]) return '';
   dt.user[JOB_GIFT_KEY] = '1.0.0';
   const got: string[] = [];

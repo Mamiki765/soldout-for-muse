@@ -11,6 +11,7 @@
 import { doorTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
+import { assertNotKept, isKept } from './keep.js';
 import { addMerchantYen } from './merchant.js';
 import { addItemSub } from './scripts.js';
 import type { BuyOrder, OrderRenew, OrderStats, Shop } from './types.js';
@@ -430,7 +431,7 @@ export function deliverableOrders(g: Game, dt: Shop, items?: Iterable<number>): 
   const out: BuyOrder[] = [];
   for (const o of orders(g)) {
     if (o.shop === dt.id || !(o.left > 0) || o.expires <= g.now) continue;
-    if (only && !only.has(o.item)) continue;
+    if (isKept(dt, o.item) || (only && !only.has(o.item))) continue;
     const buyer = g.shopById(o.shop);
     if (!buyer || cur?.pairs[`${dt.id}>${o.shop}`]) continue;
     // deliver が通る数があるか: 最低納品数 (残りが少なければ残り) を、手持ちと買い手の倉庫の空き (預かり中も数える) の両方が満たすこと
@@ -512,6 +513,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
     seen.add(id);
     const o = orders(g).find((x) => x.id === id);
     if (!o || o.shop !== buyer.id || o.expires <= g.now) throw new GameError(`募集#${id}は${buyer.shopname}の募集ではありません (終わったかもしれません)`);
+    assertNotKept(g, dt, o.item, '納品する');
     const item = g.items[o.item];
     let num = Math.trunc(line.count);
     if (!(num >= 1)) throw new GameError(`募集#${id}: 数量を指定してください`);

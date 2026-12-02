@@ -2,14 +2,14 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { harvestJob, isJobRecipe, rank } from '../home/fixed.js';
-import { HIDDEN_NAME, isPublicItem, makesHiddenItem, type UseDef } from '../data/catalog.js';
+import { harvestRecipe, isJobRecipe, rank } from '../home/fixed.js';
+import { CATALOG, HIDDEN_NAME, isPublicItem, makesHiddenItem, type UseDef } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { checkWholeStore } from './market.js';
 import { durabilityLine, USE_BEFORE_FUNCS, USE_CANCEL_CHECKS, USE_FUNCS, wearStep } from './scripts.js';
 import { gatherToolFor } from './gather-tools.js';
 import type { Shop } from './types.js';
-import { hasJobBonus } from './jobs.js';
+import { hasJobBonus, isHandyRecipe } from './jobs.js';
 import { JOBLV_YIELD_PCT, joblvProgress } from './joblv.js';
 
 export interface UseResultLine {
@@ -78,7 +78,10 @@ export function loadUses(g: Game, itemno: number): RtUse[] {
   if (!item) return [];
   // 隠した品 (item-ref.json) が成果に入る使い方は、無いものとして扱う (名前からも品が分かってしまうため)。
   // 処理で品を出す使い方 (ミノタウロス♀の乳搾りなど) は item-ref.json の notes.from で分かる
-  return item.uses.filter((def) => def.get.every((l) => isPublicItem(l.item_no)) && !makesHiddenItem(itemno, def.no)).map((def) => {
+  // 2.0.0 転職のススメ: 「看板を下ろしたい」(職なし) は、あとから足したなんでも屋より後ろに見せる (番号は変えない)
+  const defs = item.uses.filter((def) => def.get.every((l) => isPublicItem(l.item_no)) && !makesHiddenItem(itemno, def.no));
+  defs.sort((a, b) => Number(a.params[3] === '_default_') - Number(b.params[3] === '_default_'));
+  return defs.map((def) => {
     const u: RtUse = {
       def,
       no: def.no,
@@ -147,6 +150,11 @@ function checkUseItem(g: Game, dt: Shop, u: RtUse): number {
       }
     }
   }
+  // 2.0.0 なんでも屋: 職ボーナスのあるレシピ全部の時間と熟練時間に倍率 (13職のボーナスは付かない)
+  if (isHandyRecipe(dt, u.def.jobs)) {
+    u.time = Math.trunc((u.time * CATALOG.handyTimeRate) / 1000);
+    u.exptime = Math.trunc((u.exptime * CATALOG.handyTimeRate) / 1000);
+  }
   if ((dt.exp[u.expno] ?? 0) < u.needexp) return 0;
   const before = u.def.func_before;
   if (before) {
@@ -176,7 +184,7 @@ export function itemUseTime(dt: Shop, u: RtUse): number {
   const exp = u.result.expold !== undefined ? u.result.expold : dt.exp[u.expno] ?? 0;
   const base = u.time - Math.trunc(((u.time - u.exptime) * exp) / 1000);
   if (u.itemno === 144) return base - 360 * rank(dt, 'medicine');
-  if (base > 0 && u.exp > 0 && isJobRecipe(dt,u.expno)) {
+  if (base > 0 && u.exp > 0 && isJobRecipe(dt, u.expno, u.def.jobs)) {
     return Math.trunc(base * (100 - 0.6 * rank(dt, 'books')) / 100);
   }
   return base;
@@ -364,8 +372,8 @@ export function useItem(g: Game, dt: Shop, u: RtUse, countIn: number): void {
       }
     }
   }
-  const mainJob = earnsJoblv && isJobRecipe(dt,u.expno);
-  const hearthPct = mainJob ? (harvestJob(dt.job) ? 2.4 : 0.4) * rank(dt,'hearth') : 0;
+  const mainJob = earnsJoblv && isJobRecipe(dt, u.expno, u.def.jobs);
+  const hearthPct = mainJob ? (harvestRecipe(dt, u.def.jobs) ? 2.4 : 0.4) * rank(dt,'hearth') : 0;
   const yieldPct = 100 + JOBLV_YIELD_PCT * joblv + hearthPct;
   for (const line of u.result.create) {
     const roll = (units: number, pct: number): number => {

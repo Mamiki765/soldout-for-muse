@@ -71,6 +71,8 @@ export interface ItemDef {
   wslimit: number;
   /** 1.11.0 市場の在庫だけの天井 (1店あたり。店の手持ちは数えない)。ない品は wslimit だけ。ユーザーには見せない */
   wsmarket?: number;
+  /** 2.0.0 客に売れた分が掘り出し物に戻る割合 (千分率)。ない品は全体の resalerate */
+  resalerate?: number;
   popular: number;
   plus: number;
   /** 新版の市場初期投入で一度だけ足す個数。定期入荷には使わない。 */
@@ -164,6 +166,10 @@ export const CATALOG = {
   timeSendMoneyPlus: num('timesendmoneyplus'),
   /** アイテム分類 (@ITEMTYPE)。index = type 番号 */
   itemTypes: Array.from({ length: 11 }, (_, i) => define['type' + i] ?? ''),
+  /** 2.0.0 なんでも屋: 職ボーナスのあるレシピの時間・熟練時間の倍率 (千分率) */
+  handyTimeRate: num('handytime'),
+  /** 2.0.0 なんでも屋: 熟練の合計が4000以下のとき、決算の熟練の減りの倍率 (千分率) */
+  handyDecayRate: num('handydecay'),
   /** 職業 (%JOBTYPE) code → 名前 */
   jobTypes: Object.fromEntries(
     Object.keys(define)

@@ -7,6 +7,7 @@
 
 import { isPublicItem } from '../data/catalog.js';
 import type { Game } from './game.js';
+import { isKept } from './keep.js';
 import { orders } from './orders.js';
 import { resaleStock } from './resale.js';
 import { scaleUseMaterials } from './scripts.js';
@@ -85,7 +86,7 @@ export function surplusItems(g: Game, dt: Shop): Surplus[] {
   const out: Surplus[] = [];
   for (let no = 1; no <= g.maxItem; no++) {
     const count = dt.item[no - 1] ?? 0;
-    if (!(count > 0) || !materials.has(no) || own.has(no) || want.has(no) || shelved.has(no)) continue;
+    if (!(count > 0) || isKept(dt, no) || !materials.has(no) || own.has(no) || want.has(no) || shelved.has(no)) continue;
     const it = g.items[no];
     if (!isPublicItem(no) || it.uses?.length) continue;
     const cost = it.cost * count;
@@ -137,7 +138,7 @@ export function inWarehouses(g: Game, dt: Shop): InWarehouse[] {
   for (const [no, n] of need) {
     if (!buyable(g, no) || mine.has(no) || onShelves.has(no) || (g.world.wholestore[no - 1] ?? 0) + resaleStock(g, no) > 0) continue;
     let shops = 0;
-    for (const s of g.shops) if (s.id !== dt.id && (s.item[no - 1] ?? 0) >= n) shops++;
+    for (const s of g.shops) if (s.id !== dt.id && (s.item[no - 1] ?? 0) >= n && !isKept(s, no)) shops++;
     if (shops) out.push({ item: no, name: g.items[no].name, shops });
   }
   return out.sort((a, b) => b.shops - a.shops || a.item - b.item).slice(0, IN_WAREHOUSE_MAX);

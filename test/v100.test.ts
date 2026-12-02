@@ -104,9 +104,15 @@ test('タイムシガレット: 吸った本数に比例して持ち時間が増
 });
 
 test('転職のお祝い: 13の転職先すべてに贈り物があり、職に就くと1店1回だけもらえる', async () => {
-  const { giveJobGift, giveShopTime, JOB_GIFTS, EXISTING_SHOP_CIGARETTES } = await import('../src/engine/campaign.js');
-  const change = BASE_ITEMS[78].uses.filter((u) => u.params[3] && u.params[3] !== '_default_');
+  const { giveJobGift, giveShopTime, JOB_GIFTS, JOB_GIFTS_BY_JOB, EXISTING_SHOP_CIGARETTES } = await import('../src/engine/campaign.js');
+  const change = BASE_ITEMS[78].uses.filter((u) => Number(u.params[0]) > 0);
   assert.equal(change.length, 13);
+  // 本の無い職 (2.0.0 なんでも屋) にも贈り物がある。職なし (看板を下ろす) には無い
+  for (const u of BASE_ITEMS[78].uses.filter((x) => !(Number(x.params[0]) > 0) && x.params[3] !== '_default_')) {
+    const gift = JOB_GIFTS_BY_JOB[u.params[3]!];
+    assert.ok(gift?.length, u.name!);
+    for (const [no, c] of gift) assert.ok(c > 0 && c <= BASE_ITEMS[no].limit, `${u.name}: ${BASE_ITEMS[no].name} は所持上限まで`);
+  }
   for (const u of change) {
     const gift = JOB_GIFTS[Number(u.params[0])];
     assert.ok(gift?.length, u.name!);

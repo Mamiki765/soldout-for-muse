@@ -9,6 +9,7 @@ import type { IncomingMessage } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
+import { isKept } from '../engine/keep.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
 import { shownPeople, type Shop } from '../engine/types.js';
@@ -83,6 +84,14 @@ small{font-size:11px}
 .nw{white-space:nowrap}
 .top{display:flex;gap:12px;align-items:flex-start}
 .hero{display:block;width:100%;max-width:760px;height:auto;aspect-ratio:16/9;border-radius:6px;margin:6px 0}
+.floors{max-width:760px;margin:6px 0;position:relative}
+.floors input{position:absolute;opacity:0;pointer-events:none}
+.floors .tabs{display:flex;gap:4px;margin-bottom:-2px}
+.floors label{cursor:pointer;padding:2px 12px;border:1px solid #c9b48a;border-bottom:none;border-radius:6px 6px 0 0;background:#efe6d2;color:#6b5a3a;font-size:13px}
+.floors .hero{margin:0;display:none}
+#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2]{background:#fff;color:#333;font-weight:bold}
+#fl1:checked~.f1,#fl2:checked~.f2{display:block}
+#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2]{outline:2px solid #6b5a3a}
 .top .main{flex:1;min-width:0}
 .top .side{width:300px;position:sticky;top:8px}
 @media (max-width:960px){.top{display:block}.top .side{width:auto;position:static}}
@@ -151,6 +160,7 @@ function specialtySign(g: Game, dt: Shop): string {
 const JOB_SIGNS = new Set([
   'book', 'cow', 'deco', 'drug', 'leather', 'mail', 'mine',
   'peddle', 'shield', 'staff', 'sword', 'wood', 'woodwork',
+  'handy',
 ]);
 
 function jobSign(dt: Shop): string {
@@ -415,13 +425,21 @@ function homeLine(app: App, town: Town, som: string): string {
 }
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
-const TOP_IMAGE = 'top-2.0.0-beta.jpg';
+/** 酒場の1F・2F (2.0.0)。店が増えて1枚に収まらないので階に分け、札で切り替える (JS なし)。2F は開いたときに読む */
+const TOP_FLOORS = ['top-2.0.0-1f.jpg', 'top-2.0.0-2f.jpg'];
+
+function topFloors(): string {
+  const radios = TOP_FLOORS.map((_, i) => `<input type="radio" name="floor" id="fl${i + 1}"${i ? '' : ' checked'}>`).join('');
+  const tabs = TOP_FLOORS.map((_, i) => `<label for="fl${i + 1}">${i + 1}F</label>`).join('');
+  const imgs = TOP_FLOORS.map((f, i) => `<img class="hero f${i + 1}" src="/images/${f}" alt="${GAME_TITLE} の酒場 ${i + 1}F に集まった店主たち" width="1600" height="900"${i ? ' loading="lazy"' : ''}>`).join('');
+  return `<div class="floors">${radios}<div class="tabs">${tabs}</div>${imgs}</div>`;
+}
 
 function topPage(app: App, g: Game): string {
   const start = app.party && app.partyPublicUrl && app.store.getSetting('viewer_key_hash') && app.store.getSetting('party_join_invite')
     ? ' <a href="./start">[Museでもわかる！導入法]</a>' : '';
   // トップの看板絵 (1.8.0)。版が変わって絵を替えるときはファイル名ごと替える (画像は1週間キャッシュされる)
-  let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2><img class="hero" src="/images/${TOP_IMAGE}" alt="${GAME_TITLE} の酒場に集まった店主たち" width="1600" height="900"><small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
+  let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors()}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
   if (g.eventMessages.length) s += '●街の様子<br>' + g.eventMessages.map(esc).join('<br>') + '<hr>';
   // 街の地図の小窓 (押すとその地区の地図へ) と、カードの住所 (1.2.0)
   const ad = townAddresses(app, g);
@@ -631,7 +649,7 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
     const shelves = [];
     for (let k = 0; k < dt.showcasecount; k++) if (dt.showcase[k] === no) shelves.push(`棚${k + 1}￥${dt.price[k]}`);
     const sold = dt.itemtoday[no] || dt.itemyesterday[no] ? `${dt.itemtoday[no] ?? 0}/${dt.itemyesterday[no] ?? 0}` : '　';
-    s += `<tr><td>${itemIcon(g, no)}${esc(it.name)}</td><td>￥${it.price}</td><td>￥${it.cost}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + it.marketprice : '　'}</td><td>${balanceWord(it.uppoint || 10)}</td></tr>`;
+    s += `<tr><td>${itemIcon(g, no)}${isKept(dt, no) ? '★' : ''}${esc(it.name)}</td><td>￥${it.price}</td><td>￥${it.cost}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + it.marketprice : '　'}</td><td>${balanceWord(it.uppoint || 10)}</td></tr>`;
   }
   s += '</table>';
 

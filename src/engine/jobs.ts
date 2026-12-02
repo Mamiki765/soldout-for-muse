@@ -11,7 +11,18 @@ export const MERCHANT_JOB_MULTIPLIER: Readonly<Record<string, number>> = {
   leather: 1.3, woodwork: 1.3, deco: 1.3,
   book: 1, drug: 1, sword: 1, staff: 1, shield: 1, mail: 1,
   '': 1, material: 1.9, tool: 1.3, weapon: 1, armor: 1,
+  handy: 1.3,
 };
+
+/** 2.0.0 14番目の職「なんでも屋」。13職の職ボーナスは付かず、職ボーナスのあるレシピ全部が少し速くなる */
+export const HANDY = 'handy';
+/** 熟練の合計がこれ以下なら、なんでも屋の熟練の減りが軽くなる (技術書を失う線と同じ) */
+export const HANDY_EXP_SUM_MAX = 4000;
+
+/** なんでも屋の作業として速くなるレシピか (どれかの職にボーナスが付いているレシピ) */
+export function isHandyRecipe(dt: Shop, jobs: readonly { job: string }[]): boolean {
+  return dt.job === HANDY && jobs.length > 0;
+}
 
 /** 子の職コード → 親の職コード (職ボーナスはこちらに付いている) */
 export const JOB_PARENT: Record<string, string> = {
