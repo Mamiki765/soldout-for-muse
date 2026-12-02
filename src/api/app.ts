@@ -2307,7 +2307,9 @@ const LEGACY_ITEM_NAMES = new Map([
 ]);
 
 /** 商品名 (または商品コード) から品番 */
-function itemByName(name: string): number {
+function itemByName(nameIn: string): number {
+  // 倉庫の表示から名前を写すと「★」(大事なもの) が付いてくることがあるので外して読む (2.0.0-beta2)
+  const name = nameIn.replace(/^[★☆]\s*/, '');
   const canonicalName = LEGACY_ITEM_NAMES.get(name) ?? name;
   for (let no = 1; no <= MAX_ITEM; no++) {
     const it = BASE_ITEMS[no];

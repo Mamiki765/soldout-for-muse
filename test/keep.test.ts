@@ -106,6 +106,9 @@ test('大事なもの印は確認してからすべての該当棚を空にし�
     assert.ok(result.msg.join(' ').includes(JSON.stringify({ type: 'unkeep', item: HERB })));
   }
   assert.equal((await act({ type: 'shelf', slot: 1, item: 0 })).ok, true, '空にする行動は使える');
+  const copied = await act({ type: 'unkeep', item: '★薬草' });
+  assert.equal(copied.ok, true, '倉庫の表示から★ごと写した名前でも品を指せる');
+  assert.equal((await act({ type: 'keep', item: HERB })).ok, true);
   const unmarked = await act({ type: 'unkeep', item: HERB });
   assert.equal(unmarked.ok, true);
   const removed = storedShop();
