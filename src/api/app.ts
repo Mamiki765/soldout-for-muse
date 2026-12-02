@@ -1724,12 +1724,16 @@ export class App {
   }
 
   /** 店名表記の表 (Party の owner_id → 店主ID・店名。閉店中は店名なし) */
-  tavernBadges(): { owner_id: string; som: string; shop: string }[] {
+  tavernBadges(): { owner_id: string; som: string; shop: string; icon?: string }[] {
     const open = new Map(this.world.shops.filter((s) => s.status).map((s) => [s.id, s.shopname]));
     return this.store
       .ownersSince(0)
       .filter((o) => o.party_owner_id)
-      .map((o) => ({ owner_id: o.party_owner_id!, som: o.som, shop: o.shop_id != null ? open.get(o.shop_id) ?? '' : '' }));
+      .map((o) => {
+        // 店主アイコンの画像 (2.0.1)。Party の人が見る画面に載せる。外から開ける URL のときだけ送る
+        const icon = this.owners.url(o.icon_file);
+        return { owner_id: o.party_owner_id!, som: o.som, shop: o.shop_id != null ? open.get(o.shop_id) ?? '' : '', ...(icon && /^https?:\/\//.test(icon) ? { icon } : {}) };
+      });
   }
 
   /** 井戸端・掲示板に残っている書き込みを、酒場へ本人の発言として一度だけ移す (Party にいない店は店名を頭に) */
