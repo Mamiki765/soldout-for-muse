@@ -62,6 +62,18 @@ test('客に売れた数の一部だけが戻り、全部は戻らない。市�
   assert.equal(addResale(g, no(g, 'ナユタの首飾り'), 100), 0);
 });
 
+test('2.0.0 品ごとの戻る割合 (resalerate) がある品は、その割合で戻る。家財用の品は全体より多く戻る', () => {
+  const { g } = setup();
+  const own = g.items.filter((it) => it?.resalerate != null);
+  assert.ok(own.length > 0);
+  for (const it of own) {
+    assert.ok(it.resalerate! > CATALOG.resaleRate, `${it.name} は全体より多く戻る`);
+    assert.ok(resaleItems(g).has(it.no), `${it.name} は掘り出し物になる`);
+    const sold = 4;
+    assert.equal(addResale(g, it.no, sold), Math.min(Math.trunc((sold * it.resalerate!) / 1000), Math.floor(resaleLine(g, it.no))), it.name);
+  }
+});
+
 test('掘り出し物は市場の上限を超えない (ふつうの在庫・店の手持ちと共通)。入らなかった数を数える', () => {
   const { g, me } = setup();
   const kawa = no(g, '獣の革');
