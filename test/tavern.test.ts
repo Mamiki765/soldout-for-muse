@@ -451,3 +451,20 @@ test('2.0.1 観戦の合言葉は Party と同じ1本。移る間は前の合言
     },
   });
 });
+
+test('2.0.1 Party とつながっていない街では、mat_ の形をしただけのトークンで管理 API は使えない', async () => {
+  const store = new Store(':memory:');
+  store.setSetting('admin_token_hash', sha256('sa_dev'));
+  const app = new App({ store, clock: () => 1_800_000_000, partyVerifier: fakePartyVerifier });
+  const server = createServer((req, res) => void app.handle(req, res));
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const get = (token: string) => fetch(base + '/api/v1/admin/suggestions', { headers: { authorization: 'Bearer ' + token } }).then((r) => r.status);
+    assert.equal(await get('mat_forged'), 403);
+    assert.equal(await get('sa_dev'), 200, '開発用の街の sa_ は使える');
+    assert.equal((await fetch(base + '/api/v1/me', { headers: { authorization: 'Bearer mat_forged' } })).status, 401);
+  } finally {
+    server.close();
+  }
+});

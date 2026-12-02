@@ -2008,10 +2008,17 @@ export class App {
     return !!this.tavern?.internalReady;
   }
 
-  /** 店のトークンではない管理用の鍵か (mat_ は Party の管理トークン。sa_ は開発用の街だけ) */
+  /**
+   * 店のトークンとして扱わない管理用の鍵か (mat_ は Party の管理トークン。sa_ は開発用の街だけ)。
+   * 形を見るだけで、管理者だとは決めない (管理者かどうかは adminAuth が確かめる)
+   */
   private isAdminToken(token: string | undefined): boolean {
     if (!token) return false;
-    if (token.startsWith('mat_')) return true;
+    return token.startsWith('mat_') || this.isLocalAdminToken(token);
+  }
+
+  /** 開発用の街の管理トークン (sa_) が正しいか。Party とつながった街では使わない */
+  private isLocalAdminToken(token: string): boolean {
     if (this.partyAdmin) return false;
     const hash = this.store.getSetting('admin_token_hash');
     return !!hash && token.startsWith('sa_') && sha256(token) === hash;
@@ -2047,7 +2054,7 @@ export class App {
       if (await this.askPartyAdmin(token)) return;
       throw new HttpError(403, '管理者として許可されていません (2.0.1 から管理は Muse Party の管理者で行います。Party の管理トークン mat_ か、./chatctl admin-grant した人のトークンを使ってください)');
     }
-    if (this.isAdminToken(token)) return;
+    if (this.isLocalAdminToken(token)) return;
     if (token.startsWith('mat_')) throw new HttpError(403, '管理者として許可されていません');
     // Party の混雑・障害 (429 / 503) は「許可されていない」にせず、そのまま返す (待てば通る。監査 B02)
     const shopId = await this.auth(req, true).catch((e: unknown) => {

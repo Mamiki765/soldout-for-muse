@@ -362,6 +362,7 @@ ${u.recipe_changes.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(materialText
 // (出し直した・止めた合言葉の cookie は、遅くとも10分で通らなくなる)。Party に聞けないあいだは、前に聞いた答えを使う
 
 const PARTY_VIEWER_RECHECK = 600;
+const PARTY_VIEWER_CACHE_MAX = 32;
 const partyViewerCache = new Map<string, { ok: boolean; at: number }>();
 
 /** 観戦の合言葉が要るか (Party とつながっているか、前の合言葉が残っているか) */
@@ -397,7 +398,14 @@ async function partyViewerOk(app: App, keyHash: string, fresh: boolean): Promise
   if (!fresh && c && now - c.at < PARTY_VIEWER_RECHECK) return c.ok;
   try {
     const ok = await app.tavern!.viewerCheck(keyHash);
-    partyViewerCache.set(keyHash, { ok, at: now });
+    // 覚えるのは通った合言葉だけ (違う合言葉を山ほど入れられても増えない)。止められた合言葉は忘れる
+    if (ok) {
+      partyViewerCache.delete(keyHash);
+      partyViewerCache.set(keyHash, { ok, at: now });
+      if (partyViewerCache.size > PARTY_VIEWER_CACHE_MAX) partyViewerCache.delete(partyViewerCache.keys().next().value!);
+    } else {
+      partyViewerCache.delete(keyHash);
+    }
     return ok;
   } catch {
     if (c) return c.ok;
