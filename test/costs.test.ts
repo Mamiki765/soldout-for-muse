@@ -13,6 +13,7 @@ import { seededRng } from '../src/engine/rng.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newWorld, type Shop, type World } from '../src/engine/types.js';
 import { jst } from '../src/api/views.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
@@ -182,13 +183,12 @@ test('API: GET /api/v1/costs (テキストと JSON、ago の範囲)', async () =
   const { sha256, Store } = await import('../src/store.js');
   let now = T0;
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('muse-invite'));
-  const app = new App({ store, rng: seededRng(7), clock: () => now, publicUrl: 'https://so.example' });
+  const app = new App({ partyVerifier: fakePartyVerifier, store, rng: seededRng(7), clock: () => now, publicUrl: 'https://so.example' });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   try {
-    let r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'mute', shopname: 'ミュート商店' }) });
+    let r = await registerVia(base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
     const { token } = (await r.json()) as { token: string };
     const auth = { authorization: 'Bearer ' + token };
     r = await fetch(base + '/api/v1/costs', { headers: auth });

@@ -12,7 +12,7 @@ import { seededRng } from '../src/engine/rng.js';
 import { newWorld, type LogEntry } from '../src/engine/types.js';
 import { peekData, periodAfter, periodEstimate } from '../src/engine/watch.js';
 import { sha256, Store } from '../src/store.js';
-import { startServer } from './helpers.js';
+import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const T0 = 1_800_000_000;
 let nameNo = 0;
@@ -21,7 +21,7 @@ const start = (clock: () => number, config?: Partial<GameConfig>) =>
   startServer({ clock, config, publicUrl: undefined, imagesDir: undefined, sourceDir: undefined });
 
 async function register(base: string, shopname: string): Promise<{ token: string; shopId: number; auth: Record<string, string> }> {
-  const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'm' + (++nameNo), shopname }) });
+  const r = await registerVia(base + '/api/v1/register?format=json', { name: 'm' + (++nameNo), shopname });
   assert.equal(r.status, 201, await r.clone().text());
   const d = (await r.json()) as { token: string; shop_id: number };
   return { token: d.token, shopId: d.shop_id, auth: { authorization: 'Bearer ' + d.token } };
@@ -159,7 +159,7 @@ test('A02: 決算の時刻を過ぎた最初のアクセスでは、5分たっ�
   }
 });
 
-test('A04: 不在閉店した店のトークンでは管理 API を使えず、トークンも片付く', async () => {
+test('A04: 不在閉店した店のトークンでは管理 API を使えず、Party とのつながりも片付く', async () => {
   let now = T0;
   const { base, server, store } = await start(() => now);
   try {
@@ -170,7 +170,7 @@ test('A04: 不在閉店した店のトークンでは管理 API を使えず、�
     // 誰も行動しないまま不在閉店の期限を過ぎ、観戦などのアクセスで街の計算が走る
     now += DEFAULT_CONFIG.expireTime + DEFAULT_CONFIG.expireMaxTime + 3600;
     await fetch(base + '/api/v1/items');
-    assert.equal(store.shopIdByToken(token), undefined, 'トークンが残っている');
+    assert.equal(store.shopIdByPartyOwner('o-' + token.slice(4)), undefined, 'Party とのつながりが残っている');
     assert.equal(store.getSetting('admin_shops') ?? '', '');
     r = await fetch(base + '/api/v1/admin/stats', { headers: auth });
     assert.equal(r.status, 403);
@@ -271,31 +271,26 @@ test('A01: 保存に失敗したら、メモリの街も保存してある街に
   }
 });
 
-test('A03: トークンの保存に失敗したら、店も残らない。管理 API でトークンを出し直せる', async () => {
+test('A03: Party とのつながりの保存に失敗したら、店も残らない。2.0.1: トークンの出し直しの管理 API は外した (410)', async () => {
   let now = T0;
   const { base, server, app, store } = await start(() => now);
   try {
-    const orig = store.addToken.bind(store);
-    store.addToken = () => {
+    const orig = store.linkPartyOwner.bind(store);
+    store.linkPartyOwner = () => {
       throw new Error('locked');
     };
-    let r = await fetch(base + '/api/v1/register', { method: 'POST', body: JSON.stringify({ invite: 'muse-invite', name: 'm', shopname: 'のこらない商店' }) });
+    let r = await registerVia(base + '/api/v1/register', { name: 'm', shopname: 'のこらない商店' });
     assert.equal(r.status, 500);
     assert.equal(app.world.shops.length, 0);
     assert.equal(store.loadWorld(0).shops.length, 0);
-    store.addToken = orig;
-    const { token, shopId, auth } = await register(base, 'のこらない商店');
+    store.linkPartyOwner = orig;
+    const { shopId, auth } = await register(base, 'のこらない商店');
 
-    // 出し直し: 管理用トークンで
     store.setSetting('admin_token_hash', sha256('sa_admin'));
     r = await fetch(base + '/api/v1/admin/token?format=json', { method: 'POST', headers: { authorization: 'Bearer sa_admin' }, body: JSON.stringify({ shop: shopId }) });
-    assert.equal(r.status, 200);
-    const d = (await r.json()) as { token: string };
-    assert.notEqual(d.token, token);
+    assert.equal(r.status, 410);
     r = await fetch(base + '/api/v1/digest', { headers: auth });
-    assert.equal(r.status, 401, '前のトークンは止まる');
-    r = await fetch(base + '/api/v1/digest', { headers: { authorization: 'Bearer ' + d.token } });
-    assert.equal(r.status, 200);
+    assert.equal(r.status, 200, 'Party のトークンはそのまま使える');
   } finally {
     server.close();
   }

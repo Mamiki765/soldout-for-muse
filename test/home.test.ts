@@ -231,7 +231,7 @@ test('部屋を書き換えても街のデータ (world) は変わらない。�
   const t = await setup(clock);
   try {
     await t.call(t.a.auth, 'GET', '/api/v1/home');
-    const world = () => t.store.db.prepare('SELECT json, saved_at FROM world').get();
+    const world = () => t.store.db.prepare("SELECT json, (SELECT MAX(saved_at) FROM world_parts) AS saved_at FROM world_json").get();
     const before = world();
     assert.equal((await t.call(t.a.auth, 'POST', '/api/v1/home', { chara_spot: 6 })).status, 200);
     assert.deepEqual(world(), before);

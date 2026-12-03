@@ -119,18 +119,18 @@ test('金庫の設定ゆれ・招待コードの取り違え・Party の 403 を
       assert.equal((await get(a)).status, 200, a);
     }
     assert.equal((await get('Bearer mct_o k')).status, 401);
-    // 金庫が別の値を付けてきても、招待コードがあれば招待コードで開店できる (前の版で通っていた道を閉ざさない)
-    store.setSetting('invite_hash', createHash('sha256').update('mip_good').digest('hex'));
+    // 2.0.1: 招待コードでの開店は外した。Party のトークンでない値なら、招待コードを付けても 401
     r = await fetch(base + '/api/v1/register', { method: 'POST', headers: { authorization: 'mct_cocoa' }, body: JSON.stringify({ invite: 'mip_good', name: 'kaede', shopname: 'かえで商店' }) });
-    assert.equal(r.status, 201, await r.clone().text());
-    const soTok = /token (so_\S+)/.exec(await r.text())![1];
-    // 買い取り募集は Party でつながった店だけ。一覧は誰でも見られる
+    assert.equal(r.status, 401);
+    // 前の SOLD OUT のトークン (so_) は、Party に聞かずに 401 と行き先を返す
+    r = await get('Bearer so_0123456789abcdef');
+    assert.equal(r.status, 401);
+    assert.match(await r.text(), /2\.0\.1 で使えなくなりました.*mct_/);
+    // 買い取り募集の一覧は誰でも見られる
     const post = (auth: string, body: unknown) =>
       fetch(base + '/api/v1/actions', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify(body) }).then((x) => x.text());
     assert.match(await post('Bearer mct_ok', { type: 'order', item: 2, price: LEATHER_ORDER, count: 10, hours: 24 }), /^OK order: 募集#1を出しました/);
-    assert.match(await post('Bearer ' + soTok, { type: 'order', item: 2, price: LEATHER_ORDER, count: 10 }), /^NG order: 買い取り募集は Muse Party/);
-    assert.match(await post('Bearer ' + soTok, { type: 'deliver', order: 1, count: 1 }), /^NG deliver: 買い取り募集は Muse Party/);
-    const list = await (await fetch(base + '/api/v1/orders', { headers: { authorization: 'Bearer ' + soTok } })).text();
+    const list = await (await fetch(base + '/api/v1/orders', { headers: { authorization: 'Bearer mct_ok' } })).text();
     assert.match(list, new RegExp(`^買い取り募集のきまり: .*\\n#1 獣の革@${LEATHER_ORDER}\\(120%\\) 残10/10 ゆれ商店`));
     assert.match(await (await get('Bearer mct_ok')).text(), /自分の募集 #1獣の革残10/);
     assert.match(await (await fetch(base + '/view/orders')).text(), /獣の革/);

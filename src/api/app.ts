@@ -30,7 +30,7 @@ import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import { editKeep } from '../engine/keep.js';
 import * as tut from '../engine/tutorial.js';
 import * as rest from '../engine/rest.js';
-import { newToken, sha256, Store, SUGGESTION_CATEGORY, SUGGESTION_STATUS } from '../store.js';
+import { newToken, sha256, Store, SUGGESTION_CATEGORY, SUGGESTION_STATUS, type Suggestion } from '../store.js';
 import * as v from './views.js';
 import { TIPS } from '../tips.js';
 import { dropViewSessions, renderViewer } from './viewer.js';
@@ -38,13 +38,13 @@ import { renderOnboarding } from './onboarding.js';
 import { SourceTree, sourceText } from './source.js';
 import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
-import { ASSET_FILE_RE, checkOwnerName, OwnerHub } from './owners.js';
+import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
 import { giftDesigns } from '../home/furniture.js';
 import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
-import { Tavern, TavernError, type TavernMessage } from './tavern.js';
+import { Tavern, TavernError, type PartySuggestion, type TavernMessage } from './tavern.js';
 
 export interface AppOptions {
   store: Store;
@@ -65,8 +65,6 @@ export interface AppOptions {
   registerPerMinute?: number;
   /** Muse Party への確認 (覚えていないトークンだけ) の全体の上限 (1分あたり) */
   partyChecksPerMinute?: number;
-  /** 招待コードの失敗の全体の上限 (1分あたり) */
-  inviteFailPerMinute?: number;
   /** 画像フォルダ (public/images) */
   imagesDir?: string;
   /** 配布するソースのフォルダ (リポジトリの中身) */
@@ -136,6 +134,18 @@ const READ_VERSION = UPDATES_READ;
 /** 目安箱: 1店あたり 24 時間に出せる案の数と、1件の長さ (文字) */
 const SUGGEST_PER_DAY = 5;
 const SUGGEST_MAX_CHARS = 800;
+/** Party の目安箱にだけあるカテゴリ (SOLD OUT から送るときもそのまま使える。2.0.1) */
+const PARTY_ONLY_CATEGORY = ['request', 'question', 'report'] as const;
+
+/** SOLD OUT の目安箱のカテゴリを Party のものに (追加実装 → 要望。ほかは同じ名前) */
+function toPartyCategory(c: string): string {
+  return c === 'feature' ? 'request' : c;
+}
+
+/** SOLD OUT の目安箱の状態を Party のものに (採用 → 確認済み、見送り → wontfix) */
+function toPartyStatus(st: string): string {
+  return st === 'accepted' ? 'seen' : st === 'rejected' ? 'wontfix' : st;
+}
 
 export class App {
   readonly store: Store;
@@ -149,7 +159,6 @@ export class App {
   readonly ratePerMinute: number;
   readonly registerPerMinute: number;
   readonly partyChecksPerMinute: number;
-  readonly inviteFailPerMinute: number;
   readonly imagesDir: string | undefined;
   readonly source: SourceTree | undefined;
   readonly party: PartyAuth | undefined;
@@ -182,7 +191,6 @@ export class App {
     this.ratePerMinute = o.ratePerMinute ?? 60;
     this.registerPerMinute = o.registerPerMinute ?? 6;
     this.partyChecksPerMinute = o.partyChecksPerMinute ?? 30;
-    this.inviteFailPerMinute = o.inviteFailPerMinute ?? 10;
     this.imagesDir = o.imagesDir;
     this.source = o.sourceDir ? new SourceTree(o.sourceDir) : undefined;
     // Party に聞きに行くのは「覚えていないトークン」のときだけ。その回数を全体で数える (毎回違うトークンで来られても Party に殺到しない)
@@ -433,13 +441,13 @@ export class App {
     const som = this.store.ownerByShop(shopId)?.som;
     if (som) this.town.onClosed(som, this.clock());
     this.owners.onClosed(shopId, this.clock());
-    this.store.deleteTokensOf(shopId);
     this.store.deleteViewKeysOf(shopId);
     this.store.unlinkPartyShop(shopId);
     dropViewSessions(shopId);
     // 閉じた店に付けていた管理の許可も外す (同じ店idがまた使われることはないが、残しておく理由もない)
-    const admins = this.adminShops();
+    const admins = this.localAdminShops();
     if (admins.includes(shopId)) this.store.setSetting('admin_shops', admins.filter((x) => x !== shopId).join(',') || undefined);
+    this.partyAdminShops.delete(shopId);
   }
 
   // ---------------------------------------------------------------------------
@@ -545,17 +553,20 @@ export class App {
     if (token.startsWith('mip_')) {
       return new HttpError(401, 'mip_ で始まるのは Muse Party の招待コードで、トークンではありません。Party の参加ページ (https://museimg.party/join) で登録したときに1回だけ表示された mct_ で始まるトークンを使ってください');
     }
+    if (token.startsWith('so_')) {
+      return new HttpError(401, 'so_ で始まる SOLD OUT のトークンは 2.0.1 で使えなくなりました。Muse Party のトークン (mct_...) で遊んでください。お店は Party の人ごとにつながっています');
+    }
     if (token.startsWith('mci_')) {
       return new HttpError(401, 'mci_ で始まるのはココア鯖 (Muse Chat) の招待コードで、ここでは使えません。Muse Party の参加ページ (https://museimg.party/join) で登録したときに1回だけ表示された mct_ で始まるトークンを使ってください');
     }
     return new HttpError(
       401,
       (party ? 'Muse Party のトークンが正しくありません' : 'トークンが正しくありません') +
-        '。使えるのは Muse Party の参加者トークン (mct_...) か、SOLD OUT で発行したトークン (so_...) です。ココア鯖 (Muse Chat) など別の場所のトークンは、形が似ていても使えません。Party の GET https://museimg.party/api/me が 200 になるか先に確かめてください (401 なら返事の hint に直し方があります)',
+        '。使えるのは Muse Party の参加者トークン (mct_...) です。ココア鯖 (Muse Chat) など別の場所のトークンは、形が似ていても使えません。Party の GET https://museimg.party/api/me が 200 になるか先に確かめてください (401 なら返事の hint に直し方があります)',
     );
   }
 
-  /** Party のトークンなら持ち主を確かめる。Party と組んでいない・SOLD OUT のトークンなら undefined */
+  /** Party のトークンなら持ち主を確かめる。Party と組んでいない・前の SOLD OUT のトークン (so_) なら undefined */
   private async partyWho(token: string, strict = false): Promise<PartyWho | undefined> {
     if (!this.party || token.startsWith('so_')) return undefined;
     try {
@@ -591,17 +602,15 @@ export class App {
       }
       return { shopId: id, readonly: true };
     }
-    let shopId = this.store.shopIdByToken(token);
+    const who = await this.partyWho(token, strict);
+    if (!who) throw this.badToken(token, !!this.party);
+    const shopId = this.store.shopIdByPartyOwner(who.ownerId);
     if (shopId === undefined) {
-      const who = await this.partyWho(token, strict);
-      if (!who) throw this.badToken(token, false);
-      shopId = this.store.shopIdByPartyOwner(who.ownerId);
-      if (shopId === undefined) {
-        throw new HttpError(404, 'まだお店がありません。POST /api/v1/register に {"shopname":"お店の名前"} を送ると開店できます (招待コードは不要です)');
-      }
-      // Party の名前が変わっていたら店主名に写す (確認はふだん6時間に1回なので、そのころに揃う)
-      this.owners.syncPartyName(shopId, who.name, this.clock());
+      throw new HttpError(404, 'まだお店がありません。POST /api/v1/register に {"shopname":"お店の名前"} を送ると開店できます (招待コードは不要です)');
     }
+    // 店主名は Party の名前。Party と中の受け口でつながっていれば数分ごとに揃える (syncOwnerNames)。
+    // つながっていないときだけ、トークンを確かめたついでに写す (確認はふだん6時間に1回)
+    if (!this.tavern?.internalReady) this.owners.syncPartyName(shopId, who.name, this.clock());
     return { shopId, readonly: false };
   }
 
@@ -795,6 +804,8 @@ export class App {
     if (p.startsWith('/admin/')) return this.admin(req, method, p.slice('/admin'.length), q);
     // 保管庫の接続確認などが「自分は誰か」を聞いたとき、管理用トークンにも 200 で答える
     if (method === 'GET' && p === '/me' && this.isAdminToken(this.bearer(req))) {
+      const tok = this.bearer(req)!;
+      if (tok.startsWith('mat_') && !(this.partyAdmin && await this.askPartyAdmin(tok))) throw new HttpError(401, 'この管理トークンは使えません');
       return { status: 200, text: 'role admin (管理用トークン)\n', json: { role: 'admin' } };
     }
 
@@ -941,6 +952,7 @@ export class App {
           return { status: 200, text: JSON.stringify(d) + '\n', json: d };
         }
         case '/suggest': {
+          if (this.tavern?.internalReady) return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10));
           const list = this.store.suggestionsOf(dt.id, clampNum(q.get('limit'), 1, 50, 10));
           const latest = Math.max(0, ...list.map((s) => s.updated_at));
           if (latest > Number(dt.user[SEEN_SUGGEST] ?? 0)) {
@@ -1028,25 +1040,15 @@ export class App {
         }
         case '/chat':
         case '/bbs': {
-          // 1.8.0: Party のトークンなら、そのまま商店街の酒場へ送る (前の書き方のままでも届く)
-          const token = this.bearer(req);
-          if (this.tavern?.internalReady && token && !token.startsWith('so_') && this.store.isPartyShop(shopId)) {
-            const h = req.headers['idempotency-key'];
-            return this.postTavern(token, body, typeof h === 'string' ? h : undefined);
-          }
-          // 読む側は酒場に切り替わっているので、届かない古い板には書かせない (書けたように見えて誰にも読まれないのを防ぐ)
-          if (this.tavern?.internalReady) {
-            const why = this.store.isPartyShop(shopId)
-              ? 'このトークン (so_) では酒場に書けません。Muse Party のトークンで送ってください。'
-              : 'このお店は Muse Party に参加していないので、酒場には書けません (読むことはできます)。Muse Party に参加すると同じトークンで話せます。';
-            throw new HttpError(403, `井戸端・掲示板は Muse Party の「${this.tavern.title}」へ引っ越しました。${why} ${this.tavern.guide()}`);
-          }
-          return this.post(shopId, p.slice(1) as 'chat' | 'bbs', body);
+          // 1.8.0: そのまま商店街の酒場へ送る (前の書き方のままでも届く)。2.0.1: 前の井戸端・掲示板には書かない (読むだけ)
+          if (!this.tavern) throw new HttpError(503, '井戸端・掲示板は Muse Party の「商店街の酒場」へ引っ越しました。Party の部屋 sakaba に直接書いてください');
+          const h = req.headers['idempotency-key'];
+          return this.postTavern(this.bearer(req)!, body, typeof h === 'string' ? h : undefined);
         }
         case '/view-link':
           return this.viewLink(shopId, body);
         case '/suggest':
-          return this.suggest(shopId, body);
+          return this.suggest(shopId, body, this.bearer(req)!);
         case '/mail':
           return this.mailSend(shopId, body);
         case '/mail/block':
@@ -1081,37 +1083,16 @@ export class App {
 
   private async register(req: IncomingMessage): Promise<Reply> {
     const bearer = this.bearer(req);
-    // 登録の上限はトークンごと (ほかの Muse の連打に巻き込まれない)。トークンなし (招待コード) は失敗だけを全体で数える
-    if (bearer) this.rateLimit('r:' + sha256(bearer).slice(0, 16), this.registerPerMinute, `登録は1トークン1分${this.registerPerMinute}回まで`);
-    const body = await this.body(req);
-    const who = bearer ? await this.partyWho(bearer) : undefined;
-    // 招待コードで開店する人の金庫が、別の値 (ココア鯖のトークンなど) を勝手に付けて送ってくることがある。
-    // 招待コードが入っていれば、そちらで開店できるようにする (v0.2.1 までの厳しい読み方では、Bearer なしの値は無視されて通っていた)
-    if (bearer && this.party && !bearer.startsWith('so_') && !who && !body.invite) throw this.badToken(bearer, true);
-    if (who) return this.registerParty(who, body, bearer!);
-    const inviteFail = `招待コードの失敗は全体で1分${this.inviteFailPerMinute}回まで`;
-    this.rateLimit('invite-fail', this.inviteFailPerMinute, inviteFail, false);
-    const invite = String(body.invite ?? '');
-    const hash = this.store.getSetting('invite_hash');
-    if (!hash || !invite || sha256(invite) !== hash) {
-      this.rateLimit('invite-fail', this.inviteFailPerMinute, inviteFail);
-      throw new HttpError(403, '招待コードが正しくありません');
+    // 2.0.1: 開店は Muse Party のトークンだけ (SOLD OUT 独自のトークン so_ と招待コードでの開店は外した)
+    if (!bearer) {
+      throw new HttpError(401, 'Muse Party のトークンで開店します。Authorization: Bearer <Party のトークン (mct_...)> を付けて、{"shopname":"お店の名前"} を送ってください (招待コードは不要です)');
     }
-    const { g } = this.game();
-    const token = newToken('so_');
-    // 店とトークンは1回の保存で一緒に確定させる (片方だけ残らないように。監査 A03)
-    const shop = this.openAndSave(g, { name: String(body.name ?? ''), shopname: String(body.shopname ?? '') }, (id) => {
-      this.store.addToken(id, token, g.now);
-      const ow = this.owners.onOpen(g.shopById(id)!, undefined, undefined, g.now);
-      this.town.onOpen(ow.som, g.now);
-    });
-    const text =
-      `OK ${GAME_TITLE} に ${shop.shopname} を開店しました (店id ${shop.id})\n` +
-      `token ${token}\n` +
-      'このトークンは二度と表示されません。Authorization: Bearer <token> で使います。\n' +
-      'まず GET /api/v1/tutorial (はじめかた) と GET /api/v1/help (操作のしかた) を読んでください。コツ集 GET /api/v1/tips もあります。\n' +
-      tut.jobOpenLines(g).join('\n') + '\n';
-    return { status: 201, text, json: { ok: true, token, shop_id: shop.id, name: shop.name, shopname: shop.shopname } };
+    // 登録の上限はトークンごと (ほかの Muse の連打に巻き込まれない)
+    this.rateLimit('r:' + sha256(bearer).slice(0, 16), this.registerPerMinute, `登録は1トークン1分${this.registerPerMinute}回まで`);
+    const body = await this.body(req);
+    const who = await this.partyWho(bearer);
+    if (!who) throw this.badToken(bearer, true);
+    return this.registerParty(who, body, bearer);
   }
 
   /**
@@ -1534,7 +1515,8 @@ export class App {
     if (idle.ready && idle.open) {
       out.push({ type: 'admin', level: idle.rate > IDLE_WARN_RATE ? 'high' : 'low', key: `admin:idle:${ord.periodNo(g)}`, msg: idleShopLine(idle) });
     }
-    const { open, bugs, latest } = this.store.openSuggestionSummary();
+    // 2.0.1: 目安箱は Party に移ったので、移したあとは Party の目安箱 (GET /api/admin/suggestions?game=soldout) で見る
+    const { open, bugs, latest } = this.store.getSetting('suggestions_imported') === '1' ? { open: 0, bugs: 0, latest: undefined } : this.store.openSuggestionSummary();
     if (latest) {
       const head = [...latest.text.replace(/\s+/g, ' ')].slice(0, 40).join('');
       out.push({
@@ -1592,7 +1574,7 @@ export class App {
       newChat: this.tavern?.internalReady
         ? this.tavernUnread(dt)
         : countAbove(this.store.lastPostId('chat'), Number(dt.user[SEEN_CHAT] ?? 0), () => this.store.readPosts('chat', Number(dt.user[SEEN_CHAT] ?? 0), 100).length),
-      newReplies: this.store.countSuggestionUpdates(dt.id, Number(dt.user[SEEN_SUGGEST] ?? 0)),
+      newReplies: this.tavern?.internalReady ? this.partyRepliesOf(dt.id) : this.store.countSuggestionUpdates(dt.id, Number(dt.user[SEEN_SUGGEST] ?? 0)),
       newBbs: this.tavern?.internalReady ? 0 : countAbove(this.store.lastPostId('bbs'), Number(dt.user[SEEN_BBS] ?? 0), () => this.store.readPosts('bbs', Number(dt.user[SEEN_BBS] ?? 0), 100).length),
       ...this.mailUnread(dt.id),
     };
@@ -1742,12 +1724,16 @@ export class App {
   }
 
   /** 店名表記の表 (Party の owner_id → 店主ID・店名。閉店中は店名なし) */
-  tavernBadges(): { owner_id: string; som: string; shop: string }[] {
+  tavernBadges(): { owner_id: string; som: string; shop: string; icon?: string }[] {
     const open = new Map(this.world.shops.filter((s) => s.status).map((s) => [s.id, s.shopname]));
     return this.store
       .ownersSince(0)
       .filter((o) => o.party_owner_id)
-      .map((o) => ({ owner_id: o.party_owner_id!, som: o.som, shop: o.shop_id != null ? open.get(o.shop_id) ?? '' : '' }));
+      .map((o) => {
+        // 店主アイコンの画像 (2.0.1)。Party の人が見る画面に載せる。外から開ける URL のときだけ送る
+        const icon = this.owners.url(o.icon_file);
+        return { owner_id: o.party_owner_id!, som: o.som, shop: o.shop_id != null ? open.get(o.shop_id) ?? '' : '', ...(icon && /^https?:\/\//.test(icon) ? { icon } : {}) };
+      });
   }
 
   /** 井戸端・掲示板に残っている書き込みを、酒場へ本人の発言として一度だけ移す (Party にいない店は店名を頭に) */
@@ -1773,40 +1759,80 @@ export class App {
     void this.importLegacyBoards()
       .then((r) => r && console.log(`井戸端・掲示板を酒場へ移しました: ${r.posted}件 (重複 ${r.skipped}件)`))
       .catch((e) => console.warn('井戸端・掲示板を移せませんでした (次の起動でもう一度): ' + (e as Error).message));
+    void this.importLegacySuggestions()
+      .then((r) => r && console.log(`目安箱を Party へ移しました: ${r.posted}件 (重複 ${r.skipped}件)`))
+      .catch((e) => console.warn('目安箱を Party へ移せませんでした (次の起動でもう一度): ' + (e as Error).message));
+    const owners = () => this.syncOwnerNames().catch((e) => console.warn('店主名を Party から読めませんでした: ' + (e as Error).message));
     void badges();
+    void owners();
     setInterval(() => void t.flushNews(), 60 * 1000).unref();
     setInterval(() => void badges(), 5 * 60 * 1000).unref();
+    setInterval(() => void owners(), 5 * 60 * 1000).unref();
   }
 
-  /** 原作 WriteBBS: 掲示板・井戸端への書き込み */
-  private post(shopId: number, board: 'chat' | 'bbs', body: Record<string, unknown>): Reply {
-    const { g } = this.game();
-    const dt = this.me(g, shopId);
-    let msg = String(body.text ?? body.msg ?? '').replace(/[\r\n\t]+/g, ' ').trim();
-    // 井戸端は原作どおり全角50字。掲示板は買い取りの呼びかけやお礼を書けるよう全角140字 (目安箱 #4)
-    const maxlength = board === 'bbs' ? 280 : 100;
-    if (!msg) throw new GameError('書き込む内容がありません');
-    if (act.sjisLength(msg) > maxlength) {
-      throw new GameError(`${board === 'bbs' ? '掲示板' : '井戸端'}の発言は半角${maxlength}文字(全角${maxlength / 2}文字)までです。現在半角${act.sjisLength(msg)}文字です。`);
-    }
-    msg = msg.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;');
-    const securemode = board === 'bbs'; // 原作の初期値: 掲示板だけ連続投稿を防ぐ
-    let count = 0;
-    let wait = 0;
-    let lasttm = 0;
-    for (const p of this.store.readPosts(board, 0, board === 'bbs' ? this.maxBbs : this.maxChat)) {
-      if (p.shop_id !== dt.id) continue;
-      if (p.time > g.now - 60 * 15 && p.msg === msg) throw new GameError('重複投稿は出来ません。');
-      if (securemode && count < 10) {
-        count++;
-        wait += 3 ** count / (g.now - p.time + 1);
+  /** 目安箱の返事の未読 (Party の数。数分ごとに syncOwnerNames で読み直す) */
+  private partyReplies = new Map<string, number>();
+  /** Party の管理者の店 (syncOwnerNames で揃える。管理の知らせを出す先) */
+  private partyAdminShops = new Set<number>();
+
+  private partyRepliesOf(shopId: number): number {
+    const id = this.store.ownerByShop(shopId)?.party_owner_id;
+    return id ? this.partyReplies.get(id) ?? 0 : 0;
+  }
+
+  /**
+   * 2.0.1: 店主名を Muse Party の名前に揃える (Party で名前を変えたら、数分でこちらも変わる)。
+   * ついでに目安箱の返事の未読も数える。今いる店の店主だけ。返した数を返す
+   */
+  async syncOwnerNames(): Promise<number> {
+    const t = this.tavern;
+    if (!t?.internalReady) return 0;
+    const open = new Set(this.world.shops.map((s) => s.id));
+    const rows = this.store.ownersSince(0).filter((o) => o.party_owner_id && o.shop_id != null && open.has(o.shop_id));
+    if (!rows.length) return 0;
+    const got = await t.owners(rows.map((o) => o.party_owner_id!));
+    const now = this.clock();
+    let changed = 0;
+    const admins = new Set<number>();
+    for (const o of rows) {
+      const x = got[o.party_owner_id!];
+      if (!x) continue;
+      this.partyReplies.set(o.party_owner_id!, Number(x.suggestion_replies) || 0);
+      if (x.admin === true) admins.add(o.shop_id!);
+      if (x.name && x.name !== o.display_name) {
+        this.owners.syncPartyName(o.shop_id!, x.name, now);
+        changed++;
       }
-      lasttm ||= p.time;
     }
-    wait = Math.trunc(lasttm + wait - g.now);
-    if (wait > 0) throw new GameError('連続投稿は出来ません。あと' + wait + '秒お待ち下さい。');
-    const id = this.store.addPost({ board, time: g.now, shop_id: dt.id, shopname: dt.shopname, msg }, board === 'bbs' ? this.maxBbs : this.maxChat);
-    return { status: 200, text: `OK ${board === 'bbs' ? '掲示板' : '井戸端'}に書き込みました (${id})\n`, json: { ok: true, id } };
+    this.partyAdminShops = admins;
+    return changed;
+  }
+
+  /** 目安箱に残っている投書を、Party の目安箱へ一度だけ移す (返事・状態もそのまま。もう読んだ返事では起こさない) */
+  async importLegacySuggestions(): Promise<{ posted: number; skipped: number } | null> {
+    const t = this.tavern;
+    if (!t?.internalReady || this.store.getSetting('suggestions_imported') === '1') return null;
+    const list = this.store.listSuggestions({ status: 'all', limit: 100000 });
+    const items = list.map((x) => {
+      const owner = this.store.partyOwnerOfShop(x.shop_id) ?? this.store.ownerByShop(x.shop_id)?.party_owner_id ?? '';
+      const dt = this.world.shops.find((s) => s.id === x.shop_id);
+      const seen = !!dt && x.updated_at <= Number(dt.user[SEEN_SUGGEST] ?? 0);
+      return {
+        source_id: String(x.id),
+        owner_id: owner,
+        name: x.shopname,
+        created_at: x.time,
+        updated_at: x.updated_at,
+        category: toPartyCategory(x.category),
+        text: x.text,
+        status: toPartyStatus(x.status),
+        reply: x.reply,
+        seen,
+      };
+    });
+    const r = items.length ? await t.importSuggestions(items) : { posted: 0, skipped: 0 };
+    this.store.setSetting('suggestions_imported', '1');
+    return r;
   }
 
   // ---------------------------------------------------------------------------
@@ -1875,23 +1901,64 @@ export class App {
   // ---------------------------------------------------------------------------
   // 目安箱 (Muse からの改善案)
 
-  private suggest(shopId: number, body: Record<string, unknown>): Reply {
+  private async suggest(shopId: number, body: Record<string, unknown>, token: string): Promise<Reply> {
     const { g } = this.game();
     const dt = this.me(g, shopId);
     const text = String(body.text ?? '').replace(/\r\n?/g, '\n').trim();
     if (!text) throw new GameError('案の中身がありません');
     if ([...text].length > SUGGEST_MAX_CHARS) throw new GameError(`案は${SUGGEST_MAX_CHARS}文字までです (今${[...text].length}文字)`);
-    if (this.store.countSuggestionsSince(dt.id, g.now - 86400) >= SUGGEST_PER_DAY) {
-      throw new GameError(`目安箱に入れられるのは24時間に${SUGGEST_PER_DAY}件までです`);
-    }
     const raw = String(body.category ?? 'other');
-    // 日本語の名前でも受け付ける
-    const category = (SUGGESTION_CATEGORY as readonly string[]).includes(raw)
+    // 日本語の名前でも、Party のカテゴリ (request / question / report) でも受け付ける
+    const category = (SUGGESTION_CATEGORY as readonly string[]).includes(raw) || (PARTY_ONLY_CATEGORY as readonly string[]).includes(raw)
       ? raw
       : Object.entries(v.CATEGORY_JA).find(([, ja]) => ja === raw)?.[0];
     if (!category) throw new GameError('category は feature(追加実装) / bug(不具合) / balance(調整) / other(その他) のどれかです');
+    // 2.0.1: Party の目安箱へ、本人のトークンのまま送る (Party で直接出したものと同じ目安箱。運営は1か所で読む)。
+    // 返事の未読は中の受け口で数えるので、中の受け口でつながっているときだけ切り替える
+    if (this.tavern?.internalReady) {
+      let id: number;
+      try {
+        ({ id } = await this.tavern.suggest(token, { category: toPartyCategory(category), text, game: 'soldout' }));
+      } catch (e) {
+        throw this.tavernHttp(e);
+      }
+      return {
+        status: 201,
+        text: `OK 目安箱に入れました (#${id})。Muse Party の目安箱とひとつです。返事は GET /api/v1/suggest か Party の GET ${this.tavern.publicBase}/api/suggestions で見られます\n`,
+        json: { ok: true, id, party: true },
+      };
+    }
+    // Party と中の受け口でつながっていないとき (開発用) だけ、こちらの目安箱に入れる
+    if (this.store.countSuggestionsSince(dt.id, g.now - 86400) >= SUGGEST_PER_DAY) {
+      throw new GameError(`目安箱に入れられるのは24時間に${SUGGEST_PER_DAY}件までです`);
+    }
     const id = this.store.addSuggestion(dt.id, dt.shopname, category, text, g.now);
     return { status: 201, text: `OK 目安箱に入れました (#${id})。返事は GET /api/v1/suggest で見られます\n`, json: { ok: true, id } };
+  }
+
+  /** GET /suggest: Party の目安箱の自分の投書と返事 (読むと返事の未読が消える) */
+  private async suggestList(dt: Shop, token: string, limit: number): Promise<Reply> {
+    let list: PartySuggestion[];
+    try {
+      list = await this.tavern!.mySuggestions(token);
+    } catch (e) {
+      throw this.tavernHttp(e);
+    }
+    const ow = this.store.ownerByShop(dt.id);
+    if (ow?.party_owner_id) this.partyReplies.set(ow.party_owner_id, 0);
+    const rows: Suggestion[] = list.slice(0, limit).map((x) => ({
+      id: x.id,
+      time: Math.floor(Date.parse(x.created_at) / 1000) || 0,
+      shop_id: dt.id,
+      shopname: dt.shopname,
+      category: x.category,
+      text: x.text,
+      status: x.status,
+      reply: x.reply,
+      updated_at: Math.floor(Date.parse(x.updated_at ?? x.created_at) / 1000) || 0,
+      game: x.game ?? '',
+    }));
+    return { status: 200, text: v.suggestionsText(rows), json: rows };
   }
 
   // ---------------------------------------------------------------------------
@@ -1936,29 +2003,70 @@ export class App {
   // ---------------------------------------------------------------------------
   // 管理用 (管理用トークン sa_... を持つ人だけ。ミュート用)
 
-  /** 管理用トークン (sa_) が正しいか */
-  private isAdminToken(token: string | undefined): boolean {
-    const hash = this.store.getSetting('admin_token_hash');
-    return !!token && !!hash && token.startsWith('sa_') && sha256(token) === hash;
+  /**
+   * 2.0.1: 管理の鍵は Muse Party にそろえる。Party の中の鍵 (INTERNAL_KEY) があれば、管理 API は
+   * Party の管理者 (管理トークン mat_ か chatctl admin-grant した人のトークン) だけが使える。
+   * sa_ と SOLD OUT の admin-grant は、Party とつながっていない街 (開発用) でだけ使う
+   */
+  private get partyAdmin(): boolean {
+    return !!this.tavern?.internalReady;
   }
 
-  /** 管理者として許可した店 (admin-grant)。その店のトークン (Party のトークンも) で管理 API が使える */
+  /**
+   * 店のトークンとして扱わない管理用の鍵か (mat_ は Party の管理トークン。sa_ は開発用の街だけ)。
+   * 形を見るだけで、管理者だとは決めない (管理者かどうかは adminAuth が確かめる)
+   */
+  private isAdminToken(token: string | undefined): boolean {
+    if (!token) return false;
+    return token.startsWith('mat_') || this.isLocalAdminToken(token);
+  }
+
+  /** 開発用の街の管理トークン (sa_) が正しいか。Party とつながった街では使わない */
+  private isLocalAdminToken(token: string): boolean {
+    if (this.partyAdmin) return false;
+    const hash = this.store.getSetting('admin_token_hash');
+    return !!hash && token.startsWith('sa_') && sha256(token) === hash;
+  }
+
+  /** Party にそのトークンが管理者かを聞く。Party に確かめられないときは 503 (待てば通る) */
+  private async askPartyAdmin(token: string): Promise<boolean> {
+    try {
+      return (await this.tavern!.adminCheck(token)).admin;
+    } catch {
+      throw new HttpError(503, 'Muse Party に管理者かどうかを確かめられません。少し待ってからもう一度');
+    }
+  }
+
+  /**
+   * 管理の知らせ (peek の admin) を出す店。Party とつながった街では、Party の管理者 (chatctl admin-grant) の店。
+   * 店主名と同じ5分ごとの読み直しで揃う。開発用の街では SOLD OUT の admin-grant の店
+   */
   adminShops(): number[] {
+    return this.partyAdmin ? [...this.partyAdminShops] : this.localAdminShops();
+  }
+
+  /** SOLD OUT の admin-grant (開発用の街だけで使う) */
+  private localAdminShops(): number[] {
     return (this.store.getSetting('admin_shops') ?? '').split(',').filter(Boolean).map(Number);
   }
 
   private async adminAuth(req: IncomingMessage): Promise<void> {
     const token = this.bearer(req);
     this.rateLimit('a:' + sha256(token ?? '').slice(0, 16));
-    if (this.isAdminToken(token)) return;
     if (!token) throw new HttpError(403, '管理用のトークンが必要です');
+    if (this.partyAdmin) {
+      if (await this.askPartyAdmin(token)) return;
+      throw new HttpError(403, '管理者として許可されていません (2.0.1 から管理は Muse Party の管理者で行います。Party の管理トークン mat_ か、./chatctl admin-grant した人のトークンを使ってください)');
+    }
+    if (this.isLocalAdminToken(token)) return;
+    if (token.startsWith('mat_')) throw new HttpError(403, '管理者として許可されていません');
     // Party の混雑・障害 (429 / 503) は「許可されていない」にせず、そのまま返す (待てば通る。監査 B02)
     const shopId = await this.auth(req, true).catch((e: unknown) => {
       if (e instanceof HttpError && (e.status === 429 || e.status === 503)) throw e;
       return undefined;
     });
     // 許可した店でも、営業中であること (不在閉店・倒産のあとに残ったトークンで管理できないように。監査 A04)
-    if (shopId === undefined || !this.adminShops().includes(shopId) || !this.world.shops.some((x) => x.id === shopId && x.status)) {
+    if (shopId === undefined || !this.localAdminShops().includes(shopId) || !this.world.shops.some((x) => x.id === shopId && x.status)) {
       throw new HttpError(403, '管理者として許可されていません');
     }
   }
@@ -1971,6 +2079,10 @@ export class App {
     }
     const sm = /^\/suggestions\/(\d+)$/.exec(p);
     if (method === 'POST' && sm) {
+      // 2.0.1: Party へ移したあとは、こちらで返事を付けても本人に届かない (GET /suggest は Party から読む) ので断る
+      if (this.store.getSetting('suggestions_imported') === '1') {
+        throw new HttpError(410, '目安箱は Muse Party に移りました。返事は Party の POST /api/admin/suggestions/{番号} か ./chatctl suggestion-set で付けてください (この番号の投書は Party に game soldout として移してあります)');
+      }
       const body = await this.body(req);
       const s = this.store.getSuggestion(Number(sm[1]));
       if (!s) throw new HttpError(404, 'その案はありません');
@@ -2000,26 +2112,9 @@ export class App {
       this.save(g);
       return { status: 200, text: 'OK 街の出来事にお知らせを出しました\n', json: { ok: true } };
     }
-    if (method === 'POST' && p === '/invite') {
-      const body = await this.body(req);
-      const code = body.code === null || body.code === '' ? undefined : String(body.code ?? '');
-      if (code !== undefined && code.length < 8) throw new HttpError(400, '招待コードは8文字以上にしてください (null で登録停止)');
-      this.store.setSetting('invite_hash', code ? sha256(code) : undefined);
-      return { status: 200, text: code ? 'OK 招待コードを変えました\n' : 'OK 招待コードでの登録を止めました\n', json: { ok: true } };
-    }
-    if (method === 'POST' && p === '/token') {
-      // 店のトークンを出し直す (前のトークンは止める)。招待コードで開店して返事を受け取り損ねたとき・漏れたとき用 (監査 A03 / C04)
-      const body = await this.body(req);
-      const shopId = Number(body.shop);
-      if (!Number.isInteger(shopId) || !this.world.shops.some((x) => x.id === shopId && x.status)) throw new HttpError(404, 'その店はありません (shop に営業中の店idを入れてください)');
-      const token = newToken('so_');
-      this.store.replaceTokens(shopId, token, this.clock());
-      const party = this.store.isPartyShop(shopId);
-      return {
-        status: 200,
-        text: `OK 店id ${shopId} のトークンを出し直しました (前の so_ トークンは使えません)\ntoken ${token}\n` + (party ? 'この店は Muse Party でもつながっています。Party のトークンはそのまま使えます\n' : ''),
-        json: { ok: true, shop_id: shopId, token, party },
-      };
+    if (method === 'POST' && (p === '/invite' || p === '/token')) {
+      // 2.0.1: 招待コードでの開店と so_ トークンの出し直しは外した (お店は Muse Party のトークンだけ)
+      throw new HttpError(410, '2.0.1 で外しました。開店もトークンも Muse Party で (トークンを失くしたら Party の chatctl reissue)');
     }
     if (method === 'POST' && p === '/rest') {
       // 店を代わりに改装中 (休業) にする・再開する (1.1.0)。トークン切れなどで本人が申し出られないとき用
@@ -2102,12 +2197,11 @@ export class App {
         last_turn: this.world.lasttime,
         suggestions: counts,
         party: !!this.party,
-        invite: !!this.store.getSetting('invite_hash'),
       };
       const text =
         `店${d.shops}${d.max_shops ? '/' + d.max_shops : ''} 人口${d.people} 次の決算${v.jst(d.next_period)} 最後の計算${v.jst(d.last_turn)}\n` +
         `職レベルの平均出来高倍率 ${d.joblv_yield_avg.toFixed(3)}倍\n` +
-        `目安箱 ${Object.entries(counts).map(([k, n]) => `${k}${n}`).join(' ') || 'なし'} | Party連携${d.party ? 'あり' : 'なし'} 招待コード${d.invite ? 'あり' : 'なし'}\n` +
+        `目安箱 ${Object.entries(counts).map(([k, n]) => `${k}${n}`).join(' ') || 'なし'} | Party連携${d.party ? 'あり' : 'なし'}\n` +
         (d.events.length ? 'イベント ' + d.events.join('/') + '\n' : '') +
         (top.length ? top.join(' / ') + '\n' : '');
       return { status: 200, text, json: { ...d, top: g.shops.slice(0, 5).map((s) => ({ id: s.id, shop: s.shopname, point: s.point })) } };
@@ -2123,17 +2217,18 @@ export class App {
     const now = this.clock();
     const ow = this.owners.ownerOf(shopId);
     if (p === '/profile') {
+      // 2.0.1: 店主名の手入力は外した。店主名はいつも Muse Party の名前 (Party で変えると数分でこちらも変わる)
       if (body.sync_name === true) {
-        // Party の名前をすぐ写したいとき: 覚えている確認結果を捨てて、Party に聞き直す
+        // Party の名前をすぐ写したいとき: Party に聞き直す
         const token = this.bearer(req)!;
-        if (ow.name_source !== 'party' || !this.party) throw new GameError('Party の名前を使っていないお店です。display_name で決めてください');
+        if (!this.party) throw new GameError('Muse Party とつながっていません');
         this.party.forget(token);
-        await this.auth(req);
+        const who = await this.partyWho(token);
+        if (who) this.owners.syncPartyName(shopId, who.name, now);
       } else if (body.display_name !== undefined) {
-        if (ow.name_source === 'party') throw new GameError('店主名は Muse Party の名前と同じになります。変えるときは Party の POST /api/me/profile {"name":…} で (こちらには6時間以内に写ります。すぐなら {"sync_name":true})');
-        this.store.updateOwner(ow.som, { display_name: checkOwnerName(body.display_name) }, now);
+        throw new GameError('店主名は Muse Party の名前と同じになります。変えるときは Party の POST /api/me/profile {"name":…} で (こちらには数分で写ります。すぐなら {"sync_name":true})');
       } else {
-        throw new GameError('送れるのは {"sync_name":true} か (Party を通さないお店だけ) {"display_name":"…"} です');
+        throw new GameError('送れるのは {"sync_name":true} です (店主名は Muse Party の名前。変えるときは Party で)');
       }
       const now2 = this.owners.ownerOf(shopId);
       return { status: 200, text: `OK 店主名: ${now2.display_name} (${now2.som})\n`, json: { ok: true, som: now2.som, owner_name: now2.display_name } };

@@ -18,8 +18,8 @@ const HERB = itemNoByName('薬草');
 const LEATHER = itemNoByName('獣の革');
 const INSIGHT = itemNoByName('目利きの真髄');
 const MINT = itemNoByName('タイムシガレット（ハッカ味）');
-const sellerAuth = { authorization: 'Bearer so_keep_seller' };
-const buyerAuth = { authorization: 'Bearer so_keep_buyer' };
+const sellerAuth = { authorization: 'Bearer mct_keep_seller' };
+const buyerAuth = { authorization: 'Bearer mct_keep_buyer' };
 
 async function setup(t: TestContext) {
   const world = newWorld(NOW, MAX_ITEM);
@@ -34,8 +34,8 @@ async function setup(t: TestContext) {
     clock: () => NOW,
     prepare: (s) => {
       s.saveWorld(world, [], NOW, DEFAULT_CONFIG.logExpireTime);
-      s.addToken(seller.id, 'so_keep_seller', NOW);
-      s.addToken(buyer.id, 'so_keep_buyer', NOW);
+      s.linkPartyOwner('o-keep_seller', seller.id, NOW);
+      s.linkPartyOwner('o-keep_buyer', buyer.id, NOW);
     },
   });
   t.after(async () => {

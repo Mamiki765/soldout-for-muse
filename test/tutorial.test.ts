@@ -9,17 +9,17 @@ import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
 import { seededRng } from '../src/engine/rng.js';
 import { TUTORIAL_SETTING } from '../src/engine/tutorial.js';
 import { sha256, Store } from '../src/store.js';
+import { fakePartyVerifier, registerVia } from './helpers.js';
 
 async function setup() {
   const store = new Store(':memory:');
-  store.setSetting('invite_hash', sha256('inv'));
   const clock = { now: 1_800_000_000 };
-  const app = new App({ store, clock: () => clock.now, rng: seededRng(1) });
+  const app = new App({ partyVerifier: fakePartyVerifier, store, clock: () => clock.now, rng: seededRng(1) });
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const open = async (name: string, shopname: string) => {
-    const r = await fetch(base + '/api/v1/register?format=json', { method: 'POST', body: JSON.stringify({ invite: 'inv', name, shopname }) });
+    const r = await registerVia(base + '/api/v1/register?format=json', { name, shopname });
     const { token, shop_id } = (await r.json()) as { token: string; shop_id: number };
     return { auth: { authorization: 'Bearer ' + token }, id: shop_id };
   };
@@ -241,7 +241,7 @@ test('職業の分布 (1.8.1): 手引き・開店の返事・digest に出す。
     }
 
     // 開店の返事にも添える
-    const r = await fetch(t.base + '/api/v1/register', { method: 'POST', body: JSON.stringify({ invite: 'inv', name: 'dave', shopname: '四番商店' }) });
+    const r = await registerVia(t.base + '/api/v1/register', { name: 'dave', shopname: '四番商店' });
     assert.match(await r.text(), /職業の分布 \(営業中の4店\): 薬屋2 /);
 
     // digest: 職を決める前の店には出る

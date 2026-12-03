@@ -1,16 +1,16 @@
 // SOLD OUT for Muse — 起動と管理コマンド。
 //   node dist/src/main.js serve                 サーバーを起動する
-//   node dist/src/main.js set-invite <code>      招待コードを設定する (空なら登録を止める)
 //   node dist/src/main.js set-party-invite <mip_…>  導入ページに載せる Party の招待コードを設定する
-//   node dist/src/main.js set-viewer-key <key>   観戦用の合言葉を設定する (空なら合言葉なし)
-//   node dist/src/main.js new-admin-token        管理用トークン (sa_...) を作り直す
+//   node dist/src/main.js set-viewer-key <key>   前の観戦用の合言葉を設定する。2.0.1 から観戦は Party の合言葉 (./chatctl viewer-key)。空にすると前の合言葉を止める
+//   node dist/src/main.js new-admin-token        管理用トークン (sa_...) を作り直す (Party とつながっていない開発用の街だけ。2.0.1)
 //   node dist/src/main.js tax-totals [som]       累計納税の記録開始時刻と店主別の累計を確認する
 //   node dist/src/main.js town-calendar [Unix秒] 街暦を確認する。引数ありで第1期の開始を設定する
-//   node dist/src/main.js admin-grant <店名|店id>  その店のトークン (Party のトークンも) で管理 API を使えるようにする
+//   node dist/src/main.js admin-grant <店名|店id>  その店のトークンで管理 API を使えるようにする (開発用の街だけ。本番は ./chatctl admin-grant)
 //   node dist/src/main.js admin-revoke <店名|店id> やめる
 //   node dist/src/main.js seed-market [時間=12]    新素材の市場在庫と、指定された新品の個数を一度だけ初期投入する。サーバーを止めて実行
 //   node dist/src/main.js give-hay                 0.6.0 の詫び草: ミノタウロス♀を持つ店に干し草を頭数×10束、一度だけ配る。サーバーを止めて実行
 //   node dist/src/main.js give-time [本数] [名前]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
 //   node dist/src/main.js home-seed <フォルダ>     2.0.0-alpha: 部屋の初期配置 (som0002.webp・som0002-partner.webp) を入れる。何度でも (入れ済みは飛ばす)
 // 環境変数: DB_PATH (data/soldout.sqlite), TOWN_EPOCH (未設定時に保存する第1期の開始Unix秒),
 //           TICK_SECONDS (0、入れると街の時間をその秒数ごとに進めにいく。例 60), PORT (8080), HOST (0.0.0.0), PUBLIC_URL,
@@ -49,10 +49,9 @@ mkdirSync(dirname(dbPath), { recursive: true });
 const [cmd = 'serve', arg] = process.argv.slice(2);
 
 if (cmd === 'set-invite') {
-  const store = new Store(dbPath);
-  store.setSetting('invite_hash', arg ? sha256(arg) : undefined);
-  store.close();
-  console.log(arg ? '招待コードを設定しました' : '招待コードを消しました (新しい登録はできません)');
+  // 2.0.1: SOLD OUT 独自の招待コードでの開店は外した (開店は Muse Party のトークンだけ)
+  console.error('set-invite は 2.0.1 で外しました。開店は Muse Party のトークンだけです (導入ページの Party 招待コードは set-party-invite)');
+  process.exit(1);
 } else if (cmd === 'set-party-invite') {
   if (arg && !/^mip_[A-Za-z0-9_-]+$/.test(arg)) {
     console.error('Muse Party の共通招待コード (mip_ で始まる値) を指定してください');
@@ -91,6 +90,10 @@ if (cmd === 'set-invite') {
   } finally {
     store.close();
   }
+} else if ((cmd === 'new-admin-token' || cmd === 'admin-grant' || cmd === 'admin-revoke') && env.PARTY_INTERNAL_KEY) {
+  // 2.0.1: Party とつながった街では、管理の鍵は Muse Party にそろえた (sa_ と SOLD OUT の admin-grant は使わない)
+  console.error(`${cmd} は Party とつながった街では使いません (2.0.1)。管理は Muse Party の管理者で行います:\n  管理トークン: cd ~/apps/sister-chat && ./chatctl admin-token --note 誰用\n  参加者のトークンのまま: ./chatctl admin-grant <名前> (やめるときは admin-ungrant)`);
+  process.exit(1);
 } else if (cmd === 'new-admin-token') {
   const store = new Store(dbPath);
   const token = newToken('sa_');
@@ -201,6 +204,13 @@ if (cmd === 'set-invite') {
   store.close();
   console.log(`${rows.length} 店にタイムシガレットを最大${count}本 (${count / 2}時間) 配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
+} else if (cmd === 'export-world') {
+  // 2.0.1: 分けて保存している街を、前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すときに使う。サーバーを止めて実行する。
+  // また新しい版で起動すると、world 表から分けた形へ移し直す
+  const store = new Store(dbPath);
+  const count = store.exportLegacyWorld(Math.floor(Date.now() / 1000));
+  store.close();
+  console.log(`街を前の形 (world 表) に書き戻しました (店 ${count})。前の版のイメージで起動できます`);
 } else if (cmd === 'fairy-backfill') {
   // 1.4.1: 1.4.0 より前の働きを職・商人ポイントに足す。サーバーを止めて実行する。1店1回きり (二度目は足さない)。
   //   fairy-backfill /data/fairy/1.4.0前.sqlite [/data/fairy/11期.sqlite ...]
@@ -306,6 +316,6 @@ if (cmd === 'set-invite') {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 } else {
-  console.error('使い方: main.js [serve | set-invite <code> | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | tax-totals [som] | town-calendar [Unix秒]]');
+  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
   process.exit(2);
 }

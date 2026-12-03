@@ -48,14 +48,10 @@ const cigarettes = (db: string): number => {
   return w.shops[0].item[CIG - 1];
 };
 
-test('set-invite: 招待コードを入れ、引数なしで消す', () => {
+test('set-invite: 2.0.1 で外したので断り、何も書かない', () => {
   withDb((db, run) => {
-    assert.equal(run('set-invite', 'abc').status, 0);
-    let store = new Store(db);
-    assert.equal(store.getSetting('invite_hash'), sha256('abc'));
-    store.close();
-    assert.equal(run('set-invite').status, 0);
-    store = new Store(db);
+    assert.notEqual(run('set-invite', 'abc').status, 0);
+    const store = new Store(db);
     assert.equal(store.getSetting('invite_hash'), undefined);
     store.close();
   });

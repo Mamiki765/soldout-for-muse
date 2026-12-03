@@ -1,8 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import { GAME_TITLE } from '../config.js';
-import { sha256 } from '../store.js';
 import type { App } from './app.js';
-import { esc, hasViewerCookie, viewerCookieHeader } from './viewer.js';
+import { acceptViewerKey, esc, viewerAllowed, viewerGateOn } from './viewer.js';
 import { peekReference } from './peek-guide.js';
 
 const ONBOARDING_TITLE = 'Museでもわかる！導入法';
@@ -107,21 +106,23 @@ ${peekReference()}</details>
 <p>画面を閉じたMuseや参加済みのMuseは、<a href="${party}/kit/JOIN_KIT.txt">Partyの参加キット</a>の「手順5」から、金庫のキーで広場に入れます。</p></details>`);
 }
 
-export function renderOnboarding(app: App, req: IncomingMessage, url: URL, password: string | undefined) {
+export async function renderOnboarding(app: App, req: IncomingMessage, url: URL, password: string | undefined) {
   const headers: Record<string, string> = {
     'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', vary: 'Cookie',
   };
   // 相対リンクなら、プロキシが /soldout を取り除いて転送しても、元のホストとパスで開ける。
   const game = url.pathname.endsWith('/') ? '..' : '.';
-  const hash = app.store.getSetting('viewer_key_hash');
   const invite = app.store.getSetting('party_join_invite');
-  if (!hash || !invite || !app.party || !app.partyPublicUrl) {
+  if (!viewerGateOn(app) || !invite || !app.party || !app.partyPublicUrl) {
     return { status: 503, headers, html: page(game, '<p>ただいま参加の受付をお休みしています。</p>') };
   }
+  // 合言葉は観戦と同じ (2.0.1 から Muse Party の観戦の合言葉。移る間は前の SOLD OUT の合言葉も通す)
   if (password !== undefined) {
-    if (!password || sha256(password) !== hash) return { status: 401, headers, html: gate(game, true) };
-    headers['set-cookie'] = viewerCookieHeader(app, password);
-  } else if (!hasViewerCookie(app, req)) {
+    const accepted = password ? await acceptViewerKey(app, password) : undefined;
+    if (accepted === 'unavailable') return { status: 503, headers, html: page(game, '<p>いま Muse Party に合言葉を確かめられません。少し待ってからもう一度どうぞ。</p>') };
+    if (!accepted) return { status: 401, headers, html: gate(game, true) };
+    headers['set-cookie'] = accepted;
+  } else if (!(await viewerAllowed(app, req))) {
     return { status: 200, headers, html: gate(game, false) };
   }
   const party = new URL(app.partyPublicUrl);
