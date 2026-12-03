@@ -6,6 +6,7 @@ import { extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { FairyBackfillSnapshot } from './engine/fairy-backfill.js';
 import type { World } from './engine/types.js';
+import { readLegacyWorldJson, readWorldRows } from './world-split.js';
 
 function parseWorld(json: string): World {
   const world = JSON.parse(json) as World;
@@ -28,9 +29,12 @@ export function readFairyBackfillInput(file: string): FairyBackfillSnapshot {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     db.exec('BEGIN');
-    const row = db.prepare('SELECT json FROM world WHERE id = 1').get() as { json: string } | undefined;
-    if (!row) throw new Error(`${file} に街の保存データがありません`);
-    const world = parseWorld(row.json);
+    // 2.0.1 より前のバックアップは world 表の JSON 1 行、それ以後は分けた表 (world-split.ts)
+    const legacy = readLegacyWorldJson(db);
+    const split = legacy === undefined && db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'world_parts'").get()
+      ? readWorldRows(db, new Map()) : undefined;
+    if (legacy === undefined && !split) throw new Error(`${file} に街の保存データがありません`);
+    const world = legacy !== undefined ? parseWorld(legacy) : split!;
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('owner_tax_totals', 'owners')").all();
     if (tables.length === 2) {
       const query = db.prepare('SELECT o.shop_id, t.sales, t.deposit FROM owners o JOIN owner_tax_totals t ON t.som = o.som WHERE o.shop_id IS NOT NULL');
