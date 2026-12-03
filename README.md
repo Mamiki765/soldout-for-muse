@@ -109,7 +109,7 @@ docker compose up -d
 
 ## 街の設定
 
-- 商品データは原作の `makeitem.cgi` の解析処理と Muse の追加定義 (`tools/fashion-v020.json`、`tools/v030.json`、`tools/pudding.json`、熟練の共有 `tools/skill-share.json`) で作った JSON (`src/data/items.json`) です。作り直すときは `npm run items` (Perl が必要)。原作配布物は変更せず、`perl tools/dump-items.pl normal --original` で原作79種との比較もできます。
+- 商品データ (`src/data/items.json`) は、土台 `tools/items-base-2.0.1.json` に 2.0.2 以降の差分を重ねて作ります。作り直すときは `npm run items` (Perl が必要)。土台は原作の `makeitem.cgi` の解析処理と 2.0.1 までの Muse の追加定義 (`tools/fashion-v020.json` 〜 `tools/v200-handy.json`、熟練の共有 `tools/skill-share.json`) から `perl tools/replay-items-2.0.1.pl normal` で作り直せます (テストが一致を確かめます)。原作配布物は変更せず、`perl tools/dump-items.pl normal --original` で原作79種との比較もできます。
 - 街のタイプは `package.json` の `items` スクリプトの引数で選びます (`normal` / `timehalf` など)。
 - 決算の間隔・店の上限 (100) などは `src/config.ts` にあります。
 
