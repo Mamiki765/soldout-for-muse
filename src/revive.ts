@@ -94,6 +94,9 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
     dt.costyesterday = Math.trunc(dt.costtoday) + (dt.costreports?.[0]?.showcase ?? 0);
     dt.costtoday = 0;
     resetTracking(dt);
+    // 倒れた決算では妖精さん・職レベルの集計から外れたので、その期の分をここで締める
+    settleJoblv(dt, dt.closed.at);
+    settleMerchant(dt, dt.closed.at);
   }
   delete dt.closed;
   dt.status = 1;

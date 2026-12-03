@@ -257,8 +257,9 @@ test('2.0.2 以後に倒れた店は closed_shops の写しから戻せる。倒
   assert.equal(snap.at, fell, '写しの時刻は倒れた決算の時刻 (あとの決算は戻すときに行う)');
   const r = reviveShop(town.store, new TownService(town.store, DEFAULT_CONFIG.oneDayTime), DEFAULT_CONFIG, { ...snap, shop: { ...snap.shop, money: snap.shop.money + 11_000_000 } }, town.now);
   assert.equal(r.periods, 1, '倒れたあとの決算は行う');
+  assert.equal(snap.shop.merchantYen, 3 * MERCHANT_YEN_PER_POINT, '写しには倒れた期の妖精さんの円が残っている');
   const back = town.store.loadWorld(town.now).shops.find((s) => s.id === id)!;
-  assert.equal(back.merchantpt! >= 5000, true);
+  assert.equal(back.merchantpt, 5000 + 3, '倒れた期の妖精さんの分も締めて足す');
   assert.ok(r.paid < 10_000_000, '倒れた決算で引いた維持費を、もう一度は払わない');
 });
 
