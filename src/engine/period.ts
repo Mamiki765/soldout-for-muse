@@ -13,6 +13,7 @@ import { collectPeriodSales } from './prices.js';
 import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
 import { cancelOrdersToPay } from './orders.js';
+import { closePeriodShops } from './shop-history.js';
 
 /** 原作 TurnPeriod */
 export function turnPeriod(g: Game, at: number = g.now): void {
@@ -20,6 +21,8 @@ export function turnPeriod(g: Game, at: number = g.now): void {
   g.world.periodLog = [];
   // 値動きの記録 (0.6.0)。店の今期売上数が前期へ移る前に、街全体の売れ数を数えておく (1行にするのは turnProc で市場在庫を動かしたあと)
   collectPeriodSales(g, at);
+  // 店の決算記録 (2.0.3) に書く店。この決算で倒れた店は並べ直しで街から外れるので、ここで掴んでおく
+  const openAtStart = g.allShops.filter((s) => s.status);
   const shops = g.shops;
 
   if (shops[0]) {
@@ -48,6 +51,7 @@ export function turnPeriod(g: Game, at: number = g.now): void {
 
   g.sortShops();
   updateResetAfter(g);
+  closePeriodShops(g, at, openAtStart);
   g.periodMode = false;
 }
 

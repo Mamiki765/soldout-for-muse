@@ -9,6 +9,7 @@ import { BASE_ITEMS, CATALOG, EVENTS, MAX_ITEM, type ItemDef } from '../data/cat
 import type { GameConfig } from '../config.js';
 import type { BuyOrder, LogEntry, Shop, World } from './types.js';
 import type { Rng } from './rng.js';
+import type { ShopPeriodRow } from './shop-history.js';
 import type { PeriodPriceRow } from './prices.js';
 import { addMerchantYen, merchantTime } from './merchant.js';
 
@@ -69,6 +70,8 @@ export class Game {
   readonly newTaxes = new Map<number, { sales: bigint; deposit: bigint }>();
   /** このリクエストの決算で記録した値動き (1期1行)。保存側が market_history に書く (engine/prices.ts) */
   readonly newPriceRows: PeriodPriceRow[] = [];
+  /** このリクエストの決算で記録した店ごとの締め (1期1店1行、2.0.3)。保存側が shop_history に書く (engine/shop-history.ts) */
+  readonly newShopRows: ShopPeriodRow[] = [];
   /** 決算で数えた今期の売れ数。同じ区間の市場在庫の増減のあとで1行にする (engine/prices.ts) */
   pendingPrices: { at: number; sold: Map<number, number> } | undefined;
   /** 街の保存と同じトランザクションで書くもの (街の地図の引っ越し・色など。1.2.0) */
