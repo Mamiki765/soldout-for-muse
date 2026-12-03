@@ -4180,6 +4180,68 @@
                      "proba" : 1000
                   }
                ]
+            },
+            {
+               "action" : "書く",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 30,
+               "exptime" : 9720,
+               "func" : null,
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 1,
+                     "fraction" : 120,
+                     "item_no" : 156,
+                     "proba" : 1000
+                  }
+               ],
+               "info" : "装飾細工の極意を作ります",
+               "jobs" : [
+                  {
+                     "job" : "book",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "装飾細工の極意を執筆する",
+               "needexp" : null,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 13,
+               "okmsg" : "装飾細工の極意を作りました",
+               "params" : [
+                  null,
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "冊",
+               "time" : 21600,
+               "use" : [
+                  {
+                     "count" : 2,
+                     "item_no" : 10,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 66,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 5,
+                     "item_no" : 102,
+                     "proba" : 1000
+                  }
+               ]
             }
          ],
          "wslimit" : 5
@@ -14066,6 +14128,249 @@
                      "proba" : 1000
                   }
                ]
+            },
+            {
+               "action" : "作りまくる",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 10,
+               "exptime" : 3600,
+               "func" : "lostbooktool",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 13,
+                     "item_no" : 153,
+                     "proba" : 900
+                  }
+               ],
+               "info" : "硝子細工の燭台を作成します",
+               "jobs" : [
+                  {
+                     "job" : "tool",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "硝子細工の燭台を作成する",
+               "needexp" : 400,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 10,
+               "okmsg" : "硝子細工の燭台を作りました",
+               "params" : [
+                  "50",
+                  "156",
+                  "30",
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 5400,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 18,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 19,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 156,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 150,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 2,
+                     "item_no" : 5,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 8,
+                     "proba" : 1000
+                  }
+               ]
+            },
+            {
+               "action" : "作りまくる",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 10,
+               "exptime" : 7200,
+               "func" : "lostbooktool",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 13,
+                     "item_no" : 154,
+                     "proba" : 800
+                  }
+               ],
+               "info" : "宝石と硝子の髪飾りを作成します",
+               "jobs" : [
+                  {
+                     "job" : "tool",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "宝石と硝子の髪飾りを作成する",
+               "needexp" : 500,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 11,
+               "okmsg" : "宝石と硝子の髪飾りを作りました",
+               "params" : [
+                  "50",
+                  "156",
+                  "30",
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 10800,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 18,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 19,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 156,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 6,
+                     "item_no" : 102,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 6,
+                     "item_no" : 150,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 3,
+                     "item_no" : 98,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 2,
+                     "item_no" : 8,
+                     "proba" : 1000
+                  }
+               ]
+            },
+            {
+               "action" : "作りまくる",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 10,
+               "exptime" : 10800,
+               "func" : "lostbooktool",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 6,
+                     "item_no" : 155,
+                     "proba" : 700
+                  }
+               ],
+               "info" : "星硝子のティアラを作成します",
+               "jobs" : [
+                  {
+                     "job" : "tool",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "星硝子のティアラを作成する",
+               "needexp" : 600,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 12,
+               "okmsg" : "星硝子のティアラを作りました",
+               "params" : [
+                  "50",
+                  "156",
+                  "30",
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 16200,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 18,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 19,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 156,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 102,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 150,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 2,
+                     "item_no" : 7,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 6,
+                     "item_no" : 98,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 4,
+                     "item_no" : 8,
+                     "proba" : 1000
+                  }
+               ]
             }
          ],
          "wslimit" : 2
@@ -17518,6 +17823,122 @@
          "type" : 1,
          "uses" : [],
          "wslimit" : 100
+      },
+      {
+         "code" : "glass-candlestand",
+         "cost" : 250,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "硝子板を組み上げた燭台。灯りが硝子に映って揺れる",
+         "limit" : 60,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "硝子細工の燭台",
+         "no" : 153,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 43200,
+         "price" : 6000,
+         "pricebase" : 20,
+         "pricehalf" : 30,
+         "scale" : "個",
+         "sort" : 0,
+         "type" : 8,
+         "uses" : [],
+         "wslimit" : 0
+      },
+      {
+         "code" : "gem-glass-hairpin",
+         "cost" : 600,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "研磨宝石と硝子を編み込んだ髪飾り。光できらめく",
+         "limit" : 40,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "宝石と硝子の髪飾り",
+         "no" : 154,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 86400,
+         "price" : 15000,
+         "pricebase" : 20,
+         "pricehalf" : 30,
+         "scale" : "個",
+         "sort" : 0,
+         "type" : 8,
+         "uses" : [],
+         "wslimit" : 0
+      },
+      {
+         "code" : "star-glass-tiara",
+         "cost" : 2700,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "研磨宝石と硝子で星空を写したティアラ",
+         "limit" : 20,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "星硝子のティアラ",
+         "no" : 155,
+         "param" : null,
+         "plus" : 0,
+         "point" : 1000,
+         "popular" : 259200,
+         "price" : 68000,
+         "pricebase" : 20,
+         "pricehalf" : 30,
+         "scale" : "個",
+         "sort" : 0,
+         "type" : 8,
+         "uses" : [],
+         "wslimit" : 0
+      },
+      {
+         "code" : "book-deco-secrets",
+         "cost" : 1000,
+         "flag" : "",
+         "func" : null,
+         "funcbuy" : null,
+         "funcsale" : null,
+         "functurn" : null,
+         "info" : "上位の装飾品を作るとき傍らに置く、細工の極意をまとめた本。持っていると装飾細工入門で燭台・髪飾り・ティアラを作れる",
+         "limit" : 5,
+         "local_func" : null,
+         "local_funcbuy" : null,
+         "local_funcsale" : null,
+         "local_functurn" : null,
+         "name" : "装飾細工の極意",
+         "no" : 156,
+         "param" : null,
+         "plus" : 27648000,
+         "point" : 1000,
+         "popular" : 259200,
+         "price" : 80000,
+         "pricebase" : 0,
+         "pricehalf" : 0,
+         "scale" : "冊",
+         "sort" : 0,
+         "type" : 2,
+         "uses" : [],
+         "wslimit" : 0.2
       }
    ],
    "source" : "original/soldout/inc/inc-item-data.cgi",
