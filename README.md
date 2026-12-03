@@ -68,6 +68,13 @@ docker compose up -d                             # この起動時刻から7日�
 - 動いているサーバーは街の状態をメモリに持っていて後で上書きするので、`seed-market`・`give-hay` は必ず止めてから実行してください。
 - 元に戻すときは、コードと一緒にバックアップした DB も戻します (新しい版で起動すると保存データが新しい品数に広がるため)。
 
+### 閉じた店を戻す・決算前の写し (2.0.2)
+
+- 閉じた店 (倒産・不在閉店・店じまい) は消さずに `closed_shops` 表に写しを残します。同じ店主が次に開く店には、妖精さん (商人レベル) と職のレベルを引き継ぎます。
+- 決算を計算する直前の街を `data/snapshots/period-<決算の時刻>.sqlite` に写し、新しい10回分を残します (20MB の DB で 30ms ほど)。
+- 運営の救済で閉じた店を戻すときは、止めてから `docker compose run --rm soldout revive-shop <写しの .sqlite か archive> <店id> [som]` で見込みを見て、よければ `--go` を付けて実行します。写しの時刻から過ぎた決算は、その店だけ行います (売上は入れず、維持費は倉庫・棚のまま置いた額)。店主がもう別の店を開いていると戻せません。
+- お詫びに1店だけタイムシガレットを配るときは `give-time-shop <店id> <本数> <名前>` (同じ名前では1回きり)。
+
 ### 1.4.0 より前の働きを職・商人ポイントに足す (1.4.1)
 
 1.4.0 で始まった職ポイント・商人ポイントに、それより前の熟練と商いの記録から数えた分を足します。1.4.0 で貯まった分は消さずに足すので、更新後しばらく経ってからでも使えます。1店1回きりです。
@@ -109,7 +116,7 @@ docker compose up -d
 
 ## 街の設定
 
-- 商品データは原作の `makeitem.cgi` の解析処理と Muse の追加定義 (`tools/fashion-v020.json`、`tools/v030.json`、`tools/pudding.json`、熟練の共有 `tools/skill-share.json`) で作った JSON (`src/data/items.json`) です。作り直すときは `npm run items` (Perl が必要)。原作配布物は変更せず、`perl tools/dump-items.pl normal --original` で原作79種との比較もできます。
+- 商品データ (`src/data/items.json`) は、土台 `tools/items-base-2.0.1.json` に 2.0.2 以降の差分を重ねて作ります。作り直すときは `npm run items` (Perl が必要)。土台は原作の `makeitem.cgi` の解析処理と 2.0.1 までの Muse の追加定義 (`tools/fashion-v020.json` 〜 `tools/v200-handy.json`、熟練の共有 `tools/skill-share.json`) から `perl tools/replay-items-2.0.1.pl normal` で作り直せます (テストが一致を確かめます)。原作配布物は変更せず、`perl tools/dump-items.pl normal --original` で原作79種との比較もできます。
 - 街のタイプは `package.json` の `items` スクリプトの引数で選びます (`normal` / `timehalf` など)。
 - 決算の間隔・店の上限 (100) などは `src/config.ts` にあります。
 

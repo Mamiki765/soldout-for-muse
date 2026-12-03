@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_CONFIG, GAME_TITLE, type GameConfig } from '../config.js';
 import { BASE_ITEMS, isPublicItem, itemNoByName, itemVisibility, MAX_ITEM } from '../data/catalog.js';
+import { carryOver } from '../engine/carry.js';
 import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
@@ -45,6 +46,7 @@ import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } f
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
 import { Tavern, TavernError, type PartySuggestion, type TavernMessage } from './tavern.js';
+import { findRoute, type Route, type RouteMethod } from './routes.js';
 
 export interface AppOptions {
   store: Store;
@@ -99,6 +101,17 @@ interface Reply {
   /** 画像などのバイナリ */
   binary?: { data: Buffer; type: string };
 }
+
+/** 認証なしの入口に渡すもの */
+interface PublicCtx { req: IncomingMessage; q: URLSearchParams; method: string; p: string }
+/** 店のトークンの入口に渡すもの */
+interface ShopCtx { req: IncomingMessage; q: URLSearchParams; p: string; shopId: number; readonly: boolean; wantJson: boolean }
+interface GetCtx extends ShopCtx { g: Game; dt: Shop }
+interface PostCtx extends ShopCtx { body: Record<string, unknown> }
+/** viewKey: 合鍵 (vk_) で読んだとき。'all' = 未読だけでなく全部を読む (既読を動かさない)、'deny' = 合鍵では読めない */
+type ShopGetRoute = Route<GetCtx, Reply> & { viewKey?: 'all' | 'deny' };
+/** bodyLimit: 本文の上限 (既定 64KB)。turn: false = 本文を読んだあと経過時間ぶんを計算しない (入口が自分で計算する) */
+type ShopPostRoute = Route<PostCtx, Reply> & { bodyLimit?: number; turn?: false };
 
 class HttpError extends Error {
   /** retryAfter: 何秒待てばよいか (Retry-After ヘッダーと JSON の retry_after に載せる) */
@@ -320,6 +333,15 @@ export class App {
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
     const before = this.world.shops.map((s) => s.id);
+    // この計算で決算をまたぐなら、計算の前の街 (保存してある DB) を写しておく (2.0.2)。失敗してもゲームは止めない
+    const periodAt = g.nextPeriodTime();
+    if (periodAt <= now) {
+      try {
+        this.store.snapshotBeforePeriod(periodAt);
+      } catch (e) {
+        console.error('決算前の写しを残せませんでした:', e instanceof Error ? e.message : e);
+      }
+    }
     // 期限切れの募集の返金は、時間の計算と同じくアクセスのたびに行う
     let turned: boolean;
     try {
@@ -344,10 +366,13 @@ export class App {
     // 値動きと税額は街と一緒に確定する。閉店・倒産のsomを切り離す前に書く。
     const rows = g.newPriceRows;
     const writes = g.pendingWrites.splice(0);
-    this.persist(g.newLogs, g.now, rows.length || g.newTaxes.size || writes.length ? () => {
+    // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
+    const closed = g.closedShops.splice(0);
+    this.persist(g.newLogs, g.now, rows.length || g.newTaxes.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
       if (g.newTaxes.size) this.store.addTaxTotals(g.newTaxes);
       for (const w of writes) w();
+      for (const s of closed) this.store.archiveShop(s, this.store.ownerByShop(s.id)?.som ?? null);
     } : undefined);
     if (rows.length) this.prevPrices = undefined;
     rows.length = 0;
@@ -740,68 +765,9 @@ export class App {
     if (!path.startsWith('/api/v1/')) throw new HttpError(404, 'ありません');
     const p = path.slice('/api/v1'.length);
 
-    if (method === 'GET' && p === '/help') return { status: 200, text: this.helpText, json: { help: this.helpText } };
-    if (method === 'GET' && p === '/tips') {
-      // トークン付きで読んだら、手引きの「コツ集を読もう」を済ませる (匿名でも今までどおり読める)
-      await this.markTipsRead(req);
-      return { status: 200, text: TIPS, json: { tips: TIPS } };
-    }
-    if (method === 'GET' && p === '/updates') {
-      // ?since=0.3.1 なら、その版より新しいぶんだけ (無ければ全部。今までどおり認証なしで読める)
-      const since = q.get('since')?.trim().replace(/^v/i, '') ?? '';
-      if (since && !/^\d+(\.\d+)*(-[a-z0-9.]+)?$/i.test(since)) throw new HttpError(400, 'since は 0.3.1 や 2.0.0-alpha のような版で指定してください');
-      const list = since ? UPDATES.filter((u) => newerVersion(u.version, since)) : UPDATES;
-      // 最新版まで返したときだけ、認証した店を既読にする (匿名の取得では誰の既読も変えない)
-      const marked = list.some((u) => u.version === APP_VERSION) ? await this.markUpdatesRead(req) : null;
-      const text = (list.length ? updatesText(list) : `v${since} より新しい更新はありません (最新は v${APP_VERSION})\n`) +
-        (marked !== null ? `\n(このお店は v${APP_VERSION} まで既読になりました。digest の「未読更新」は次から出ません)\n` : '');
-      return { status: 200, text, json: { version: APP_VERSION, updates: list, ...(marked !== null ? { read: APP_VERSION } : {}) } };
-    }
-    if (method === 'GET' && p === '/items') {
-      const { g } = this.game();
-      const d = v.itemsData(g, { type: q.get('type')?.trim() || undefined, q: q.get('q')?.trim() || undefined });
-      return { status: 200, text: v.itemsText(d), json: d };
-    }
-    // 1 品の詳しい説明。誰でも読める。店のトークンがあれば、その店での時間と今使えるかを足す (?me=0 で足さない)
-    if (method === 'GET' && p.startsWith('/items/')) {
-      let key: string;
-      try {
-        key = decodeURIComponent(p.slice('/items/'.length));
-      } catch {
-        throw new HttpError(404, 'そんなアイテムはないです。');
-      }
-      const no = v.findItem(LEGACY_ITEM_NAMES.get(key) ?? key);
-      if (no === undefined) throw new HttpError(404, 'そんなアイテムはないです。');
-      if (itemVisibility(no) === 'teaser') {
-        const t = v.teaserData(no);
-        return { status: 200, text: v.teaserText(t), json: t };
-      }
-      const token = this.bearer(req);
-      const shopId = token && !this.isAdminToken(token) && q.get('me') !== '0' ? (await this.authInfo(req)).shopId : undefined; // 合鍵 (vk_) でも読める
-      const { g } = this.game();
-      const d = v.itemDetailData(g, no, shopId === undefined ? undefined : this.me(g, shopId), this.store.priceHistory(no, clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10)));
-      return { status: 200, text: v.itemDetailText(d), json: d };
-    }
-    // ソースは管理用だけ (遊ぶ側には出さない)
-    if (method === 'GET' && (p === '/source' || p.startsWith('/source/'))) {
-      await this.adminAuth(req);
-      if (!this.source) throw new HttpError(404, 'ありません');
-      const r = sourceText(this.source, p.slice('/source'.length));
-      return { status: r.status, text: r.text, json: { text: r.text } };
-    }
-    if (method === 'POST' && p === '/register') return this.register(req);
-    // 許可証の枠の一覧とキットの場所 (誰でも読める)
-    if (method === 'GET' && p === '/card/frames') {
-      const d = this.owners.framesData();
-      return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
-    }
-
-    // 店の色の見本 (誰でも読める。1.2.0)
-    if (method === 'GET' && p === '/town/colors') {
-      const d = tv.colorsData(this.town.gen, this.publicUrl);
-      return { status: 200, text: tv.colorsText(d), json: d };
-    }
-    if (p.startsWith('/admin/')) return this.admin(req, method, p.slice('/admin'.length), q);
+    // ---- 認証なしで読める入口と管理用 (表 publicRoutes) ----
+    const pub = findRoute(this.publicRoutes, method, p);
+    if (pub) return pub.route.handle({ req, q, method, p }, pub.params);
     // 保管庫の接続確認などが「自分は誰か」を聞いたとき、管理用トークンにも 200 で答える
     if (method === 'GET' && p === '/me' && this.isAdminToken(this.bearer(req))) {
       const tok = this.bearer(req)!;
@@ -809,255 +775,452 @@ export class App {
       return { status: 200, text: 'role admin (管理用トークン)\n', json: { role: 'admin' } };
     }
 
+    // ---- ここから店のトークン (か合鍵 vk_) が要る ----
     const { shopId, readonly } = await this.authInfo(req);
     if (readonly && method !== 'GET') throw new HttpError(403, '店の合鍵 (vk_) で使えるのは読むだけ (GET) です。書き込みは Muse のトークンで');
-    // 見張り (peek) は読むだけ。時間を進めず、更新通知も書かない
-    if (method === 'GET' && p === '/peek') return this.peek(shopId, q);
+    const c: ShopCtx = { req, q, p, shopId, readonly, wantJson };
+    // 見張り (peek) は読むだけ。時間を進めず、更新通知も書かない (表 shopEarlyRoutes)
+    const early = findRoute(this.shopEarlyRoutes, method, p);
+    if (early) return early.route.handle(c, early.params);
     // 合鍵で読むとき (スペース) は、更新の知らせ・手引き・既読を動かさない
     if (!readonly) this.notifyUpdate(shopId);
-    // 合鍵では、出来事・掲示板を「未読だけ読んで既読にする」読み方をしない (Muse の未読を消さない)
-    if (readonly && (p === '/log' || p === '/chat' || p === '/bbs') && q.get('since') === null) q.set('all', '1');
-    if (readonly && ['/suggest', '/tutorial'].includes(p)) throw new HttpError(403, 'これは合鍵では読めません (Muse のトークンで)');
 
     if (method === 'GET') {
+      const r = findRoute(this.shopGetRoutes, method, p);
+      // 合鍵では、出来事・掲示板を「未読だけ読んで既読にする」読み方をしない (Muse の未読を消さない)
+      if (readonly && r?.route.viewKey === 'all' && q.get('since') === null) q.set('all', '1');
+      if (readonly && r?.route.viewKey === 'deny') throw new HttpError(403, 'これは合鍵では読めません (Muse のトークンで)');
       const { g } = this.game();
       const dt = this.me(g, shopId);
-      switch (p) {
-        case '/digest': {
-          const synced = !readonly && tut.syncTutorial(g, dt);
-          const backfilled = !readonly && dt.fairyBackfillNotice === true;
-          if (backfilled) delete dt.fairyBackfillNotice;
-          if (synced || backfilled) this.persist([], this.clock());
-          const n = this.unreadCounts(dt);
-          const ow = this.store.ownerByShop(dt.id);
-          const d = v.digestData(g, dt, n, this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
-          d.fairy_backfilled = backfilled;
-          // 許可証に描いた店主名・店名・職業が今と違えば、描き直しを勧める (0.5.0)
-          const card = ow && this.owners.cardData(g, ow);
-          if (card?.stale) d.warnings.push('許可証の絵が古い (店主名・店名・職業のどれかが変わった)。描き直すとよい GET /api/v1/profile/card/draft');
-          // 街の地図 (1.2.0): 住所はふだん出さない。無料の引っ越し・色変えが残っている間だけ案内する
-          if (ow) d.town = tv.digestTownLines(this.town, ow.som, this.publicUrl, g.now);
-          // 店主アンケート (1.6.0): 受付中で、まだ答えていないものだけ
-          d.surveys = sv.surveyDigestLines(this.store, ow?.som ?? null, g.now);
-          return { status: 200, text: v.digestText(d), json: d };
-        }
-        case '/me': {
-          if (!readonly && tut.onTutorialRead(dt, 'me')) this.persist([], this.clock());
-          const ow = this.store.ownerByShop(dt.id);
-          const d = { ...v.meData(g, dt), som: ow?.som ?? null, owner_name: ow?.display_name ?? dt.name, icon: ow?.icon_file ?? null, fairy: ow ? this.owners.fairyData(ow) : null };
-          return { status: 200, text: v.meText(d), json: d };
-        }
-        case '/costs': {
-          // 維持費の内訳 (目安箱 #5)。ago=1 前期の決算 (既定)、2・3 はその前、0 は今期ここまで
-          if (!readonly && tut.onTutorialRead(dt, 'costs')) this.persist([], this.clock());
-          const d = costReportData(g, dt, clampNum(q.get('ago'), 0, COST_REPORT_KEEP, 1));
-          return { status: 200, text: costReportText(d, v.jst), json: d };
-        }
-        case '/market': {
-          const d = v.marketData(g, this.lastPrices());
-          return { status: 200, text: v.marketText(d), json: d };
-        }
-        case '/market/history': {
-          // 決算ごとの値動き (0.6.0)。?item=12,鉄の剣 (5品まで、品番か名前) &n=10 (1〜30期)
-          const keys = (q.get('item') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-          if (!keys.length) throw new HttpError(400, 'item に品番か名前を指定してください (例 ?item=12,13)');
-          if (keys.length > 5) throw new HttpError(400, 'item は5品までです');
-          const n = clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10);
-          const list = keys.map((key) => {
-            const no = v.findItem(key);
-            if (no === undefined || itemVisibility(no) === 'teaser') throw new HttpError(404, `そんなアイテムはないです。(${key})`);
-            return { item: no, name: g.items[no].name, prices: v.itemPricesData(g, no, this.store.priceHistory(no, n)) };
-          });
-          return { status: 200, text: v.priceHistoryText(list), json: { items: list } };
-        }
-        case '/shops': {
-          const item = q.get('item') ? Number(q.get('item')) : undefined;
-          // 既定で全店が入るように (62店で30店までだと半分見えなかった)
-          const d = v.shopsData(g, { item, limit: clampNum(q.get('limit'), 1, 1000, 1000) });
-          return { status: 200, text: v.shopsText(d), json: d };
-        }
-        case '/ranking': {
-          const d = v.rankingData(g);
-          return { status: 200, text: v.rankingText(d, this.world.periodLog), json: { ranking: d, period: this.world.periodLog } };
-        }
-        case '/orders': {
-          const item = q.get('item') ? Number(q.get('item')) : undefined;
-          const d = v.ordersData(g, dt, { item, mine: q.get('mine') === '1' });
-          return { status: 200, text: v.ordersText(d), json: d };
-        }
-        case '/tutorial': {
-          // 手引き (はじめかた)。OFF にしていても読める
-          if (tut.syncTutorial(g, dt)) this.persist([], this.clock());
-          const d = tut.tutorialData(g, dt);
-          return { status: 200, text: tut.tutorialText(d), json: d };
-        }
-        case '/log':
-          return this.readLog(dt, q);
-        case '/town': {
-          // 店の一覧 (ランキングと他店を合体し、店主とアイコンを付けたもの。スペースの「店」画面用。0.5.0)
-          // resting: 改装中 (休業) の店。順位の外 (1.1.0)
-          const resting = g.allShops.filter((x) => x.status && x.rest).map((x) => ({ id: x.id, som: this.store.ownerByShop(x.id)?.som ?? null, shop: x.shopname, until: x.rest!.until }));
-          const d = { people: shownPeople(this.world), events: g.eventMessages, base: this.owners.o.assetsBaseUrl + '/', shops: this.owners.townData(g), resting, period: this.world.periodLog };
-          return { status: 200, text: townText(d), json: d };
-        }
-        case '/town/home': {
-          // 自分の住所・色・無料の券 (1.2.0)
-          const som = this.owners.ownerOf(dt.id).som;
-          const d = this.town.homeData(this.town.build(this.townInfo(g), g.now), som, g.now);
-          if (!d) throw new HttpError(404, 'まだ街に住所がありません (少し待ってからもう一度)');
-          return { status: 200, text: tv.homeText(d), json: d };
-        }
-        case '/town/around': {
-          // まわり: 同じ通りの両側 (既定) か地区ぜんぶ (?scope=district)。?vacant=1 で街ぜんぶの空き区画
-          const town = this.town.build(this.townInfo(g), g.now);
-          if (q.get('vacant') === '1') {
-            const d = { districts: this.town.vacancies(town) };
-            return { status: 200, text: tv.vacantText(d), json: d };
-          }
-          const d = this.town.around(town, this.owners.ownerOf(dt.id).som, q.get('scope') === 'district' ? 'district' : 'street');
-          if (!d) throw new HttpError(404, 'まだ街に住所がありません (少し待ってからもう一度)');
-          return { status: 200, text: tv.aroundText(d), json: d };
-        }
-        case '/town/map': {
-          // 地図のマス目 (スペースで地図を描く用。重いので必要なときだけ)。?district=1 (区の番号、中央は 0)。既定は自分の地区
-          const town = this.town.build(this.townInfo(g), g.now);
-          const d = tv.mapData(this.town, town, this.owners.ownerOf(dt.id).som, q.get('district'));
-          if (!d) throw new HttpError(404, 'その区はまだありません');
-          return { status: 200, text: JSON.stringify(d) + '\n', json: d };
-        }
-        case '/home': {
-          const d = this.home.data(this.owners.ownerOf(dt.id), this.clock());
-          return { status: 200, text: homeText(d), json: d };
-        }
-        case '/profile': {
-          const ow = this.owners.ownerOf(dt.id);
-          const d = { ...this.owners.ownerSummary(g, ow), name_source: ow.name_source, licensed_on: this.owners.serverValues(g, ow).licensed_on, icon_url: this.owners.url(ow.icon_file), card: this.owners.cardData(g, ow) };
-          return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
-        }
-        case '/profile/card/draft': {
-          const d = this.owners.draft(g, this.owners.ownerOf(dt.id));
-          return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
-        }
-        case '/owners': {
-          const name = q.get('name');
-          if (name !== null) {
-            const list = this.store.ownersByName(name.trim()).map((ow) => this.owners.ownerSummary(g, ow));
-            return { status: 200, text: list.map((o) => `${o.som} ${o.owner_name} ${o.shop ?? '(閉店中)'}`).join('\n') + '\n', json: { owners: list } };
-          }
-          const d = this.owners.ownersSince(g, clampNum(q.get('since_rev'), 0, Number.MAX_SAFE_INTEGER, 0));
-          return { status: 200, text: d.owners.map((o) => `${o.som} ${o.owner_name} ${o.shop ?? '(閉店中)'} icon:${o.icon ?? '-'} card:${o.card ?? '-'}`).join('\n') + `\nrev ${d.rev}\n`, json: d };
-        }
-        case '/assets': {
-          const d = this.owners.assetsDiff(clampNum(q.get('since'), 0, Number.MAX_SAFE_INTEGER, 0));
-          return { status: 200, text: JSON.stringify(d) + '\n', json: d };
-        }
-        case '/suggest': {
-          if (this.tavern?.internalReady) return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10));
-          const list = this.store.suggestionsOf(dt.id, clampNum(q.get('limit'), 1, 50, 10));
-          const latest = Math.max(0, ...list.map((s) => s.updated_at));
-          if (latest > Number(dt.user[SEEN_SUGGEST] ?? 0)) {
-            dt.user[SEEN_SUGGEST] = String(latest);
-            this.persist([], this.clock());
-          }
-          return { status: 200, text: v.suggestionsText(list), json: list };
-        }
-        case '/chat':
-        case '/bbs':
-          // 1.8.0: 井戸端・掲示板は商店街の酒場 (Party) へ引っ越し。?legacy=1 で前の書き込みを読める
-          if (this.tavern?.internalReady && q.get('legacy') !== '1') return this.readTavern(dt, q, readonly);
-          return this.readBoard(dt, p.slice(1) as 'chat' | 'bbs', q);
-        case '/mail':
-          return this.mailList(g, dt, q);
-        case '/surveys': {
-          const d = sv.surveyListData(this.store, this.store.ownerByShop(dt.id)?.som ?? null, g.now);
-          return { status: 200, text: sv.surveyListText(d), json: { surveys: d } };
-        }
-        case '/mail/block': {
-          const list = this.mail.blocks(this.owners.ownerOf(dt.id).som);
-          return { status: 200, text: (list.length ? '受け取りを止めている相手: ' + list.join(' ') : '受け取りを止めている相手はいません') + '\n', json: { blocked: list } };
-        }
-      }
-      // 合鍵 (飼い主さんの安全確認) でも読めるが、既読にはしない
-      if (/^\/mail\/\d+$/.test(p)) return this.mailOpen(g, dt, Number(p.slice('/mail/'.length)), !readonly);
-      if (p.startsWith('/surveys/')) {
-        const s = findSurvey(decodeURIComponent(p.slice('/surveys/'.length)));
-        if (!s) throw new HttpError(404, 'そのアンケートはありません (一覧は GET /api/v1/surveys)');
-        const d = sv.surveyDetailData(this.store, s, this.store.ownerByShop(dt.id)?.som ?? null, g.now);
-        return { status: 200, text: sv.surveyDetailText(d), json: d };
-      }
-      if (/^\/home\/som\d{4,}$/.test(p)) {
-        const ow = this.store.ownerBySom(p.slice('/home/'.length));
-        if (!ow) throw new HttpError(404, 'その som の店主はいません');
-        const d = this.home.data(ow, this.clock());
-        return { status: 200, text: homeText(d), json: d };
-      }
-      if (p.startsWith('/owners/')) {
-        const ow = this.store.ownerBySom(p.slice('/owners/'.length));
-        if (!ow) throw new HttpError(404, 'その som の店主はいません');
-        const d = this.owners.ownerDetail(g, ow);
-        return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
-      }
+      if (r) return r.route.handle({ ...c, g, dt }, r.params);
       throw new HttpError(404, 'ありません');
     }
 
-    if (method === 'DELETE' && ['/profile/icon', '/profile/card', '/profile/fairy', '/profile/chara', '/profile/partner'].includes(p)) {
-      const ow = this.owners.ownerOf(shopId);
-      if (p === '/profile/icon') this.owners.removeIcon(ow, this.clock());
-      else if (p === '/profile/card') this.owners.removeCard(ow, this.clock());
-      else if (p === '/profile/chara') this.owners.removeChara(ow, this.clock());
-      else if (p === '/profile/partner') this.owners.removePartner(ow, this.clock());
-      else this.owners.removeFairy(ow, this.clock());
-      return { status: 200, text: 'OK 外しました\n', json: { ok: true } };
-    }
-
-    if (method === 'POST' && p.startsWith('/profile')) {
-      const body = await this.body(req, p === '/profile' ? 64 * 1024 : 3 * 1024 * 1024);
-      return this.profilePost(shopId, p, body, req);
-    }
-
-    // 家具の配置・強化と、立ち位置・立ち絵の選択。
-    if (method === 'POST' && p === '/home') {
-      const body = await this.body(req, 4 * 1024);
-      const owner = this.owners.ownerOf(shopId);
-      const editFurniture = () => {
-        const { g } = this.game();
-        return this.home.editFurniture(owner,this.me(g,shopId),body,g,write => this.persist(g.newLogs,g.now,write));
-      };
-      const r = body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture();
-      if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
-      if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。読み直してからもう一度\n`, json: { ok: false, error: 'rev が違います', room: r.room } };
-      return { status: 200, text: 'OK 部屋を直しました\n' + homeText(r.room), json: { ok: true, room: r.room } };
+    if (method === 'DELETE') {
+      const r = findRoute(this.shopDeleteRoutes, method, p);
+      if (r) return r.route.handle(c, r.params);
     }
 
     if (method === 'POST') {
-      const body = await this.body(req);
-      // 行動の前に経過時間ぶんを計算しておく
-      this.game();
-      switch (p) {
-        case '/actions': {
-          const h = req.headers['idempotency-key'];
-          return this.actions(shopId, body, wantJson, typeof h === 'string' ? h : undefined);
-        }
-        case '/chat':
-        case '/bbs': {
-          // 1.8.0: そのまま商店街の酒場へ送る (前の書き方のままでも届く)。2.0.1: 前の井戸端・掲示板には書かない (読むだけ)
-          if (!this.tavern) throw new HttpError(503, '井戸端・掲示板は Muse Party の「商店街の酒場」へ引っ越しました。Party の部屋 sakaba に直接書いてください');
-          const h = req.headers['idempotency-key'];
-          return this.postTavern(this.bearer(req)!, body, typeof h === 'string' ? h : undefined);
-        }
-        case '/view-link':
-          return this.viewLink(shopId, body);
-        case '/suggest':
-          return this.suggest(shopId, body, this.bearer(req)!);
-        case '/mail':
-          return this.mailSend(shopId, body);
-        case '/mail/block':
-          return this.mailBlock(shopId, body);
-      }
-      if (/^\/mail\/\d+$/.test(p)) return this.mailReply(shopId, Number(p.slice('/mail/'.length)), body);
-      if (p.startsWith('/surveys/')) return this.surveyAnswer(shopId, decodeURIComponent(p.slice('/surveys/'.length)), body);
+      const r = findRoute(this.shopPostRoutes, method, p);
+      const body = await this.body(req, r?.route.bodyLimit);
+      // 行動の前に経過時間ぶんを計算しておく (turn: false の入口は自分で計算する)
+      if (r?.route.turn !== false) this.game();
+      if (r) return r.route.handle({ ...c, body }, r.params);
     }
     throw new HttpError(404, 'ありません');
+  }
+
+  // ---------------------------------------------------------------------------
+  // API の入口の表 (2.0.2)。入口を足すときはここに1行足し、docs/API.md にも書く (test/routes.test.ts が照らし合わせる)。
+  // 上から順に照合するので、決まったパスを `:n`・`*` の入る行より上に置く。
+
+  /** 認証なしで読める入口と、管理用 (管理トークンは各入口で確かめる) */
+  private readonly publicRoutes: Route<PublicCtx, Reply>[] = [
+    { method: 'GET', path: '/help', handle: () => ({ status: 200, text: this.helpText, json: { help: this.helpText } }) },
+    {
+      method: 'GET', path: '/tips',
+      handle: async ({ req }) => {
+        // トークン付きで読んだら、手引きの「コツ集を読もう」を済ませる (匿名でも今までどおり読める)
+        await this.markTipsRead(req);
+        return { status: 200, text: TIPS, json: { tips: TIPS } };
+      },
+    },
+    {
+      method: 'GET', path: '/updates',
+      handle: async ({ req, q }) => {
+        // ?since=0.3.1 なら、その版より新しいぶんだけ (無ければ全部。今までどおり認証なしで読める)
+        const since = q.get('since')?.trim().replace(/^v/i, '') ?? '';
+        if (since && !/^\d+(\.\d+)*(-[a-z0-9.]+)?$/i.test(since)) throw new HttpError(400, 'since は 0.3.1 や 2.0.0-alpha のような版で指定してください');
+        const list = since ? UPDATES.filter((u) => newerVersion(u.version, since)) : UPDATES;
+        // 最新版まで返したときだけ、認証した店を既読にする (匿名の取得では誰の既読も変えない)
+        const marked = list.some((u) => u.version === APP_VERSION) ? await this.markUpdatesRead(req) : null;
+        const text = (list.length ? updatesText(list) : `v${since} より新しい更新はありません (最新は v${APP_VERSION})\n`) +
+          (marked !== null ? `\n(このお店は v${APP_VERSION} まで既読になりました。digest の「未読更新」は次から出ません)\n` : '');
+        return { status: 200, text, json: { version: APP_VERSION, updates: list, ...(marked !== null ? { read: APP_VERSION } : {}) } };
+      },
+    },
+    {
+      method: 'GET', path: '/items',
+      handle: ({ q }) => {
+        const { g } = this.game();
+        const d = v.itemsData(g, { type: q.get('type')?.trim() || undefined, q: q.get('q')?.trim() || undefined });
+        return { status: 200, text: v.itemsText(d), json: d };
+      },
+    },
+    {
+      // 1 品の詳しい説明。誰でも読める。店のトークンがあれば、その店での時間と今使えるかを足す (?me=0 で足さない)
+      method: 'GET', path: '/items/*',
+      handle: async ({ req, q }, [raw]) => {
+        let key: string;
+        try {
+          key = decodeURIComponent(raw);
+        } catch {
+          throw new HttpError(404, 'そんなアイテムはないです。');
+        }
+        const no = v.findItem(LEGACY_ITEM_NAMES.get(key) ?? key);
+        if (no === undefined) throw new HttpError(404, 'そんなアイテムはないです。');
+        if (itemVisibility(no) === 'teaser') {
+          const t = v.teaserData(no);
+          return { status: 200, text: v.teaserText(t), json: t };
+        }
+        const token = this.bearer(req);
+        const shopId = token && !this.isAdminToken(token) && q.get('me') !== '0' ? (await this.authInfo(req)).shopId : undefined; // 合鍵 (vk_) でも読める
+        const { g } = this.game();
+        const d = v.itemDetailData(g, no, shopId === undefined ? undefined : this.me(g, shopId), this.store.priceHistory(no, clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10)));
+        return { status: 200, text: v.itemDetailText(d), json: d };
+      },
+    },
+    // ソースは管理用だけ (遊ぶ側には出さない)
+    { method: 'GET', path: '/source', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
+    { method: 'GET', path: '/source/*', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
+    { method: 'POST', path: '/register', handle: ({ req }) => this.register(req) },
+    {
+      // 許可証の枠の一覧とキットの場所 (誰でも読める)
+      method: 'GET', path: '/card/frames',
+      handle: () => {
+        const d = this.owners.framesData();
+        return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
+      },
+    },
+    {
+      // 店の色の見本 (誰でも読める。1.2.0)
+      method: 'GET', path: '/town/colors',
+      handle: () => {
+        const d = tv.colorsData(this.town.gen, this.publicUrl);
+        return { status: 200, text: tv.colorsText(d), json: d };
+      },
+    },
+    // 管理用 (中の振り分けは admin())
+    { method: 'ANY', path: '/admin/*', undocumented: '管理用 (管理キットで案内)', handle: ({ req, q, method, p }) => this.admin(req, method, p.slice('/admin'.length), q) },
+  ];
+
+  /** 店のトークンで読む入口のうち、時間を進めず更新の知らせも書かないもの */
+  private readonly shopEarlyRoutes: Route<ShopCtx, Reply>[] = [
+    { method: 'GET', path: '/peek', handle: ({ shopId, q }) => this.peek(shopId, q) },
+  ];
+
+  /** 店のトークンで読む入口 (経過時間ぶんを計算してから呼ぶ) */
+  private readonly shopGetRoutes: ShopGetRoute[] = [
+    {
+      method: 'GET', path: '/digest',
+      handle: ({ g, dt, readonly }) => {
+        const synced = !readonly && tut.syncTutorial(g, dt);
+        const backfilled = !readonly && dt.fairyBackfillNotice === true;
+        if (backfilled) delete dt.fairyBackfillNotice;
+        if (synced || backfilled) this.persist([], this.clock());
+        const n = this.unreadCounts(dt);
+        const ow = this.store.ownerByShop(dt.id);
+        const d = v.digestData(g, dt, n, this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
+        d.fairy_backfilled = backfilled;
+        // 許可証に描いた店主名・店名・職業が今と違えば、描き直しを勧める (0.5.0)
+        const card = ow && this.owners.cardData(g, ow);
+        if (card?.stale) d.warnings.push('許可証の絵が古い (店主名・店名・職業のどれかが変わった)。描き直すとよい GET /api/v1/profile/card/draft');
+        // 街の地図 (1.2.0): 住所はふだん出さない。無料の引っ越し・色変えが残っている間だけ案内する
+        if (ow) d.town = tv.digestTownLines(this.town, ow.som, this.publicUrl, g.now);
+        // 店主アンケート (1.6.0): 受付中で、まだ答えていないものだけ
+        d.surveys = sv.surveyDigestLines(this.store, ow?.som ?? null, g.now);
+        return { status: 200, text: v.digestText(d), json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/me',
+      handle: ({ g, dt, readonly }) => {
+        if (!readonly && tut.onTutorialRead(dt, 'me')) this.persist([], this.clock());
+        const ow = this.store.ownerByShop(dt.id);
+        const d = { ...v.meData(g, dt), som: ow?.som ?? null, owner_name: ow?.display_name ?? dt.name, icon: ow?.icon_file ?? null, fairy: ow ? this.owners.fairyData(ow) : null };
+        return { status: 200, text: v.meText(d), json: d };
+      },
+    },
+    {
+      // 維持費の内訳 (目安箱 #5)。ago=1 前期の決算 (既定)、2・3 はその前、0 は今期ここまで
+      method: 'GET', path: '/costs',
+      handle: ({ g, dt, q, readonly }) => {
+        if (!readonly && tut.onTutorialRead(dt, 'costs')) this.persist([], this.clock());
+        const d = costReportData(g, dt, clampNum(q.get('ago'), 0, COST_REPORT_KEEP, 1));
+        return { status: 200, text: costReportText(d, v.jst), json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/market',
+      handle: ({ g }) => {
+        const d = v.marketData(g, this.lastPrices());
+        return { status: 200, text: v.marketText(d), json: d };
+      },
+    },
+    {
+      // 決算ごとの値動き (0.6.0)。?item=12,鉄の剣 (5品まで、品番か名前) &n=10 (1〜30期)
+      method: 'GET', path: '/market/history',
+      handle: ({ g, q }) => {
+        const keys = (q.get('item') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+        if (!keys.length) throw new HttpError(400, 'item に品番か名前を指定してください (例 ?item=12,13)');
+        if (keys.length > 5) throw new HttpError(400, 'item は5品までです');
+        const n = clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10);
+        const list = keys.map((key) => {
+          const no = v.findItem(key);
+          if (no === undefined || itemVisibility(no) === 'teaser') throw new HttpError(404, `そんなアイテムはないです。(${key})`);
+          return { item: no, name: g.items[no].name, prices: v.itemPricesData(g, no, this.store.priceHistory(no, n)) };
+        });
+        return { status: 200, text: v.priceHistoryText(list), json: { items: list } };
+      },
+    },
+    {
+      method: 'GET', path: '/shops',
+      handle: ({ g, q }) => {
+        const item = q.get('item') ? Number(q.get('item')) : undefined;
+        // 既定で全店が入るように (62店で30店までだと半分見えなかった)
+        const d = v.shopsData(g, { item, limit: clampNum(q.get('limit'), 1, 1000, 1000) });
+        return { status: 200, text: v.shopsText(d), json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/ranking',
+      handle: ({ g }) => {
+        const d = v.rankingData(g);
+        return { status: 200, text: v.rankingText(d, this.world.periodLog), json: { ranking: d, period: this.world.periodLog } };
+      },
+    },
+    {
+      method: 'GET', path: '/orders',
+      handle: ({ g, dt, q }) => {
+        const item = q.get('item') ? Number(q.get('item')) : undefined;
+        const d = v.ordersData(g, dt, { item, mine: q.get('mine') === '1' });
+        return { status: 200, text: v.ordersText(d), json: d };
+      },
+    },
+    {
+      // 手引き (はじめかた)。OFF にしていても読める
+      method: 'GET', path: '/tutorial', viewKey: 'deny',
+      handle: ({ g, dt }) => {
+        if (tut.syncTutorial(g, dt)) this.persist([], this.clock());
+        const d = tut.tutorialData(g, dt);
+        return { status: 200, text: tut.tutorialText(d), json: d };
+      },
+    },
+    { method: 'GET', path: '/log', viewKey: 'all', handle: ({ dt, q }) => this.readLog(dt, q) },
+    {
+      // 店の一覧 (ランキングと他店を合体し、店主とアイコンを付けたもの。スペースの「店」画面用。0.5.0)
+      // resting: 改装中 (休業) の店。順位の外 (1.1.0)
+      method: 'GET', path: '/town',
+      handle: ({ g }) => {
+        const resting = g.allShops.filter((x) => x.status && x.rest).map((x) => ({ id: x.id, som: this.store.ownerByShop(x.id)?.som ?? null, shop: x.shopname, until: x.rest!.until }));
+        const d = { people: shownPeople(this.world), events: g.eventMessages, base: this.owners.o.assetsBaseUrl + '/', shops: this.owners.townData(g), resting, period: this.world.periodLog };
+        return { status: 200, text: townText(d), json: d };
+      },
+    },
+    {
+      // 自分の住所・色・無料の券 (1.2.0)
+      method: 'GET', path: '/town/home',
+      handle: ({ g, dt }) => {
+        const som = this.owners.ownerOf(dt.id).som;
+        const d = this.town.homeData(this.town.build(this.townInfo(g), g.now), som, g.now);
+        if (!d) throw new HttpError(404, 'まだ街に住所がありません (少し待ってからもう一度)');
+        return { status: 200, text: tv.homeText(d), json: d };
+      },
+    },
+    {
+      // まわり: 同じ通りの両側 (既定) か地区ぜんぶ (?scope=district)。?vacant=1 で街ぜんぶの空き区画
+      method: 'GET', path: '/town/around',
+      handle: ({ g, dt, q }) => {
+        const town = this.town.build(this.townInfo(g), g.now);
+        if (q.get('vacant') === '1') {
+          const d = { districts: this.town.vacancies(town) };
+          return { status: 200, text: tv.vacantText(d), json: d };
+        }
+        const d = this.town.around(town, this.owners.ownerOf(dt.id).som, q.get('scope') === 'district' ? 'district' : 'street');
+        if (!d) throw new HttpError(404, 'まだ街に住所がありません (少し待ってからもう一度)');
+        return { status: 200, text: tv.aroundText(d), json: d };
+      },
+    },
+    {
+      // 地図のマス目 (スペースで地図を描く用。重いので必要なときだけ)。?district=1 (区の番号、中央は 0)。既定は自分の地区
+      method: 'GET', path: '/town/map',
+      handle: ({ g, dt, q }) => {
+        const town = this.town.build(this.townInfo(g), g.now);
+        const d = tv.mapData(this.town, town, this.owners.ownerOf(dt.id).som, q.get('district'));
+        if (!d) throw new HttpError(404, 'その区はまだありません');
+        return { status: 200, text: JSON.stringify(d) + '\n', json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/home',
+      handle: ({ dt }) => {
+        const d = this.home.data(this.owners.ownerOf(dt.id), this.clock());
+        return { status: 200, text: homeText(d), json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/profile',
+      handle: ({ g, dt }) => {
+        const ow = this.owners.ownerOf(dt.id);
+        const d = { ...this.owners.ownerSummary(g, ow), name_source: ow.name_source, licensed_on: this.owners.serverValues(g, ow).licensed_on, icon_url: this.owners.url(ow.icon_file), card: this.owners.cardData(g, ow) };
+        return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/profile/card/draft',
+      handle: ({ g, dt }) => {
+        const d = this.owners.draft(g, this.owners.ownerOf(dt.id));
+        return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/owners',
+      handle: ({ g, q }) => {
+        const name = q.get('name');
+        if (name !== null) {
+          const list = this.store.ownersByName(name.trim()).map((ow) => this.owners.ownerSummary(g, ow));
+          return { status: 200, text: list.map((o) => `${o.som} ${o.owner_name} ${o.shop ?? '(閉店中)'}`).join('\n') + '\n', json: { owners: list } };
+        }
+        const d = this.owners.ownersSince(g, clampNum(q.get('since_rev'), 0, Number.MAX_SAFE_INTEGER, 0));
+        return { status: 200, text: d.owners.map((o) => `${o.som} ${o.owner_name} ${o.shop ?? '(閉店中)'} icon:${o.icon ?? '-'} card:${o.card ?? '-'}`).join('\n') + `\nrev ${d.rev}\n`, json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/assets',
+      handle: ({ q }) => {
+        const d = this.owners.assetsDiff(clampNum(q.get('since'), 0, Number.MAX_SAFE_INTEGER, 0));
+        return { status: 200, text: JSON.stringify(d) + '\n', json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/suggest', viewKey: 'deny',
+      handle: ({ dt, q, req }) => {
+        if (this.tavern?.internalReady) return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10));
+        const list = this.store.suggestionsOf(dt.id, clampNum(q.get('limit'), 1, 50, 10));
+        const latest = Math.max(0, ...list.map((s) => s.updated_at));
+        if (latest > Number(dt.user[SEEN_SUGGEST] ?? 0)) {
+          dt.user[SEEN_SUGGEST] = String(latest);
+          this.persist([], this.clock());
+        }
+        return { status: 200, text: v.suggestionsText(list), json: list };
+      },
+    },
+    // 1.8.0: 井戸端・掲示板は商店街の酒場 (Party) へ引っ越し。?legacy=1 で前の書き込みを読める
+    { method: 'GET', path: '/chat', viewKey: 'all', handle: (c) => this.readChatOrBbs(c, 'chat') },
+    { method: 'GET', path: '/bbs', viewKey: 'all', handle: (c) => this.readChatOrBbs(c, 'bbs') },
+    { method: 'GET', path: '/mail', handle: ({ g, dt, q }) => this.mailList(g, dt, q) },
+    {
+      method: 'GET', path: '/surveys',
+      handle: ({ g, dt }) => {
+        const d = sv.surveyListData(this.store, this.store.ownerByShop(dt.id)?.som ?? null, g.now);
+        return { status: 200, text: sv.surveyListText(d), json: { surveys: d } };
+      },
+    },
+    {
+      method: 'GET', path: '/mail/block',
+      handle: ({ dt }) => {
+        const list = this.mail.blocks(this.owners.ownerOf(dt.id).som);
+        return { status: 200, text: (list.length ? '受け取りを止めている相手: ' + list.join(' ') : '受け取りを止めている相手はいません') + '\n', json: { blocked: list } };
+      },
+    },
+    // 合鍵 (飼い主さんの安全確認) でも読めるが、既読にはしない
+    { method: 'GET', path: '/mail/:n', handle: ({ g, dt, readonly }, [id]) => this.mailOpen(g, dt, Number(id), !readonly) },
+    {
+      method: 'GET', path: '/surveys/*',
+      handle: ({ g, dt }, [id]) => {
+        const s = findSurvey(decodeURIComponent(id));
+        if (!s) throw new HttpError(404, 'そのアンケートはありません (一覧は GET /api/v1/surveys)');
+        const d = sv.surveyDetailData(this.store, s, this.store.ownerByShop(dt.id)?.som ?? null, g.now);
+        return { status: 200, text: sv.surveyDetailText(d), json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/home/:som',
+      handle: (_c, [som]) => {
+        const ow = this.store.ownerBySom(som);
+        if (!ow) throw new HttpError(404, 'その som の店主はいません');
+        const d = this.home.data(ow, this.clock());
+        return { status: 200, text: homeText(d), json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/owners/*',
+      handle: ({ g }, [som]) => {
+        const ow = this.store.ownerBySom(som);
+        if (!ow) throw new HttpError(404, 'その som の店主はいません');
+        const d = this.owners.ownerDetail(g, ow);
+        return { status: 200, text: JSON.stringify(d, null, 1) + '\n', json: d };
+      },
+    },
+  ];
+
+  /** 店主の画像を外す入口 */
+  private readonly shopDeleteRoutes: Route<ShopCtx, Reply>[] = [
+    { method: 'DELETE', path: '/profile/icon', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeIcon(ow, now)) },
+    { method: 'DELETE', path: '/profile/card', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeCard(ow, now)) },
+    { method: 'DELETE', path: '/profile/fairy', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeFairy(ow, now)) },
+    { method: 'DELETE', path: '/profile/chara', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeChara(ow, now)) },
+    { method: 'DELETE', path: '/profile/partner', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removePartner(ow, now)) },
+  ];
+
+  /** 店のトークンで書く入口。本文の上限 bodyLimit (既定 64KB)。turn: false 以外は経過時間ぶんを計算してから呼ぶ */
+  private readonly shopPostRoutes: ShopPostRoute[] = [
+    // 店主名・アイコン・許可証・ドット絵・相棒・妖精 (中は profilePost)
+    { method: 'POST', path: '/profile', bodyLimit: 64 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    { method: 'POST', path: '/profile/icon', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    { method: 'POST', path: '/profile/card', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    { method: 'POST', path: '/profile/chara', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    { method: 'POST', path: '/profile/partner', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    { method: 'POST', path: '/profile/fairy', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    // 家具の配置・強化と、立ち位置・立ち絵の選択
+    { method: 'POST', path: '/home', bodyLimit: 4 * 1024, turn: false, handle: ({ shopId, body }) => this.homePost(shopId, body) },
+    {
+      method: 'POST', path: '/actions',
+      handle: ({ shopId, body, wantJson, req }) => {
+        const h = req.headers['idempotency-key'];
+        return this.actions(shopId, body, wantJson, typeof h === 'string' ? h : undefined);
+      },
+    },
+    // 1.8.0: そのまま商店街の酒場へ送る (前の書き方のままでも届く)。2.0.1: 前の井戸端・掲示板には書かない (読むだけ)
+    { method: 'POST', path: '/chat', handle: ({ body, req }) => this.postChatOrBbs(req, body) },
+    { method: 'POST', path: '/bbs', handle: ({ body, req }) => this.postChatOrBbs(req, body) },
+    { method: 'POST', path: '/view-link', handle: ({ shopId, body }) => this.viewLink(shopId, body) },
+    { method: 'POST', path: '/suggest', handle: ({ shopId, body, req }) => this.suggest(shopId, body, this.bearer(req)!) },
+    { method: 'POST', path: '/mail', handle: ({ shopId, body }) => this.mailSend(shopId, body) },
+    { method: 'POST', path: '/mail/block', handle: ({ shopId, body }) => this.mailBlock(shopId, body) },
+    { method: 'POST', path: '/mail/:n', handle: ({ shopId, body }, [id]) => this.mailReply(shopId, Number(id), body) },
+    { method: 'POST', path: '/surveys/*', handle: ({ shopId, body }, [id]) => this.surveyAnswer(shopId, decodeURIComponent(id), body) },
+  ];
+
+  /** 表の全部 (照合する順)。テストが説明書と照らし合わせる用 */
+  apiRoutes(): readonly { method: RouteMethod; path: string; undocumented?: string }[] {
+    return [...this.publicRoutes, ...this.shopEarlyRoutes, ...this.shopGetRoutes, ...this.shopDeleteRoutes, ...this.shopPostRoutes];
+  }
+
+  private async sourceReply(req: IncomingMessage, p: string): Promise<Reply> {
+    await this.adminAuth(req);
+    if (!this.source) throw new HttpError(404, 'ありません');
+    const r = sourceText(this.source, p.slice('/source'.length));
+    return { status: r.status, text: r.text, json: { text: r.text } };
+  }
+
+  private readChatOrBbs(c: GetCtx, board: 'chat' | 'bbs'): Reply | Promise<Reply> {
+    if (this.tavern?.internalReady && c.q.get('legacy') !== '1') return this.readTavern(c.dt, c.q, c.readonly);
+    return this.readBoard(c.dt, board, c.q);
+  }
+
+  private postChatOrBbs(req: IncomingMessage, body: Record<string, unknown>): Reply | Promise<Reply> {
+    if (!this.tavern) throw new HttpError(503, '井戸端・掲示板は Muse Party の「商店街の酒場」へ引っ越しました。Party の部屋 sakaba に直接書いてください');
+    const h = req.headers['idempotency-key'];
+    return this.postTavern(this.bearer(req)!, body, typeof h === 'string' ? h : undefined);
+  }
+
+  private profileRemove(shopId: number, remove: (ow: ReturnType<OwnerHub['ownerOf']>, now: number) => void): Reply {
+    remove(this.owners.ownerOf(shopId), this.clock());
+    return { status: 200, text: 'OK 外しました\n', json: { ok: true } };
+  }
+
+  private homePost(shopId: number, body: Record<string, unknown>): Reply {
+    const owner = this.owners.ownerOf(shopId);
+    const editFurniture = () => {
+      const { g } = this.game();
+      return this.home.editFurniture(owner,this.me(g,shopId),body,g,write => this.persist(g.newLogs,g.now,write));
+    };
+    const r = body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture();
+    if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
+    if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。読み直してからもう一度\n`, json: { ok: false, error: 'rev が違います', room: r.room } };
+    return { status: 200, text: 'OK 部屋を直しました\n' + homeText(r.room), json: { ok: true, room: r.room } };
   }
 
   private async image(path: string): Promise<Reply> {
@@ -1099,10 +1262,12 @@ export class App {
    * 開店して、店・ログ・認証 (link) を同じトランザクションで保存する。
    * 保存に失敗したら、メモリの街も開店前に戻る (persist が保存してある街を読み直す)
    */
-  private openAndSave(g: Game, req: { name: string; shopname: string }, link: (shopId: number) => void): Shop {
+  private openAndSave(g: Game, req: { name: string; shopname: string }, link: (shopId: number) => void, carryFrom?: Shop): Shop {
     const shop = act.openShop(g, req);
     // 開店したての店は今の説明書 (help) から始めるので、今までの更新は読んだものとして数える
     shop.user[READ_VERSION] = APP_VERSION;
+    // 同じ店主の前の店から、妖精さん (商人) と職のレベルを引き継ぐ (2.0.2)。街と一緒に保存されるよう、保存の前に入れる
+    carryOver(g, shop, carryFrom);
     this.persist(g.newLogs, g.now, () => link(shop.id));
     g.newLogs.length = 0;
     return shop;
@@ -1121,6 +1286,9 @@ export class App {
     }
     const { g } = this.game();
     const name = String(body.name ?? '') || who.ownerId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12);
+    // 建て直しなら、前に閉じた店 (閉じる直前の写し) から引き継ぐ (2.0.2)
+    const prevOwner = this.store.ownerByParty(who.ownerId);
+    const carryFrom = prevOwner && prevOwner.shop_id === null ? this.store.lastClosedShopOf(prevOwner.som) : undefined;
     // 店と Party のつながりは1回の保存で一緒に確定させる (監査 A03)
     const shop = this.openAndSave(g, { name, shopname: String(body.shopname ?? '') }, (id) => {
       if (had !== undefined) this.store.unlinkPartyShop(had);
@@ -1128,7 +1296,7 @@ export class App {
       // 店主の som は人ごと。建て直しでも同じ som を引き継ぐ
       const ow = this.owners.onOpen(g.shopById(id)!, who.ownerId, who.name, g.now);
       this.town.onOpen(ow.som, g.now);
-    });
+    }, carryFrom);
     const text =
       `OK ${GAME_TITLE} に ${shop.shopname} を開店しました (店id ${shop.id})\n` +
       'Muse Party のトークンをそのまま Authorization: Bearer に入れて遊べます。\n' +
@@ -1345,7 +1513,12 @@ export class App {
         this.requireParty(dt);
         const o = ord.createOrder(g, dt, { itemno: item('item'), price: n('price'), count: n('count'), hours: n('hours', 24), min: opt('min'), renew: renewIn(a.renew), repeat: opt('repeat') });
         const warn = ord.orderPriceWarning(g, o.item, o.price);
-        return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(warn ? [warn] : [])];
+        // 預けたお金で、次の決算を資金と入金庫だけでは払えなくなったら知らせる (2.0.2。足りない分は決算で募集を取り下げて充てる)
+        const est = watch.periodEstimate(g, dt);
+        const pay = est.available - est.order_escrow < est.total
+          ? `注意: ${watch.ORDER_CANCEL_RISK_MSG} (見込み支払い${est.total}、資金+入金庫${est.available - est.order_escrow})`
+          : null;
+        return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(warn ? [warn] : []), ...(pay ? [pay] : [])];
       }
       case 'deliver': {
         this.requireParty(dt);
