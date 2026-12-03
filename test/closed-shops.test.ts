@@ -256,3 +256,26 @@ test('2.0.2 以後に倒れた店は closed_shops の写しから戻せる。倒
   assert.equal(back.merchantpt! >= 5000, true);
   assert.ok(r.paid < 10_000_000, '倒れた決算で引いた維持費を、もう一度は払わない');
 });
+
+test('店じまいで出したままの募集は写しに戻し、戻した店に募集は残らない (二重に戻さない)', async (t) => {
+  const town = await fileTown();
+  t.after(() => town.done());
+  const token = partyToken('sora');
+  const auth = { authorization: 'Bearer ' + token };
+  const id = await town.register(token, 'たたむ前に募る店');
+  const act = async (body: Record<string, unknown>) =>
+    ((await (await fetch(town.base + '/api/v1/actions?format=json', { method: 'POST', headers: auth, body: JSON.stringify(body) })).json()) as { results: { ok: boolean }[] }).results[0].ok;
+  assert.equal(await act({ type: 'order', item: LEATHER, price: STD, count: 10, hours: 48 }), true);
+  const g = town.app.viewerGame();
+  const left = g.shopById(id)!;
+  const total = left.money + left.moneystock + (g.world.orders ?? []).filter((o) => o.shop === id).reduce((a, o) => a + o.escrow, 0);
+  assert.equal(await act({ type: 'close', confirm: 'closeshop' }), true);
+  town.server.close();
+  const snap = readShopFromArchive(town.store, id);
+  assert.equal(snap.shop.money + snap.shop.moneystock, total, '写しには預かり金も戻っている');
+  reviveShop(town.store, new TownService(town.store, DEFAULT_CONFIG.oneDayTime), DEFAULT_CONFIG, snap, town.now);
+  const w = town.store.loadWorld(town.now);
+  assert.equal((w.orders ?? []).filter((o) => o.shop === id).length, 0);
+  const back = w.shops.find((s) => s.id === id)!;
+  assert.equal(back.money + back.moneystock, total);
+});

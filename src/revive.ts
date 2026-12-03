@@ -102,6 +102,8 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
     const back = returnOrders(dt, snap.orders, BASE_ITEMS);
     lines.push(`写しの募集${snap.orders.length}件の預かり金 ${back.yen}円と届いていた品 ${back.items}個を店に戻します`);
   }
+  // 街に残っている、この店の募集は消す (閉じたあとまだ片付いていないもの。預かり金と品は写しに戻してあるので、二重に戻さない)
+  if (world.orders?.some((o) => o.shop === dt.id)) world.orders = world.orders.filter((o) => o.shop !== dt.id);
   // 部屋の固定家具の効き目 (棚代・入金庫の税など) も、決算の前に店主から読んでおく
   dt.housingRanks = store.homeRanks(som);
   // closed_shops の倒産の写しは、払えなかった決算のあと (資金がマイナス)。足りなかった分は免除して 0 から
@@ -145,6 +147,8 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
       store.linkPartyOwner(owner.party_owner_id, dt.id, now);
     }
     town.onOpen(som, now);
+    // やり直した決算の入金庫の税も、店主の累計に足す (店主とのつながりを戻したあとで)
+    if (g.newTaxes.size) store.addTaxTotals(g.newTaxes);
   });
   return result;
 }
