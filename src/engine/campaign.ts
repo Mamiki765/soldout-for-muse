@@ -64,11 +64,11 @@ export interface TimeGiftRow {
  * アップデートのお祝い (12〜48時間ぶん) など、ほかの配布は false。
  * note は「○○として」の形。店の記録は「○○として、『まおーさま』から…届きました」になる。
  */
-export function giveShopTime(g: Game, count = EXISTING_SHOP_CIGARETTES, markJobGift = true, note = '1.0.0 のお知らせとして'): TimeGiftRow[] {
+export function giveShopTime(g: Game, count = EXISTING_SHOP_CIGARETTES, markJobGift = true, note = '1.0.0 のお知らせとして', only?: number): TimeGiftRow[] {
   const rows: TimeGiftRow[] = [];
-  // 改装中 (休業) の店にも届ける
+  // 改装中 (休業) の店にも届ける。only があればその店だけ (お詫び。2.0.2)
   for (const dt of g.allShops) {
-    if (!dt.status) continue;
+    if (!dt.status || (only !== undefined && dt.id !== only)) continue;
     const n = addItemSub(g, dt, CIGARETTE, count);
     if (markJobGift && dt.job) dt.user[JOB_GIFT_KEY] ??= '1.0.0';
     if (!(n > 0)) continue;

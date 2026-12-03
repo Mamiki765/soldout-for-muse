@@ -10,6 +10,7 @@
 //   node dist/src/main.js seed-market [時間=12]    新素材の市場在庫と、指定された新品の個数を一度だけ初期投入する。サーバーを止めて実行
 //   node dist/src/main.js give-hay                 0.6.0 の詫び草: ミノタウロス♀を持つ店に干し草を頭数×10束、一度だけ配る。サーバーを止めて実行
 //   node dist/src/main.js give-time [本数] [名前]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js give-time-shop <店id> <本数> <名前>  2.0.2: 1店だけにタイムシガレットを配る (お詫び)。名前ごとに一度だけ。サーバーを止めて実行
 //   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
 //   node dist/src/main.js revive-shop <バックアップ.sqlite|archive> <店id> [som] [--go]
 //                                                  2.0.2: 閉じた店を閉じる前の写しから営業中に戻す (運営の救済)。--go が無ければ見込みだけ。サーバーを止めて実行
@@ -208,6 +209,36 @@ if (cmd === 'set-invite') {
   store.close();
   console.log(`${rows.length} 店にタイムシガレットを最大${count}本 (${count / 2}時間) 配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
+} else if (cmd === 'give-time-shop') {
+  // 2.0.2: 1店だけにタイムシガレット (1本30分) を配る。お詫び用。名前ごとに一度だけ。サーバーを止めて実行する。
+  //   give-time-shop 197 28 revive197   → 「お詫びとして、『まおーさま』から…が28本届きました」
+  const shopId = Math.trunc(Number(process.argv[3]));
+  const count = Math.trunc(Number(process.argv[4]));
+  const label = process.argv[5] ?? '';
+  if (!(shopId > 0) || !(count > 0) || !/^[a-z0-9-]+$/.test(label)) {
+    console.error('使い方: main.js give-time-shop <店id> <本数> <名前 (英小文字・数字・-)>');
+    process.exit(1);
+  }
+  const store = new Store(dbPath);
+  const key = `gift_time_shop:${label}`;
+  if (store.getSetting(key)) {
+    console.error(`「${label}」は配り済みです (${store.getSetting(key)})。二重には配りません`);
+    store.close();
+    process.exit(1);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const world = store.loadWorld(now);
+  const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
+  const rows = giveShopTime(g, count, false, 'お詫びとして', shopId);
+  if (!rows.length) {
+    console.error(`店id ${shopId} は営業していません (配っていません)`);
+    store.close();
+    process.exit(1);
+  }
+  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
+  store.setSetting(key, `${new Date(now * 1000).toISOString()} 店${shopId} ${rows[0].cigarettes}本`);
+  store.close();
+  console.log(`${rows[0].shop} ${rows[0].shopname} にタイムシガレットを${rows[0].cigarettes}本配りました`);
 } else if (cmd === 'export-world') {
   // 2.0.1: 分けて保存している街を、前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すときに使う。サーバーを止めて実行する。
   // また新しい版で起動すると、world 表から分けた形へ移し直す
