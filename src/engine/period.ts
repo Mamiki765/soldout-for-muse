@@ -77,6 +77,8 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   dt.paytoday = 0;
   dt.itemyesterday = dt.itemtoday;
   dt.itemtoday = {};
+  // 売上税は売れるたびに引いてある。決算の出来事に出すので控えておく (2.0.3)
+  const saleTax = dt.taxtoday;
   dt.taxyesterday = taxtoday + dt.taxtoday;
   dt.taxtoday = 0;
 
@@ -118,6 +120,8 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   if (dt.money < 0) {
     g.closeShop(dt.id, '資金不足倒産', at);
     g.writeLog(1, 0, 0, dt.shopname + 'が資金不足により倒産しました');
+  } else {
+    g.writeLog(0, dt.id, 0, settleLogText(cost, showcaseCost, taxtoday, guildPenalty, dt.saleyesterday, saleTax, dt));
   }
 
   dt.costyesterday = cost;
@@ -134,6 +138,17 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
     dt.exp[k] -= Math.trunc(Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100) * handyRate / 1000);
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
+}
+
+/**
+ * 決算で引いた額を自分の出来事に残す1行 (2.0.3、目安箱 #34「何の引き落としか追えない」)。
+ * 金庫が決算で減るのは維持費・入金庫の税 (と設定があればギルド無所属の罰) だけ。品物ごとの内訳は GET /api/v1/costs。
+ */
+export function settleLogText(cost: number, showcase: number, depositTax: number, penalty: number, sale: number, saleTax: number, dt: Shop): string {
+  const parts = [`維持費￥${cost} (棚￥${showcase}・品物￥${cost - showcase})`, `入金庫の税￥${depositTax}`];
+  if (penalty) parts.push(`ギルド無所属の罰￥${penalty}`);
+  return `決算: ${parts.join('・')}を引きました。残りは資金￥${dt.money}・入金庫￥${dt.moneystock}。` +
+    `今期の売上￥${sale} (売上税￥${saleTax} は売れるたびに引き済み)。維持費の品物ごとの内訳は GET /api/v1/costs`;
 }
 
 /** 決算で引かれる額 (維持費・棚・入金庫の税)。倒産しないかの確認用 */
