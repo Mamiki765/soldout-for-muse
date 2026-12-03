@@ -15,7 +15,7 @@ import { createOrder, orders } from '../src/engine/orders.js';
 import { settleShop } from '../src/engine/period.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
-import { periodEstimate } from '../src/engine/watch.js';
+import { peekData, periodEstimate } from '../src/engine/watch.js';
 import { digestData, digestText } from '../src/api/views.js';
 import { readShopFromArchive, readShopFromBackup, reviveShop } from '../src/revive.js';
 import { Store } from '../src/store.js';
@@ -50,7 +50,10 @@ test('決算で資金と入金庫が足りなくても、募集の預かり金�
   const est = periodEstimate(g, buyer);
   assert.equal(est.order_escrow, o.escrow);
   assert.equal(est.short, 0);
-  assert.match(digestText(digestData(g, buyer, { newMine: 0, newTown: 0, newChat: 0, newBbs: 0 })), /緊急で取り下げ/);
+  assert.match(digestText(digestData(g, buyer, { newMine: 0, newTown: 0, newChat: 0, newBbs: 0 })), /募集を自動で取り下げ/);
+  const alerts = peekData(g, buyer).alerts;
+  assert.ok(alerts.some((a) => a.type === 'order_cancel_risk'), 'peek でも知らせる (節約の既定で届く)');
+  assert.ok(!alerts.some((a) => a.type === 'bankrupt_risk'), '倒産の恐れとは分ける');
 
   const at = g.nextPeriodTime();
   settleShop(g, buyer, at, 1);

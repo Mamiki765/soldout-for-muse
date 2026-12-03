@@ -25,8 +25,12 @@ export interface Alert {
   msg: string;
 }
 
+/** 決算で募集を自動で取り下げることになる見込みの知らせ (peek・digest・募集のときで同じ文。2.0.2) */
+export const ORDER_CANCEL_RISK_MSG = '次の決算の支払い (維持費・税) に、資金と入金庫だけでは足りません。決算のときは出している買い取り募集を自動で取り下げ、預かり金から払います。ただし、それまでに納品が進んで預かり金が減ると、払いきれず倒産するおそれがあります';
+
 export const ALERT_TYPES = [
   'bankrupt_risk',
+  'order_cancel_risk',
   'closing_soon',
   'shelf1_low',
   'shelves_empty',
@@ -50,8 +54,8 @@ export type AlertType = (typeof ALERT_TYPES)[number];
  */
 export const ALERT_MODES: Record<'save' | 'normal' | 'power' | 'off', readonly AlertType[]> = {
   // mail (郵便の未読、1.0.0) は返事を待っている相手がいるので、節約でも届ける
-  save: ['bankrupt_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail'],
-  normal: ['bankrupt_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail'],
+  save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail'],
+  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail'],
   power: ALERT_TYPES,
   off: [],
 };
@@ -275,6 +279,12 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
     const head = periodPending ? '時刻を過ぎた決算が未反映です (状況を確かめるには GET /api/v1/digest)。倒産の恐れ' : 'このままだと決算で倒産の恐れ';
     add({ type: 'bankrupt_risk', level: 'critical', key, msg: `${head}: 見込み支払い￥${est.total} (維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax}) に対し資金+入金庫${est.order_escrow ? '+募集の預かり' : ''}￥${est.available}、不足￥${est.short}` });
   }
+  // 資金と入金庫だけでは足りず、募集の預かり金を足せば足りる (2.0.2)。決算で募集を自動で取り下げるが、納品が進めば足りなくなる
+  const shortWithoutOrders = est.total - (est.available - est.order_escrow);
+  if (est.short === 0 && est.order_escrow > 0 && shortWithoutOrders > 0) {
+    const key = `ordercancel:${est.next_period}:${stage(nextPeriod - now, [6 * 3600, 2 * 3600])}`;
+    add({ type: 'order_cancel_risk', level: 'high', key, msg: `${ORDER_CANCEL_RISK_MSG} (見込み支払い￥${est.total}、資金+入金庫￥${est.available - est.order_escrow}、募集の預かり￥${est.order_escrow})` });
+  }
   if (closeAt - now <= WATCH_RULES.closingSoon) {
     // 期限を過ぎていれば、次の街の計算で閉店する。行動がその計算より先に届けば間に合うが、確かではない (監査 A08)
     const msg = closeAt <= now
@@ -345,6 +355,7 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   // 重い知らせは段階ごとに鍵が変わるので、その切り替わりの時刻も入れる (next_timed まで寝る番犬が見逃さないように)
   if (on.has('closing_soon')) timed.push(closeAt - WATCH_RULES.closingSoon, closeAt - 86400, closeAt - 6 * 3600);
   if (on.has('bankrupt_risk') && est.short > 0) timed.push(nextPeriod - 6 * 3600, nextPeriod - 2 * 3600);
+  if (on.has('order_cancel_risk') && est.short === 0 && shortWithoutOrders > 0 && est.order_escrow > 0) timed.push(nextPeriod - 6 * 3600, nextPeriod - 2 * 3600);
   if (on.has('coupon_expiring')) {
     if (coupon >= WATCH_RULES.couponLeft) timed.push(couponReset - WATCH_RULES.couponSoon);
     // 次の週はクーポンが満タンから始まる

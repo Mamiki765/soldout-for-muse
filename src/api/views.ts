@@ -17,7 +17,7 @@ import { maxDeposit } from '../engine/actions.js';
 import { shelfNoticeOn, tutorialDigest, tutorialDigestLines } from '../engine/tutorial.js';
 import { onShelf, onShelfLine } from '../engine/onshelf.js';
 import { inWarehouseLine, inWarehouses } from '../engine/surplus.js';
-import { discardPlan, lastPeriodLossLine, periodEstimate, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
+import { discardPlan, lastPeriodLossLine, ORDER_CANCEL_RISK_MSG, periodEstimate, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
 import { ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_LINE, orderStats, orderView, orders, renewLabel, thanksHint, wantedFor } from '../engine/orders.js';
 import type { BoardPost, StoredLog, Suggestion } from '../store.js';
 import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
@@ -166,7 +166,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
   // 資金と入金庫だけでは足りず、募集の預かり金で足りる見込み (2.0.2)。決算で募集を緊急に取り下げることになるので先に知らせる
   else if (est.order_escrow > 0 && est.available - est.order_escrow < est.total) {
     warnings.push(
-      `決算の見込み支払い${est.total}に資金+入金庫${est.available - est.order_escrow}では足りません。このままだと決算のときに自分の募集を緊急で取り下げ、預かり金から払います (届いた品は倉庫へ)。`,
+      `${ORDER_CANCEL_RISK_MSG} (見込み支払い${est.total}、資金+入金庫${est.available - est.order_escrow}、募集の預かり${est.order_escrow})。`,
     );
   }
   // 決算が近いとき、前期に維持費が売上を上回っていたら知らせる (1.9.0。peek の period_soon と同じ窓・同じ文)

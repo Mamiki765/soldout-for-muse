@@ -1357,7 +1357,7 @@ export class App {
         // 預けたお金で、次の決算を資金と入金庫だけでは払えなくなったら知らせる (2.0.2。足りない分は決算で募集を取り下げて充てる)
         const est = watch.periodEstimate(g, dt);
         const pay = est.available - est.order_escrow < est.total
-          ? `注意: 預けた分で、次の決算の見込み支払い${est.total}を資金+入金庫${est.available - est.order_escrow}では払えません。このままだと決算のときに募集を緊急で取り下げ、預かり金から払います`
+          ? `注意: ${watch.ORDER_CANCEL_RISK_MSG} (見込み支払い${est.total}、資金+入金庫${est.available - est.order_escrow})`
           : null;
         return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(warn ? [warn] : []), ...(pay ? [pay] : [])];
       }
