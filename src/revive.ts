@@ -7,13 +7,13 @@
 import { extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { GameConfig } from './config.js';
-import { MAX_ITEM } from './data/catalog.js';
+import { BASE_ITEMS, MAX_ITEM } from './data/catalog.js';
 import { resetTracking } from './engine/costs.js';
-import { Game, GameError } from './engine/game.js';
+import { Game, GameError, returnOrders } from './engine/game.js';
 import { settleJoblv } from './engine/joblv.js';
 import { settleMerchant } from './engine/merchant.js';
 import { settleShop } from './engine/period.js';
-import type { Shop, World } from './engine/types.js';
+import type { BuyOrder, Shop, World } from './engine/types.js';
 import { costPerDay, periodAfter } from './engine/watch.js';
 import type { Store } from './store.js';
 import type { TownService } from './town/town.js';
@@ -26,6 +26,8 @@ export interface ShopSnapshot {
   /** 写しの時点の店主 (分からなければ undefined) */
   som?: string;
   from: string;
+  /** 写しの時点でこの店が出していた募集 (バックアップから。預かり金と届いた品を店に戻す) */
+  orders?: BuyOrder[];
 }
 
 /** バックアップの DB から、店id の店を読む (読み取り専用で開く) */
@@ -46,7 +48,7 @@ export function readShopFromBackup(file: string, shopId: number): ShopSnapshot {
     const hasOwners = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'owners'").get();
     const som = hasOwners ? (db.prepare('SELECT som FROM owners WHERE shop_id = ?').get(shopId) as { som: string } | undefined)?.som : undefined;
     db.exec('COMMIT');
-    return { shop, at: world.lasttime, som, from: file };
+    return { shop, at: world.lasttime, som, from: file, orders: (world.orders ?? []).filter((o) => o.shop === shopId) };
   } finally {
     db.close();
   }
@@ -95,6 +97,13 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
   dt.status = 1;
   while (dt.item.length < MAX_ITEM) dt.item.push(0);
   const lines: string[] = [];
+  // 写しの時点で出していた募集は戻さず、預かり金と届いていた品を店に戻す
+  if (snap.orders?.length) {
+    const back = returnOrders(dt, snap.orders, BASE_ITEMS);
+    lines.push(`写しの募集${snap.orders.length}件の預かり金 ${back.yen}円と届いていた品 ${back.items}個を店に戻します`);
+  }
+  // 部屋の固定家具の効き目 (棚代・入金庫の税など) も、決算の前に店主から読んでおく
+  dt.housingRanks = store.homeRanks(som);
   // closed_shops の倒産の写しは、払えなかった決算のあと (資金がマイナス)。足りなかった分は免除して 0 から
   if (dt.money < 0) {
     lines.push(`写しの資金 ${dt.money}円 (払えなかった分) は免除して 0円にします`);

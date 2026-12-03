@@ -7,7 +7,7 @@
 import { couponBonus, doorTime, rank } from '../home/fixed.js';
 import { BASE_ITEMS, CATALOG, EVENTS, MAX_ITEM, type ItemDef } from '../data/catalog.js';
 import type { GameConfig } from '../config.js';
-import type { LogEntry, Shop, World } from './types.js';
+import type { BuyOrder, LogEntry, Shop, World } from './types.js';
 import type { Rng } from './rng.js';
 import type { PeriodPriceRow } from './prices.js';
 import { addMerchantYen, merchantTime } from './merchant.js';
@@ -184,7 +184,10 @@ export class Game {
     const dt = this.world.shops.find((s) => s.id === id);
     if (!dt || !dt.status) return;
     // at: 閉じた街の時刻。決算の倒産は、まとめて時間を進めたときでもその決算の時刻 (戻すときの計算の起点になる)
-    this.closedShops.push({ ...structuredClone(dt), closed: { at, reason: mode } });
+    const copy: Shop = { ...structuredClone(dt), closed: { at, reason: mode } };
+    // 出したままの募集は、閉じたあと街に消える。写しには預かり金と届いていた品を戻しておく (戻すときに失わないように)
+    returnOrders(copy, (this.world.orders ?? []).filter((o) => o.shop === id), this.items);
+    this.closedShops.push(copy);
     dt.status = 0;
     dt.money = 0;
     dt.rank = 0;
@@ -431,4 +434,21 @@ function newRtItem(def: ItemDef): RtItem {
     listshops: 0,
     uppoint: 0,
   };
+}
+
+/**
+ * 募集の預かり金と届いていた品を店 (写し) に戻す (閉じた店の写し・バックアップから戻す店。2.0.2)。
+ * 品は所持上限まで。戻した額と品の数を返す
+ */
+export function returnOrders(dt: Shop, list: readonly BuyOrder[], items: readonly ItemDef[]): { yen: number; items: number } {
+  let yen = 0;
+  let got = 0;
+  for (const o of list) {
+    yen += o.escrow;
+    const n = Math.max(0, Math.min(o.count - o.left, (items[o.item]?.limit ?? 0) - dt.item[o.item - 1]));
+    dt.item[o.item - 1] += n;
+    got += n;
+  }
+  dt.money += yen;
+  return { yen, items: got };
 }

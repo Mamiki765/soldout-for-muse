@@ -182,9 +182,14 @@ test('倒産した店を、バックアップの写しから戻す。抜けた�
   dt.money = 50_000;
   dt.moneystock = 500_000;
   dt.costtoday = 1000;
-  // 時間を進めて保存させ、その DB をバックアップに写す
+  // 時間を進めて保存させ、募集を1件出してから、その DB をバックアップに写す
   town.now += 3600;
   g = town.app.viewerGame();
+  const o = await fetch(town.base + '/api/v1/actions?format=json', { method: 'POST', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify({ type: 'order', item: LEATHER, price: STD, count: 10, hours: 48 }) });
+  assert.equal(((await o.json()) as { results: { ok: boolean }[] }).results[0].ok, true);
+  g = town.app.viewerGame();
+  const escrow = (g.world.orders ?? []).filter((x) => x.shop === id).reduce((a, x) => a + x.escrow, 0);
+  assert.ok(escrow > 0);
   const backup = join(town.dir, 'backup.sqlite');
   town.store.db.exec(`VACUUM INTO '${backup}'`);
   const before = g.shopById(id)!;
@@ -208,7 +213,7 @@ test('倒産した店を、バックアップの写しから戻す。抜けた�
   assert.deepEqual({ ...r, lines: [] }, { ...dry, lines: [] }, '見込みと同じ');
   assert.ok(r.paid > 0, '抜けた決算の支払いを差し引く');
   assert.ok(r.money >= 0 && r.moneystock >= 0);
-  assert.equal(r.money + r.moneystock, beforeMoney - r.paid, 'お金は写しから支払い分だけ減る');
+  assert.equal(r.money + r.moneystock, beforeMoney + escrow - r.paid, 'お金は写し (募集の預かり金も戻す) から支払い分だけ減る');
 
   // 新しく起動したサーバーで、同じ Party のトークンのまま遊べる
   const again = await startServer({ store: town.store, clock: () => town.now });
