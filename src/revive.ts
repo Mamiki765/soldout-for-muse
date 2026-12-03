@@ -85,6 +85,8 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
   if (owner.shop_id !== null) throw new GameError(`店主 ${som} はもう店id ${owner.shop_id} を開いています (店ごとは戻せません)`);
   const world = store.loadWorld(now);
   const dt = structuredClone(snap.shop);
+  // 改装中 (休業) の写しは、休みの区間の決算を飛ばす計算 (rest.ts) をここでなぞれないので戻さない (まれ。必要になったら足す)
+  if (dt.rest) throw new GameError('改装中 (休業) の写しは戻せません');
   if (world.shops.some((s) => s.id === dt.id)) throw new GameError(`店id ${dt.id} は営業中です`);
   if (world.shops.some((s) => s.shopname === dt.shopname || s.name === dt.name)) throw new GameError(`店名「${dt.shopname}」か名前「${dt.name}」が、ほかの店で使われています`);
   // 決算で倒産した写しは、決算の途中 (維持費を引いたあと、今期の維持費を空にする前) のもの。引いた分を空にして決算のあとの形にそろえる

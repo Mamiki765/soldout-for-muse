@@ -211,6 +211,8 @@ test('倒産した店を、バックアップの写しから戻す。抜けた�
   const svc = new TownService(town.store, DEFAULT_CONFIG.oneDayTime);
   const dry = reviveShop(town.store, svc, DEFAULT_CONFIG, snap, town.now, { dry: true });
   assert.equal(town.store.loadWorld(town.now).shops.some((s) => s.id === id), false, '見込みだけでは戻さない');
+  // 改装中の写しは戻さない
+  assert.throws(() => reviveShop(town.store, svc, DEFAULT_CONFIG, { ...snap, shop: { ...snap.shop, rest: { since: snap.at, until: snap.at + 86400 } as never } }, town.now, { dry: true }), /改装中/);
   const r = reviveShop(town.store, svc, DEFAULT_CONFIG, snap, town.now);
   assert.equal(r.periods, 1, '抜けた決算は1回');
   assert.deepEqual({ ...r, lines: [] }, { ...dry, lines: [] }, '見込みと同じ');
