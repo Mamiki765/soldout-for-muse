@@ -8,6 +8,11 @@
 - バランス調整だけの PR でテストが赤になるなら、そのテストは数字を覚えているだけなので、決まりのテストに書き直す。
 - テストは手元で `npm test` (Linux で数秒)。GitHub Actions など push・PR ごとに自動で走る CI やレビューの往復は、リカさんに聞かずに足さない (回しすぎでアカウントが止められたことがあるため)。
 
+## API の入口
+
+- 入口 (`/api/v1/...`) は `src/api/app.ts` の表 (`publicRoutes`・`shopGetRoutes`・`shopPostRoutes` など) に1行ずつ書く。表に無い入口は 404。
+- 入口を足す・外すときは `docs/API.md` も直す。表と説明書のずれは `test/routes.test.ts` が赤にする。説明書に載せない管理用の入口は、表の行に `undocumented` で理由を書く。
+
 ## 本番VMと認証情報
 
 - 本番VMでは、認証情報が画面やツール出力に出うるコマンドを使わない。例: `git remote -v`、`git config -l`、`env`・`printenv`、`.env` や credentials ファイルの `cat`。
