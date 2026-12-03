@@ -46,5 +46,19 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 	}
 }
 
+# 2.0.3: 3次以上の完成品の値上げ (tools/v203-finished.json)。欄の値が null なら欄を消す
+{
+	open(my $vf, '<:raw', "$FindBin::Bin/v203-finished.json") or die $!;
+	my $v = JSON::PP->new->decode(do { local $/; <$vf> });
+	close $vf;
+	for my $no (keys %{ $v->{items} }) {
+		my $it = $by_no{$no} or die "品番 $no がありません";
+		my $set = $v->{items}{$no};
+		for my $k (keys %$set) {
+			if (defined $set->{$k}) { $it->{$k} = $set->{$k} } else { delete $it->{$k} }
+		}
+	}
+}
+
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
