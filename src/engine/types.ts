@@ -68,6 +68,10 @@ export interface Shop {
   fairyBackfillNotice?: boolean;
   /** 1.4.0 より前の働きを職・商人ポイントに足した時刻 (1.4.1)。1店1回きり */
   fairyBackfilledAt?: number;
+  /** 閉じたときの写しにだけ付く (2.0.2)。いつ・なぜ閉じたか (資金不足倒産・経営者不在・自主閉店) */
+  closed?: { at: number; reason: string };
+  /** 前の店から妖精さん (商人) と職のレベルを引き継いだ印 (2.0.2)。引き継いだ店id と時刻 */
+  carriedFrom?: { shop: number; at: number };
   /** 拡張データ (原作の user) */
   user: Record<string, string>;
   /**

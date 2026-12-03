@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_CONFIG, GAME_TITLE, type GameConfig } from '../config.js';
 import { BASE_ITEMS, isPublicItem, itemNoByName, itemVisibility, MAX_ITEM } from '../data/catalog.js';
+import { carryOver } from '../engine/carry.js';
 import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
@@ -332,6 +333,15 @@ export class App {
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
     const before = this.world.shops.map((s) => s.id);
+    // この計算で決算をまたぐなら、計算の前の街 (保存してある DB) を写しておく (2.0.2)。失敗してもゲームは止めない
+    const periodAt = g.nextPeriodTime();
+    if (periodAt <= now) {
+      try {
+        this.store.snapshotBeforePeriod(periodAt);
+      } catch (e) {
+        console.error('決算前の写しを残せませんでした:', e instanceof Error ? e.message : e);
+      }
+    }
     // 期限切れの募集の返金は、時間の計算と同じくアクセスのたびに行う
     let turned: boolean;
     try {
@@ -356,10 +366,13 @@ export class App {
     // 値動きと税額は街と一緒に確定する。閉店・倒産のsomを切り離す前に書く。
     const rows = g.newPriceRows;
     const writes = g.pendingWrites.splice(0);
-    this.persist(g.newLogs, g.now, rows.length || g.newTaxes.size || writes.length ? () => {
+    // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
+    const closed = g.closedShops.splice(0);
+    this.persist(g.newLogs, g.now, rows.length || g.newTaxes.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
       if (g.newTaxes.size) this.store.addTaxTotals(g.newTaxes);
       for (const w of writes) w();
+      for (const s of closed) this.store.archiveShop(s, this.store.ownerByShop(s.id)?.som ?? null);
     } : undefined);
     if (rows.length) this.prevPrices = undefined;
     rows.length = 0;
@@ -1249,10 +1262,12 @@ export class App {
    * 開店して、店・ログ・認証 (link) を同じトランザクションで保存する。
    * 保存に失敗したら、メモリの街も開店前に戻る (persist が保存してある街を読み直す)
    */
-  private openAndSave(g: Game, req: { name: string; shopname: string }, link: (shopId: number) => void): Shop {
+  private openAndSave(g: Game, req: { name: string; shopname: string }, link: (shopId: number) => void, carryFrom?: Shop): Shop {
     const shop = act.openShop(g, req);
     // 開店したての店は今の説明書 (help) から始めるので、今までの更新は読んだものとして数える
     shop.user[READ_VERSION] = APP_VERSION;
+    // 同じ店主の前の店から、妖精さん (商人) と職のレベルを引き継ぐ (2.0.2)。街と一緒に保存されるよう、保存の前に入れる
+    carryOver(g, shop, carryFrom);
     this.persist(g.newLogs, g.now, () => link(shop.id));
     g.newLogs.length = 0;
     return shop;
@@ -1271,6 +1286,9 @@ export class App {
     }
     const { g } = this.game();
     const name = String(body.name ?? '') || who.ownerId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12);
+    // 建て直しなら、前に閉じた店 (閉じる直前の写し) から引き継ぐ (2.0.2)
+    const prevOwner = this.store.ownerByParty(who.ownerId);
+    const carryFrom = prevOwner && prevOwner.shop_id === null ? this.store.lastClosedShopOf(prevOwner.som) : undefined;
     // 店と Party のつながりは1回の保存で一緒に確定させる (監査 A03)
     const shop = this.openAndSave(g, { name, shopname: String(body.shopname ?? '') }, (id) => {
       if (had !== undefined) this.store.unlinkPartyShop(had);
@@ -1278,7 +1296,7 @@ export class App {
       // 店主の som は人ごと。建て直しでも同じ som を引き継ぐ
       const ow = this.owners.onOpen(g.shopById(id)!, who.ownerId, who.name, g.now);
       this.town.onOpen(ow.som, g.now);
-    });
+    }, carryFrom);
     const text =
       `OK ${GAME_TITLE} に ${shop.shopname} を開店しました (店id ${shop.id})\n` +
       'Muse Party のトークンをそのまま Authorization: Bearer に入れて遊べます。\n' +
@@ -1495,7 +1513,12 @@ export class App {
         this.requireParty(dt);
         const o = ord.createOrder(g, dt, { itemno: item('item'), price: n('price'), count: n('count'), hours: n('hours', 24), min: opt('min'), renew: renewIn(a.renew), repeat: opt('repeat') });
         const warn = ord.orderPriceWarning(g, o.item, o.price);
-        return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(warn ? [warn] : [])];
+        // 預けたお金で、次の決算を資金と入金庫だけでは払えなくなったら知らせる (2.0.2。足りない分は決算で募集を取り下げて充てる)
+        const est = watch.periodEstimate(g, dt);
+        const pay = est.available - est.order_escrow < est.total
+          ? `注意: ${watch.ORDER_CANCEL_RISK_MSG} (見込み支払い${est.total}、資金+入金庫${est.available - est.order_escrow})`
+          : null;
+        return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(warn ? [warn] : []), ...(pay ? [pay] : [])];
       }
       case 'deliver': {
         this.requireParty(dt);

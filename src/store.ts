@@ -4,10 +4,12 @@ import type { FixedId, Ranks } from './home/fixed.js';
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { DatabaseSync } from 'node:sqlite';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { MAX_ITEM } from './data/catalog.js';
 import { DEFAULT_CONFIG } from './config.js';
-import { newWorld, type LogEntry, type World } from './engine/types.js';
+import { newWorld, type LogEntry, type Shop, type World } from './engine/types.js';
 import type { PeriodPriceRow } from './engine/prices.js';
 import { splitJob } from './engine/jobs.js';
 import { isTownEpoch, townPeriodAt } from './town-calendar.js';
@@ -40,6 +42,9 @@ export const SUGGESTION_STATUS = ['open', 'seen', 'accepted', 'done', 'rejected'
 export const SUGGESTION_CATEGORY = ['feature', 'bug', 'balance', 'other'] as const;
 
 /** 店主 (人ごと)。som は表向きの番号で、閉店・建て直しでも変わらない */
+/** 決算前の写しを残す数 (2.0.2、リカさん 2026-12-03「10回分」) */
+export const SNAPSHOT_KEEP = 10;
+
 export interface Owner {
   som: string;
   num: number;
@@ -141,7 +146,11 @@ export class Store {
   /** 街の行ごとに、最後に読んだ・書いた中身 (保存のとき、違う行だけ書くための比べる相手) */
   private worldRows = new Map<string, string>();
 
+  /** DB のファイル (メモリの DB なら ':memory:') */
+  readonly path: string;
+
   constructor(path: string) {
+    this.path = path;
     this.db = new DatabaseSync(path);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
@@ -230,6 +239,12 @@ export class Store {
       chara_pick TEXT, partner_pick TEXT,
       rev INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
     )`);
+    // 2.0.2: 閉じた店を消さずに残す (閉じる直前の店の JSON)。救済と、同じ店主の次の店への引き継ぎに使う
+    this.db.exec(`CREATE TABLE IF NOT EXISTS closed_shops (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, som TEXT,
+      closed_at INTEGER NOT NULL, reason TEXT NOT NULL, json TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS closed_shops_som ON closed_shops(som, seq);
+      CREATE INDEX IF NOT EXISTS closed_shops_shop ON closed_shops(shop_id, seq)`);
     this.db.exec(WORLD_SPLIT_SCHEMA);
     this.migrateWorldSplit();
   }
@@ -287,6 +302,23 @@ export class Store {
 
   close(): void {
     this.db.close();
+  }
+
+  /**
+   * 決算を計算する直前の街を、DB ごと snapshots/period-<決算の時刻>.sqlite に写す (2.0.2)。新しいほうから keep 個だけ残す。
+   * 決算の計算がおかしかったときに街ごと戻す・倒れた店を戻す (revive-shop) ための保険。
+   * 同じ決算の写しがもうあれば何もしない。メモリの DB では写さない。写したファイルを返す
+   */
+  snapshotBeforePeriod(periodAt: number, keep = SNAPSHOT_KEEP): string | undefined {
+    if (this.path === ':memory:' || !this.path) return undefined;
+    const dir = join(dirname(this.path), 'snapshots');
+    const file = join(dir, `period-${periodAt}.sqlite`);
+    if (existsSync(file)) return undefined;
+    mkdirSync(dir, { recursive: true });
+    this.db.exec(`VACUUM INTO '${file.replaceAll("'", "''")}'`);
+    const old = readdirSync(dir).filter((f) => /^period-\d+\.sqlite$/.test(f)).sort((a, b) => Number(b.slice(7, -7)) - Number(a.slice(7, -7)));
+    for (const f of old.slice(keep)) rmSync(join(dir, f), { force: true });
+    return file;
   }
 
   getSetting(key: string): string | undefined {
@@ -598,6 +630,34 @@ export class Store {
       .prepare('INSERT INTO owners(som,num,party_owner_id,shop_id,display_name,name_source,rev,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(som, num, o.partyOwnerId ?? null, o.shopId, o.name, o.nameSource, this.nextRev(), o.now, o.now);
     return this.ownerBySom(som)!;
+  }
+
+  // ---- 閉じた店 (2.0.2) ----
+
+  /** 閉じる直前の店を残す。街の保存と同じトランザクションの中で呼ぶ (saveWorld の extra) */
+  archiveShop(shop: Shop, som: string | null): void {
+    const closed = shop.closed ?? { at: 0, reason: '' };
+    this.db.prepare('INSERT INTO closed_shops(shop_id,som,closed_at,reason,json) VALUES(?,?,?,?,?)')
+      .run(shop.id, som, closed.at, closed.reason, JSON.stringify(shop, (k, v) => (k === 'housingRanks' || k === 'point' ? undefined : v)));
+  }
+
+  /** その店主がいちばん最後に閉じた店 (無ければ undefined) */
+  lastClosedShopOf(som: string): Shop | undefined {
+    const row = this.db.prepare('SELECT json FROM closed_shops WHERE som = ? ORDER BY seq DESC LIMIT 1').get(som) as { json: string } | undefined;
+    return row ? (JSON.parse(row.json) as Shop) : undefined;
+  }
+
+  /** 店id で、いちばん最後に閉じたときの写し */
+  closedShop(shopId: number): { shop: Shop; som: string | null } | undefined {
+    const row = this.db.prepare('SELECT json, som FROM closed_shops WHERE shop_id = ? ORDER BY seq DESC LIMIT 1').get(shopId) as { json: string; som: string | null } | undefined;
+    return row ? { shop: JSON.parse(row.json) as Shop, som: row.som } : undefined;
+  }
+
+  /** 店名の店が閉じた (倒産・不在閉店・店じまい) と街の出来事に残った最初の時刻。since より前と、ログが消えていれば undefined */
+  closureLogTime(shopname: string, since: number): number | undefined {
+    const msgs = ['が資金不足により倒産しました', 'が経営者不在により閉店しました', 'が閉店しました'].map((m) => shopname + m);
+    const row = this.db.prepare(`SELECT MIN(time) AS t FROM logs WHERE time >= ? AND msg IN (?, ?, ?)`).get(since, ...msgs) as { t: number | null } | undefined;
+    return row?.t ?? undefined;
   }
 
   ownerBySom(som: string): Owner | undefined {

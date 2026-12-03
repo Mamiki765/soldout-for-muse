@@ -354,6 +354,28 @@ export function cancelOrder(g: Game, dt: Shop, id: number): string {
 }
 
 /**
+ * 決算の支払いが資金と入金庫で足りないとき、自分の募集を取り下げて預かり金を戻す (2.0.2)。
+ * 預かりの多い募集から順に、足りるまで取り下げる。届いていた品はふだんの締めと同じく倉庫へ。
+ * 預けたお金が決算に使えず倒産し、店と一緒に預かり金も消えてしまうのを防ぐ (2026-12-03 の倒産から)。
+ * charge: これから払う額。取り下げた件数を返す
+ */
+export function cancelOrdersToPay(g: Game, dt: Shop, charge: number): number {
+  const mine = orders(g).filter((o) => o.shop === dt.id).sort((a, b) => b.escrow - a.escrow || a.id - b.id);
+  let n = 0;
+  for (const o of mine) {
+    if (dt.money + dt.moneystock >= charge) break;
+    closeOrder(g, o, dt, '決算の支払いが足りず倒産しそうなので、緊急で取り下げました');
+    n++;
+  }
+  return n;
+}
+
+/** 自分の募集に預けているお金の合計 (決算で足りなければ取り下げて充てる分) */
+export function ordersEscrow(g: Game, dt: Shop): number {
+  return orders(g).reduce((sum, o) => sum + (o.shop === dt.id ? o.escrow : 0), 0);
+}
+
+/**
  * 期限切れの募集を返金して消し、閉店した店の募集を片付ける。何か変わったら true。
  * upTo: この時刻までに期限が来たものを締める。時間経過の計算 (turn.ts) が決算の前に呼ぶので、
  * 長くアクセスが無くても「期限が来てから決算」の順になる。
