@@ -6,7 +6,9 @@ ROOT = os.path.dirname(os.path.dirname(S))
 D = json.load(open(os.path.join(ROOT, "src/data/items.json")))
 IT = {i["no"]: i for i in D["items"] if i.get("code")}
 db = sqlite3.connect(f"file:{S}?mode=ro", uri=True)
-row = db.execute("SELECT json, saved_at FROM world WHERE id=1").fetchone()
+# 2.0.1 から街は分けて保存 (world_json が前と同じ JSON 1行を組み立てる)。前の版の DB なら world 表
+try: row = db.execute("SELECT json, (SELECT MAX(saved_at) FROM world_parts) FROM world_json").fetchone()
+except sqlite3.OperationalError: row = db.execute("SELECT json, saved_at FROM world WHERE id=1").fetchone()
 w = json.loads(row[0])
 shops = w["shops"]; N = len(shops); k = max(50, N) / 50
 ws = w.get("wholestore") or []

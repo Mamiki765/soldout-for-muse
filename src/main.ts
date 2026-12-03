@@ -10,6 +10,7 @@
 //   node dist/src/main.js seed-market [時間=12]    新素材の市場在庫と、指定された新品の個数を一度だけ初期投入する。サーバーを止めて実行
 //   node dist/src/main.js give-hay                 0.6.0 の詫び草: ミノタウロス♀を持つ店に干し草を頭数×10束、一度だけ配る。サーバーを止めて実行
 //   node dist/src/main.js give-time [本数] [名前]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
 //   node dist/src/main.js home-seed <フォルダ>     2.0.0-alpha: 部屋の初期配置 (som0002.webp・som0002-partner.webp) を入れる。何度でも (入れ済みは飛ばす)
 // 環境変数: DB_PATH (data/soldout.sqlite), TOWN_EPOCH (未設定時に保存する第1期の開始Unix秒),
 //           TICK_SECONDS (0、入れると街の時間をその秒数ごとに進めにいく。例 60), PORT (8080), HOST (0.0.0.0), PUBLIC_URL,
@@ -203,6 +204,13 @@ if (cmd === 'set-invite') {
   store.close();
   console.log(`${rows.length} 店にタイムシガレットを最大${count}本 (${count / 2}時間) 配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
+} else if (cmd === 'export-world') {
+  // 2.0.1: 分けて保存している街を、前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すときに使う。サーバーを止めて実行する。
+  // また新しい版で起動すると、world 表から分けた形へ移し直す
+  const store = new Store(dbPath);
+  const count = store.exportLegacyWorld(Math.floor(Date.now() / 1000));
+  store.close();
+  console.log(`街を前の形 (world 表) に書き戻しました (店 ${count})。前の版のイメージで起動できます`);
 } else if (cmd === 'fairy-backfill') {
   // 1.4.1: 1.4.0 より前の働きを職・商人ポイントに足す。サーバーを止めて実行する。1店1回きり (二度目は足さない)。
   //   fairy-backfill /data/fairy/1.4.0前.sqlite [/data/fairy/11期.sqlite ...]
@@ -308,6 +316,6 @@ if (cmd === 'set-invite') {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 } else {
-  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | tax-totals [som] | town-calendar [Unix秒]]');
+  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
   process.exit(2);
 }

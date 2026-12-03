@@ -1,6 +1,6 @@
 import type { FixedId, Ranks } from './home/fixed.js';
 // SOLD OUT for Muse — 保存 (SQLite)。原作の data.cgi / log-s*.cgi / bbslog / chatlog に相当する。
-// 街の状態は 1 つの JSON として保存し、出来事・掲示板・井戸端は通し番号付きの表に追記する。
+// 街の状態は部品・店・募集ごとの行に分けて保存し (world-split.ts)、出来事・掲示板・井戸端は通し番号付きの表に追記する。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { DatabaseSync } from 'node:sqlite';
@@ -11,6 +11,7 @@ import { newWorld, type LogEntry, type World } from './engine/types.js';
 import type { PeriodPriceRow } from './engine/prices.js';
 import { splitJob } from './engine/jobs.js';
 import { isTownEpoch, townPeriodAt } from './town-calendar.js';
+import { WORLD_FORMAT_SETTING, WORLD_FORMAT_SPLIT, WORLD_SPLIT_SCHEMA, readLegacyWorldJson, readWorldRows, writeWorldRows } from './world-split.js';
 
 const TOWN_EPOCH_SETTING = 'town_epoch';
 
@@ -137,6 +138,8 @@ export interface SurveyAnswerRow {
 
 export class Store {
   readonly db: DatabaseSync;
+  /** 街の行ごとに、最後に読んだ・書いた中身 (保存のとき、違う行だけ書くための比べる相手) */
+  private worldRows = new Map<string, string>();
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
@@ -144,7 +147,6 @@ export class Store {
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL, saved_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS tokens (
         token_hash TEXT PRIMARY KEY, shop_id INTEGER NOT NULL, hint TEXT NOT NULL, created_at INTEGER NOT NULL
       );
@@ -228,6 +230,59 @@ export class Store {
       chara_pick TEXT, partner_pick TEXT,
       rev INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
     )`);
+    this.db.exec(WORLD_SPLIT_SCHEMA);
+    this.migrateWorldSplit();
+  }
+
+  /**
+   * 2.0.1: 前の形 (world 表の JSON 1 行) を、分けた形に一度だけ移す。1 つのトランザクションで行い、
+   * 前の表は world_legacy に名前を変えて残す (戻すときは export-world)。新しい街なら印を付けるだけ
+   */
+  private migrateWorldSplit(): void {
+    if (this.getSetting(WORLD_FORMAT_SETTING) === WORLD_FORMAT_SPLIT) return;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const json = readLegacyWorldJson(this.db);
+      // 前に export-world で戻して、また上げたとき: 分けた表に残っている古い行は捨てて、world 表から移し直す
+      for (const t of ['world_parts', 'world_shops', 'world_shop_reports', 'world_orders']) this.db.exec(`DELETE FROM ${t}`);
+      if (json !== undefined) {
+        const w = JSON.parse(json) as World;
+        for (const s of w.shops) s.status = 1;
+        const saved = this.db.prepare('SELECT saved_at FROM world WHERE id = 1').get() as { saved_at: number };
+        writeWorldRows(this.db, w, new Map(), saved.saved_at);
+        this.db.exec('DROP TABLE IF EXISTS world_legacy');
+        this.db.exec('ALTER TABLE world RENAME TO world_legacy');
+      } else {
+        this.db.exec('DROP TABLE IF EXISTS world');
+      }
+      this.setSetting(WORLD_FORMAT_SETTING, WORLD_FORMAT_SPLIT);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  /**
+   * 分けた街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すときに使う (サーバーを止めてから)。
+   * 印を消すので、また新しい版で起動すれば world 表から移し直す
+   */
+  exportLegacyWorld(now: number): number {
+    const w = this.loadWorld(now);
+    const json = JSON.stringify({ ...w, shops: w.shops.filter((s) => s.status) }, (k, v) =>
+      k === 'housingRanks' || k === 'point' || k === 'status' ? undefined : v,
+    );
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.exec('CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL, saved_at INTEGER NOT NULL)');
+      this.db.prepare('INSERT INTO world(id,json,saved_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json, saved_at=excluded.saved_at').run(json, now);
+      this.setSetting(WORLD_FORMAT_SETTING, undefined);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+    return w.shops.length;
   }
 
   close(): void {
@@ -264,7 +319,7 @@ export class Store {
   }
 
   taxTrackingStartedAt(): number | null {
-    const row = this.db.prepare("SELECT json_extract(json, '$.taxTrackingStartedAt') AS started FROM world WHERE id = 1")
+    const row = this.db.prepare("SELECT json_extract(json, '$.taxTrackingStartedAt') AS started FROM world_parts WHERE key = 'head'")
       .get() as { started: number | null } | undefined;
     return row?.started ?? null;
   }
@@ -295,9 +350,8 @@ export class Store {
   }
 
   loadWorld(now: number): World {
-    const row = this.db.prepare('SELECT json FROM world WHERE id = 1').get() as { json: string } | undefined;
-    if (!row) return newWorld(now, MAX_ITEM);
-    const w = JSON.parse(row.json) as World;
+    const w = readWorldRows(this.db, this.worldRows);
+    if (!w) return newWorld(now, MAX_ITEM);
     // 商品が増えた場合に備えて配列の長さを合わせる
     while (w.wholestore.length < MAX_ITEM) w.wholestore.push(0);
     const ranksByShop = new Map<number, Ranks>();
@@ -320,12 +374,11 @@ export class Store {
 
   /** 街の状態と、このリクエストで増えた出来事をまとめて保存する */
   saveWorld(w: World, newLogs: LogEntry[], now: number, logKeepSeconds: number, extra?: () => void): void {
-    const json = JSON.stringify({ ...w, shops: w.shops.filter((s) => s.status) }, (k, v) =>
-      k === 'housingRanks' || k === 'point' || k === 'status' ? undefined : v,
-    );
+    let rows: Map<string, string>;
     this.db.exec('BEGIN');
     try {
-      this.db.prepare('INSERT INTO world(id,json,saved_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json, saved_at=excluded.saved_at').run(json, now);
+      // 前に書いた中身と違う行 (変わった店・部品・募集) だけ書き、閉店した店・締めた募集の行は消す
+      rows = writeWorldRows(this.db, w, this.worldRows, now);
       const ins = this.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
       for (const l of newLogs) ins.run(l.time, l.mode, l.from, l.to, l.msg);
       if (newLogs.length) this.db.prepare('DELETE FROM logs WHERE time < ?').run(now - logKeepSeconds);
@@ -336,6 +389,7 @@ export class Store {
       this.db.exec('ROLLBACK');
       throw e;
     }
+    this.worldRows = rows;
   }
 
   /**
