@@ -26,6 +26,8 @@ export interface ShopSnapshot {
   /** 写しの時点の店主 (分からなければ undefined) */
   som?: string;
   from: string;
+  /** 店が実際に閉じた時刻 (closed_shops の写しなら分かる。バックアップなら街の出来事から探す) */
+  closedAt?: number;
   /** 写しの時点でこの店が出していた募集 (バックアップから。預かり金と届いた品を店に戻す) */
   orders?: BuyOrder[];
 }
@@ -58,7 +60,7 @@ export function readShopFromBackup(file: string, shopId: number): ShopSnapshot {
 export function readShopFromArchive(store: Store, shopId: number): ShopSnapshot {
   const row = store.closedShop(shopId);
   if (!row) throw new Error(`閉じた店の記録に店id ${shopId} はありません`);
-  return { shop: row.shop, at: row.shop.closed?.at ?? 0, som: row.som ?? undefined, from: 'closed_shops' };
+  return { shop: row.shop, at: row.shop.closed?.at ?? 0, som: row.som ?? undefined, from: 'closed_shops', closedAt: row.shop.closed?.at };
 }
 
 export interface ReviveResult {
@@ -119,6 +121,9 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
 
   // 写しの時刻から今までの決算を、この店だけ行う。維持費は写しの倉庫・棚のまま置いた額で伸ばす (売上は入れない = 悪いほうに見る)
   const g = new Game(world, config, { next: () => 0.5 }, world.lasttime);
+  // 実際に閉じたときまでの決算の税は、そのとき店主の累計にもう足してある (倒れた決算も入金庫の税は記録する)。
+  // やり直しで足すのは閉じたあとの決算の分だけ。閉じた時刻が分からなければ、二重に足さないよう1回も足さない
+  const closedAt = snap.closedAt ?? store.closureLogTime(dt.shopname, snap.at) ?? Infinity;
   let t = snap.at;
   let periods = 0;
   let paid = 0;
@@ -127,6 +132,7 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
     const before = dt.money + dt.moneystock;
     settleShop(g, dt, next, g.shops.length + 1);
     if (dt.money < 0) throw new GameError(`${new Date(next * 1000).toISOString()} の決算を払えません (戻しても倒産します)`);
+    if (next <= closedAt) g.newTaxes.delete(dt.id);
     settleJoblv(dt, next);
     settleMerchant(dt, next);
     paid += before - (dt.money + dt.moneystock);

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
+import { Game, TAX_FREE_MONEYSTOCK } from '../src/engine/game.js';
 import { MERCHANT_YEN_PER_POINT } from '../src/engine/merchant.js';
 import { createOrder, orders } from '../src/engine/orders.js';
 import { settleShop } from '../src/engine/period.js';
@@ -183,7 +183,8 @@ test('倒産した店を、バックアップの写しから戻す。抜けた�
   let g = town.app.viewerGame();
   const dt = loadUp(g, id);
   dt.money = 50_000;
-  dt.moneystock = 500_000;
+  // 入金庫は非課税の枠を超える額にして、決算ごとに入金庫の税がかかるようにする
+  dt.moneystock = TAX_FREE_MONEYSTOCK * 3;
   dt.costtoday = 1000;
   // 時間を進めて保存させ、募集を1件出してから、その DB をバックアップに写す
   town.now += 3600;
@@ -205,6 +206,8 @@ test('倒産した店を、バックアップの写しから戻す。抜けた�
   assert.equal(town.app.viewerGame().shopById(id), undefined);
   assert.equal(town.store.ownerBySom(som)?.shop_id, null);
   town.server.close();
+  const taxesAtFall = town.store.ownerTaxTotals(som)!;
+  assert.ok(taxesAtFall.deposit > 0n, '倒れた決算でも入金庫の税は店主の累計に入っている');
 
   const snap = readShopFromBackup(backup, id);
   assert.equal(snap.som, som);
@@ -219,6 +222,7 @@ test('倒産した店を、バックアップの写しから戻す。抜けた�
   assert.ok(r.paid > 0, '抜けた決算の支払いを差し引く');
   assert.ok(r.money >= 0 && r.moneystock >= 0);
   assert.equal(r.money + r.moneystock, beforeMoney + escrow - r.paid, 'お金は写し (募集の預かり金も戻す) から支払い分だけ減る');
+  assert.deepEqual(town.store.ownerTaxTotals(som), taxesAtFall, '倒れた決算のやり直しの税は、店主の累計に二度足さない');
 
   // 新しく起動したサーバーで、同じ Party のトークンのまま遊べる
   const again = await startServer({ store: town.store, clock: () => town.now });

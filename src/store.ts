@@ -653,6 +653,13 @@ export class Store {
     return row ? { shop: JSON.parse(row.json) as Shop, som: row.som } : undefined;
   }
 
+  /** 店名の店が閉じた (倒産・不在閉店・店じまい) と街の出来事に残った最初の時刻。since より前と、ログが消えていれば undefined */
+  closureLogTime(shopname: string, since: number): number | undefined {
+    const msgs = ['が資金不足により倒産しました', 'が経営者不在により閉店しました', 'が閉店しました'].map((m) => shopname + m);
+    const row = this.db.prepare(`SELECT MIN(time) AS t FROM logs WHERE time >= ? AND msg IN (?, ?, ?)`).get(since, ...msgs) as { t: number | null } | undefined;
+    return row?.t ?? undefined;
+  }
+
   ownerBySom(som: string): Owner | undefined {
     return this.db.prepare('SELECT * FROM owners WHERE som = ?').get(som) as Owner | undefined;
   }
