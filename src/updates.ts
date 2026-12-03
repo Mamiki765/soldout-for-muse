@@ -169,6 +169,18 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V203: PatchUpdate = {
+  version: '2.0.3',
+  date: '2026-12-03',
+  title: '鉱石が採りやすく・樹脂板が作りやすく',
+  summary: '鉱山の地図の砂鉄の河床・青晶洞・深層の鉱脈で採れる鉱石が増えました。樹脂板は少ない材料でたくさん作れるようになりました。',
+  notice: '砂鉄の河床・青晶洞・深層の鉱脈で採れる鉄鉱石・砂鉄・宝石原石・オリハルコン原石が増えました。樹脂板は材料が減り、1回でできる数が増えました。詳細は GET /api/v1/updates',
+  notes: [
+    '近くの鉱山への地図の「砂鉄の河床を探る」「青晶洞を探索する」「深層の鉱脈を掘る」で採れる鉱石を増やしました (鉄鉱石・砂鉄・宝石原石・オリハルコン原石)。稼ぎは鉄鉱山と同じくらいです。精鋼板・研磨宝石の材料が手に入りやすくなります。',
+    '樹脂板を作るときの製材板・樹脂を減らし、1回でできる数を増やしました。',
+  ],
+};
+
 export const V202: PatchUpdate = {
   version: '2.0.2',
   date: '2026-12-03',
@@ -823,7 +835,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V203, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 

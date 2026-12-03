@@ -3060,12 +3060,12 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 80,
+                     "count" : 110,
                      "item_no" : 88,
                      "proba" : 800
                   },
                   {
-                     "count" : 40,
+                     "count" : 55,
                      "item_no" : 92,
                      "proba" : 750
                   }
@@ -3115,7 +3115,7 @@
                      "proba" : 800
                   },
                   {
-                     "count" : 20,
+                     "count" : 26,
                      "item_no" : 93,
                      "proba" : 750
                   }
@@ -3160,12 +3160,12 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 18,
+                     "count" : 20,
                      "item_no" : 90,
                      "proba" : 800
                   },
                   {
-                     "count" : 12,
+                     "count" : 16,
                      "item_no" : 93,
                      "proba" : 750
                   },
@@ -6545,7 +6545,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 10,
+                     "count" : 12,
                      "item_no" : 100,
                      "proba" : 900
                   }
@@ -6578,12 +6578,12 @@
                "time" : 7200,
                "use" : [
                   {
-                     "count" : 6,
+                     "count" : 4,
                      "item_no" : 99,
                      "proba" : 1000
                   },
                   {
-                     "count" : 10,
+                     "count" : 6,
                      "item_no" : 91,
                      "proba" : 1000
                   }
