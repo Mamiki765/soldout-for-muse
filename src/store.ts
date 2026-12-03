@@ -747,6 +747,10 @@ export class Store {
   homeFixed(som: string) {
     return this.db.prepare('SELECT design,rank,progress,delivered FROM home_fixed WHERE som=?').all(som) as {design: string; rank: number; progress: number; delivered: string}[];
   }
+  /** 全店の固定家具 (2.0.3 の家財の数の見直しで、納め途中の行を直すため) */
+  allHomeFixed() {
+    return this.db.prepare('SELECT som,design,rank,progress,delivered FROM home_fixed ORDER BY som,design').all() as {som: string; design: string; rank: number; progress: number; delivered: string}[];
+  }
   homeRanks(som: string) {
     return Object.fromEntries(this.homeFixed(som).map(row => [row.design,row.rank]));
   }
