@@ -34,7 +34,7 @@ function assertSane(world: World): void {
 }
 
 test('原作の商品と追加商品を連続した品番で読み込める', () => {
-  assert.equal(MAX_ITEM, itemNoByName('装飾細工の極意'));
+  assert.equal(MAX_ITEM, itemNoByName('ミノバター'));
   assert.equal(itemNoByName('大理石'), 147);
   assert.equal(BASE_ITEMS.slice(1).filter(Boolean).length, MAX_ITEM);
   assert.equal(BASE_ITEMS[133].name, '店用ペンキ');

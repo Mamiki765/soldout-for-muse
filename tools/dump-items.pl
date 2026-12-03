@@ -60,9 +60,10 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 	}
 }
 
-# 2.0.3: 装飾細工の上位レシピと『装飾細工の極意』 (tools/v203-deco.json)。品は品番の順に足し、レシピは本・道具の uses の後ろに足す
-{
-	open(my $vf, '<:raw', "$FindBin::Bin/v203-deco.json") or die $!;
+# 2.0.3: 装飾細工の上位レシピと『装飾細工の極意』 (tools/v203-deco.json)、ミノバター (tools/v203-butter.json)。
+# 品は品番の順に足し、レシピは本・道具の uses の後ろに足す
+for my $file ('v203-deco.json', 'v203-butter.json') {
+	open(my $vf, '<:raw', "$FindBin::Bin/$file") or die $!;
 	my $v = JSON::PP->new->decode(do { local $/; <$vf> });
 	close $vf;
 	for my $it (@{ $v->{add_items} }) {
