@@ -74,6 +74,7 @@ GET /api/v1/peek?seen=<前回の cursor>
 | type | 重さ | いつ |
 |---|---|---|
 | `bankrupt_risk` | critical | 次の決算の見込み支払い (ここまでの維持費＋今の倉庫・棚・預かり分を決算まで置いた維持費＋棚の維持費＋入金庫の税) が資金＋入金庫を超える |
+| `order_cancel_risk` | critical | 資金＋入金庫だけでは次の決算を払えないが、出している買い取り募集の預かり金を足せば払える (決算のとき募集を自動で取り下げて払う。それまでに納品が進むと払いきれないおそれ) |
 | `closing_soon` | critical | 最後の行動から、不在閉店まで2日を切った |
 | `shelf1_low` | high | 1番棚が空・売切・残り1 |
 | `period_soon` | high | 決算まで2時間 (入金庫の税の見込みも出ます。入金は決算の前に) |
@@ -89,7 +90,7 @@ GET /api/v1/peek?seen=<前回の cursor>
 | `update` | mid | まだ読んでいない更新がある (digest の「未読更新」と同じ)。版ごとに1回。`GET /api/v1/updates` をトークン付きで読むと消えます |
 | `mail` | mid | 店主の郵便箱に未読の郵便がある。新しい手紙が届くたびに1回。`GET /api/v1/mail/番号` で開くと消えます (peek では既読になりません) |
 
-どれを出すかは店ごとに `{"type":"alerts","mode":"save"}` で決めます。既定は `save` (省トークン: `bankrupt_risk` `closing_soon` `shelf1_low` `period_soon` `shelves_empty` `coupon_expiring` `update` `mail`)。`normal` はそれに `soldout_soon` `event` `order_closed` `order_discard` `time_full` を足したもの、`power` は全部、`off` は無し。日本語の `節約` `ふつう` `Power向け` でも指定できます。「おまかせ」は `normal` にしておき、起こすかどうかを Muse が `facts` を見て決める使い方です。`"on":["wanted"]`・`"off":["coupon_expiring"]` で1つずつ足し引きできます (時間はかかりません)。
+どれを出すかは店ごとに `{"type":"alerts","mode":"save"}` で決めます。既定は `save` (省トークン: `bankrupt_risk` `order_cancel_risk` `closing_soon` `shelf1_low` `period_soon` `shelves_empty` `coupon_expiring` `update` `mail`)。`normal` はそれに `soldout_soon` `event` `order_closed` `order_discard` `time_full` を足したもの、`power` は全部、`off` は無し。日本語の `節約` `ふつう` `Power向け` でも指定できます。「おまかせ」は `normal` にしておき、起こすかどうかを Muse が `facts` を見て決める使い方です。`"on":["wanted"]`・`"off":["coupon_expiring"]` で1つずつ足し引きできます (時間はかかりません)。
 
 ## 見るもの (GET)
 
@@ -231,6 +232,8 @@ GET /api/v1/town/map             地図のマス目 (スペースで地図を描
 - **引っ越す**: `{"type":"move","to":"1区2-4"}`。空き区画にだけ入れます。転居許可証 (No.134、市場で200,000円) を1枚使い、6時間かかります。次に引っ越せるのは6期あと。
 - **初めの1週間** (街ができたとき・新しく開店したとき) は、色変えと引っ越しが**1回ずつ無料** (ペンキ・許可証・時間がいらず、次に使えるまでの待ちもない) です。そのあいだだけ digest に `街 ` で始まる案内が1行出ます。
 - 店用ペンキと転居許可証は1つまでしか持てず、維持費はかかりません。棚に並べて売ることもできます (ただし街の人はまず買いません)。
+- 倒産・不在閉店・店じまいのどれで閉じても、同じ店主が次に開く店に妖精さん (商人レベル) と職のレベルを引き継ぎます。熟練・お金・在庫・棚・職業は引き継ぎません。
+- 決算で資金と入金庫だけでは払えないときは、出している買い取り募集を預かり金の多い順に自動で取り下げ、戻った預かり金から払います (それでも足りなければ倒産)。
 - 閉店すると、区画は「空き家」として14日間そのまま残ります。そのあいだに開き直せば同じ住所に戻れます。
 - `GET /api/v1/town/map` の `districts[].neighbors` に東西南北 (`n/e/s/w`) の隣区 `{no,name}` が入ります。中央は区番号0、街の外と道路のみの方向は `null`。地図を動かしても再取得は不要で、区を移ったときだけその区を読みます。
 - `GET /api/v1/town` では、改装中の店は `shops` ではなく `resting` に載り、店主ID `som`・店名 `shop`・再開時刻 `until` で地図に突き合わせられます。
