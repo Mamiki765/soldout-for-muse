@@ -1,4 +1,4 @@
-// 2.0.3 装飾細工の上位レシピと『装飾細工の極意』 (tools/v203-deco.json) の決まり
+// 2.0.3 装飾細工の上位レシピと『装飾細工の図案集』 (tools/v203-deco.json) の決まり
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';
@@ -16,7 +16,7 @@ const price = (no: number) => byNo.get(no)!.price;
 const value = (ls: Line[]) => ls.reduce((s, l) => s + price(l.item_no) * (l.count + (l.fraction ?? 0) / 1000) * l.proba / 1000, 0);
 
 const book = byNo.get(itemNoByName('装飾細工入門'))!;
-const secrets = itemNoByName('装飾細工の極意');
+const patterns = itemNoByName('装飾細工の図案集');
 const added = new Set(diff.add_items.map((x) => x.no));
 const upper = book.uses.filter((u) => u.get.some((l) => added.has(l.item_no))).sort((a, b) => (a.needexp ?? 0) - (b.needexp ?? 0));
 
@@ -24,16 +24,16 @@ test('足した品は品番の続きで、装飾細工入門の上位レシピ�
   assert.ok(upper.length > 0);
   for (const no of added) assert.ok(byNo.has(no), `品番 ${no} がある`);
   for (const u of upper) for (const l of u.get) assert.ok(added.has(l.item_no));
-  assert.ok(added.has(secrets));
+  assert.ok(added.has(patterns));
 });
 
-test('上位レシピはどれも熟練が要り、装飾細工の極意を道具 (減らない) として持つ', () => {
+test('上位レシピはどれも熟練が要り、装飾細工の図案集を道具 (減らない) として持つ', () => {
   for (const u of upper) {
     assert.ok((u.needexp ?? 0) > 0, `${u.name} は要熟練`);
-    const tool = u.use.find((l) => l.item_no === secrets);
-    assert.ok(tool && tool.proba === 0, `${u.name} は装飾細工の極意を道具で使う`);
-    assert.equal(u.func, 'lostbooktool', `${u.name} は入門と極意の両方がすり切れる`);
-    assert.equal(Number(u.params[1]), secrets);
+    const tool = u.use.find((l) => l.item_no === patterns);
+    assert.ok(tool && tool.proba === 0, `${u.name} は装飾細工の図案集を道具で使う`);
+    assert.equal(u.func, 'lostbooktool', `${u.name} は入門と図案集の両方がすり切れる`);
+    assert.equal(Number(u.params[1]), patterns);
     assert.ok(u.time >= u.exptime, `${u.name} は熟練が上がると短くなる`);
   }
 });
@@ -60,7 +60,7 @@ test('要熟練が高いレシピほど、熟練100%で材料を標準価格で�
   }
 });
 
-test('装飾細工の極意は本屋が本執筆キットで書ける', () => {
+test('装飾細工の図案集は本屋が本執筆キットで書ける', () => {
   const kit = byNo.get(itemNoByName('本執筆キット'))!;
-  assert.ok(kit.uses.some((u) => u.get.some((l) => l.item_no === secrets)));
+  assert.ok(kit.uses.some((u) => u.get.some((l) => l.item_no === patterns)));
 });

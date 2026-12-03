@@ -4199,7 +4199,7 @@
                      "proba" : 1000
                   }
                ],
-               "info" : "装飾細工の極意を作ります",
+               "info" : "装飾細工の図案集を作ります",
                "jobs" : [
                   {
                      "job" : "book",
@@ -4212,11 +4212,11 @@
                "local_func_before" : null,
                "local_func_info" : null,
                "money" : 0,
-               "name" : "装飾細工の極意を執筆する",
+               "name" : "装飾細工の図案集を執筆する",
                "needexp" : null,
                "ngmsg" : "作成に失敗しました…",
                "no" : 13,
-               "okmsg" : "装飾細工の極意を作りました",
+               "okmsg" : "装飾細工の図案集を作りました",
                "params" : [
                   null,
                   null,
@@ -17968,20 +17968,20 @@
          "wslimit" : 0
       },
       {
-         "code" : "book-deco-secrets",
+         "code" : "book-deco-patterns",
          "cost" : 1000,
          "flag" : "",
          "func" : null,
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
-         "info" : "上位の装飾品を作るとき傍らに置く、細工の極意をまとめた本。持っていると装飾細工入門で燭台・髪飾り・ティアラを作れる",
+         "info" : "上位の装飾品を作るとき傍らに開く、図案を集めた本。持っていると装飾細工入門で燭台・髪飾り・ティアラを作れる",
          "limit" : 5,
          "local_func" : null,
          "local_funcbuy" : null,
          "local_funcsale" : null,
          "local_functurn" : null,
-         "name" : "装飾細工の極意",
+         "name" : "装飾細工の図案集",
          "no" : 156,
          "param" : null,
          "plus" : 27648000,
