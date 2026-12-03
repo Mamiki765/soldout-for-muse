@@ -13,6 +13,7 @@ import { carryOver } from '../engine/carry.js';
 import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
+import { FIXED_RECOUNT_KEY, recountFixed } from '../home/recount.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
 import * as sv from './survey-views.js';
@@ -239,11 +240,32 @@ export class App {
       }, this.config, o.fairyBackfill);
       if (applyFairyBackfill(this.world, rows, this.clock())) this.persist([], this.clock());
     }
+    this.recountFixedOnce();
     this.mail = new MailBox(this.store);
     // 店主アンケート (1.6.0): この版で初めて起きたときから受付を始める
     sv.openSurveys(this.store, this.clock());
     this.town = new TownService(this.store, this.config.oneDayTime);
     this.initTown();
+  }
+
+  /** 2.0.3: 固定家具の家財の数を減らしたので、多く納めていた店を一度だけ直す (src/home/recount.ts) */
+  private recountFixedOnce(): void {
+    if (this.store.getSetting(FIXED_RECOUNT_KEY)) return;
+    const now = this.clock();
+    const g = new Game(this.world, this.config, this.rng, now);
+    const shopOf = (som: string) => {
+      const id = this.store.ownerBySom(som)?.shop_id;
+      return id ? this.world.shops.find((s) => s.id === id && s.status) : undefined;
+    };
+    const fixes = recountFixed(g, this.store.allHomeFixed(), shopOf, now);
+    this.persist(g.newLogs, now, () => {
+      for (const f of fixes) this.store.putHomeFixed(f.som, f.design, f.rank, f.progress, f.delivered);
+      this.store.setSetting(FIXED_RECOUNT_KEY, `${new Date(now * 1000).toISOString()} ${fixes.length}行`);
+    });
+    for (const f of fixes) {
+      const shop = shopOf(f.som);
+      if (shop) shop.housingRanks = this.store.homeRanks(f.som);
+    }
   }
 
   /**
