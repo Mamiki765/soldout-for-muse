@@ -20,6 +20,7 @@ import { addItemSub } from '../engine/scripts.js';
 import { mathRandom, type Rng } from '../engine/rng.js';
 import { turn } from '../engine/turn.js';
 import { observePrices, PRICE_HISTORY_KEEP } from '../engine/prices.js';
+import { SHOP_HISTORY_KEEP } from '../engine/shop-history.js';
 import { shownPeople, type LogEntry, type Shop, type World } from '../engine/types.js';
 import { averageJoblvYield } from '../engine/joblv.js';
 import { applyFairyBackfill, planFairyBackfill, type FairyBackfillSnapshot } from '../engine/fairy-backfill.js';
@@ -365,11 +366,14 @@ export class App {
   private save(g: Game): void {
     // 値動きと税額は街と一緒に確定する。閉店・倒産のsomを切り離す前に書く。
     const rows = g.newPriceRows;
+    const shopRows = g.newShopRows.splice(0);
     const writes = g.pendingWrites.splice(0);
     // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
     const closed = g.closedShops.splice(0);
-    this.persist(g.newLogs, g.now, rows.length || g.newTaxes.size || writes.length || closed.length ? () => {
+    this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
+      // 店の決算記録は閉じた店の som を切り離す前に (調べもの用、2.0.3)
+      if (shopRows.length) this.store.addShopRows(shopRows, SHOP_HISTORY_KEEP);
       if (g.newTaxes.size) this.store.addTaxTotals(g.newTaxes);
       for (const w of writes) w();
       for (const s of closed) this.store.archiveShop(s, this.store.ownerByShop(s.id)?.som ?? null);
