@@ -145,11 +145,14 @@ export class Game {
     return this.shops.findIndex((s) => s.id === id);
   }
 
-  /** 原作 WriteLog($mode,$from,$to,$msg) (最近の出来事) */
-  writeLog(mode: number, from: number, to: number, msg: string, news?: boolean): void {
+  /**
+   * 原作 WriteLog($mode,$from,$to,$msg) (最近の出来事)。
+   * own: その店だけの出来事。決算中でも街みんなが読む「前回の決算」(periodLog) には載せない (2.0.3、決算の明細の1行)
+   */
+  writeLog(mode: number, from: number, to: number, msg: string, news?: boolean, own?: boolean): void {
     const entry: LogEntry = { time: this.now, mode, from, to, msg };
     if (news) entry.news = true;
-    if (this.periodMode) this.world.periodLog.push(entry);
+    if (this.periodMode && !own) this.world.periodLog.push(entry);
     this.newLogs.push(entry);
   }
 

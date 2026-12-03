@@ -53,6 +53,7 @@ test('決算のたびに、引いた維持費・入金庫の税・残りの資�
   assert.equal(sale, dt.saleyesterday, '売上は前期の売上');
   assert.ok(money >= 0 && stock >= 0, '残りは負にならない');
   assert.ok(lines[0].msg.includes('/api/v1/costs'), '内訳の見方を添える');
+  assert.ok(!world.periodLog.some((l) => l.msg.startsWith('決算:')), '街みんなが読む前回の決算 (periodLog) には載せない');
 });
 
 test('決算で倒産した店には「決算:」の行を出さない (倒産の出来事だけ)', () => {

@@ -121,7 +121,8 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
     g.closeShop(dt.id, '資金不足倒産', at);
     g.writeLog(1, 0, 0, dt.shopname + 'が資金不足により倒産しました');
   } else {
-    g.writeLog(0, dt.id, 0, settleLogText(cost, showcaseCost, taxtoday, guildPenalty, dt.saleyesterday, saleTax, dt));
+    // 資金・売上はその店だけのもの。順位表の「前回の決算」(periodLog) には載せない
+    g.writeLog(0, dt.id, 0, settleLogText(cost, showcaseCost, taxtoday, guildPenalty, dt.saleyesterday, saleTax, dt), false, true);
   }
 
   dt.costyesterday = cost;
