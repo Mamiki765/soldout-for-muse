@@ -4,6 +4,8 @@ import type { FixedId, Ranks } from './home/fixed.js';
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { DatabaseSync } from 'node:sqlite';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { MAX_ITEM } from './data/catalog.js';
 import { DEFAULT_CONFIG } from './config.js';
@@ -40,6 +42,9 @@ export const SUGGESTION_STATUS = ['open', 'seen', 'accepted', 'done', 'rejected'
 export const SUGGESTION_CATEGORY = ['feature', 'bug', 'balance', 'other'] as const;
 
 /** 店主 (人ごと)。som は表向きの番号で、閉店・建て直しでも変わらない */
+/** 決算前の写しを残す数 (2.0.2、リカさん 2026-12-03「10回分」) */
+export const SNAPSHOT_KEEP = 10;
+
 export interface Owner {
   som: string;
   num: number;
@@ -141,7 +146,11 @@ export class Store {
   /** 街の行ごとに、最後に読んだ・書いた中身 (保存のとき、違う行だけ書くための比べる相手) */
   private worldRows = new Map<string, string>();
 
+  /** DB のファイル (メモリの DB なら ':memory:') */
+  readonly path: string;
+
   constructor(path: string) {
+    this.path = path;
     this.db = new DatabaseSync(path);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
@@ -293,6 +302,23 @@ export class Store {
 
   close(): void {
     this.db.close();
+  }
+
+  /**
+   * 決算を計算する直前の街を、DB ごと snapshots/period-<決算の時刻>.sqlite に写す (2.0.2)。新しいほうから keep 個だけ残す。
+   * 決算の計算がおかしかったときに街ごと戻す・倒れた店を戻す (revive-shop) ための保険。
+   * 同じ決算の写しがもうあれば何もしない。メモリの DB では写さない。写したファイルを返す
+   */
+  snapshotBeforePeriod(periodAt: number, keep = SNAPSHOT_KEEP): string | undefined {
+    if (this.path === ':memory:' || !this.path) return undefined;
+    const dir = join(dirname(this.path), 'snapshots');
+    const file = join(dir, `period-${periodAt}.sqlite`);
+    if (existsSync(file)) return undefined;
+    mkdirSync(dir, { recursive: true });
+    this.db.exec(`VACUUM INTO '${file.replaceAll("'", "''")}'`);
+    const old = readdirSync(dir).filter((f) => /^period-\d+\.sqlite$/.test(f)).sort((a, b) => Number(b.slice(7, -7)) - Number(a.slice(7, -7)));
+    for (const f of old.slice(keep)) rmSync(join(dir, f), { force: true });
+    return file;
   }
 
   getSetting(key: string): string | undefined {

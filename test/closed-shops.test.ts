@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
@@ -18,7 +18,7 @@ import { newWorld } from '../src/engine/types.js';
 import { peekData, periodEstimate } from '../src/engine/watch.js';
 import { digestData, digestText } from '../src/api/views.js';
 import { readShopFromArchive, readShopFromBackup, reviveShop } from '../src/revive.js';
-import { Store } from '../src/store.js';
+import { SNAPSHOT_KEEP, Store } from '../src/store.js';
 import { TownService } from '../src/town/town.js';
 import { partyToken, startServer } from './helpers.js';
 
@@ -281,4 +281,31 @@ test('店じまいで出したままの募集は写しに戻し、戻した店�
   assert.equal((w.orders ?? []).filter((o) => o.shop === id).length, 0);
   const back = w.shops.find((s) => s.id === id)!;
   assert.equal(back.money + back.moneystock, total);
+});
+
+test('決算を計算する直前の街を snapshots に写し、新しいほうから決まった数だけ残す。写しから倒れる前の店を読める', async (t) => {
+  const town = await fileTown();
+  t.after(() => town.done());
+  const id = await town.register(partyToken('yuki'), '写される商店');
+  const dir = join(town.dir, 'snapshots');
+  const list = () => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.sqlite')).sort() : []);
+  assert.equal(list().length, 0, '決算をまたがなければ写さない');
+  let g = town.app.viewerGame();
+  const first = g.nextPeriodTime();
+  g.shopById(id)!.money = 123_456;
+  town.now = first - 600;
+  g = town.app.viewerGame(); // 決算の前に保存させる
+  town.now = first + 60;
+  town.app.viewerGame();
+  assert.deepEqual(list(), [`period-${first}.sqlite`]);
+  assert.equal(readShopFromBackup(join(dir, `period-${first}.sqlite`), id).shop.money, 123_456, '決算の前の店');
+  town.app.viewerGame();
+  assert.equal(list().length, 1, '同じ決算では一度だけ');
+  for (let i = 1; i <= SNAPSHOT_KEEP + 1; i++) {
+    town.now = first + i * DEFAULT_CONFIG.oneDayTime + 60;
+    town.app.viewerGame();
+  }
+  const files = list();
+  assert.equal(files.length, SNAPSHOT_KEEP, '決まった数だけ残す');
+  assert.ok(!files.includes(`period-${first}.sqlite`), '古いものから消す');
 });

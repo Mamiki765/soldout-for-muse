@@ -321,6 +321,15 @@ export class App {
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
     const before = this.world.shops.map((s) => s.id);
+    // この計算で決算をまたぐなら、計算の前の街 (保存してある DB) を写しておく (2.0.2)。失敗してもゲームは止めない
+    const periodAt = g.nextPeriodTime();
+    if (periodAt <= now) {
+      try {
+        this.store.snapshotBeforePeriod(periodAt);
+      } catch (e) {
+        console.error('決算前の写しを残せませんでした:', e instanceof Error ? e.message : e);
+      }
+    }
     // 期限切れの募集の返金は、時間の計算と同じくアクセスのたびに行う
     let turned: boolean;
     try {
