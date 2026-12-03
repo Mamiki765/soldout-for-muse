@@ -31,5 +31,20 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 # 例: open で tools/v202.json を読み、$by_no{品番} の欄を書き換える・品を push する・$data->{define}{version} を上げる。
 # 品番は連番 (今の最後の品番 + 1) で足す。
 
+# 2.0.2: 掘り出し物の還流率 50%、銘木・舶来の織物の売れにくさ (tools/v202.json)。欄の値が null なら欄を消す
+{
+	open(my $vf, '<:raw', "$FindBin::Bin/v202.json") or die $!;
+	my $v = JSON::PP->new->decode(do { local $/; <$vf> });
+	close $vf;
+	$data->{define}{$_} = $v->{define}{$_} for keys %{ $v->{define} };
+	for my $no (keys %{ $v->{items} }) {
+		my $it = $by_no{$no} or die "品番 $no がありません";
+		my $set = $v->{items}{$no};
+		for my $k (keys %$set) {
+			if (defined $set->{$k}) { $it->{$k} = $set->{$k} } else { delete $it->{$k} }
+		}
+	}
+}
+
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
