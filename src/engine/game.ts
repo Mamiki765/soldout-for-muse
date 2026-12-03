@@ -73,6 +73,8 @@ export class Game {
   pendingPrices: { at: number; sold: Map<number, number> } | undefined;
   /** 街の保存と同じトランザクションで書くもの (街の地図の引っ越し・色など。1.2.0) */
   readonly pendingWrites: (() => void)[] = [];
+  /** この計算で閉じた店の、閉じる直前の写し (2.0.2)。保存と同じトランザクションで closed_shops 表に残す */
+  readonly closedShops: Shop[] = [];
 
   constructor(world: World, config: GameConfig, rng: Rng, now: number) {
     this.world = world;
@@ -174,10 +176,14 @@ export class Game {
     this.world.shops = [...shops, ...resting];
   }
 
-  /** 原作 CloseShop。郵便の処理はこの移植では未実装 */
-  closeShop(id: number, _mode: string): void {
+  /**
+   * 原作 CloseShop。郵便の処理はこの移植では未実装。
+   * 2.0.2: 閉じる直前の店をまるごと写して closedShops に残す (消さずに closed_shops 表へ。救済や次の店への引き継ぎに使う)
+   */
+  closeShop(id: number, mode: string): void {
     const dt = this.world.shops.find((s) => s.id === id);
-    if (!dt) return;
+    if (!dt || !dt.status) return;
+    this.closedShops.push({ ...structuredClone(dt), closed: { at: this.now, reason: mode } });
     dt.status = 0;
     dt.money = 0;
     dt.rank = 0;

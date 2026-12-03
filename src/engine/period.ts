@@ -12,6 +12,7 @@ import { HANDY, HANDY_EXP_SUM_MAX } from './jobs.js';
 import { collectPeriodSales } from './prices.js';
 import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
+import { cancelOrdersToPay } from './orders.js';
 
 /** 原作 TurnPeriod */
 export function turnPeriod(g: Game, at: number = g.now): void {
@@ -84,6 +85,9 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   let cost = Math.trunc(dt.costtoday);
   const showcaseCost = shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0);
   cost += showcaseCost;
+  // 資金と入金庫で払いきれないなら、先に自分の募集を取り下げて預かり金を戻す (2.0.2)
+  const guildPenalty = dt.guild === '' && cfg.guildUnattachPenalty ? Math.trunc((dt.saleyesterday * cfg.guildUnattachPenalty) / 1000) : 0;
+  cancelOrdersToPay(g, dt, cost + taxtoday + guildPenalty);
   // 引く額の明細を残す (原作にない追加。合計は cost と同じ)
   recordCostReport(dt, at, showcaseCost, taxtoday);
   dt.money -= cost;

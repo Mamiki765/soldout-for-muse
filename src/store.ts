@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { MAX_ITEM } from './data/catalog.js';
 import { DEFAULT_CONFIG } from './config.js';
-import { newWorld, type LogEntry, type World } from './engine/types.js';
+import { newWorld, type LogEntry, type Shop, type World } from './engine/types.js';
 import type { PeriodPriceRow } from './engine/prices.js';
 import { splitJob } from './engine/jobs.js';
 import { isTownEpoch, townPeriodAt } from './town-calendar.js';
@@ -230,6 +230,12 @@ export class Store {
       chara_pick TEXT, partner_pick TEXT,
       rev INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
     )`);
+    // 2.0.2: 閉じた店を消さずに残す (閉じる直前の店の JSON)。救済と、同じ店主の次の店への引き継ぎに使う
+    this.db.exec(`CREATE TABLE IF NOT EXISTS closed_shops (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, som TEXT,
+      closed_at INTEGER NOT NULL, reason TEXT NOT NULL, json TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS closed_shops_som ON closed_shops(som, seq);
+      CREATE INDEX IF NOT EXISTS closed_shops_shop ON closed_shops(shop_id, seq)`);
     this.db.exec(WORLD_SPLIT_SCHEMA);
     this.migrateWorldSplit();
   }
@@ -598,6 +604,27 @@ export class Store {
       .prepare('INSERT INTO owners(som,num,party_owner_id,shop_id,display_name,name_source,rev,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(som, num, o.partyOwnerId ?? null, o.shopId, o.name, o.nameSource, this.nextRev(), o.now, o.now);
     return this.ownerBySom(som)!;
+  }
+
+  // ---- 閉じた店 (2.0.2) ----
+
+  /** 閉じる直前の店を残す。街の保存と同じトランザクションの中で呼ぶ (saveWorld の extra) */
+  archiveShop(shop: Shop, som: string | null): void {
+    const closed = shop.closed ?? { at: 0, reason: '' };
+    this.db.prepare('INSERT INTO closed_shops(shop_id,som,closed_at,reason,json) VALUES(?,?,?,?,?)')
+      .run(shop.id, som, closed.at, closed.reason, JSON.stringify(shop, (k, v) => (k === 'housingRanks' || k === 'point' ? undefined : v)));
+  }
+
+  /** その店主がいちばん最後に閉じた店 (無ければ undefined) */
+  lastClosedShopOf(som: string): Shop | undefined {
+    const row = this.db.prepare('SELECT json FROM closed_shops WHERE som = ? ORDER BY seq DESC LIMIT 1').get(som) as { json: string } | undefined;
+    return row ? (JSON.parse(row.json) as Shop) : undefined;
+  }
+
+  /** 店id で、いちばん最後に閉じたときの写し */
+  closedShop(shopId: number): { shop: Shop; som: string | null } | undefined {
+    const row = this.db.prepare('SELECT json, som FROM closed_shops WHERE shop_id = ? ORDER BY seq DESC LIMIT 1').get(shopId) as { json: string; som: string | null } | undefined;
+    return row ? { shop: JSON.parse(row.json) as Shop, som: row.som } : undefined;
   }
 
   ownerBySom(som: string): Owner | undefined {

@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { CATALOG, EVENTS } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { onShelf } from './onshelf.js';
-import { orders } from './orders.js';
+import { orders, ordersEscrow } from './orders.js';
 import type { Shop } from './types.js';
 
 /** アラートの重さ。番犬はこれと type を見て起こすかを決める */
@@ -159,7 +159,9 @@ export function periodEstimate(g: Game, dt: Shop, asOf = g.world.lasttime) {
   const showcaseCost = shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0);
   const [tax, taxRate] = g.taxToday(dt);
   const total = costProjected + showcaseCost + tax;
-  const available = dt.money + dt.moneystock;
+  // 自分の募集の預かり金も、決算で足りなければ取り下げて充てるので払える額に入れる (2.0.2)
+  const escrow = ordersEscrow(g, dt);
+  const available = dt.money + dt.moneystock + escrow;
   return {
     next_period: next,
     cost_so_far: costSoFar,
@@ -169,6 +171,8 @@ export function periodEstimate(g: Game, dt: Shop, asOf = g.world.lasttime) {
     tax_rate: taxRate,
     total,
     available,
+    /** available のうち募集の預かり金 (決算で足りなければ募集を取り下げて充てる) */
+    order_escrow: escrow,
     /** 足りない額 (0 なら足りる) */
     short: Math.max(0, total - available),
   };
@@ -269,7 +273,7 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   if (est.short > 0) {
     const key = periodPending ? `bankrupt:${est.next_period}:pending` : `bankrupt:${nextPeriod}:${stage(nextPeriod - now, [6 * 3600, 2 * 3600])}`;
     const head = periodPending ? '時刻を過ぎた決算が未反映です (状況を確かめるには GET /api/v1/digest)。倒産の恐れ' : 'このままだと決算で倒産の恐れ';
-    add({ type: 'bankrupt_risk', level: 'critical', key, msg: `${head}: 見込み支払い￥${est.total} (維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax}) に対し資金+入金庫￥${est.available}、不足￥${est.short}` });
+    add({ type: 'bankrupt_risk', level: 'critical', key, msg: `${head}: 見込み支払い￥${est.total} (維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax}) に対し資金+入金庫${est.order_escrow ? '+募集の預かり' : ''}￥${est.available}、不足￥${est.short}` });
   }
   if (closeAt - now <= WATCH_RULES.closingSoon) {
     // 期限を過ぎていれば、次の街の計算で閉店する。行動がその計算より先に届けば間に合うが、確かではない (監査 A08)

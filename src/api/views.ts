@@ -159,8 +159,14 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     }
     if (est.tax > 0) cuts.push('入金庫の税は決算前に資金へ移すと減る');
     warnings.push(
-      `このままだと決算で倒産の恐れ (見込み支払い${est.total} = 維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax} に対し資金+入金庫${est.available}、不足${est.short})。` +
+      `このままだと決算で倒産の恐れ (見込み支払い${est.total} = 維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax} に対し資金+入金庫${est.order_escrow ? '+募集の預かり' : ''}${est.available}、不足${est.short})。` +
         `決算は資金と入金庫の合計から払うので、入金庫から資金へ移しても不足は縮みません。縮めるには: ${cuts.join('、')}`,
+    );
+  }
+  // 資金と入金庫だけでは足りず、募集の預かり金で足りる見込み (2.0.2)。決算で募集を緊急に取り下げることになるので先に知らせる
+  else if (est.order_escrow > 0 && est.available - est.order_escrow < est.total) {
+    warnings.push(
+      `決算の見込み支払い${est.total}に資金+入金庫${est.available - est.order_escrow}では足りません。このままだと決算のときに自分の募集を緊急で取り下げ、預かり金から払います (届いた品は倉庫へ)。`,
     );
   }
   // 決算が近いとき、前期に維持費が売上を上回っていたら知らせる (1.9.0。peek の period_soon と同じ窓・同じ文)

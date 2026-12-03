@@ -11,6 +11,8 @@
 //   node dist/src/main.js give-hay                 0.6.0 の詫び草: ミノタウロス♀を持つ店に干し草を頭数×10束、一度だけ配る。サーバーを止めて実行
 //   node dist/src/main.js give-time [本数] [名前]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。サーバーを止めて実行
 //   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
+//   node dist/src/main.js revive-shop <バックアップ.sqlite|archive> <店id> [som] [--go]
+//                                                  2.0.2: 閉じた店を閉じる前の写しから営業中に戻す (運営の救済)。--go が無ければ見込みだけ。サーバーを止めて実行
 //   node dist/src/main.js home-seed <フォルダ>     2.0.0-alpha: 部屋の初期配置 (som0002.webp・som0002-partner.webp) を入れる。何度でも (入れ済みは飛ばす)
 // 環境変数: DB_PATH (data/soldout.sqlite), TOWN_EPOCH (未設定時に保存する第1期の開始Unix秒),
 //           TICK_SECONDS (0、入れると街の時間をその秒数ごとに進めにいく。例 60), PORT (8080), HOST (0.0.0.0), PUBLIC_URL,
@@ -25,6 +27,8 @@ import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { delimiter, dirname, resolve } from 'node:path';
 import { App } from './api/app.js';
+import { readShopFromArchive, readShopFromBackup, reviveShop } from './revive.js';
+import { TownService } from './town/town.js';
 import { OwnerHub } from './api/owners.js';
 import { importHomeSeeds } from './home/seed.js';
 import { setViewerKey } from './api/viewer.js';
@@ -238,6 +242,34 @@ if (cmd === 'set-invite') {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   console.log(`${count} 店に足しました (職ポイント ${sum(rows.map((r) => sum(Object.values(r.joblvpt ?? {}))))}秒・商人ポイント ${sum(rows.map((r) => r.merchantpt ?? 0))}点)`);
   for (const r of rows) console.log(`${r.id} ${r.shopname}: 職 +${sum(Object.values(r.joblvpt ?? {}))}秒 商人 +${r.merchantpt ?? 0}点`);
+} else if (cmd === 'revive-shop') {
+  // 2.0.2: 閉じた店を、閉じる前の写し (バックアップの DB か、closed_shops 表) から営業中に戻す。サーバーを止めて実行する。
+  //   revive-shop /data/revive/soldout.sqlite 197         見込みを出すだけ (保存しない)
+  //   revive-shop /data/revive/soldout.sqlite 197 --go    戻す
+  //   revive-shop archive 197 --go                         2.0.2 以後に閉じた店は closed_shops 表から
+  const args = process.argv.slice(3).filter((x) => x !== '--go');
+  const go = process.argv.includes('--go');
+  const [src, idText, somArg] = args;
+  const shopId = Number(idText);
+  if (!src || !Number.isInteger(shopId)) {
+    console.error('使い方: main.js revive-shop <バックアップ.sqlite|archive> <店id> [som] [--go]');
+    process.exit(2);
+  }
+  const store = new Store(dbPath);
+  try {
+    const snap = src === 'archive' ? readShopFromArchive(store, shopId) : readShopFromBackup(src, shopId);
+    const town = new TownService(store, DEFAULT_CONFIG.oneDayTime);
+    const r = reviveShop(store, town, DEFAULT_CONFIG, snap, Math.floor(Date.now() / 1000), { som: somArg, dry: !go });
+    console.log(`${go ? '戻しました' : '見込み (まだ戻していません。戻すなら --go を付けて)'}: 店id ${r.id} ${r.shopname} (店主 ${r.som})`);
+    console.log(`写し ${snap.from} の街の時刻 ${new Date(snap.at * 1000).toISOString()}`);
+    for (const l of r.lines) console.log('  ' + l);
+    console.log(`抜けた決算 ${r.periods}回・支払い計 ${r.paid}円 → 資金 ${r.money}円 入金庫 ${r.moneystock}円`);
+  } catch (e) {
+    console.error('戻せません: ' + (e instanceof Error ? e.message : String(e)));
+    process.exitCode = 1;
+  } finally {
+    store.close();
+  }
 } else if (cmd === 'home-seed') {
   if (!arg) {
     console.error('使い方: main.js home-seed <フォルダ> (som0002.webp・som0002-partner.webp を可逆 WebP で)');
