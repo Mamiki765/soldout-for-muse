@@ -62,15 +62,16 @@ test('客に売れた数の一部だけが戻り、全部は戻らない。市�
   assert.equal(addResale(g, no(g, 'ナユタの首飾り'), 100), 0);
 });
 
-test('2.0.0 品ごとの戻る割合 (resalerate) がある品は、その割合で戻る。家財用の品は全体より多く戻る', () => {
+test('2.0.0 品ごとの戻る割合 (resalerate) がある品は、全体の割合ではなくその割合で戻る', () => {
+  // 2.0.2 で家財用の品も全体の割合に揃えた (今は品ごとの割合を持つ品が無い) ので、仕組みだけを仮の割合で確かめる
   const { g } = setup();
-  const own = g.items.filter((it) => it?.resalerate != null);
-  assert.ok(own.length > 0);
-  for (const it of own) {
-    assert.ok(it.resalerate! > CATALOG.resaleRate, `${it.name} は全体より多く戻る`);
-    assert.ok(resaleItems(g).has(it.no), `${it.name} は掘り出し物になる`);
-    const sold = 4;
-    assert.equal(addResale(g, it.no, sold), Math.min(Math.trunc((sold * it.resalerate!) / 1000), Math.floor(resaleLine(g, it.no))), it.name);
+  const it = g.items[no(g, '銘木')];
+  assert.ok(resaleItems(g).has(it.no), `${it.name} は掘り出し物になる`);
+  const sold = 40;
+  for (const rate of [Math.trunc(CATALOG.resaleRate / 2), Math.min(1000, CATALOG.resaleRate * 2)]) {
+    it.resalerate = rate;
+    delete g.world.resale;
+    assert.equal(addResale(g, it.no, sold), Math.min(Math.trunc((sold * rate) / 1000), Math.floor(resaleLine(g, it.no))), `${it.name} ${rate}`);
   }
 });
 
