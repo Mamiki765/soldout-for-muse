@@ -180,10 +180,11 @@ export class Game {
    * 原作 CloseShop。郵便の処理はこの移植では未実装。
    * 2.0.2: 閉じる直前の店をまるごと写して closedShops に残す (消さずに closed_shops 表へ。救済や次の店への引き継ぎに使う)
    */
-  closeShop(id: number, mode: string): void {
+  closeShop(id: number, mode: string, at = this.now): void {
     const dt = this.world.shops.find((s) => s.id === id);
     if (!dt || !dt.status) return;
-    this.closedShops.push({ ...structuredClone(dt), closed: { at: this.now, reason: mode } });
+    // at: 閉じた街の時刻。決算の倒産は、まとめて時間を進めたときでもその決算の時刻 (戻すときの計算の起点になる)
+    this.closedShops.push({ ...structuredClone(dt), closed: { at, reason: mode } });
     dt.status = 0;
     dt.money = 0;
     dt.rank = 0;

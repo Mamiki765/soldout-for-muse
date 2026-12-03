@@ -227,7 +227,7 @@ test('倒産した店を、バックアップの写しから戻す。抜けた�
   assert.throws(() => reviveShop(town.store, svc, DEFAULT_CONFIG, snap, town.now, { dry: true }), /もう店id/);
 });
 
-test('2.0.2 以後に倒れた店は closed_shops の写しから戻せる。払えなかった分は免除して資金0から', async (t) => {
+test('2.0.2 以後に倒れた店は closed_shops の写しから戻せる。倒れた決算の維持費は二度払わない', async (t) => {
   const town = await fileTown();
   t.after(() => town.done());
   const token = partyToken('mio');
@@ -237,13 +237,17 @@ test('2.0.2 以後に倒れた店は closed_shops の写しから戻せる。払
   dt.money = 0;
   dt.moneystock = 0;
   dt.costtoday = 10_000_000;
-  town.now = g.nextPeriodTime();
+  // しばらくアクセスが無く、決算を2回またいでから時間を進めた
+  const fell = g.nextPeriodTime();
+  town.now = fell + DEFAULT_CONFIG.oneDayTime + 60;
   town.app.viewerGame();
   town.server.close();
   const snap = readShopFromArchive(town.store, id);
   assert.ok(snap.shop.money < 0, '写しは払えなかったあと');
-  const r = reviveShop(town.store, new TownService(town.store, DEFAULT_CONFIG.oneDayTime), DEFAULT_CONFIG, snap, town.now);
-  assert.equal(r.money, 0);
-  assert.equal(r.periods, 0);
-  assert.equal(town.store.loadWorld(town.now).shops.find((s) => s.id === id)?.merchantpt, 5000);
+  assert.equal(snap.at, fell, '写しの時刻は倒れた決算の時刻 (あとの決算は戻すときに行う)');
+  const r = reviveShop(town.store, new TownService(town.store, DEFAULT_CONFIG.oneDayTime), DEFAULT_CONFIG, { ...snap, shop: { ...snap.shop, money: snap.shop.money + 11_000_000 } }, town.now);
+  assert.equal(r.periods, 1, '倒れたあとの決算は行う');
+  const back = town.store.loadWorld(town.now).shops.find((s) => s.id === id)!;
+  assert.equal(back.merchantpt! >= 5000, true);
+  assert.ok(r.paid < 10_000_000, '倒れた決算で引いた維持費を、もう一度は払わない');
 });

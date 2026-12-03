@@ -112,7 +112,7 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
     dt.moneystock = 0;
   }
   if (dt.money < 0) {
-    g.closeShop(dt.id, '資金不足倒産');
+    g.closeShop(dt.id, '資金不足倒産', at);
     g.writeLog(1, 0, 0, dt.shopname + 'が資金不足により倒産しました');
   }
 

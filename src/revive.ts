@@ -8,6 +8,7 @@ import { extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { GameConfig } from './config.js';
 import { MAX_ITEM } from './data/catalog.js';
+import { resetTracking } from './engine/costs.js';
 import { Game, GameError } from './engine/game.js';
 import { settleJoblv } from './engine/joblv.js';
 import { settleMerchant } from './engine/merchant.js';
@@ -84,6 +85,12 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
   const dt = structuredClone(snap.shop);
   if (world.shops.some((s) => s.id === dt.id)) throw new GameError(`店id ${dt.id} は営業中です`);
   if (world.shops.some((s) => s.shopname === dt.shopname || s.name === dt.name)) throw new GameError(`店名「${dt.shopname}」か名前「${dt.name}」が、ほかの店で使われています`);
+  // 決算で倒産した写しは、決算の途中 (維持費を引いたあと、今期の維持費を空にする前) のもの。引いた分を空にして決算のあとの形にそろえる
+  if (dt.closed?.reason === '資金不足倒産') {
+    dt.costyesterday = Math.trunc(dt.costtoday) + (dt.costreports?.[0]?.showcase ?? 0);
+    dt.costtoday = 0;
+    resetTracking(dt);
+  }
   delete dt.closed;
   dt.status = 1;
   while (dt.item.length < MAX_ITEM) dt.item.push(0);
