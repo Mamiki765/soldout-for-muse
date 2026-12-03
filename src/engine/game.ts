@@ -438,7 +438,7 @@ function newRtItem(def: ItemDef): RtItem {
 
 /**
  * 募集の預かり金と届いていた品を店 (写し) に戻す (閉じた店の写し・バックアップから戻す店。2.0.2)。
- * 品は所持上限まで。戻した額と品の数を返す
+ * 品は所持上限まで。お金は資金の上限を超える分を入金庫へ。戻した額と品の数を返す
  */
 export function returnOrders(dt: Shop, list: readonly BuyOrder[], items: readonly ItemDef[]): { yen: number; items: number } {
   let yen = 0;
@@ -449,6 +449,9 @@ export function returnOrders(dt: Shop, list: readonly BuyOrder[], items: readonl
     dt.item[o.item - 1] += n;
     got += n;
   }
-  dt.money += yen;
+  // 資金の上限を超える分は入金庫へ (募集を締めたときの closeOrder と同じ)
+  const toStock = Math.max(0, dt.money + yen - CATALOG.maxMoney);
+  dt.money += yen - toStock;
+  dt.moneystock += toStock;
   return { yen, items: got };
 }

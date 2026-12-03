@@ -7,9 +7,9 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
+import { BASE_ITEMS, CATALOG, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
-import { Game, TAX_FREE_MONEYSTOCK } from '../src/engine/game.js';
+import { Game, returnOrders, TAX_FREE_MONEYSTOCK } from '../src/engine/game.js';
 import { MERCHANT_YEN_PER_POINT } from '../src/engine/merchant.js';
 import { createOrder, orders } from '../src/engine/orders.js';
 import { settleShop } from '../src/engine/period.js';
@@ -315,4 +315,12 @@ test('決算を計算する直前の街を snapshots に写し、新しいほう
   const files = list();
   assert.equal(files.length, SNAPSHOT_KEEP, '決まった数だけ残す');
   assert.ok(!files.includes(`period-${first}.sqlite`), '古いものから消す');
+});
+
+test('写しに募集の預かり金を戻すとき、資金の上限を超える分は入金庫へ入れる (お金は増えも減りもしない)', () => {
+  const dt = { money: CATALOG.maxMoney - 10, moneystock: 0, item: Array(MAX_ITEM).fill(0) } as never as Parameters<typeof returnOrders>[0];
+  const o = { shop: 1, item: 1, count: 1, left: 1, escrow: 100 } as never;
+  returnOrders(dt, [o], BASE_ITEMS);
+  assert.ok(dt.money <= CATALOG.maxMoney, '資金は上限を超えない');
+  assert.equal(dt.money + dt.moneystock, CATALOG.maxMoney - 10 + 100, '戻した額は消えない');
 });
