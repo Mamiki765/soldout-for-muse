@@ -68,3 +68,16 @@ test('家財がそろっていなければランクは上げず、余りだけ�
   assert.equal(shop.item[w - 1], 2);
   assert.equal(run(g, shop, 'vanity', 2, { [w]: c }).length, 0, '余りが無ければ直さない');
 });
+
+test('直した行をもう一度見ても何もしない (起動のたびに呼んでよい)。店が閉じている店主は飛ばして、建て直したときに直す', () => {
+  const { g, shop } = setup(10_000_000);
+  const { delivered } = overDelivered('sofa', 2);
+  for (const money of [10_000_000, 0]) {
+    shop.moneystock = money;
+    const [fix] = run(g, shop, 'sofa', 2, delivered);
+    const again = recountFixed(g, [{ som: 's', design: 'sofa', rank: fix.rank, progress: fix.progress, delivered: fix.delivered }], () => shop, T0);
+    assert.equal(again.length, 0, `入金庫${money}: 2回目は直すものが無い`);
+  }
+  const closed = recountFixed(g, [{ som: 's', design: 'sofa', rank: 2, progress: 0, delivered: JSON.stringify(delivered) }], () => undefined, T0);
+  assert.equal(closed.length, 0, '店が無ければ触らない (行はそのまま残る)');
+});

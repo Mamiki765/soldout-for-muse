@@ -13,7 +13,7 @@ import { carryOver } from '../engine/carry.js';
 import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
-import { FIXED_RECOUNT_KEY, recountFixed } from '../home/recount.js';
+import { recountFixed } from '../home/recount.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
 import * as sv from './survey-views.js';
@@ -240,7 +240,7 @@ export class App {
       }, this.config, o.fairyBackfill);
       if (applyFairyBackfill(this.world, rows, this.clock())) this.persist([], this.clock());
     }
-    this.recountFixedOnce();
+    this.recountFixed();
     this.mail = new MailBox(this.store);
     // 店主アンケート (1.6.0): この版で初めて起きたときから受付を始める
     sv.openSurveys(this.store, this.clock());
@@ -248,19 +248,23 @@ export class App {
     this.initTown();
   }
 
-  /** 2.0.3: 固定家具の家財の数を減らしたので、多く納めていた店を一度だけ直す (src/home/recount.ts) */
-  private recountFixedOnce(): void {
-    if (this.store.getSetting(FIXED_RECOUNT_KEY)) return;
+  /**
+   * 2.0.3: 固定家具の家財の数を減らしたので、新しい数より多く納めている行を直す (src/home/recount.ts)。
+   * 直した行には余りが残らないので、何度呼んでも同じ。起動のたびに全店を見て、閉じていた店主は建て直したときに直す
+   * (閉じている間は倉庫が無いので返品できない。Codex 指摘)。
+   */
+  private recountFixed(som?: string): void {
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
-    const shopOf = (som: string) => {
-      const id = this.store.ownerBySom(som)?.shop_id;
-      return id ? this.world.shops.find((s) => s.id === id && s.status) : undefined;
+    const shopOf = (s: string) => {
+      const id = this.store.ownerBySom(s)?.shop_id;
+      return id ? this.world.shops.find((x) => x.id === id && x.status) : undefined;
     };
-    const fixes = recountFixed(g, this.store.allHomeFixed(), shopOf, now);
+    const rows = this.store.allHomeFixed().filter((r) => !som || r.som === som);
+    const fixes = recountFixed(g, rows, shopOf, now);
+    if (!fixes.length) return;
     this.persist(g.newLogs, now, () => {
       for (const f of fixes) this.store.putHomeFixed(f.som, f.design, f.rank, f.progress, f.delivered);
-      this.store.setSetting(FIXED_RECOUNT_KEY, `${new Date(now * 1000).toISOString()} ${fixes.length}行`);
     });
     for (const f of fixes) {
       const shop = shopOf(f.som);
@@ -1323,6 +1327,9 @@ export class App {
       const ow = this.owners.onOpen(g.shopById(id)!, who.ownerId, who.name, g.now);
       this.town.onOpen(ow.som, g.now);
     }, carryFrom);
+    // 閉じている間に家財の数が減っていたら、ここで直す (2.0.3)
+    const som = this.store.ownerByShop(shop.id)?.som;
+    if (som) this.recountFixed(som);
     const text =
       `OK ${GAME_TITLE} に ${shop.shopname} を開店しました (店id ${shop.id})\n` +
       'Muse Party のトークンをそのまま Authorization: Bearer に入れて遊べます。\n' +

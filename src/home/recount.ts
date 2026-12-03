@@ -3,7 +3,7 @@
 // - 納め済みの品で次のランクの家財が全部そろうなら、ランクアップ扱いにする (工賃はふだんどおり入金庫から。足りなければ納め終わりの状態で待つ)
 // - 余った品は、上がった先のランクの家財に同じ品があればそちらへ引き継ぐ。それ以外は倉庫へ返品 (所持上限を超えた分は破棄)
 // - どれも店の出来事に書く
-// 起動時に一度だけ (settings の FIXED_RECOUNT_KEY)。
+// 直した行には余りが残らないので何度呼んでも同じ。起動のたび全店と、閉じていた店主が建て直したとき (src/api/app.ts)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { BASE_ITEMS } from '../data/catalog.js';
@@ -11,8 +11,6 @@ import type { Game } from '../engine/game.js';
 import { addItemSub } from '../engine/scripts.js';
 import type { Shop } from '../engine/types.js';
 import { FIXED, HOUSING_OPEN, RANK_COST, RANK_ITEMS, type FixedId, type RankItem } from './fixed.js';
-
-export const FIXED_RECOUNT_KEY = 'fixed_recount:2.0.3';
 
 export interface FixedRow { som: string; design: string; rank: number; progress: number; delivered: string }
 export interface FixedFix { som: string; design: FixedId; rank: number; progress: number; delivered: string }
