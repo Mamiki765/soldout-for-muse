@@ -1,4 +1,4 @@
-// 2.0.3 家財の数を減らしたときに、多く納めていた店を直す (src/home/recount.ts) の決まり
+// 2.1.0 家財の数を減らしたときに、多く納めていた店を直す (src/home/recount.ts) の決まり
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';

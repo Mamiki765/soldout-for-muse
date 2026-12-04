@@ -1,4 +1,4 @@
-// 決算で引いた額を自分の出来事に残す (2.0.3、目安箱 #34) のテスト
+// 決算で引いた額を自分の出来事に残す (2.1.0、目安箱 #34) のテスト
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';

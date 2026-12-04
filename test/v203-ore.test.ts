@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — 2.0.3 鉱石の行き先と樹脂板の決まり。
+// SOLD OUT for Muse — 2.1.0 鉱石の行き先と樹脂板の決まり。
 // 出る量・材料の数はデータ (tools/v203.json → items.json) にだけ置き、ここでは行き先・作り方どうしの大小を確かめる。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 

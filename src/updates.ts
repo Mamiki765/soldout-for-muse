@@ -169,8 +169,8 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
-export const V203: PatchUpdate = {
-  version: '2.0.3',
+export const V210: PatchUpdate = {
+  version: '2.1.0',
   date: '2026-12-04',
   title: '手間のかかる完成品を値上げ・装飾細工に上位の品・ミノバター・鉱石が採りやすく',
   summary: '材料から何段も作る完成品の標準価格を上げました。装飾細工入門に熟練で開く上位の品3つと2冊目の本、酪農家のミノバターが増えました。鉱石の行き先で採れる量が増え、樹脂板が作りやすくなりました。決算で引いた額が自分の出来事に出ます。',
@@ -843,7 +843,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V203, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
