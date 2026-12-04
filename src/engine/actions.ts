@@ -443,4 +443,37 @@ export function closeOwnShop(g: Game, dt: Shop): string {
   return '店じまいの手続きが完了いたしました';
 }
 
+/** 棚の値段がこの倍率 (標準価格の何倍) を超えたら、陳列の結果に売上税と売れ行きの見込みを添える (2.1.1、リカさん 12/04) */
+export const HIGH_PRICE_WARN_RATE = 3;
+
+/**
+ * 高すぎる値段で並べたときの警告 (2.1.1)。原作の式のまま、見込みだけを出す (ルールは変えない):
+ * - 売上税: (単価÷標準−1)²×5 に、最近の利益で上がる基本の税率を足したもの (上限 SALE_TAX_MAX_RATE%)
+ * - お客の数: 標準価格のときの (標準÷単価)^4 (1番棚) / ^3 (ほかの棚)。さらに売れる数は 標準÷単価 を
+ *   (単価−標準)÷1万 で割った割合 (1を超えない) を掛けたもの
+ * 標準価格で並べたときと比べた「売れる数のおよその割合」と、1個売れて手元に残る額を出す
+ */
+export function highPriceWarning(g: Game, dt: Shop, slot: number): string | null {
+  const itemno = dt.showcase[slot] ?? 0;
+  const price = dt.price[slot] ?? 0;
+  if (!itemno || !price) return null;
+  const item = g.items[itemno];
+  const std = item.price;
+  if (!(std > 0) || price <= std * HIGH_PRICE_WARN_RATE) return null;
+  const base = g.userTaxRate(dt);
+  const [rate, tax] = g.saleTax(itemno, 1, price, base);
+  const [, stdTax] = g.saleTax(itemno, 1, std, base);
+  const ratio = std / price;
+  const people = ratio ** (slot === 0 ? 4 : 3);
+  const take = Math.min(1, ratio / ((price - std) / 10000));
+  const share = people * take;
+  const per = share > 0 ? Math.round(1 / share) : Infinity;
+  return (
+    `警告: 標準価格￥${std}の${Math.round((price / std) * 100)}%です。` +
+    `売れたときの売上税は${rate}% (1${item.scale}で手元に残るのは￥${price - tax}、標準価格なら￥${std - stdTax})。` +
+    `お客は標準価格より高いほど大きく減り、この値段だと売れる数は標準価格のときの${Number.isFinite(per) ? `およそ1/${per.toLocaleString('en-US')}` : 'ほぼ0'}の見込みです` +
+    ` (棚${slot + 1}は値段の${slot === 0 ? 4 : 3}乗に反比例)。人気も上がりにくくなります`
+  );
+}
+
 export { escapeHtml };
