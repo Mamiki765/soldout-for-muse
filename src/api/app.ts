@@ -1352,7 +1352,15 @@ export class App {
     const list = Array.isArray(body.actions) ? body.actions : [body];
     if (!list.length) throw new HttpError(400, 'actions が空です');
     if (list.length > 20) throw new HttpError(400, '1回に送れる行動は20件までです');
-    type Result = { ok: boolean; type: string; msg: string[]; confirm_with?: Record<string, unknown> };
+    /**
+     * cost (2.1.1): その行動で動いた時間とお金。time は使った秒 (クーポンの分も含む。増えたら負)、
+     * coupon はそのうちクーポンから使った秒、money は資金の増減 (円、払ったら負)。
+     * left: 行動のあとの持ち時間 (待ち中は負) とクーポンの残り (秒)。失敗した行動には付かない
+     */
+    type Result = {
+      ok: boolean; type: string; msg: string[]; confirm_with?: Record<string, unknown>;
+      cost?: { time: number; coupon: number; money: number }; left?: { time: number; coupon: number };
+    };
     const results: Result[] = [];
     // request_id (任意): 同じ id の送り直しは、済んだ行動をもう一度しない (監査 A05)
     const req = this.requestRecord(shopId, body, headerId);
@@ -1375,13 +1383,17 @@ export class App {
         const msg = this.runAction(shopId, (g, dt) => {
           const before = dt.item.slice();
           const jobBefore = dt.job;
+          const t0 = { stock: g.stockTime(dt), coupon: g.couponTime(dt), money: dt.money };
           // 改装中 (休業) なら、再開できる時刻を過ぎていれば再開してから行う (1.1.0)
           const resolved = ACTION_ALIASES[type] ?? type;
           const woke = KNOWN_ACTIONS.has(resolved) ? rest.restGuard(g, dt, resolved) : [];
           const m = [...woke, ...this.doAction(g, dt, type, a)];
           // 手引き: 成功した行動を記録して次の段へ (棚に並べた・使って何か得た・転職した)
           tut.onTutorialAction(g, dt, ACTION_ALIASES[type] ?? type, before, jobBefore);
-          results.push({ ok: true, type, msg: m });
+          const left = { time: g.stockTime(dt), coupon: g.couponTime(dt) };
+          const usedCoupon = t0.coupon - left.coupon;
+          const cost = { time: t0.stock - left.time + usedCoupon, coupon: usedCoupon, money: dt.money - t0.money };
+          results.push({ ok: true, type, msg: m, cost, left });
           note(dt, i + 1);
           return m;
         });
@@ -1416,7 +1428,7 @@ export class App {
       tail = v.digestText(d);
     }
     const head = replayed ? `(request_id ${req?.id}: 前に済んだ${replayed}件はもう一度せず、前の結果を返します)\n` : '';
-    const text = head + results.map((r) => `${r.ok ? 'OK' : 'NG'} ${r.type}: ${r.msg.join(' / ')}`).join('\n') + '\n' + tail;
+    const text = head + results.map((r) => `${r.ok ? 'OK' : 'NG'} ${r.type}: ${r.msg.join(' / ')}${timeTail(r)}`).join('\n') + '\n' + tail;
     return { status: 200, text, json: { results, digest, ...(req ? { request_id: req.id, replayed } : {}) } };
   }
 
@@ -2634,6 +2646,17 @@ export function withBase(html: string, base: string): string {
   return html.replace(/\b(href|src|action)="\/(?!\/)/g, `$1="${base}/`).replace(/this\.src='\/(?!\/)/g, `this.src='${base}/`);
 }
 
+
+/**
+ * 行動の結果の行の末尾に足す時間の値札 (2.1.1)。時間が動かなかった行動には何も足さない。
+ * 例: ` [時間1h00m・残り3h10m+券48h00m]`、待ちに入ったら `残り-0h40m(待ち)`
+ */
+function timeTail(r: { cost?: { time: number }; left?: { time: number; coupon: number } }): string {
+  if (!r.cost || !r.left || !r.cost.time) return '';
+  const used = r.cost.time > 0 ? `時間${v.dur(r.cost.time)}` : `時間+${v.dur(-r.cost.time)}`;
+  const stock = r.left.time < 0 ? `-${v.dur(-r.left.time)}(待ち)` : v.dur(r.left.time);
+  return ` [${used}・残り${stock}${r.left.coupon > 0 ? `+券${v.dur(r.left.coupon)}` : ''}]`;
+}
 
 /** use の結果。0回で終わったときは成功扱いにせず NG で返す (何も変わっていない) */
 function usedOrFail(g: Game, dt: Shop, u: RtUse): string[] {
