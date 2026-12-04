@@ -205,6 +205,8 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     point: dt.point,
     money: dt.money,
     moneystock: dt.moneystock,
+    /** 入金庫を今引き出せるだけ全部引き出す時間 (秒、2.1.1)。入金庫が空なら 0 */
+    moneystock_time: g.depositTime(dt).all,
     time: stock,
     time_full_in: full > 0 ? full : 0,
     coupon: g.couponTime(dt),
@@ -259,7 +261,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     d.new.mail && `郵便${d.new.mail}(${d.mail_from.join(',')}) /api/v1/mail`,
   ].filter(Boolean);
   const lines = [
-    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
+    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
     `棚 ${shelves}`,
   ];
   const tail: string[] = [];
@@ -333,6 +335,8 @@ export function meData(g: Game, dt: Shop) {
     money: dt.money,
     moneystock: dt.moneystock,
     deposit_max_now: maxDeposit(g, dt),
+    /** 引き出しの時間 (秒、2.1.1): 基本 fixed + 5万円ごとに per_50000。all は今引き出せる全額 all_amount の時間 */
+    deposit_time: g.depositTime(dt),
     time: g.stockTime(dt),
     time_max: g.config.maxStockTime,
     coupon: g.couponTime(dt),
@@ -367,7 +371,7 @@ export function meData(g: Game, dt: Shop) {
 export function meText(d: ReturnType<typeof meData>): string {
   const lines = [
     `店 id${d.id} ${d.shop} 職業${d.job} ${d.rest ? `改装中(${jst(d.rest.until)}まで)` : d.rank + '位'} 人気${d.popularity}% 点${d.point}`,
-    `資金${d.money} 入金庫${d.moneystock}(今すぐ入金できる最大${d.deposit_max_now}) 時間${dur(d.time)}/${dur(d.time_max)}${d.coupon_max ? ` 券${dur(d.coupon)}/${dur(d.coupon_max)}(${jst(d.coupon_reset)}に満タン、${d.coupon_first ? 'クーポン' : '持ち時間'}から先に使う)` : ''}`,
+    `資金${d.money} 入金庫${d.moneystock}(今すぐ入金できる最大${d.deposit_max_now}${d.deposit_time.all_amount ? `、全額${d.deposit_time.all_amount}なら${dur(d.deposit_time.all)}` : ''}) 時間${dur(d.time)}/${dur(d.time_max)}${d.coupon_max ? ` 券${dur(d.coupon)}/${dur(d.coupon_max)}(${jst(d.coupon_reset)}に満タン、${d.coupon_first ? 'クーポン' : '持ち時間'}から先に使う)` : ''}`,
     `今期 売上${d.sale.today} 支払${d.pay.today} 維持費${d.cost.today}+棚${d.cost.showcase} | 前期 売上${d.sale.yesterday} 支払${d.pay.yesterday} 維持費${d.cost.yesterday} (内訳 /api/v1/costs)`,
     `税 売上税率+${d.tax.sale_rate}% 入金庫税${d.tax.stock_tax}(${d.tax.stock_tax_rate}%) 決算${jst(d.next_period)}`,
     '# 棚 番号 品番 名前 価格 在庫' + (d.specialty.line ? ` | ${d.specialty.line}` : ''),

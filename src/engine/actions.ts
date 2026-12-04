@@ -120,8 +120,30 @@ export interface BuyRequest {
   bargain?: boolean;
 }
 
+/** 仕入れの結果に「まとめて買えた」を添える、1回の取引時間の下限 (秒、2.1.1) */
+export const BUY_MORE_HINT_SECONDS = 30 * 60;
+
 /** 仕入れる。市場で bargain を省略したときは、ふつうの在庫と掘り出し物の安い方から買い、足りなければもう片方からも買う (1.9.1) */
 export function buy(g: Game, dt: Shop, req: BuyRequest): string {
+  const no = Math.trunc(req.itemno);
+  const before = no >= 1 && no <= g.maxItem ? dt.item[no - 1] : undefined;
+  let ret = buyInner(g, dt, req);
+  // 売切のまま棚に残っていた品を買い足すと、その棚でまた売れ始める。黙って並ぶと気づきにくいので一言添える (目安箱 #42, 2.1.1)
+  if (before === 0 && dt.item[no - 1] > 0) {
+    const slots = shelvesOf(dt, no);
+    if (slots.length) ret += `\n(${slots.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} は${g.items[no].name}を指したままだったので、買った分がこの値段で並びます。値段を変えるなら shelf、やめるなら item:0)`;
+  }
+  return ret;
+}
+
+/** その品を並べている棚 (0 始まり) */
+function shelvesOf(dt: Shop, itemno: number, except = -1): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < dt.showcasecount; k++) if (k !== except && dt.showcase[k] === itemno) out.push(k);
+  return out;
+}
+
+function buyInner(g: Game, dt: Shop, req: BuyRequest): string {
   if (req.from !== 0 || req.bargain !== undefined || req.slot !== undefined) return buyOne(g, dt, req);
   const no = Math.trunc(req.itemno);
   const normal = (g.world.wholestore[no - 1] ?? 0) > 0 ? getWholeStore(g).find((c) => c.itemno === no) : undefined;
@@ -209,6 +231,7 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     throw new GameError(`商品や価格が変化したようです (今は ${showcase[slot] ? g.items[showcase[slot]].name : '空'} ￥${price}。${itemno === showcase[slot] ? `この値段で買うなら price を ${price} にして送り直してください。` : ''}${lookAgain})`);
   }
 
+  const asked = num;
   // 買える数が0になった理由を原作の文に添える (何を直せばよいか分かるように)
   let why = num > 0 ? '' : '数量が0です。1以上を指定してください';
   if (stockOf(itemno) < num) num = stockOf(itemno);
@@ -264,9 +287,17 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     (chargeTime ? `/${formatHms(usetime)}消費` : '/同じ取引の続き (時間は使いません)') +
     (fromCoupon > 0 ? `(うちクーポン${formatHms(fromCoupon)})` : '');
   g.writeLog(0, dt.id, 0, ret);
+  // 時間の長い取引を、頼んだ数だけ少なめに買ったとき: 同じ1回の時間であと何個買えたかを添える (2.1.1、本執筆キットを1個ずつ買った件)
+  let more = 0;
+  if (chargeTime && usetime >= BUY_MORE_HINT_SECONDS && num === asked) {
+    more = Math.min(stockOf(itemno), g.items[itemno].limit - dt.item[itemno - 1], Math.trunc(dt.money / price));
+  }
+  const hint = more > 0
+    ? `\n(この取引は1回${formatHms(usetime)}で、時間は個数に関係しません。今なら同じ時間であと${more}${item.scale}まで一緒に買えました。続けて買うならまとめて1回にすると時間が得です)`
+    : '';
 
   if (isWhole && gift) marketGift(g, dt, num * price);
-  return ret;
+  return ret + hint;
 }
 
 export interface ShowcaseRequest {
@@ -312,6 +343,11 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
     ret = `棚${no + 1}に${g.items[itemno].name}を${price}円で陳列`;
     g.writeLog(0, dt.id, 0, ret);
     g.writeLog(0, 0, 0, `${dt.shopname}で${g.items[itemno].name}が${price}円にて陳列されました`);
+    // 同じ品をほかの棚にも並べるのは原作どおりできるが、在庫は倉庫の1つを両方の棚が指す。二重に増えたと思われないように添える (目安箱 #42, 2.1.1)
+    const others = shelvesOf(dt, itemno, no);
+    if (others.length) {
+      ret += `\n(${others.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} にも同じ品が並んでいます。棚が増えるぶん売れる速さは上がりますが、在庫が増えるわけではありません (倉庫の${dt.item[itemno - 1]}${g.items[itemno].scale}を両方の棚で共有し、どちらで売れても同じ在庫が減ります)。片方をやめるなら item:0)`;
+    }
   } else {
     ret = `棚${no + 1}への陳列をやめました`;
     g.writeLog(0, dt.id, 0, ret);
@@ -429,6 +465,39 @@ export function closeOwnShop(g: Game, dt: Shop): string {
   g.closeShop(dt.id, '自主閉店');
   g.writeLog(1, 0, 0, dt.shopname + 'が閉店しました');
   return '店じまいの手続きが完了いたしました';
+}
+
+/** 棚の値段がこの倍率 (標準価格の何倍) を超えたら、陳列の結果に売上税と売れ行きの見込みを添える (2.1.1、リカさん 12/04) */
+export const HIGH_PRICE_WARN_RATE = 3;
+
+/**
+ * 高すぎる値段で並べたときの警告 (2.1.1)。原作の式のまま、見込みだけを出す (ルールは変えない):
+ * - 売上税: (単価÷標準−1)²×5 に、最近の利益で上がる基本の税率を足したもの (上限 SALE_TAX_MAX_RATE%)
+ * - お客の数: 標準価格のときの (標準÷単価)^4 (1番棚) / ^3 (ほかの棚)。さらに売れる数は 標準÷単価 を
+ *   (単価−標準)÷1万 で割った割合 (1を超えない) を掛けたもの
+ * 標準価格で並べたときと比べた「売れる数のおよその割合」と、1個売れて手元に残る額を出す
+ */
+export function highPriceWarning(g: Game, dt: Shop, slot: number): string | null {
+  const itemno = dt.showcase[slot] ?? 0;
+  const price = dt.price[slot] ?? 0;
+  if (!itemno || !price) return null;
+  const item = g.items[itemno];
+  const std = item.price;
+  if (!(std > 0) || price <= std * HIGH_PRICE_WARN_RATE) return null;
+  const base = g.userTaxRate(dt);
+  const [rate, tax] = g.saleTax(itemno, 1, price, base);
+  const [, stdTax] = g.saleTax(itemno, 1, std, base);
+  const ratio = std / price;
+  const people = ratio ** (slot === 0 ? 4 : 3);
+  const take = Math.min(1, ratio / ((price - std) / 10000));
+  const share = people * take;
+  const per = share > 0 ? Math.round(1 / share) : Infinity;
+  return (
+    `警告: 標準価格￥${std}の${Math.round((price / std) * 100)}%です。` +
+    `売れたときの売上税は${rate}% (1${item.scale}で手元に残るのは￥${price - tax}、標準価格なら￥${std - stdTax})。` +
+    `お客は標準価格より高いほど大きく減り、この値段だと売れる数は標準価格のときの${Number.isFinite(per) ? `およそ1/${per.toLocaleString('en-US')}` : 'ほぼ0'}の見込みです` +
+    ` (棚${slot + 1}は値段の${slot === 0 ? 4 : 3}乗に反比例)。人気も上がりにくくなります`
+  );
 }
 
 export { escapeHtml };
