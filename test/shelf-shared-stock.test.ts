@@ -35,6 +35,7 @@ test('同じ品を2つ目の棚に並べると、在庫は共有だと結果に�
   const ret = editShowcase(g, dt, { slot: 2, itemno: item, price: std + 1 });
   assert.match(ret, new RegExp(`棚1￥${std} にも同じ品`));
   assert.match(ret, /共有/);
+  assert.match(ret, /在庫が増えるわけではありません/);
   assert.equal(dt.item[item - 1], 5, '並べても倉庫の数は変わらない');
   const ret2 = editShowcase(g, dt, { slot: 2, itemno: item, price: std + 2 });
   assert.match(ret2, /にも同じ品/, '値段を変えても、まだ棚1にあるので出る');

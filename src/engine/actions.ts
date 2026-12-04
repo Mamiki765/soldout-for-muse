@@ -334,7 +334,7 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
     // 同じ品をほかの棚にも並べるのは原作どおりできるが、在庫は倉庫の1つを両方の棚が指す。二重に増えたと思われないように添える (目安箱 #42, 2.1.1)
     const others = shelvesOf(dt, itemno, no);
     if (others.length) {
-      ret += `\n(${others.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} にも同じ品が並んでいます。在庫は倉庫の${dt.item[itemno - 1]}${g.items[itemno].scale}を共有し、どちらの棚から売れても同じ在庫が減ります。片方をやめるなら item:0)`;
+      ret += `\n(${others.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} にも同じ品が並んでいます。棚が増えるぶん売れる速さは上がりますが、在庫が増えるわけではありません (倉庫の${dt.item[itemno - 1]}${g.items[itemno].scale}を両方の棚で共有し、どちらで売れても同じ在庫が減ります)。片方をやめるなら item:0)`;
     }
   } else {
     ret = `棚${no + 1}への陳列をやめました`;
