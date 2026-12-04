@@ -12,6 +12,7 @@ import type { Rng } from './rng.js';
 import type { ShopPeriodRow } from './shop-history.js';
 import type { PeriodPriceRow } from './prices.js';
 import { addMerchantYen, merchantTime } from './merchant.js';
+import { treeStockBonus } from './tree.js';
 
 /** 時間クーポンの保存先 (Shop.user)。配られた週の開始時刻と残り秒 */
 export const COUPON_WEEK = '_coupon_week';
@@ -81,7 +82,9 @@ export class Game {
 
   constructor(world: World, config: GameConfig, rng: Rng, now: number) {
     this.world = world;
-    this.config = config;
+    // 2.2.0 ミューズの樹の恵み: 持ち時間の上限が延びる (樹は下がらないので、上限も縮まない)
+    const stockBonus = treeStockBonus(world);
+    this.config = stockBonus ? { ...config, maxStockTime: config.maxStockTime + stockBonus } : config;
     this.rng = rng;
     this.now = now;
     this.items = BASE_ITEMS.map((it) => (it ? newRtItem(it) : (undefined as unknown as RtItem)));

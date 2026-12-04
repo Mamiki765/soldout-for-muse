@@ -115,7 +115,8 @@ test('1.4.0・1.5.0・1.7.0の新しい品のアイコンは16×16のPNG。1.5.0
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [16, 16]);
   }
   // 1.4.0 の4品の初期投入 (漆24滴・木工品各1点) は上の seedWholeStore で確かめている。
-  // seed-market は品を足したいちばん新しい版 (1.7.0: ツルハシ・オノを20ずつ、ただし市場の上限まで) を見る。石炭・黒玉 (1.5.0) は市場に湧かない品なので0のまま
+  // seed-market は品を足したいちばん新しい版を見る (2.2.0 からはミュートハンマー。1.7.0 のツルハシ・オノはもう対象外)。
+  // 石炭・黒玉 (1.5.0) は市場に湧かない品なので0のまま
   const dir = mkdtempSync(join(tmpdir(), 'soldout-v140-balance-'));
   const db = join(dir, 'seed.sqlite');
   const seed = () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'dist/src/main.js', 'seed-market'], {
@@ -124,11 +125,13 @@ test('1.4.0・1.5.0・1.7.0の新しい品のアイコンは16×16のPNG。1.5.0
   try {
     const first = seed();
     assert.equal(first.status, 0, first.stderr);
-    assert.match(first.stdout, /142 山師のツルハシ: 0 → 1 \(\+1\)/, "店0の街では市場の上限 (wslimit×店数) で1本に収まる");
+    assert.match(first.stdout, /158 ミュートハンマー: 0 → 1 \(\+1\)/, "店0の街では市場の上限 (wslimit×店数) で1つに収まる");
+    assert.doesNotMatch(first.stdout, /山師のツルハシ/, 'いちばん新しい版の品だけを入れる');
     const store = new Store(db);
     try {
       const w = store.loadWorld(T0);
-      assert.deepEqual(w.wholestore.slice(138,143), [0, 0, 0, 1, 1]);
+      assert.deepEqual(w.wholestore.slice(138,143), [0, 0, 0, 0, 0]);
+      assert.equal(w.wholestore[157], 1);
     } finally {
       store.close();
     }

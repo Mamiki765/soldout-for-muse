@@ -87,6 +87,8 @@ apply_diff('v203-deco.json');
 apply_diff('v203-butter.json');
 # 2.1.0: 鉱石の行き先 (砂鉄の河床・青晶洞・深層の鉱脈) の出る量、樹脂板の材料と出来高
 apply_diff('v203-ore.json');
+# 2.2.0: ミュートハンマー (ミューズの樹と同じ版)
+apply_diff('v220-tree.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

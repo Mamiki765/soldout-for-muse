@@ -386,6 +386,12 @@ export class Store {
     }
   }
 
+  /** 記録してある納税の合計 (全店主、閉店した店主も含む)。ミューズの樹を植えるときの過去の分 (2.2.0) */
+  taxTotalsSum(): number {
+    const row = this.db.prepare('SELECT COALESCE(SUM(sales), 0) + COALESCE(SUM(deposit), 0) AS total FROM owner_tax_totals').get() as { total: number };
+    return Number(row.total);
+  }
+
   /** 既知のsomなら、納税履歴のない店主や閉店済みの店主も取得できる */
   ownerTaxTotals(som: string): { sales: bigint; deposit: bigint; total: bigint } | undefined {
     const get = this.db.prepare(`

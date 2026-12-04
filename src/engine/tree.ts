@@ -1,0 +1,188 @@
+// SOLD OUT for Muse — ミューズの樹。街みんなが納めた税で育ち、全店に同じバフを配る (2.2.0、リカさんの構想)。
+// This program is free software under the GNU GPL v2 or later. See LICENSE.
+//
+// - 納めた税 1円 = 1 EXP。税のお金はこれまでどおり街から消える (樹はお金を持たない・配らない)。
+// - 育つだけで、下がらない・枯れない。レベルの上限はない。
+// - 次のレベルまでの EXP は required(L) = ceil(B × (L+1)^1.2)。B は導入直前の前期の街の税収の 10% で、あとから動かさない。
+// - バフは節目 (マイルストーン) で増える。各バフは付いたレベルから数え直して、同じソフトキャップ S で伸びる (上限に近づくだけで届かない)。
+// - 実 (み) は直近の税の多さで変わる見た目だけ。バフには関係しない。
+
+import type { Game } from './game.js';
+import type { World } from './types.js';
+
+export const TREE_NAME = 'ミューズの樹';
+/** 必要 EXP の指数 (リカさん 12/05「標準」) */
+export const TREE_EXP_POWER = 1.2;
+/** B = 導入直前の前期の街の税収 × この割合 */
+export const TREE_BASE_RATE = 0.1;
+/** 税の記録がない街 (新しい街・試験) で使う B */
+export const TREE_BASE_MIN = 100000;
+/** 実の見た目に使う決算の記録 (1店あたりの税) の数。直近 7 決算と、最近 28 決算の中央値を比べる */
+export const TREE_HISTORY_KEEP = 28;
+export const TREE_FRUIT_WINDOW = 7;
+
+export interface TreeState {
+  /** 累計の EXP (= 納めた税の累計。過去の分も含む) */
+  exp: number;
+  /** 必要 EXP の基礎値 B (円)。導入したときに決め、あとから動かさない */
+  base: number;
+  /** いまのレベル (exp から決まる。決算でレベルが上がったことを知らせるために持つ) */
+  lv: number;
+  /** 決算ごとの「1店あたりの税」の記録。古い順、最大 TREE_HISTORY_KEEP 件 */
+  history: number[];
+  /** 植えた (導入した) 時刻 */
+  plantedAt: number;
+}
+
+export interface TreeBuff {
+  key: 'stock' | 'expdown';
+  name: string;
+  /** このレベルから付く (節目) */
+  from: number;
+  /** 漸近上限。stock は秒、expdown は割合 (0.1 = 10%) */
+  max: number;
+}
+
+/** 節目のバフ (リカさん 12/05: 最初は持ち時間、次の節目で熟練)。増やすときは経済の試算をしてから後ろに足す */
+export const TREE_BUFFS: readonly TreeBuff[] = Object.freeze([
+  { key: 'stock', name: '持ち時間の上限', from: 0, max: 12 * 3600 },
+  { key: 'expdown', name: '熟練の減り', from: 20, max: 0.1 },
+]);
+
+/** 見た目の段 (名前は仮。絵はあとで Muse に) */
+export const TREE_STAGES: readonly { lv: number; name: string }[] = Object.freeze([
+  { lv: 0, name: '種' },
+  { lv: 1, name: '芽吹き' },
+  { lv: 5, name: '若木' },
+  { lv: 10, name: '成長' },
+  { lv: 20, name: '繁茂' },
+  { lv: 50, name: '開花' },
+  { lv: 100, name: '大樹' },
+]);
+
+/** 次のレベルへ (L → L+1) に要る EXP */
+export function treeRequired(lv: number, base: number): number {
+  return Math.ceil(base * (lv + 1) ** TREE_EXP_POWER);
+}
+
+/** 累計 EXP からレベルと、いまのレベルの中での進み */
+export function treeLevel(exp: number, base: number): { lv: number; into: number; need: number } {
+  let lv = 0;
+  let rest = Math.max(0, exp);
+  for (;;) {
+    const need = treeRequired(lv, base);
+    if (rest < need) return { lv, into: rest, need };
+    rest -= need;
+    lv++;
+  }
+}
+
+/** ソフトキャップ。付いてからのレベル n で、上限の何割か (0〜1 未満) */
+export function treeCapRatio(n: number): number {
+  if (n <= 0) return 0;
+  let s: number;
+  if (n <= 10) s = n;
+  else if (n <= 20) s = 10 + 0.5 * (n - 10);
+  else if (n <= 50) s = 15 + 0.25 * (n - 20);
+  else if (n <= 100) s = 22.5 + 0.1 * (n - 50);
+  else s = 30 - 2.5 / (1 + (n - 100) / 50);
+  return s / 30;
+}
+
+/** そのバフのいまの効き目 (stock は秒、expdown は割合)。節目の前は 0 */
+export function treeBuffValue(buff: TreeBuff, lv: number): number {
+  return buff.max * treeCapRatio(lv - buff.from);
+}
+
+function buffOf(key: TreeBuff['key']): TreeBuff {
+  return TREE_BUFFS.find((b) => b.key === key)!;
+}
+
+/** 持ち時間の上限に足す秒 (樹がまだ無い街は 0) */
+export function treeStockBonus(world: World): number {
+  return world.tree ? Math.trunc(treeBuffValue(buffOf('stock'), world.tree.lv)) : 0;
+}
+
+/** 熟練の自然減少を減らす割合 (0〜0.1) */
+export function treeExpDownCut(world: World): number {
+  return world.tree ? treeBuffValue(buffOf('expdown'), world.tree.lv) : 0;
+}
+
+/** 植える。pastTax は記録してある過去の納税の合計、lastPeriodTax は導入直前の前期の街の税収 */
+export function plantTree(pastTax: number, lastPeriodTax: number, at: number): TreeState {
+  const base = Math.max(TREE_BASE_MIN, Math.ceil(lastPeriodTax * TREE_BASE_RATE));
+  const exp = Math.max(0, Math.trunc(pastTax));
+  return { exp, base, lv: treeLevel(exp, base).lv, history: [], plantedAt: at };
+}
+
+/** 実の数 0〜3: 直近 7 決算の1店あたりの税が、最近 28 決算の中央値の何割か。記録が少ないうちは 0 */
+export function treeFruit(history: readonly number[]): number {
+  if (history.length < 2) return 0;
+  const sorted = [...history].sort((a, b) => a - b);
+  const mid = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+  if (mid <= 0) return 0;
+  const recent = history.slice(-TREE_FRUIT_WINDOW);
+  const ratio = recent.reduce((a, b) => a + b, 0) / recent.length / mid;
+  if (ratio < 0.7) return 0;
+  if (ratio < 0.9) return 1;
+  if (ratio < 1.1) return 2;
+  return 3;
+}
+
+export function treeStage(lv: number): string {
+  let name = TREE_STAGES[0].name;
+  for (const s of TREE_STAGES) if (lv >= s.lv) name = s.name;
+  return name;
+}
+
+/**
+ * 決算で、この決算に街が納めた税 (全店の taxyesterday の合計) を樹に足す。
+ * 樹がまだ無い街 (試験など) では、ここで過去の分なしで植える。
+ */
+export function settleTree(g: Game, at: number): void {
+  const shops = g.shops;
+  const tax = shops.reduce((sum, dt) => sum + Math.max(0, dt.taxyesterday), 0);
+  const tree = (g.world.tree ??= plantTree(0, tax, at));
+  const before = tree.lv;
+  tree.exp += tax;
+  tree.lv = treeLevel(tree.exp, tree.base).lv;
+  tree.history = [...tree.history, shops.length ? tax / shops.length : 0].slice(-TREE_HISTORY_KEEP);
+  if (tree.lv > before) {
+    g.writeLog(1, 0, 0, `${TREE_NAME}がLv${tree.lv}に育ちました (${treeStage(tree.lv)})`);
+    for (const b of TREE_BUFFS) {
+      if (b.from > before && b.from <= tree.lv) g.writeLog(1, 0, 0, `${TREE_NAME}の節目: 「${b.name}」の恵みが全店に付きました`);
+    }
+  }
+}
+
+/** API・画面用 */
+export function treeData(world: World) {
+  const tree = world.tree;
+  if (!tree) return null;
+  const { lv, into, need } = treeLevel(tree.exp, tree.base);
+  return {
+    name: TREE_NAME,
+    lv,
+    stage: treeStage(lv),
+    exp: tree.exp,
+    next: { into, need },
+    fruit: treeFruit(tree.history),
+    buffs: TREE_BUFFS.map((b) => ({
+      key: b.key,
+      name: b.name,
+      from: b.from,
+      active: lv >= b.from,
+      ratio: Math.round(treeCapRatio(lv - b.from) * 1000) / 10,
+      value: b.key === 'stock' ? Math.trunc(treeBuffValue(b, lv)) : Math.round(treeBuffValue(b, lv) * 1000) / 10,
+      unit: b.key === 'stock' ? '秒' : '%',
+    })),
+  };
+}
+
+export function treeText(d: NonNullable<ReturnType<typeof treeData>>): string {
+  const pct = d.next.need ? Math.trunc((d.next.into / d.next.need) * 100) : 0;
+  const buffs = d.buffs.map((b) => b.active
+    ? `${b.name} ${b.key === 'stock' ? `+${(b.value / 3600).toFixed(1)}時間` : `-${b.value}%`}`
+    : `${b.name} (Lv${b.from}から)`).join('・');
+  return `${d.name} Lv${d.lv} ${d.stage} (次のLvまで${pct}%) 実${d.fruit}つ 恵み: ${buffs}`;
+}

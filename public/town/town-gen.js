@@ -179,7 +179,7 @@
   }
   const PLOT_LOOKS = ['flower', 'walk', 'stone', 'green'];
   const PLOT_NAMES = { flower: '予定地（花壇）', walk: '予定地（遊歩道）', stone: '予定地（石畳の小広場）', green: '予定地（緑地）' };
-  const PUBLIC_NAMES = { bigpark: '中央公園', hall: '街役場', guild: 'ギルド会館', tree: '大きな樹', fountain: '噴水広場', board: '掲示板', market: '中央市場', pier: '船着き場', park: '小さな公園', garden: '花壇の庭' };
+  const PUBLIC_NAMES = { bigpark: '中央公園', hall: '街役場', guild: 'ギルド会館', tree: 'ミューズの樹', fountain: '噴水広場', board: '掲示板', market: '中央市場', pier: '船着き場', park: '小さな公園', garden: '花壇の庭' };
 
   /**
    * 地区を1つ作る。形は (街の種, 地区の位置 index) だけで決まる。
