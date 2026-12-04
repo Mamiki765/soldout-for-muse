@@ -31,20 +31,62 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 # 例: open で tools/v202.json を読み、$by_no{品番} の欄を書き換える・品を push する・$data->{define}{version} を上げる。
 # 品番は連番 (今の最後の品番 + 1) で足す。
 
-# 2.0.2: 掘り出し物の還流率 50%、銘木・舶来の織物の売れにくさ (tools/v202.json)。欄の値が null なら欄を消す
-{
-	open(my $vf, '<:raw', "$FindBin::Bin/v202.json") or die $!;
+# 差分 JSON の形 (tools/v202.json など):
+#   define    : { 欄: 値 }                       define の欄を書き換える
+#   items     : { 品番: { 欄: 値 } }              品の欄を書き換える。値が null なら欄を消す
+#   recipes   : [ { item: 品番, name: 使い方の名前, get: { 品番: { 欄: 値 } }, use: { 品番: { 欄: 値 } } } ]
+#               作り方・行き先の成果 (get) と材料 (use) の行を、品番で選んで書き換える (行は足さない・消さない)
+#   add_items : [ 品 ]                            品を足す。品番は連番 (今の最後の品番 + 1)
+#   add_uses  : { 品番: [ 使い方 ] }              本・道具の uses の後ろに使い方を足す。no は連番
+sub apply_diff {
+	my ($file) = @_;
+	open(my $vf, '<:raw', "$FindBin::Bin/$file") or die "$file: $!";
 	my $v = JSON::PP->new->decode(do { local $/; <$vf> });
 	close $vf;
-	$data->{define}{$_} = $v->{define}{$_} for keys %{ $v->{define} };
-	for my $no (keys %{ $v->{items} }) {
-		my $it = $by_no{$no} or die "品番 $no がありません";
+	$data->{define}{$_} = $v->{define}{$_} for keys %{ $v->{define} // {} };
+	for my $no (keys %{ $v->{items} // {} }) {
+		my $it = $by_no{$no} or die "$file: 品番 $no がありません";
 		my $set = $v->{items}{$no};
 		for my $k (keys %$set) {
 			if (defined $set->{$k}) { $it->{$k} = $set->{$k} } else { delete $it->{$k} }
 		}
 	}
+	for my $r (@{ $v->{recipes} // [] }) {
+		my $it = $by_no{ $r->{item} } or die "$file: 品番 $r->{item} がありません";
+		my @u = grep { ($_->{name} // '') eq $r->{name} } @{ $it->{uses} // [] };
+		die "$file: $r->{item} に「$r->{name}」がちょうど1つではありません" unless @u == 1;
+		for my $side ('get', 'use') {
+			for my $no (keys %{ $r->{$side} // {} }) {
+				my @l = grep { $_->{item_no} == $no } @{ $u[0]{$side} };
+				die "$file: 「$r->{name}」の $side に品番 $no がちょうど1行ではありません" unless @l == 1;
+				$l[0]{$_} = $r->{$side}{$no}{$_} for keys %{ $r->{$side}{$no} };
+			}
+		}
+	}
+	for my $it (@{ $v->{add_items} // [] }) {
+		my $last = $data->{items}[-1]{no};
+		die "$file: 品番は連番で足す ($last の次に $it->{no})" if $it->{no} != $last + 1;
+		push @{ $data->{items} }, $it;
+		$by_no{ $it->{no} } = $it;
+	}
+	for my $no (sort { $a <=> $b } keys %{ $v->{add_uses} // {} }) {
+		my $it = $by_no{$no} or die "$file: 品番 $no がありません";
+		for my $u (@{ $v->{add_uses}{$no} }) {
+			die "$file: 品番 $no のレシピ番号は連番で足す" if $u->{no} != scalar @{ $it->{uses} };
+			push @{ $it->{uses} }, $u;
+		}
+	}
 }
+
+# 2.0.2: 掘り出し物の還流率 50%、銘木・舶来の織物の売れにくさ
+apply_diff('v202.json');
+# 2.1.0: 3次以上の完成品の値上げ
+apply_diff('v203-finished.json');
+# 2.1.0: 装飾細工の上位レシピと『装飾細工の図案集』、ミノバター
+apply_diff('v203-deco.json');
+apply_diff('v203-butter.json');
+# 2.1.0: 鉱石の行き先 (砂鉄の河床・青晶洞・深層の鉱脈) の出る量、樹脂板の材料と出来高
+apply_diff('v203-ore.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

@@ -11,6 +11,7 @@ import { MAX_ITEM } from './data/catalog.js';
 import { DEFAULT_CONFIG } from './config.js';
 import { newWorld, type LogEntry, type Shop, type World } from './engine/types.js';
 import type { PeriodPriceRow } from './engine/prices.js';
+import type { ShopPeriodRow } from './engine/shop-history.js';
 import { splitJob } from './engine/jobs.js';
 import { isTownEpoch, townPeriodAt } from './town-calendar.js';
 import { WORLD_FORMAT_SETTING, WORLD_FORMAT_SPLIT, WORLD_SPLIT_SCHEMA, readLegacyWorldJson, readWorldRows, writeWorldRows } from './world-split.js';
@@ -44,6 +45,8 @@ export const SUGGESTION_CATEGORY = ['feature', 'bug', 'balance', 'other'] as con
 /** 店主 (人ごと)。som は表向きの番号で、閉店・建て直しでも変わらない */
 /** 決算前の写しを残す数 (2.0.2、リカさん 2026-12-03「10回分」) */
 export const SNAPSHOT_KEEP = 10;
+/** 期限の来た出来事を、調べもの用の控え (logs_archive) に残す長さ (秒)。2.1.0 */
+export const LOG_ARCHIVE_KEEP_SECONDS = 14 * 24 * 3600;
 
 export interface Owner {
   som: string;
@@ -208,6 +211,19 @@ export class Store {
         at INTEGER NOT NULL, item INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (item, at)
       );
       CREATE INDEX IF NOT EXISTS market_history_at ON market_history(at);
+      -- 調べもの用の記録 (2.1.0)。画面・API には出さない。期限が来たら古いほうから消す
+      CREATE TABLE IF NOT EXISTS shop_history (
+        at INTEGER NOT NULL, shop_id INTEGER NOT NULL, som TEXT, json TEXT NOT NULL, PRIMARY KEY (at, shop_id)
+      );
+      CREATE INDEX IF NOT EXISTS shop_history_shop ON shop_history(shop_id, at);
+      CREATE INDEX IF NOT EXISTS shop_history_som ON shop_history(som, at);
+      CREATE TABLE IF NOT EXISTS logs_archive (
+        id INTEGER PRIMARY KEY, time INTEGER NOT NULL, mode INTEGER NOT NULL,
+        from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, msg TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS logs_archive_time ON logs_archive(time);
+      CREATE INDEX IF NOT EXISTS logs_archive_from ON logs_archive(from_id, time);
+      CREATE INDEX IF NOT EXISTS logs_time ON logs(time);
       CREATE TABLE IF NOT EXISTS survey_answers (
         survey_id TEXT NOT NULL, som TEXT NOT NULL, shop_id INTEGER NOT NULL, shopname TEXT NOT NULL,
         job TEXT NOT NULL, answers TEXT NOT NULL, first_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
@@ -413,7 +429,13 @@ export class Store {
       rows = writeWorldRows(this.db, w, this.worldRows, now);
       const ins = this.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
       for (const l of newLogs) ins.run(l.time, l.mode, l.from, l.to, l.msg);
-      if (newLogs.length) this.db.prepare('DELETE FROM logs WHERE time < ?').run(now - logKeepSeconds);
+      if (newLogs.length) {
+        // 期限の来た出来事は、消す前に控え (logs_archive) へ移す。ゲームが読む logs は今までどおり (2.1.0、調べもの用)
+        const cut = now - logKeepSeconds;
+        this.db.prepare('INSERT OR IGNORE INTO logs_archive SELECT id,time,mode,from_id,to_id,msg FROM logs WHERE time < ?').run(cut);
+        this.db.prepare('DELETE FROM logs WHERE time < ?').run(cut);
+        this.db.prepare('DELETE FROM logs_archive WHERE time < ?').run(now - LOG_ARCHIVE_KEEP_SECONDS);
+      }
       // 街と同じときに確定させたいもの (開店のトークン・Party のつながりなど)
       extra?.();
       this.db.exec('COMMIT');
@@ -435,6 +457,25 @@ export class Store {
     this.db
       .prepare('DELETE FROM market_history WHERE at < (SELECT MIN(at) FROM (SELECT DISTINCT at FROM market_history ORDER BY at DESC LIMIT ?))')
       .run(keep);
+  }
+
+  /**
+   * 店の決算記録 (engine/shop-history.ts) を書き、新しいほうから keep 期ぶんだけ残す。
+   * 街の保存と同じトランザクションの中で、閉じた店の som を切り離す前に呼ぶ (saveWorld の extra)
+   */
+  addShopRows(rows: ShopPeriodRow[], keep: number): void {
+    if (!rows.length) return;
+    const ins = this.db.prepare('INSERT OR REPLACE INTO shop_history(at,shop_id,som,json) VALUES(?,?,(SELECT som FROM owners WHERE shop_id = ?),?)');
+    for (const r of rows) ins.run(r.at, r.shop, r.shop, JSON.stringify(r));
+    this.db
+      .prepare('DELETE FROM shop_history WHERE at < (SELECT MIN(at) FROM (SELECT DISTINCT at FROM shop_history ORDER BY at DESC LIMIT ?))')
+      .run(keep);
+  }
+
+  /** 1店の決算記録。新しい順に n 期ぶん */
+  shopHistory(shopId: number, n: number): (ShopPeriodRow & { som: string | null })[] {
+    const rows = this.db.prepare('SELECT som,json FROM shop_history WHERE shop_id = ? ORDER BY at DESC LIMIT ?').all(shopId, n) as { som: string | null; json: string }[];
+    return rows.map((r) => ({ ...(JSON.parse(r.json) as ShopPeriodRow), som: r.som }));
   }
 
   /** 1品の値動き。新しい順に n 期ぶん */
@@ -705,6 +746,10 @@ export class Store {
   }
   homeFixed(som: string) {
     return this.db.prepare('SELECT design,rank,progress,delivered FROM home_fixed WHERE som=?').all(som) as {design: string; rank: number; progress: number; delivered: string}[];
+  }
+  /** 全店の固定家具 (2.1.0 の家財の数の見直しで、納め途中の行を直すため) */
+  allHomeFixed() {
+    return this.db.prepare('SELECT som,design,rank,progress,delivered FROM home_fixed ORDER BY som,design').all() as {som: string; design: string; rank: number; progress: number; delivered: string}[];
   }
   homeRanks(som: string) {
     return Object.fromEntries(this.homeFixed(som).map(row => [row.design,row.rank]));

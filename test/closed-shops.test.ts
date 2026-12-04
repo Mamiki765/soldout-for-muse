@@ -302,10 +302,12 @@ test('決算を計算する直前の街を snapshots に写し、新しいほう
   g.shopById(id)!.money = 123_456;
   town.now = first - 600;
   g = town.app.viewerGame(); // 決算の前に保存させる
+  // 開店から決算の手前までの出来事 (補助金など) でも資金は動くので、保存した時点の資金と比べる
+  const before = g.shopById(id)!.money;
   town.now = first + 60;
   town.app.viewerGame();
   assert.deepEqual(list(), [`period-${first}.sqlite`]);
-  assert.equal(readShopFromBackup(join(dir, `period-${first}.sqlite`), id).shop.money, 123_456, '決算の前の店');
+  assert.equal(readShopFromBackup(join(dir, `period-${first}.sqlite`), id).shop.money, before, '決算の前の店');
   town.app.viewerGame();
   assert.equal(list().length, 1, '同じ決算では一度だけ');
   for (let i = 1; i <= SNAPSHOT_KEEP + 1; i++) {

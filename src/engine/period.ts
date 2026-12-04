@@ -13,6 +13,7 @@ import { collectPeriodSales } from './prices.js';
 import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
 import { cancelOrdersToPay } from './orders.js';
+import { closePeriodShops } from './shop-history.js';
 
 /** 原作 TurnPeriod */
 export function turnPeriod(g: Game, at: number = g.now): void {
@@ -20,6 +21,8 @@ export function turnPeriod(g: Game, at: number = g.now): void {
   g.world.periodLog = [];
   // 値動きの記録 (0.6.0)。店の今期売上数が前期へ移る前に、街全体の売れ数を数えておく (1行にするのは turnProc で市場在庫を動かしたあと)
   collectPeriodSales(g, at);
+  // 店の決算記録 (2.1.0) に書く店。この決算で倒れた店は並べ直しで街から外れるので、ここで掴んでおく
+  const openAtStart = g.allShops.filter((s) => s.status);
   const shops = g.shops;
 
   if (shops[0]) {
@@ -48,6 +51,7 @@ export function turnPeriod(g: Game, at: number = g.now): void {
 
   g.sortShops();
   updateResetAfter(g);
+  closePeriodShops(g, at, openAtStart);
   g.periodMode = false;
 }
 
@@ -73,6 +77,8 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   dt.paytoday = 0;
   dt.itemyesterday = dt.itemtoday;
   dt.itemtoday = {};
+  // 売上税は売れるたびに引いてある。決算の出来事に出すので控えておく (2.1.0)
+  const saleTax = dt.taxtoday;
   dt.taxyesterday = taxtoday + dt.taxtoday;
   dt.taxtoday = 0;
 
@@ -114,6 +120,9 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   if (dt.money < 0) {
     g.closeShop(dt.id, '資金不足倒産', at);
     g.writeLog(1, 0, 0, dt.shopname + 'が資金不足により倒産しました');
+  } else {
+    // 資金・売上はその店だけのもの。順位表の「前回の決算」(periodLog) には載せない
+    g.writeLog(0, dt.id, 0, settleLogText(cost, showcaseCost, taxtoday, guildPenalty, dt.saleyesterday, saleTax, dt), false, true);
   }
 
   dt.costyesterday = cost;
@@ -130,6 +139,17 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
     dt.exp[k] -= Math.trunc(Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100) * handyRate / 1000);
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
+}
+
+/**
+ * 決算で引いた額を自分の出来事に残す1行 (2.1.0、目安箱 #34「何の引き落としか追えない」)。
+ * 金庫が決算で減るのは維持費・入金庫の税 (と設定があればギルド無所属の罰) だけ。品物ごとの内訳は GET /api/v1/costs。
+ */
+export function settleLogText(cost: number, showcase: number, depositTax: number, penalty: number, sale: number, saleTax: number, dt: Shop): string {
+  const parts = [`維持費￥${cost} (棚￥${showcase}・品物￥${cost - showcase})`, `入金庫の税￥${depositTax}`];
+  if (penalty) parts.push(`ギルド無所属の罰￥${penalty}`);
+  return `決算: ${parts.join('・')}を引きました。残りは資金￥${dt.money}・入金庫￥${dt.moneystock}。` +
+    `今期の売上￥${sale} (売上税￥${saleTax} は売れるたびに引き済み)。維持費の品物ごとの内訳は GET /api/v1/costs`;
 }
 
 /** 決算で引かれる額 (維持費・棚・入金庫の税)。倒産しないかの確認用 */

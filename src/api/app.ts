@@ -13,6 +13,7 @@ import { carryOver } from '../engine/carry.js';
 import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
+import { recountFixed } from '../home/recount.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
 import * as sv from './survey-views.js';
@@ -20,6 +21,7 @@ import { addItemSub } from '../engine/scripts.js';
 import { mathRandom, type Rng } from '../engine/rng.js';
 import { turn } from '../engine/turn.js';
 import { observePrices, PRICE_HISTORY_KEEP } from '../engine/prices.js';
+import { SHOP_HISTORY_KEEP } from '../engine/shop-history.js';
 import { shownPeople, type LogEntry, type Shop, type World } from '../engine/types.js';
 import { averageJoblvYield } from '../engine/joblv.js';
 import { applyFairyBackfill, planFairyBackfill, type FairyBackfillSnapshot } from '../engine/fairy-backfill.js';
@@ -238,11 +240,36 @@ export class App {
       }, this.config, o.fairyBackfill);
       if (applyFairyBackfill(this.world, rows, this.clock())) this.persist([], this.clock());
     }
+    this.recountFixed();
     this.mail = new MailBox(this.store);
     // 店主アンケート (1.6.0): この版で初めて起きたときから受付を始める
     sv.openSurveys(this.store, this.clock());
     this.town = new TownService(this.store, this.config.oneDayTime);
     this.initTown();
+  }
+
+  /**
+   * 2.1.0: 固定家具の家財の数を減らしたので、新しい数より多く納めている行を直す (src/home/recount.ts)。
+   * 直した行には余りが残らないので、何度呼んでも同じ。起動のたびに全店を見て、閉じていた店主は建て直したときに直す
+   * (閉じている間は倉庫が無いので返品できない。Codex 指摘)。
+   */
+  private recountFixed(som?: string): void {
+    const now = this.clock();
+    const g = new Game(this.world, this.config, this.rng, now);
+    const shopOf = (s: string) => {
+      const id = this.store.ownerBySom(s)?.shop_id;
+      return id ? this.world.shops.find((x) => x.id === id && x.status) : undefined;
+    };
+    const rows = this.store.allHomeFixed().filter((r) => !som || r.som === som);
+    const fixes = recountFixed(g, rows, shopOf, now);
+    if (!fixes.length) return;
+    this.persist(g.newLogs, now, () => {
+      for (const f of fixes) this.store.putHomeFixed(f.som, f.design, f.rank, f.progress, f.delivered);
+    });
+    for (const f of fixes) {
+      const shop = shopOf(f.som);
+      if (shop) shop.housingRanks = this.store.homeRanks(f.som);
+    }
   }
 
   /**
@@ -365,11 +392,14 @@ export class App {
   private save(g: Game): void {
     // 値動きと税額は街と一緒に確定する。閉店・倒産のsomを切り離す前に書く。
     const rows = g.newPriceRows;
+    const shopRows = g.newShopRows.splice(0);
     const writes = g.pendingWrites.splice(0);
     // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
     const closed = g.closedShops.splice(0);
-    this.persist(g.newLogs, g.now, rows.length || g.newTaxes.size || writes.length || closed.length ? () => {
+    this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
+      // 店の決算記録は閉じた店の som を切り離す前に (調べもの用、2.1.0)
+      if (shopRows.length) this.store.addShopRows(shopRows, SHOP_HISTORY_KEEP);
       if (g.newTaxes.size) this.store.addTaxTotals(g.newTaxes);
       for (const w of writes) w();
       for (const s of closed) this.store.archiveShop(s, this.store.ownerByShop(s.id)?.som ?? null);
@@ -1297,6 +1327,9 @@ export class App {
       const ow = this.owners.onOpen(g.shopById(id)!, who.ownerId, who.name, g.now);
       this.town.onOpen(ow.som, g.now);
     }, carryFrom);
+    // 閉じている間に家財の数が減っていたら、ここで直す (2.1.0)
+    const som = this.store.ownerByShop(shop.id)?.som;
+    if (som) this.recountFixed(som);
     const text =
       `OK ${GAME_TITLE} に ${shop.shopname} を開店しました (店id ${shop.id})\n` +
       'Muse Party のトークンをそのまま Authorization: Bearer に入れて遊べます。\n' +
