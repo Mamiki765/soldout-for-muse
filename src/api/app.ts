@@ -249,7 +249,7 @@ export class App {
   }
 
   /**
-   * 2.0.3: 固定家具の家財の数を減らしたので、新しい数より多く納めている行を直す (src/home/recount.ts)。
+   * 2.1.0: 固定家具の家財の数を減らしたので、新しい数より多く納めている行を直す (src/home/recount.ts)。
    * 直した行には余りが残らないので、何度呼んでも同じ。起動のたびに全店を見て、閉じていた店主は建て直したときに直す
    * (閉じている間は倉庫が無いので返品できない。Codex 指摘)。
    */
@@ -398,7 +398,7 @@ export class App {
     const closed = g.closedShops.splice(0);
     this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
-      // 店の決算記録は閉じた店の som を切り離す前に (調べもの用、2.0.3)
+      // 店の決算記録は閉じた店の som を切り離す前に (調べもの用、2.1.0)
       if (shopRows.length) this.store.addShopRows(shopRows, SHOP_HISTORY_KEEP);
       if (g.newTaxes.size) this.store.addTaxTotals(g.newTaxes);
       for (const w of writes) w();
@@ -1327,7 +1327,7 @@ export class App {
       const ow = this.owners.onOpen(g.shopById(id)!, who.ownerId, who.name, g.now);
       this.town.onOpen(ow.som, g.now);
     }, carryFrom);
-    // 閉じている間に家財の数が減っていたら、ここで直す (2.0.3)
+    // 閉じている間に家財の数が減っていたら、ここで直す (2.1.0)
     const som = this.store.ownerByShop(shop.id)?.som;
     if (som) this.recountFixed(som);
     const text =

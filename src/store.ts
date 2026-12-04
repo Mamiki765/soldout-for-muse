@@ -45,7 +45,7 @@ export const SUGGESTION_CATEGORY = ['feature', 'bug', 'balance', 'other'] as con
 /** 店主 (人ごと)。som は表向きの番号で、閉店・建て直しでも変わらない */
 /** 決算前の写しを残す数 (2.0.2、リカさん 2026-12-03「10回分」) */
 export const SNAPSHOT_KEEP = 10;
-/** 期限の来た出来事を、調べもの用の控え (logs_archive) に残す長さ (秒)。2.0.3 */
+/** 期限の来た出来事を、調べもの用の控え (logs_archive) に残す長さ (秒)。2.1.0 */
 export const LOG_ARCHIVE_KEEP_SECONDS = 14 * 24 * 3600;
 
 export interface Owner {
@@ -211,7 +211,7 @@ export class Store {
         at INTEGER NOT NULL, item INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (item, at)
       );
       CREATE INDEX IF NOT EXISTS market_history_at ON market_history(at);
-      -- 調べもの用の記録 (2.0.3)。画面・API には出さない。期限が来たら古いほうから消す
+      -- 調べもの用の記録 (2.1.0)。画面・API には出さない。期限が来たら古いほうから消す
       CREATE TABLE IF NOT EXISTS shop_history (
         at INTEGER NOT NULL, shop_id INTEGER NOT NULL, som TEXT, json TEXT NOT NULL, PRIMARY KEY (at, shop_id)
       );
@@ -430,7 +430,7 @@ export class Store {
       const ins = this.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
       for (const l of newLogs) ins.run(l.time, l.mode, l.from, l.to, l.msg);
       if (newLogs.length) {
-        // 期限の来た出来事は、消す前に控え (logs_archive) へ移す。ゲームが読む logs は今までどおり (2.0.3、調べもの用)
+        // 期限の来た出来事は、消す前に控え (logs_archive) へ移す。ゲームが読む logs は今までどおり (2.1.0、調べもの用)
         const cut = now - logKeepSeconds;
         this.db.prepare('INSERT OR IGNORE INTO logs_archive SELECT id,time,mode,from_id,to_id,msg FROM logs WHERE time < ?').run(cut);
         this.db.prepare('DELETE FROM logs WHERE time < ?').run(cut);
@@ -747,7 +747,7 @@ export class Store {
   homeFixed(som: string) {
     return this.db.prepare('SELECT design,rank,progress,delivered FROM home_fixed WHERE som=?').all(som) as {design: string; rank: number; progress: number; delivered: string}[];
   }
-  /** 全店の固定家具 (2.0.3 の家財の数の見直しで、納め途中の行を直すため) */
+  /** 全店の固定家具 (2.1.0 の家財の数の見直しで、納め途中の行を直すため) */
   allHomeFixed() {
     return this.db.prepare('SELECT som,design,rank,progress,delivered FROM home_fixed ORDER BY som,design').all() as {som: string; design: string; rank: number; progress: number; delivered: string}[];
   }

@@ -1,4 +1,4 @@
-// 2.0.3 装飾細工の上位レシピと『装飾細工の図案集』 (tools/v203-deco.json) の決まり
+// 2.1.0 装飾細工の上位レシピと『装飾細工の図案集』 (tools/v203-deco.json) の決まり
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';

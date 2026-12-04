@@ -1,4 +1,4 @@
-// 調べもの用の記録 (2.0.3): 店の決算記録 (shop_history) と、期限の来た出来事の控え (logs_archive) の決まり
+// 調べもの用の記録 (2.1.0): 店の決算記録 (shop_history) と、期限の来た出来事の控え (logs_archive) の決まり
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';

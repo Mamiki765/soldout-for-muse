@@ -70,7 +70,7 @@ export class Game {
   readonly newTaxes = new Map<number, { sales: bigint; deposit: bigint }>();
   /** このリクエストの決算で記録した値動き (1期1行)。保存側が market_history に書く (engine/prices.ts) */
   readonly newPriceRows: PeriodPriceRow[] = [];
-  /** このリクエストの決算で記録した店ごとの締め (1期1店1行、2.0.3)。保存側が shop_history に書く (engine/shop-history.ts) */
+  /** このリクエストの決算で記録した店ごとの締め (1期1店1行、2.1.0)。保存側が shop_history に書く (engine/shop-history.ts) */
   readonly newShopRows: ShopPeriodRow[] = [];
   /** 決算で数えた今期の売れ数。同じ区間の市場在庫の増減のあとで1行にする (engine/prices.ts) */
   pendingPrices: { at: number; sold: Map<number, number> } | undefined;
@@ -147,7 +147,7 @@ export class Game {
 
   /**
    * 原作 WriteLog($mode,$from,$to,$msg) (最近の出来事)。
-   * own: その店だけの出来事。決算中でも街みんなが読む「前回の決算」(periodLog) には載せない (2.0.3、決算の明細の1行)
+   * own: その店だけの出来事。決算中でも街みんなが読む「前回の決算」(periodLog) には載せない (2.1.0、決算の明細の1行)
    */
   writeLog(mode: number, from: number, to: number, msg: string, news?: boolean, own?: boolean): void {
     const entry: LogEntry = { time: this.now, mode, from, to, msg };

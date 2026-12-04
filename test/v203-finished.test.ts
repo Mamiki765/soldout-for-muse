@@ -1,4 +1,4 @@
-// 2.0.3 3次以上の完成品の値上げ (tools/v203-finished.json) の決まり
+// 2.1.0 3次以上の完成品の値上げ (tools/v203-finished.json) の決まり
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';

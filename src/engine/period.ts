@@ -21,7 +21,7 @@ export function turnPeriod(g: Game, at: number = g.now): void {
   g.world.periodLog = [];
   // 値動きの記録 (0.6.0)。店の今期売上数が前期へ移る前に、街全体の売れ数を数えておく (1行にするのは turnProc で市場在庫を動かしたあと)
   collectPeriodSales(g, at);
-  // 店の決算記録 (2.0.3) に書く店。この決算で倒れた店は並べ直しで街から外れるので、ここで掴んでおく
+  // 店の決算記録 (2.1.0) に書く店。この決算で倒れた店は並べ直しで街から外れるので、ここで掴んでおく
   const openAtStart = g.allShops.filter((s) => s.status);
   const shops = g.shops;
 
@@ -77,7 +77,7 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   dt.paytoday = 0;
   dt.itemyesterday = dt.itemtoday;
   dt.itemtoday = {};
-  // 売上税は売れるたびに引いてある。決算の出来事に出すので控えておく (2.0.3)
+  // 売上税は売れるたびに引いてある。決算の出来事に出すので控えておく (2.1.0)
   const saleTax = dt.taxtoday;
   dt.taxyesterday = taxtoday + dt.taxtoday;
   dt.taxtoday = 0;
@@ -142,7 +142,7 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
 }
 
 /**
- * 決算で引いた額を自分の出来事に残す1行 (2.0.3、目安箱 #34「何の引き落としか追えない」)。
+ * 決算で引いた額を自分の出来事に残す1行 (2.1.0、目安箱 #34「何の引き落としか追えない」)。
  * 金庫が決算で減るのは維持費・入金庫の税 (と設定があればギルド無所属の罰) だけ。品物ごとの内訳は GET /api/v1/costs。
  */
 export function settleLogText(cost: number, showcase: number, depositTax: number, penalty: number, sale: number, saleTax: number, dt: Shop): string {

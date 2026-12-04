@@ -28,7 +28,7 @@ export type Ranks = Partial<Record<FixedId, number>>;
 export type RankItem = readonly [number | 'catalog', number];
 export const RANK_ITEMS: Record<FixedId, readonly (readonly RankItem[])[]> = {
   // ランク1, ランク2 (1行目)、ランク3〜5 (2行目から)。2.0.0 の表 soldout/v200-housing/2026-12-01-fixed-rank3-5.md
-  // 2.0.3: 3次以上の完成品の値上げ (tools/v203-finished.json) に合わせて、その品の数を 旧値÷新値 で減らした (四捨五入・最低1)。
+  // 2.1.0: 3次以上の完成品の値上げ (tools/v203-finished.json) に合わせて、その品の数を 旧値÷新値 で減らした (四捨五入・最低1)。
   // 多く納めていた店は src/home/recount.ts で直す (起動時と建て直し時) (そろえばランクアップ、余りは引き継ぎか返品)
   hearth:   [[[146, 15], [5, 18]], [[147, 15], [6, 12], [146, 18]],
              [[147, 30], [7, 15], [6, 20]],

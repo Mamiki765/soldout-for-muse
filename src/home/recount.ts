@@ -1,5 +1,5 @@
-// SOLD OUT for Muse — 固定家具の家財の数を見直したときに、納め途中の店を直す (2.0.3)。
-// 2.0.3 で3次以上の完成品を値上げし、家財の数を減らした (src/home/fixed.ts)。新しい数より多く納めていた店について (リカさん 12/03):
+// SOLD OUT for Muse — 固定家具の家財の数を見直したときに、納め途中の店を直す (2.1.0)。
+// 2.1.0 で3次以上の完成品を値上げし、家財の数を減らした (src/home/fixed.ts)。新しい数より多く納めていた店について (リカさん 12/03):
 // - 納め済みの品で次のランクの家財が全部そろうなら、ランクアップ扱いにする (工賃はふだんどおり入金庫から。足りなければ納め終わりの状態で待つ)
 // - 余った品は、上がった先のランクの家財に同じ品があればそちらへ引き継ぐ。それ以外は倉庫へ返品 (所持上限を超えた分は破棄)
 // - どれも店の出来事に書く
@@ -50,7 +50,7 @@ export function recountFixed(g: Game, rows: FixedRow[], shopOf: (som: string) =>
       if (f.id === 'bed') shop.user._housing_bed_since = String(now);
       rank = level + 1;
       nextList = RANK_ITEMS[f.id][rank] ?? [];
-      lines.push(`固定家具「${f.name}」の家財の数を見直したので (2.0.3)、納め済みの品でランク${rank}に上げました (工賃￥${fee}を入金庫から)`);
+      lines.push(`固定家具「${f.name}」の家財の数を見直したので (2.1.0)、納め済みの品でランク${rank}に上げました (工賃￥${fee}を入金庫から)`);
       // 余りは、上がった先のランクに同じ品があれば引き継ぐ
       for (const [no, over] of [...excess]) {
         const want = rank < HOUSING_OPEN.rank ? nextList.find(([w]) => w === no) : undefined;
@@ -65,8 +65,8 @@ export function recountFixed(g: Game, rows: FixedRow[], shopOf: (som: string) =>
       // 上がらないときは、今のランクの数まで残して余りを返す
       next = { ...delivered };
       for (const [no] of excess) next[String(no)] -= excess.get(no)!;
-      if (complete) lines.push(`固定家具「${f.name}」の家財の数を見直したので (2.0.3)、家財は納め終わりました。工賃￥${fee}が入金庫にあれば強化できます`);
-      else lines.push(`固定家具「${f.name}」の家財の数を見直しました (2.0.3)`);
+      if (complete) lines.push(`固定家具「${f.name}」の家財の数を見直したので (2.1.0)、家財は納め終わりました。工賃￥${fee}が入金庫にあれば強化できます`);
+      else lines.push(`固定家具「${f.name}」の家財の数を見直しました (2.1.0)`);
     }
     for (const [no, over] of excess) {
       const back = addItemSub(g, shop, no, over);

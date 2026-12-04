@@ -1,4 +1,4 @@
-// 2.0.3 ミノバター (tools/v203-butter.json) の決まり
+// 2.1.0 ミノバター (tools/v203-butter.json) の決まり
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';
