@@ -381,7 +381,25 @@ export class Game {
     let mul = 1;
     if (price && std) mul = std / (price / itemcount);
     if ((!price && std) || mul > 20) mul = 20;
-    return merchantTime(doorTime(dt,Math.trunc(this.timeSendItem * mul)), dt);
+    // 買い取り募集は「棚で買うのと同じ時間」なので、棚で買うときと同じくソファも効かせる (2.1.1。前は効いていなかった)
+    const door = doorTime(dt, Math.trunc(this.timeSendItem * mul));
+    return merchantTime(Math.trunc(door * (100 - 8 * rank(dt, 'sofa')) / 100), dt);
+  }
+
+  /**
+   * 入金庫から引き出すときの時間の目安 (2.1.1)。式は timeDeal (お金) と同じ:
+   * 基本 fixed 秒 + 5万円ごとに per_50000 秒 (比例。帳簿机と商人レベルで短くなる)。
+   * all は今引き出せる全額 (入金庫の残高と資金の上限まで) all_amount を一度に引き出す時間
+   */
+  depositTime(dt: Shop): { fixed: number; per_50000: number; all: number; all_amount: number } {
+    const fixed = this.timeDeal(1, undefined, undefined, dt);
+    const all_amount = Math.max(0, Math.min(dt.moneystock, this.maxMoney - dt.money));
+    return {
+      fixed,
+      per_50000: this.timeDeal(50001, undefined, undefined, dt) - fixed,
+      all: all_amount > 0 ? this.timeDeal(all_amount, undefined, undefined, dt) : 0,
+      all_amount,
+    };
   }
 
   /**

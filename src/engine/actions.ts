@@ -120,6 +120,9 @@ export interface BuyRequest {
   bargain?: boolean;
 }
 
+/** 仕入れの結果に「まとめて買えた」を添える、1回の取引時間の下限 (秒、2.1.1) */
+export const BUY_MORE_HINT_SECONDS = 30 * 60;
+
 /** 仕入れる。市場で bargain を省略したときは、ふつうの在庫と掘り出し物の安い方から買い、足りなければもう片方からも買う (1.9.1) */
 export function buy(g: Game, dt: Shop, req: BuyRequest): string {
   if (req.from !== 0 || req.bargain !== undefined || req.slot !== undefined) return buyOne(g, dt, req);
@@ -209,6 +212,7 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     throw new GameError(`商品や価格が変化したようです (今は ${showcase[slot] ? g.items[showcase[slot]].name : '空'} ￥${price}。${itemno === showcase[slot] ? `この値段で買うなら price を ${price} にして送り直してください。` : ''}${lookAgain})`);
   }
 
+  const asked = num;
   // 買える数が0になった理由を原作の文に添える (何を直せばよいか分かるように)
   let why = num > 0 ? '' : '数量が0です。1以上を指定してください';
   if (stockOf(itemno) < num) num = stockOf(itemno);
@@ -264,9 +268,17 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     (chargeTime ? `/${formatHms(usetime)}消費` : '/同じ取引の続き (時間は使いません)') +
     (fromCoupon > 0 ? `(うちクーポン${formatHms(fromCoupon)})` : '');
   g.writeLog(0, dt.id, 0, ret);
+  // 時間の長い取引を、頼んだ数だけ少なめに買ったとき: 同じ1回の時間であと何個買えたかを添える (2.1.1、本執筆キットを1個ずつ買った件)
+  let more = 0;
+  if (chargeTime && usetime >= BUY_MORE_HINT_SECONDS && num === asked) {
+    more = Math.min(stockOf(itemno), g.items[itemno].limit - dt.item[itemno - 1], Math.trunc(dt.money / price));
+  }
+  const hint = more > 0
+    ? `\n(この取引は1回${formatHms(usetime)}で、時間は個数に関係しません。今なら同じ時間であと${more}${item.scale}まで一緒に買えました。続けて買うならまとめて1回にすると時間が得です)`
+    : '';
 
   if (isWhole && gift) marketGift(g, dt, num * price);
-  return ret;
+  return ret + hint;
 }
 
 export interface ShowcaseRequest {
