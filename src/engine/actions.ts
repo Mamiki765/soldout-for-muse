@@ -122,6 +122,25 @@ export interface BuyRequest {
 
 /** 仕入れる。市場で bargain を省略したときは、ふつうの在庫と掘り出し物の安い方から買い、足りなければもう片方からも買う (1.9.1) */
 export function buy(g: Game, dt: Shop, req: BuyRequest): string {
+  const no = Math.trunc(req.itemno);
+  const before = no >= 1 && no <= g.maxItem ? dt.item[no - 1] : undefined;
+  let ret = buyInner(g, dt, req);
+  // 売切のまま棚に残っていた品を買い足すと、その棚でまた売れ始める。黙って並ぶと気づきにくいので一言添える (目安箱 #42, 2.1.1)
+  if (before === 0 && dt.item[no - 1] > 0) {
+    const slots = shelvesOf(dt, no);
+    if (slots.length) ret += `\n(${slots.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} は${g.items[no].name}を指したままだったので、買った分がこの値段で並びます。値段を変えるなら shelf、やめるなら item:0)`;
+  }
+  return ret;
+}
+
+/** その品を並べている棚 (0 始まり) */
+function shelvesOf(dt: Shop, itemno: number, except = -1): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < dt.showcasecount; k++) if (k !== except && dt.showcase[k] === itemno) out.push(k);
+  return out;
+}
+
+function buyInner(g: Game, dt: Shop, req: BuyRequest): string {
   if (req.from !== 0 || req.bargain !== undefined || req.slot !== undefined) return buyOne(g, dt, req);
   const no = Math.trunc(req.itemno);
   const normal = (g.world.wholestore[no - 1] ?? 0) > 0 ? getWholeStore(g).find((c) => c.itemno === no) : undefined;
@@ -312,6 +331,11 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
     ret = `棚${no + 1}に${g.items[itemno].name}を${price}円で陳列`;
     g.writeLog(0, dt.id, 0, ret);
     g.writeLog(0, 0, 0, `${dt.shopname}で${g.items[itemno].name}が${price}円にて陳列されました`);
+    // 同じ品をほかの棚にも並べるのは原作どおりできるが、在庫は倉庫の1つを両方の棚が指す。二重に増えたと思われないように添える (目安箱 #42, 2.1.1)
+    const others = shelvesOf(dt, itemno, no);
+    if (others.length) {
+      ret += `\n(${others.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} にも同じ品が並んでいます。在庫は倉庫の${dt.item[itemno - 1]}${g.items[itemno].scale}を共有し、どちらの棚から売れても同じ在庫が減ります。片方をやめるなら item:0)`;
+    }
   } else {
     ret = `棚${no + 1}への陳列をやめました`;
     g.writeLog(0, dt.id, 0, ret);
