@@ -144,7 +144,8 @@ export function settleTree(g: Game, at: number): void {
   const tax = shops.reduce((sum, dt) => sum + Math.max(0, dt.taxyesterday), 0);
   const tree = (g.world.tree ??= plantTree(0, tax, at));
   const before = tree.lv;
-  tree.exp += tax;
+  // 円も経験値も JS の数 (倍精度)。整数として正確なのは約9千兆まで。届くことはまず無いが、超えたら止める (壊れた値にしない)
+  tree.exp = Math.min(Number.MAX_SAFE_INTEGER, tree.exp + tax);
   tree.lv = treeLevel(tree.exp, tree.base).lv;
   tree.history = [...tree.history, shops.length ? tax / shops.length : 0].slice(-TREE_HISTORY_KEEP);
   if (tree.lv > before) {
