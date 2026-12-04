@@ -1509,6 +1509,9 @@ export class App {
         // 売値より高い買い取り募集があれば知らせる (1.7.0)
         const hint = ord.shelfOrderHint(g, dt, dt.showcase[slot] ?? 0, dt.price[slot] ?? 0);
         if (hint) msg.push(hint);
+        // 標準価格の3倍を超える値段なら、売上税と売れ行きの見込みを警告で添える (2.1.1)
+        const high = act.highPriceWarning(g, dt, slot);
+        if (high) msg.push(high);
         // 専門店でなくなった・なったら知らせる (2.0.0-beta、目安箱 SOLD OUT #14)
         const sp = specialtyChange(g, dt, before);
         if (sp) msg.push(sp);
