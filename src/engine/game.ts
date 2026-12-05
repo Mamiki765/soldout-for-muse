@@ -50,7 +50,9 @@ export class GameError extends Error {
 
 export class Game {
   readonly world: World;
-  readonly config: GameConfig;
+  /** 渡された設定そのもの (ミューズの樹の恵みを足す前) */
+  readonly baseConfig: GameConfig;
+  private treeConfig?: { bonus: number; config: GameConfig };
   readonly rng: Rng;
   /** 現在時刻 ($NOW_TIME) */
   readonly now: number;
@@ -82,14 +84,25 @@ export class Game {
 
   constructor(world: World, config: GameConfig, rng: Rng, now: number) {
     this.world = world;
-    // 2.2.0 ミューズの樹の恵み: 持ち時間の上限が延びる (樹は下がらないので、上限も縮まない)
-    const stockBonus = treeStockBonus(world);
-    this.config = stockBonus ? { ...config, maxStockTime: config.maxStockTime + stockBonus } : config;
+    this.baseConfig = config;
     this.rng = rng;
     this.now = now;
     this.items = BASE_ITEMS.map((it) => (it ? newRtItem(it) : (undefined as unknown as RtItem)));
     // 原作 DataRead: 開催中イベントのファイルを require して商品パラメータを書き換える
     for (const code of Object.keys(world.events)) this.applyEvent(code);
+  }
+
+  /**
+   * 2.2.0 ミューズの樹の恵み: 持ち時間の上限が延びる (樹は下がらないので、上限も縮まない)。
+   * 決算で樹が育ったら、同じ時間の計算の残りの区間からすぐ新しい上限を使う
+   */
+  get config(): GameConfig {
+    const bonus = treeStockBonus(this.world);
+    if (!bonus) return this.baseConfig;
+    if (this.treeConfig?.bonus !== bonus) {
+      this.treeConfig = { bonus, config: { ...this.baseConfig, maxStockTime: this.baseConfig.maxStockTime + bonus } };
+    }
+    return this.treeConfig.config;
   }
 
   get maxItem(): number {

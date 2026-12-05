@@ -247,3 +247,13 @@ test('ミュートハンマー: まとめて叩いても1つ・1回ぶんしか�
   assert.equal(dt.exp[20] ?? 0, 0);
   assert.equal(dt.item[HAMMER - 1], 2);
 });
+
+test('ミューズの樹: 決算で樹が育ったら、同じ Game のうちに持ち時間の上限が新しい値になる', () => {
+  const { g } = fixture();
+  g.world.tree = plantTree(0, 0, T0);
+  const before = g.config.maxStockTime;
+  g.world.treetax = treeRequired(0, g.world.tree.base) * 3;
+  settleTree(g, T0 + 1);
+  assert.ok(g.world.tree.lv > 0);
+  assert.ok(g.config.maxStockTime > before);
+});
