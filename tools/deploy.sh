@@ -51,7 +51,7 @@ while [ $# -gt 0 ]; do
         printf '\n# SOLD OUT の更新 (tools/deploy.sh)\n%s\n' "$LINE" >> "$HOME/.bashrc"
         echo "~/.bashrc に登録しました: $LINE"
       fi
-      echo "次からは「sodeploy」だけで更新できます (今の画面では一度「. ~/.bashrc」を打つか、つなぎ直してください)。"
+      echo "次からは「sodeploy」だけで更新できます。今の画面では「. ~/.bashrc」を打ってから (同じ行に続けず、次の行で) sodeploy、またはつなぎ直してください。"
       exit 0 ;;
     -h|--help) usage; exit 0 ;;
     *) usage; die "知らないオプションです: $1" ;;

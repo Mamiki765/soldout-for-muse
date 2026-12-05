@@ -53,10 +53,10 @@ Party の招待コードを更新したら同じコマンドで差し替えま�
 
 ### 更新するとき
 
-いつもの更新は `tools/deploy.sh` 1本でできます (取得 → 動かしたままビルド → 止める → DB のバックアップ → 起動 → 応答の確認。data/ の写し・docker・画像の箱で要るときは自分で sudo を付けます)。最初に1回だけ、短い名前 `sodeploy` を `~/.bashrc` に登録します。
+いつもの更新は `tools/deploy.sh` 1本でできます (取得 → 動かしたままビルド → 止める → DB のバックアップ → 起動 → 応答の確認。data/ の写し・docker・画像の箱で要るときは自分で sudo を付けます)。最初に1回だけ、短い名前 `sodeploy` を `~/.bashrc` に登録します (登録した行の中ではまだ `sodeploy` が使えないので、1回目は `sh tools/deploy.sh` で動かします。次につないだときから `sodeploy` で呼べます)。
 
 ```sh
-cd ~/apps/soldout && git pull --ff-only && sh tools/deploy.sh --install && . ~/.bashrc
+cd ~/apps/soldout && git pull --ff-only && sh tools/deploy.sh --install && sh tools/deploy.sh
 ```
 
 ```sh
