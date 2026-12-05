@@ -29,7 +29,7 @@ import { loadUses, useItemAction, useResultMessages, type RtUse } from '../engin
 import * as ord from '../engine/orders.js';
 import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
-import { plantTree, treeData, treeText } from '../engine/tree.js';
+import { plantTree, taxRanking, taxRankingText, treeData, treeText } from '../engine/tree.js';
 import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import { editKeep } from '../engine/keep.js';
 import * as tut from '../engine/tutorial.js';
@@ -1054,6 +1054,20 @@ export class App {
         // tree: ミューズの樹 (2.2.0)。街の税で育ち、全店に同じ恵み
         const d = { people: shownPeople(this.world), events: g.eventMessages, tree: treeData(this.world), base: this.owners.o.assetsBaseUrl + '/', shops: this.owners.townData(g), resting, period: this.world.periodLog };
         return { status: 200, text: townText(d), json: d };
+      },
+    },
+    {
+      // ミューズの樹と高額納税者の順位 (2.2.0)。前期 = 前の決算で納めた税 (taxyesterday)、累計 = 記録を始めてからの納税
+      method: 'GET', path: '/tree',
+      handle: ({ g, dt }) => {
+        const tree = treeData(this.world);
+        const shops = g.allShops.filter((s) => s.status);
+        const totals = this.store.taxTotalsByShop();
+        const period = taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.taxyesterday })), dt.id);
+        const total = taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: totals.get(s.id) ?? 0 })), dt.id);
+        const d = { tree, ranking: { period, total } };
+        const text = [tree ? treeText(tree) : 'ミューズの樹はまだありません', taxRankingText('前期の高額納税者', period), taxRankingText('累計の高額納税者', total)].join('\n') + '\n';
+        return { status: 200, text, json: d };
       },
     },
     {

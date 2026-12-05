@@ -392,6 +392,14 @@ export class Store {
     return Number(row.total);
   }
 
+  /** 店のある店主の納税の累計。キーは店id (ミューズの樹の累計ランキング、2.2.0) */
+  taxTotalsByShop(): Map<number, number> {
+    const rows = this.db.prepare(`
+      SELECT o.shop_id AS shop, t.sales + t.deposit AS total FROM owners o JOIN owner_tax_totals t ON t.som = o.som WHERE o.shop_id IS NOT NULL
+    `).all() as { shop: number; total: number }[];
+    return new Map(rows.map((r) => [r.shop, Number(r.total)]));
+  }
+
   /** 既知のsomなら、納税履歴のない店主や閉店済みの店主も取得できる */
   ownerTaxTotals(som: string): { sales: bigint; deposit: bigint; total: bigint } | undefined {
     const get = this.db.prepare(`

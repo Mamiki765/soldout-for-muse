@@ -9,7 +9,7 @@ import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { settleShop, turnPeriod } from '../src/engine/period.js';
 import {
-  TREE_BUFFS, TREE_HISTORY_KEEP, plantTree, settleTree, treeCapRatio, treeData, treeExpDownCut, treeFruit, treeLevel,
+  TREE_BUFFS, TREE_HISTORY_KEEP, taxRanking, plantTree, settleTree, treeCapRatio, treeData, treeExpDownCut, treeFruit, treeLevel,
   treeRequired, treeStockBonus,
 } from '../src/engine/tree.js';
 import { newWorld, type World } from '../src/engine/types.js';
@@ -256,4 +256,37 @@ test('ミューズの樹: 決算で樹が育ったら、同じ Game のうちに
   settleTree(g, T0 + 1);
   assert.ok(g.world.tree.lv > 0);
   assert.ok(g.config.maxStockTime > before);
+});
+
+test('高額納税者の順位: 多い順・同額は同じ順位・上位10まで・0円は入らない・自分の順位は10位の外でも出る', () => {
+  const rows = Array.from({ length: 15 }, (_, i) => ({ shop_id: i + 1, shop: 's' + (i + 1), tax: (15 - i) * 1000 }));
+  rows.push({ shop_id: 99, shop: 'zero', tax: 0 });
+  rows[1].tax = rows[0].tax; // 1位が2店
+  const r = taxRanking(rows, 14);
+  assert.equal(r.top.length, 10);
+  for (let i = 1; i < r.top.length; i++) assert.ok(r.top[i].tax <= r.top[i - 1].tax && r.top[i].rank >= r.top[i - 1].rank);
+  assert.equal(r.top[0].rank, r.top[1].rank, '同額は同じ順位');
+  assert.equal(r.count, 15, '0円の店は数えない');
+  assert.ok(r.me && r.me.rank > 10 && r.me.shop_id === 14);
+  assert.equal(taxRanking(rows, 99).me, null, 'まだ納めていなければ順位なし');
+});
+
+test('GET /api/v1/tree: 樹と、前期・累計の高額納税者 (金額つき) と自分の順位', async () => {
+  const { server, base } = await startServer();
+  try {
+    const { auth } = await registerShop(base, '納税の店');
+    const j = (await (await fetch(base + '/api/v1/tree?format=json', { headers: auth })).json()) as {
+      tree: { name: string }; ranking: { period: ReturnType<typeof taxRanking>; total: ReturnType<typeof taxRanking> };
+    };
+    assert.equal(j.tree.name, 'ミューズの樹');
+    for (const r of [j.ranking.period, j.ranking.total]) {
+      assert.ok(Array.isArray(r.top) && r.top.length <= 10);
+      assert.ok('me' in r);
+    }
+    const t = await (await fetch(base + '/api/v1/tree', { headers: auth })).text();
+    assert.match(t, /前期の高額納税者/);
+    assert.match(t, /累計の高額納税者/);
+  } finally {
+    server.close();
+  }
 });

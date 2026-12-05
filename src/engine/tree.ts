@@ -189,3 +189,22 @@ export function treeText(d: NonNullable<ReturnType<typeof treeData>>): string {
     : `${b.name} (Lv${b.from}から)`).join('・');
   return `${d.name} Lv${d.lv} ${d.stage} (次のLvまで${pct}%) 実${d.fruit}つ 恵み: ${buffs}`;
 }
+
+export interface TaxRankRow { rank: number; shop_id: number; shop: string; tax: number }
+
+/**
+ * 高額納税者の順位 (2.2.0、リカさん: 金額を出す・上位10と自分の順位まで)。同額は同じ順位。
+ * 0円の店は順位に入れない (自分が0円なら me は null)
+ */
+export function taxRanking(rows: { shop_id: number; shop: string; tax: number }[], myId: number, top = 10): { top: TaxRankRow[]; me: TaxRankRow | null; count: number } {
+  const sorted = rows.filter((r) => r.tax > 0).sort((a, b) => b.tax - a.tax || a.shop_id - b.shop_id);
+  const ranked: TaxRankRow[] = [];
+  sorted.forEach((r, i) => ranked.push({ rank: i > 0 && r.tax === sorted[i - 1].tax ? ranked[i - 1].rank : i + 1, ...r }));
+  return { top: ranked.slice(0, top), me: ranked.find((r) => r.shop_id === myId) ?? null, count: ranked.length };
+}
+
+export function taxRankingText(title: string, r: ReturnType<typeof taxRanking>): string {
+  const lines = [`# ${title} (納めた店${r.count})`, ...r.top.map((x) => `${x.rank} ${x.shop} ￥${x.tax}`)];
+  lines.push(r.me ? `あなた: ${r.me.rank}位 ￥${r.me.tax}` : 'あなた: まだ納めていません');
+  return lines.join('\n');
+}
