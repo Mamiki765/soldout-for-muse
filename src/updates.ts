@@ -169,6 +169,20 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V221: PatchUpdate = {
+  version: '2.2.1',
+  date: '2026-12-05',
+  title: '市場の掘り出し物が API でも見やすく',
+  summary: '品目詳細と市場の一覧で、掘り出し物 (お客に売れた素材が市場に戻ったもの) の在庫と単価が見えるようにしました。',
+  notice: 'GET /api/v1/items/品番 に、市場の掘り出し物の在庫と単価が出るようになりました (ふつうの在庫が0でも、掘り出し物があれば買えます)。/market の品の行にも同じ品の掘り出し物を添え、resale_counts に今の在庫 stock と単価 price を足しました。今までの欄はそのままです。詳細は /updates',
+  notes: [
+    '品目詳細 GET /api/v1/items/品番 の値動きに「掘り出し物の単価◯(在庫◯)」が出ます (JSON は prices.bargain と prices.bargain_stock、無ければ 0)。ふつうの在庫が0でも掘り出し物があるときは「市場に在庫なし」ではなく「市場のふつうの在庫なし」と出ます。トークンを付けると、掘り出し物を1回買う時間も出ます (bargain_price・bargain_deal_time)。',
+    'GET /api/v1/market: ふつうの在庫の行に、同じ品の掘り出し物があれば「(掘り出し物も在庫@単価)」と添えます (JSON は items[].bargain_stock・bargain_price、無ければ 0)。掘り出し物にしか無い品は、今までどおり下の「掘り出し物」の表 (JSON は bargains) に出ます。',
+    'resale_counts の made・bought は「戻った数・買われた数」の記録で、在庫ではありません。見分けやすいよう、各行に今の在庫 stock と単価 price を足しました。',
+    '買い方は変わりません。buy で bargain を省略すると、ふつうの在庫が無い品は掘り出し物から買います。',
+  ],
+};
+
 export const V220: PatchUpdate = {
   version: '2.2.0',
   date: '2026-12-05',
@@ -878,7 +892,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
