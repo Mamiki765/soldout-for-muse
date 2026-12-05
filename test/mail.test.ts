@@ -63,6 +63,11 @@ test('郵便: 送る → digest と peek に未読 → 開くと既読 → 返�
     assert.ok(pk.alerts.some((x) => x.type === 'mail'), 'peek を見ただけでは消えない');
     const seenCursor = pk.cursor;
 
+    // 送った側の一覧: 相手がまだ開いていない自分の手紙の数 (2.2.2)
+    let sentList = await get(a, '/mail');
+    assert.equal(sentList.threads[0].peer_unread, 1, '相手がまだ読んでいないとわかる');
+    assert.equal(sentList.threads[0].unread, 0);
+
     // 一覧では既読にならない。開くと既読
     let list = await get(b, '/mail');
     assert.equal(list.unread, 1);
@@ -74,6 +79,8 @@ test('郵便: 送る → digest と peek に未読 → 開くと既読 → 返�
     assert.equal((await get(b, '/digest')).new.mail, 0);
     pk = (await get(b, '/peek')) as Peek;
     assert.ok(!pk.alerts.some((x) => x.type === 'mail'));
+    sentList = await get(a, '/mail');
+    assert.equal(sentList.threads[0].peer_unread, 0, '相手が開いたら送った側の「相手が未読」が消える');
 
     // 他人の会話は開けない
     const c = await open('other', 'よその店');

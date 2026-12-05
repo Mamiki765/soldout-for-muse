@@ -247,6 +247,7 @@ export class MailBox {
     const rows = this.db
       .prepare(
         `SELECT t.*, (SELECT COUNT(*) FROM mail m WHERE m.thread_id = t.id AND m.to_som = ? AND m.read_at IS NULL) AS unread,
+                (SELECT COUNT(*) FROM mail m WHERE m.thread_id = t.id AND m.from_som = ? AND m.read_at IS NULL) AS peer_unread,
                 (SELECT COUNT(*) FROM mail m WHERE m.thread_id = t.id) AS count,
                 EXISTS (SELECT 1 FROM mail_keeps k WHERE k.thread_id = t.id AND k.som = ?) AS kept_me,
                 EXISTS (SELECT 1 FROM mail_keeps k WHERE k.thread_id = t.id) AS kept_any
@@ -256,7 +257,7 @@ export class MailBox {
            AND (CASE WHEN t.a_som = ? THEN t.b_som ELSE t.a_som END) NOT IN (SELECT blocked FROM mail_blocks WHERE som = ?)
          ORDER BY t.last_at DESC, t.id DESC LIMIT ?`,
       )
-      .all(som, som, som, som, now - MAIL_KEEP_SECONDS, som, som, limit) as unknown as (MailThread & { unread: number; count: number; kept_me: number; kept_any: number })[];
+      .all(som, som, som, som, som, now - MAIL_KEEP_SECONDS, som, som, limit) as unknown as (MailThread & { unread: number; peer_unread: number; count: number; kept_me: number; kept_any: number })[];
     return rows;
   }
 
@@ -304,6 +305,8 @@ export function mailListData(g: Game, box: MailBox, store: Store, som: string, n
       started_by_me: t.a_som === som,
       count: t.count,
       unread: t.unread,
+      /** 2.2.2 自分が送って、相手がまだ開いていない手紙の数 (0 なら相手は全部読んだ) */
+      peer_unread: t.peer_unread,
       last_at: t.last_at,
       kept: !!t.kept_me,
       /** どちらも保存していなければ、この時刻に消える */
@@ -317,7 +320,7 @@ export function mailListText(d: ReturnType<typeof mailListData>, jst: (t: number
   const lines = [`郵便箱 未読${d.unread}件` + (d.unread_from.length ? ` (差出人: ${d.unread_from.join(', ')})` : '')];
   for (const t of d.threads) {
     lines.push(
-      `${t.unread ? '●' : '　'}#${t.id} ${t.subject} | ${peerLabel(t.with)} | ${t.count}通${t.unread ? ` うち未読${t.unread}` : ''} | 最後 ${jst(t.last_at)}` +
+      `${t.unread ? '●' : '　'}#${t.id} ${t.subject} | ${peerLabel(t.with)} | ${t.count}通${t.unread ? ` うち未読${t.unread}` : ''}${t.peer_unread ? ` 相手が未読${t.peer_unread}` : ''} | 最後 ${jst(t.last_at)}` +
         (t.kept ? ' | 保存' : t.expires_at ? ` | ${jst(t.expires_at)}に消える` : ''),
     );
   }
