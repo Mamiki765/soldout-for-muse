@@ -113,10 +113,11 @@ test('ミューズの樹: 決算で、その決算に街が納めた税のぶん
   let exp = 0;
   let lv = 0;
   for (let i = 0; i < 40; i++) {
-    dt.taxyesterday = base * (i % 3);
+    const paid = base * (i % 3);
+    g.recordSaleTax(dt, paid, paid * 3);
     g.newLogs.length = 0;
     settleTree(g, T0 + i);
-    exp += dt.taxyesterday;
+    exp += paid;
     assert.equal(g.world.tree.exp, exp, '納めた税1円 = 経験値1');
     assert.ok(g.world.tree.lv >= lv, '下がらない');
     if (g.world.tree.lv > lv) assert.ok(g.newLogs.some((l) => l.msg.includes('ミューズの樹')), '育ったら出来事');
@@ -212,7 +213,7 @@ test('ミュートハンマー: 熟練を集める本・地図すべて (13職�
 test('ミューズの樹: 改装に入った店が先払いした売上税と入金庫の税は、次の決算で1回だけ樹に入る', () => {
   const { g, dt } = fixture();
   g.world.tree = plantTree(0, 0, T0);
-  dt.taxtoday = 12_345;                 // 今期の売上税
+  g.recordSaleTax(dt, 12_345, 100_000); // 今期の売上税
   dt.moneystock = 4_000_000;             // 入金庫の税がかかる額
   const [deposit] = g.taxToday(dt);
   assert.ok(deposit > 0);
@@ -224,4 +225,25 @@ test('ミューズの樹: 改装に入った店が先払いした売上税と入
   assert.equal(g.world.tree.exp - before, paid, '休業中の次の決算で樹に入る');
   settleTree(g, T0 + 2);
   assert.equal(g.world.tree.exp - before, paid, '2回目の決算では入らない');
+});
+
+test('ミューズの樹: 売上税を払ったあとに閉店した店の税も、次の決算で樹に入る', () => {
+  const { g, dt } = fixture();
+  g.world.tree = plantTree(0, 0, T0);
+  g.recordSaleTax(dt, 12_345, 100_000);
+  g.closeShop(dt.id, 'テスト');
+  g.sortShops();
+  assert.equal(g.shops.length, 0);
+  settleTree(g, T0 + 1);
+  assert.equal(g.world.tree.exp, 12_345);
+});
+
+test('ミュートハンマー: まとめて叩いても1つ・1回ぶんしか使わない', () => {
+  const { g, dt } = fixture();
+  dt.item[HAMMER - 1] = 3;
+  dt.exp[20] = 700;
+  const u = loadUses(g, HAMMER).find((x) => Number(x.params[0]) === 20)!;
+  useItemAction(g, dt, HAMMER, u.no, { count: 3, confirm: true });
+  assert.equal(dt.exp[20] ?? 0, 0);
+  assert.equal(dt.item[HAMMER - 1], 2);
 });

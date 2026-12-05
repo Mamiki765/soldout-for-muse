@@ -447,18 +447,17 @@ export class App {
   }
 
   /**
-   * 2.2.0 ミューズの樹を植える (まだ無い街だけ)。過去の納税は記録してある合計から、今期すでに数えた売上税を引いた分
-   * (今期の売上税は決算で taxyesterday として樹に足すので、二重に数えない)。B は導入直前の前期の街の税収から。
+   * 2.2.0 ミューズの樹を植える (まだ無い街だけ)。過去の納税は記録してある合計 (今期すでに払われた分も含む)。
+   * 植えたあとに払われた税は Game.recordTax で数えて次の決算で足すので、二重に数えない。B は導入直前の前期の街の税収から。
    * 植えた樹は次の保存で街と一緒に残る。保存の前に読み直しても、同じ値で植え直すだけ
    */
   private plantTreeIfMissing(world: World): void {
     if (world.tree) return;
     const live = world.shops.filter((s) => s.status);
-    const today = live.reduce((sum, s) => sum + Math.max(0, s.taxtoday), 0);
     const lastPeriod = live.reduce((sum, s) => sum + Math.max(0, s.taxyesterday), 0);
-    // 改装に入った店が先払いした税も、次の決算で樹に足すので過去の分から除く
-    const pending = Math.max(0, world.resttax ?? 0);
-    world.tree = plantTree(Math.max(0, this.store.taxTotalsSum() - today - pending), lastPeriod, this.clock());
+    // 植えたあとに数え始めた分 (treetax) は次の決算で樹に足すので、過去の分から除く
+    const pending = Math.max(0, world.treetax ?? 0);
+    world.tree = plantTree(Math.max(0, this.store.taxTotalsSum() - pending), lastPeriod, this.clock());
   }
 
   private reloadWorld(): void {

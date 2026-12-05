@@ -179,8 +179,8 @@ export interface World {
   orderStats?: OrderStats;
   /** 今期に改装中 (休業) へ入った店の、入る前の今期の売れ数 (品番 → 個数)。決算の値動きの記録に足して空にする (1.1.0) */
   restsold?: Record<number, number>;
-  /** 2.2.0 改装に入るときに先払いした税 (売上税・入金庫の税)。次の全店決算でミューズの樹に足して消す */
-  resttax?: number;
+  /** 2.2.0 前の決算のあとに納められた税 (売上税・入金庫の税) の合計。払われたときに足し、次の決算でミューズの樹に入れて0に戻す */
+  treetax?: number;
   /** 今期ここまでの相場・市場の単価の最安・最高 (engine/prices.ts。0.6.0 から。決算で空になる) */
   mstat?: PriceStat;
 }

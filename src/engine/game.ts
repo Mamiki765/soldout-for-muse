@@ -348,6 +348,8 @@ export class Game {
   }
 
   private recordTax(shopId: number, kind: 'sales' | 'deposit', tax: number): void {
+    // ミューズの樹 (2.2.0): 払われたときに数えるので、そのあと閉店・改装した店の税も落ちない
+    if (tax > 0) this.world.treetax = (this.world.treetax ?? 0) + tax;
     if (this.world.taxTrackingStartedAt === undefined || !tax) return;
     if (!Number.isSafeInteger(tax)) throw new RangeError('納税額が安全に扱える整数の範囲外です');
     const totals = this.newTaxes.get(shopId) ?? { sales: 0n, deposit: 0n };
