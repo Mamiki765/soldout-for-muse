@@ -158,6 +158,8 @@
           <div class="acts"><a href="${link('view/owner/' + encodeURIComponent(s.som))}">[店主ページ]</a> <a href="#" id="town-dl">[この地区の一覧]</a></div>`;
       } else {
         h += `<div class="sn">${esc(info.title)}</div><div>${esc(info.sub)}</div>${lot.kind === 'shop' ? `<div><span class="lbl">住所</span>${esc(addr(town, lot).short)}</div>` : ''}`;
+        // ミューズの樹 (2.2.0): 樹のページへ
+        if (lot.kind === 'public' && lot.publicKind === 'tree') h += `<div class="acts"><a href="${link('view/tree')}">[ミューズの樹を見る]</a></div>`;
       }
       card.innerHTML = h;
       card.classList.add('open');

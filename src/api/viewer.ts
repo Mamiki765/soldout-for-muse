@@ -27,6 +27,8 @@ import type { Town } from '../town/gen.js';
 import { joblvData } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { FAIRY_SIZE } from './owners.js';
+import { treeData } from '../engine/tree.js';
+import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
 
 interface Reply {
   status: number;
@@ -123,7 +125,7 @@ a.cell:hover{background:#ddeeff;text-decoration:none;color:inherit}
 
 function page(title: string, menu: string, body: string): string {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${GAME_TITLE}:${esc(title)}</title><style>${STYLE}</style></head><body>
+<title>${GAME_TITLE}:${esc(title)}</title><style>${STYLE}${TREE_STYLE}</style></head><body>
 ${menu}<hr>
 ${body}
 <hr><small>SOLD OUT for Muse — 原作 SOLD OUT (C) 2001-2004 MUTOYS / GNU GPL v2 以降</small>
@@ -259,6 +261,14 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
       title = '街の地図';
       body = `<div id="town-page"></div>${townEmbed(app, g)}`;
       break;
+    case '/view/tree': {
+      // ミューズの樹 (2.2.0)。見学用リンクで入ったときは、その店の順位も出す
+      title = 'ミューズの樹';
+      const d = treeData(g.world);
+      const art = d ? treeArtUrls('', pickTreeArt(await treeArtFiles(), d.lv, d.fruit)) : { tree: null, fruit: null };
+      body = treePageBody(d, art, app.treeRanking(g, inShop ? shopId! : 0), raw, inShop);
+      break;
+    }
     case '/updates':
       title = '更新履歴';
       body = updatesPage();
@@ -539,7 +549,7 @@ function topPage(app: App, g: Game): string {
   if (g.eventMessages.length) s += '●街の様子<br>' + g.eventMessages.map(esc).join('<br>') + '<hr>';
   // 街の地図の小窓 (押すとその地区の地図へ) と、カードの住所 (1.2.0)
   const ad = townAddresses(app, g);
-  let main = `●街の地図 <a href="/view/town">[大きく見る]</a><div id="town-mini" class="town-mini"></div>${townEmbed(app, g)}<hr>`;
+  let main = `●街の地図 <a href="/view/town">[大きく見る]</a> <a href="/view/tree">[ミューズの樹]</a><div id="town-mini" class="town-mini"></div>${townEmbed(app, g)}<hr>`;
   main += `●街のお店 (人口 ${shownPeople(g.world)}人 / ${g.shops.length}店・順位順) <a href="/view/ranking">[ランキング]</a><div class="grid">`;
   g.shops.forEach((dt, i) => {
     const ow = app.store.ownerByShop(dt.id);

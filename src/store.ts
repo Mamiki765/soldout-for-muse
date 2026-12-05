@@ -386,6 +386,22 @@ export class Store {
     }
   }
 
+  /** 記録してある納税の合計 (全店主、閉店した店主も含む)。ミューズの樹を植えるときの過去の分 (2.2.0) */
+  taxTotalsSum(): number {
+    const q = this.db.prepare('SELECT COALESCE(SUM(sales), 0) + COALESCE(SUM(deposit), 0) AS total FROM owner_tax_totals');
+    q.setReadBigInts(true); // 累計は安全な整数を超えうる (ownerTaxTotals と同じ)。超えたら頭打ちにする
+    return safeNumber((q.get() as { total: bigint }).total);
+  }
+
+  /** 店のある店主の納税の累計。キーは店id (ミューズの樹の累計ランキング、2.2.0) */
+  taxTotalsByShop(): Map<number, number> {
+    const rows = this.db.prepare(`
+      SELECT o.shop_id AS shop, t.sales + t.deposit AS total FROM owners o JOIN owner_tax_totals t ON t.som = o.som WHERE o.shop_id IS NOT NULL
+    `);
+    rows.setReadBigInts(true);
+    return new Map((rows.all() as { shop: bigint; total: bigint }[]).map((r) => [Number(r.shop), safeNumber(r.total)]));
+  }
+
   /** 既知のsomなら、納税履歴のない店主や閉店済みの店主も取得できる */
   ownerTaxTotals(som: string): { sales: bigint; deposit: bigint; total: bigint } | undefined {
     const get = this.db.prepare(`
@@ -920,4 +936,9 @@ export class Store {
     const row = this.db.prepare('SELECT MAX(id) AS m FROM posts WHERE board = ?').get(board) as { m: number | null };
     return row.m ?? 0;
   }
+}
+
+/** bigint を JS の数に。安全な整数を超えたら Number.MAX_SAFE_INTEGER で頭打ち (ミューズの樹の経験値と同じ) */
+function safeNumber(n: bigint): number {
+  return n > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(n);
 }

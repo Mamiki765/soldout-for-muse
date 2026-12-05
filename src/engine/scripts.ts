@@ -13,6 +13,7 @@ import { formatHms, itemUseTime, type RtUse } from './use.js';
 /** 1.0.0 の飼い葉桶 (干し草を与えて搾るの牛乳が 頭数×1本 増える) */
 import { giveJobGift } from './campaign.js';
 import { HANDY } from './jobs.js';
+import { joblvName } from './joblv.js';
 
 const TROUGH = 131;
 
@@ -396,6 +397,16 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     }
     return ret;
   },
+
+  // 2.2.0 ミュートハンマー: 選んだ本・地図 (params[0]) の熟練を 0% にする。職レベル (joblvpt) と他の熟練は触らない
+  'mute-hammer:_local_1'(g, dt, u) {
+    const key = Number(u.params[0]);
+    const exp = dt.exp[key] ?? 0;
+    delete dt.exp[key];
+    const msg = `${joblvName(key)} (${g.items[key].name}) の熟練度  ${Math.trunc(exp / 10)}%  が  0%  になりました。職業レベルはそのままです`;
+    log(g, 0, dt.id, msg);
+    return msg;
+  },
 };
 
 /**
@@ -465,6 +476,16 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
     }
     parts.push(`職レベルは減りません。${g.items[u.itemno].name}1冊と時間${formatHms(itemUseTime(dt, u))}を使います`);
     return parts.join('。') + '。転職するなら同じ行動に "confirm":true を付けて送り直してください (まだ何も変えていません)';
+  },
+  // 2.2.0 ミュートハンマー: 熟練が消えるので、confirm が無ければ見込みだけ返す。もともと 0% なら何も使わない
+  'mute-hammer:_local_1'(g, dt, u, req) {
+    const key = Number(u.params[0]);
+    const exp = dt.exp[key] ?? 0;
+    const label = `${joblvName(key)} (${g.items[key].name})`;
+    if (!exp) return `${label} の熟練はもともと0%です。ハンマーも時間も使いませんでした`;
+    if (req.confirm) return undefined;
+    return `確認: 「${u.name}」で ${label} の熟練 ${Math.trunc(exp / 10)}% が0%になります。ほかの熟練と職業レベルはそのままです。` +
+      `${g.items[u.itemno].name}1つと時間${formatHms(itemUseTime(dt, u))}を使います。叩くなら同じ行動に "confirm":true を付けて送り直してください (まだ何も変えていません)`;
   },
   // 陳列棚増築取壊キット: 今と同じ数ならキットもお金も時間も使わない。
   // 増やすとき・減らすときとも、confirm が無ければ実行せずに見込みだけ返す (増やすと維持費が重くなるため。案: リカさんより)

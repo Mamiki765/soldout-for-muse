@@ -1,6 +1,7 @@
 // SOLD OUT for Muse — ゲームの状態の型。原作 data.cgi の中身に対応する。
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
+import type { TreeState } from './tree.js';
 
 /**
  * 店舗 1 件。原作の $DT (@DTindexnamelist の各項目＋棚・倉庫など)。
@@ -151,6 +152,8 @@ export interface World {
   lasttime: number;
   /** 累計納税の記録を始めた Unix 秒。旧版からの最初の時間更新と同時に保存する */
   taxTrackingStartedAt?: number;
+  /** 2.2.0 ミューズの樹 (engine/tree.ts)。導入前の保存データには無い */
+  tree?: TreeState;
   /** 街の人口 ($DTpeople) */
   people: number;
   /** 次の店舗 id ($DTnextid) */
@@ -176,6 +179,8 @@ export interface World {
   orderStats?: OrderStats;
   /** 今期に改装中 (休業) へ入った店の、入る前の今期の売れ数 (品番 → 個数)。決算の値動きの記録に足して空にする (1.1.0) */
   restsold?: Record<number, number>;
+  /** 2.2.0 前の決算のあとに納められた税 (売上税・入金庫の税) の合計。払われたときに足し、次の決算でミューズの樹に入れて0に戻す */
+  treetax?: number;
   /** 今期ここまでの相場・市場の単価の最安・最高 (engine/prices.ts。0.6.0 から。決算で空になる) */
   mstat?: PriceStat;
 }

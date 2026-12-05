@@ -14,6 +14,7 @@ import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
 import { cancelOrdersToPay } from './orders.js';
 import { closePeriodShops } from './shop-history.js';
+import { settleTree, treeExpDownCut } from './tree.js';
 
 /** 原作 TurnPeriod */
 export function turnPeriod(g: Game, at: number = g.now): void {
@@ -43,6 +44,8 @@ export function turnPeriod(g: Game, at: number = g.now): void {
     dtcount++;
     settleShop(g, dt, at, dtcount);
   }
+  // 2.2.0 ミューズの樹: この決算に街が納めた税で育つ
+  settleTree(g, at);
   for (const dt of g.allShops) {
     if (!dt.status) continue;
     settleJoblv(dt, at);
@@ -133,10 +136,12 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   let expsum = 0;
   for (const v of Object.values(dt.exp)) expsum += v;
   const handyRate = dt.job === HANDY && expsum <= HANDY_EXP_SUM_MAX ? CATALOG.handyDecayRate : 1000;
+  const treeCut = treeExpDownCut(g.world);
   for (const key of Object.keys(dt.exp)) {
     const k = Number(key);
     const loss = Math.trunc((dt.exp[k] * cfg.expDownRate) / 1000) + cfg.expDownPoint;
-    dt.exp[k] -= Math.trunc(Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100) * handyRate / 1000);
+    // 寝台 (1ランク −10%)・なんでも屋・ミューズの樹の節目の恵み (2.2.0) は掛け算
+    dt.exp[k] -= Math.trunc(Math.trunc(Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100) * handyRate / 1000) * (1 - treeCut));
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
 }

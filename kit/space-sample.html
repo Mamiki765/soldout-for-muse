@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SOLD OUT ミューズ街 — お店のスペース</title>
 <!--
-  SOLD OUT ミューズ街 キット 2.0.0 — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
+  SOLD OUT ミューズ街 キット 2.2.0 — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
   Muse のスペースにするとき: 通信は下の api() 1か所だけ。Muse 自身の接続 (トークンを持ったつなぎ方) に差し替えれば、
   読むのも登録するのもそのまま動きます。トークンはページに書かないでください。
   ふつうのブラウザーで試すとき: 右上の「設定」にサーバーの URL と店の合鍵 (vk_… 読むだけ) を入れる。
@@ -94,6 +94,9 @@ input[type=text], input[type=password], input[type=url], textarea, select { widt
 dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); max-width: min(720px, calc(100vw - 32px)); width: 100%; padding: 16px; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .hidden { display: none !important; }
+/* ミューズの樹: 木の絵に実の絵を重ねる (どちらも同じ大きさ・背景なし) */
+.tree-art { position: relative; width: min(384px, 100%); aspect-ratio: 1; margin: 0 auto; }
+.tree-art img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 /* 私室はすべて同じ論理ピクセル。表示は 1× または 2×。 */
 .home-scroll { max-width: 100%; overflow-x: auto; container-type: inline-size; }
 .home { position: relative; isolation: isolate; width: 720px; height: 405px; background: #120d16; overflow: hidden; }
@@ -120,6 +123,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     <button role="tab" data-tab="room" aria-selected="true">店長室</button>
     <button role="tab" data-tab="home">私室</button>
     <button role="tab" data-tab="town">街</button>
+    <button role="tab" data-tab="tree">樹</button>
     <button role="tab" data-tab="market">市場</button>
     <button role="tab" data-tab="orders">買い取り募集</button>
     <button role="tab" data-tab="log">出来事</button>
@@ -139,6 +143,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   <section data-view="room"></section>
   <section data-view="home" class="hidden"></section>
   <section data-view="town" class="hidden"></section>
+  <section data-view="tree" class="hidden"></section>
   <section data-view="market" class="hidden"></section>
   <section data-view="orders" class="hidden"></section>
   <section data-view="log" class="hidden"></section>
@@ -343,6 +348,23 @@ const views = {
     return `${t.events.length ? `<div class="panel">イベント: ${t.events.map(esc).join(' / ')}</div>` : ''}
       <div class="row"><input type="text" id="town-q" placeholder="品名で探す (例: プリン)" value="${esc(townQ)}"></div>
       <div class="grid" id="town-grid">${townCards()}</div>`;
+  },
+  async tree() {
+    // ミューズの樹 (2.2.0)。タブを開いたときだけ読む。絵は art.tree に art.fruit (実) を重ねる。絵が無ければ null
+    const t = await api('/tree');
+    const d = t.tree;
+    if (!d) return '<div class="panel muted">ミューズの樹はまだありません</div>';
+    const per = d.next.need ? Math.min(100, Math.trunc((d.next.into / d.next.need) * 100)) : 0;
+    const art = t.art?.tree
+      ? `<div class="tree-art"><img src="${esc(t.art.tree)}" alt="${esc(d.stage)}">${t.art.fruit ? `<img src="${esc(t.art.fruit)}" alt="">` : ''}</div>`
+      : '';
+    const buffs = d.buffs.map((b) => `<li class="${b.active ? '' : 'muted'}">${esc(b.label)}</li>`).join('');
+    const table = (title, r) => `<div class="panel scroll"><h2>${esc(title)} <small class="muted">納めた店 ${r.count}</small></h2><table><tr><th class="n">順位</th><th>店名</th><th class="n">納めた税</th></tr>${r.top.map((x) => `<tr><td class="n">${x.rank}</td><td>${esc(x.shop)}</td><td class="n">${yen(x.tax)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">まだありません</td></tr>'}</table>
+      <p class="muted">${r.me ? `この店は${r.me.rank}位 (${yen(r.me.tax)})` : 'この店はまだ納めていません'}</p></div>`;
+    return `<div class="panel">${art}<h2 style="text-align:center">${esc(d.name)} Lv${d.lv} <small class="muted">${esc(d.stage)}${d.fruit ? ` · 実 ${d.fruit}つ` : ''}</small></h2>
+      <div class="gauge" title="次のLvまで ${per}%"><span>次のLv</span><i><b style="width:${per}%"></b></i><span>${per}%</span></div>
+      <h3>今の恵み (全店に同じ)</h3><ul>${buffs}</ul></div>
+      <div class="two">${table('樹をよく育てた店 (前期)', t.ranking.period)}${table('樹をよく育てた店 (累計)', t.ranking.total)}</div>`;
   },
   async market() {
     const m = await api('/market');

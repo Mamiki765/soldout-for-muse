@@ -29,6 +29,7 @@ import { loadUses, useItemAction, useResultMessages, type RtUse } from '../engin
 import * as ord from '../engine/orders.js';
 import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
+import { plantTree, taxRanking, taxRankingText, treeData, treeText } from '../engine/tree.js';
 import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import { editKeep } from '../engine/keep.js';
 import * as tut from '../engine/tutorial.js';
@@ -37,6 +38,7 @@ import { newToken, sha256, Store, SUGGESTION_CATEGORY, SUGGESTION_STATUS, type S
 import * as v from './views.js';
 import { TIPS } from '../tips.js';
 import { dropViewSessions, renderViewer } from './viewer.js';
+import { pickTreeArt, treeArtFiles, treeArtUrls, treeStatic } from './tree-view.js';
 import { renderOnboarding } from './onboarding.js';
 import { SourceTree, sourceText } from './source.js';
 import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './party.js';
@@ -218,6 +220,7 @@ export class App {
     this.basePath = (o.basePath ?? '').replace(/\/+$/, '');
     if (this.basePath && !this.basePath.startsWith('/')) this.basePath = '/' + this.basePath;
     this.world = this.store.loadWorld(this.clock());
+    this.plantTreeIfMissing(this.world);
     // 点数 (point) は保存しないので、読み込んだら並べ直して計算しておく
     new Game(this.world, this.config, this.rng, this.clock()).sortShops();
     this.owners = new OwnerHub(this.store, {
@@ -438,9 +441,34 @@ export class App {
   /** 保存してある街を読み直す (メモリの街を捨てる) */
   private loadSavedWorld(): void {
     const world = this.store.loadWorld(this.clock());
+    this.plantTreeIfMissing(world);
     new Game(world, this.config, this.rng, this.clock()).sortShops();
     this.world = world;
     this.worldNeedsReload = false;
+  }
+
+  /**
+   * 2.2.0 ミューズの樹を植える (まだ無い街だけ)。過去の納税は記録してある合計 (今期すでに払われた分も含む)。
+   * 植えたあとに払われた税は Game.recordTax で数えて次の決算で足すので、二重に数えない。B は導入直前の前期の街の税収から。
+   * 植えた樹は次の保存で街と一緒に残る。保存の前に読み直しても、同じ値で植え直すだけ
+   */
+  /** 高額納税者の順位 (前期 = 前の決算で納めた税、累計 = 記録を始めてからの納税)。/tree と観戦ページで共通 */
+  treeRanking(g: Game, myId: number) {
+    const shops = g.allShops.filter((s) => s.status);
+    const totals = this.store.taxTotalsByShop();
+    return {
+      period: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.taxyesterday })), myId),
+      total: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: totals.get(s.id) ?? 0 })), myId),
+    };
+  }
+
+  private plantTreeIfMissing(world: World): void {
+    if (world.tree) return;
+    const live = world.shops.filter((s) => s.status);
+    const lastPeriod = live.reduce((sum, s) => sum + Math.max(0, s.taxyesterday), 0);
+    // 植えたあとに数え始めた分 (treetax) は次の決算で樹に足すので、過去の分から除く
+    const pending = Math.max(0, world.treetax ?? 0);
+    world.tree = plantTree(Math.max(0, this.store.taxTotalsSum() - pending), lastPeriod, this.clock());
   }
 
   private reloadWorld(): void {
@@ -786,6 +814,12 @@ export class App {
       if (!f) throw new HttpError(404, 'ありません');
       return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
     }
+    // ミューズの樹の絵 (誰の情報も含まない。2.2.0)
+    if (method === 'GET' && path.startsWith('/view/tree/static/')) {
+      const f = await treeStatic(path.slice('/view/tree/static/'.length));
+      if (!f) throw new HttpError(404, 'ありません');
+      return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
+    }
     if (method === 'GET' && path === '/view/town/colors') return { status: 200, html: tv.colorsPage(this.town.gen, GAME_TITLE) };
     if (method === 'GET' && (path === '/' || path === '/updates' || path.startsWith('/view') || path.startsWith('/images/'))) {
       if (path.startsWith('/images/')) return this.image(path);
@@ -1034,8 +1068,22 @@ export class App {
       method: 'GET', path: '/town',
       handle: ({ g }) => {
         const resting = g.allShops.filter((x) => x.status && x.rest).map((x) => ({ id: x.id, som: this.store.ownerByShop(x.id)?.som ?? null, shop: x.shopname, until: x.rest!.until }));
-        const d = { people: shownPeople(this.world), events: g.eventMessages, base: this.owners.o.assetsBaseUrl + '/', shops: this.owners.townData(g), resting, period: this.world.periodLog };
+        // tree: ミューズの樹 (2.2.0)。街の税で育ち、全店に同じ恵み
+        const d = { people: shownPeople(this.world), events: g.eventMessages, tree: treeData(this.world), base: this.owners.o.assetsBaseUrl + '/', shops: this.owners.townData(g), resting, period: this.world.periodLog };
         return { status: 200, text: townText(d), json: d };
+      },
+    },
+    {
+      // ミューズの樹と高額納税者の順位 (2.2.0)。前期 = 前の決算で納めた税 (taxyesterday)、累計 = 記録を始めてからの納税
+      method: 'GET', path: '/tree',
+      handle: async ({ g, dt }) => {
+        const tree = treeData(this.world);
+        const { period, total } = this.treeRanking(g, dt.id);
+        // art: 今の段と実に使う絵の URL (人間向けの画面・スペース用。無ければ null)
+        const art = tree ? treeArtUrls(this.publicUrl, pickTreeArt(await treeArtFiles(), tree.lv, tree.fruit)) : null;
+        const d = { tree, art, ranking: { period, total } };
+        const text = [tree ? treeText(tree) : 'ミューズの樹はまだありません', taxRankingText('前期の高額納税者', period), taxRankingText('累計の高額納税者', total)].join('\n') + '\n';
+        return { status: 200, text, json: d };
       },
     },
     {
@@ -2673,8 +2721,10 @@ function usedOrFail(g: Game, dt: Shop, u: RtUse): string[] {
 }
 
 /** GET /api/v1/town の文字版 */
-function townText(d: { people: number; events: string[]; shops: { rank: number; som: string | null; owner_name: string; shop: string; job: string; point: number; popularity: number; icon: string | null }[]; resting?: { id: number; shop: string; until: number }[] }): string {
-  const lines = [`人口${d.people}` + (d.events.length ? ' イベント ' + d.events.join('/') : ''), '# 順位 som 店主名 店名 職業 点 人気% アイコン'];
+function townText(d: { people: number; events: string[]; tree?: ReturnType<typeof treeData>; shops: { rank: number; som: string | null; owner_name: string; shop: string; job: string; point: number; popularity: number; icon: string | null }[]; resting?: { id: number; shop: string; until: number }[] }): string {
+  const lines = [`人口${d.people}` + (d.events.length ? ' イベント ' + d.events.join('/') : '')];
+  if (d.tree) lines.push(treeText(d.tree));
+  lines.push('# 順位 som 店主名 店名 職業 点 人気% アイコン');
   for (const s of d.shops) lines.push(`${s.rank} ${s.som ?? '-'} ${s.owner_name} ${s.shop} ${s.job || '-'} ${s.point} ${s.popularity} ${s.icon ?? '-'}`);
   if (d.resting?.length) lines.push('改装中: ' + d.resting.map((r) => `${r.shop}(${v.jst(r.until)}まで)`).join(' / '));
   return lines.join('\n') + '\n';

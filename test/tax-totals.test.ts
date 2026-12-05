@@ -229,3 +229,15 @@ test('累計がJavaScriptの安全な整数範囲を超えても1円単位で加
   save(1n, 2n);
   assert.deepEqual(store.ownerTaxTotals(owner.som), { sales: large + 1n, deposit: large + 2n, total: 2n * large + 3n });
 });
+
+test('累計が安全な整数を超えても、樹の過去分と累計の順位は頭打ちで読める (起動が止まらない)', (t) => {
+  const store = new Store(':memory:');
+  t.after(() => store.close());
+  const { shop } = seedShop(store, true);
+  const world = store.loadWorld(NOW);
+  store.createOwner({ shopId: shop.id, name: shop.name, nameSource: 'local', now: NOW });
+  const large = BigInt(Number.MAX_SAFE_INTEGER) + 1n;
+  store.saveWorld(world, [], NOW, KEEP, () => store.addTaxTotals(new Map([[shop.id, { sales: large, deposit: large }]])));
+  assert.equal(store.taxTotalsSum(), Number.MAX_SAFE_INTEGER);
+  assert.equal(store.taxTotalsByShop().get(shop.id), Number.MAX_SAFE_INTEGER);
+});
