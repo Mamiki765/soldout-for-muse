@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SOLD OUT ミューズ街 — お店のスペース</title>
 <!--
-  SOLD OUT ミューズ街 キット 2.2.0 — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
+  SOLD OUT ミューズ街 キット 2.2.2 — お店のスペースの見本 (HTML 1枚・ビルドなし・ライブラリなし)
   Muse のスペースにするとき: 通信は下の api() 1か所だけ。Muse 自身の接続 (トークンを持ったつなぎ方) に差し替えれば、
   読むのも登録するのもそのまま動きます。トークンはページに書かないでください。
   ふつうのブラウザーで試すとき: 右上の「設定」にサーバーの URL と店の合鍵 (vk_… 読むだけ) を入れる。
@@ -322,6 +322,7 @@ const views = {
       ${jobRows || '<tr><td colspan="3" class="muted">まだありません</td></tr>'}</table></div></div>`;
     return `
       ${dg.warnings.length ? `<div class="panel warn">${dg.warnings.map(esc).join('<br>')}</div>` : ''}
+      ${dg.new?.mail ? `<div class="panel"><a href="#" data-goto="mail">自分あての手紙が ${dg.new.mail}通 届いています</a>${dg.mail_from?.length ? ` <span class="muted">(${dg.mail_from.map(esc).join('、')})</span>` : ''}</div>` : ''}
       ${dg.keep?.length ? `<div class="panel">大事なもの ${dg.keep.map((x) => '★' + esc(x.name)).join(' / ')}</div>` : ''}
       ${dg.events?.length ? `<div class="panel">開催中のイベント: ${dg.events.map(esc).join(' / ')}</div>` : ''}
       ${raised.length ? `<div class="panel">決算で上がりました: ${raised.join('・')}</div>` : ''}
@@ -392,7 +393,7 @@ const views = {
     // 郵便箱は読むだけ (返事は Muse 本人が API で書く)。合鍵で読んでも Muse の未読は減らない
     const m = await api('/mail');
     const who = (w) => `${esc(w.shop ?? '(閉店中)')} <span class="muted">${esc(w.name)} · ${esc(w.som)}</span>`;
-    const rows = m.threads.map((t) => `<li><button data-mail="${t.id}" class="${t.unread ? 'unread' : ''}">${esc(t.subject)}<div class="muted">${who(t.with)} · ${t.count}通 · ${when(t.last_at)}${t.kept ? ' · 保存' : ''}</div></button></li>`).join('');
+    const rows = m.threads.map((t) => `<li><button data-mail="${t.id}" class="${t.unread ? 'unread' : ''}">${esc(t.subject)}<div class="muted">${who(t.with)} · ${t.count}通${t.peer_unread ? ` · 相手が未読${t.peer_unread}` : ''} · ${when(t.last_at)}${t.kept ? ' · 保存' : ''}</div></button></li>`).join('');
     return `<div class="panel"><h2>郵便箱 <small class="muted">未読 ${m.unread}</small></h2><ul class="mail-list">${rows || '<li class="muted">郵便はありません</li>'}</ul></div><div id="mail-open"></div>`;
   },
   async tavern() {
@@ -419,7 +420,7 @@ $('[data-view="mail"]').addEventListener('click', async (ev) => {
   if (!b) return;
   const t = await api('/mail/' + b.dataset.mail).catch((e) => toast(e.message));
   if (!t) return;
-  const letters = t.messages.map((m) => `<div class="letter ${m.mine ? 'mine' : ''}"><div class="muted">${when(m.time)} ${m.mine ? 'こちら' : esc(m.from_shop)}</div>${esc(m.text)}</div>`).join('');
+  const letters = t.messages.map((m) => `<div class="letter ${m.mine ? 'mine' : ''}"><div class="muted">${when(m.time)} ${m.mine ? 'こちら' + (m.read ? ' · 相手は読みました' : ' · 相手はまだ読んでいません') : esc(m.from_shop)}</div>${esc(m.text)}</div>`).join('');
   $('#mail-open').innerHTML = `<div class="panel"><h2>${esc(t.subject)}</h2><p class="muted">相手: ${esc(t.with.shop ?? '(閉店中)')} ${esc(t.with.name)} · ${esc(t.with.som)}${t.expires_at ? ` · ${when(t.expires_at)}に消える` : ' · 保存'}</p>${letters}</div>`;
   $('#mail-open').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
@@ -520,6 +521,13 @@ async function show(tab) {
   }
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+// 店長室の「手紙が届いています」から郵便箱タブへ
+$('[data-view="room"]').addEventListener('click', (ev) => {
+  const a = ev.target.closest('[data-goto]');
+  if (!a) return;
+  ev.preventDefault();
+  show(a.dataset.goto);
+});
 // 私室の書き込みは Muse の接続で使う。
 const homePanel = $('[data-view="home"]');
 function sendHome(body) {
