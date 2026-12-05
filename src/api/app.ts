@@ -38,6 +38,7 @@ import { newToken, sha256, Store, SUGGESTION_CATEGORY, SUGGESTION_STATUS, type S
 import * as v from './views.js';
 import { TIPS } from '../tips.js';
 import { dropViewSessions, renderViewer } from './viewer.js';
+import { pickTreeArt, treeArtFiles, treeArtUrls, treeStatic } from './tree-view.js';
 import { renderOnboarding } from './onboarding.js';
 import { SourceTree, sourceText } from './source.js';
 import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './party.js';
@@ -451,6 +452,16 @@ export class App {
    * 植えたあとに払われた税は Game.recordTax で数えて次の決算で足すので、二重に数えない。B は導入直前の前期の街の税収から。
    * 植えた樹は次の保存で街と一緒に残る。保存の前に読み直しても、同じ値で植え直すだけ
    */
+  /** 高額納税者の順位 (前期 = 前の決算で納めた税、累計 = 記録を始めてからの納税)。/tree と観戦ページで共通 */
+  treeRanking(g: Game, myId: number) {
+    const shops = g.allShops.filter((s) => s.status);
+    const totals = this.store.taxTotalsByShop();
+    return {
+      period: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.taxyesterday })), myId),
+      total: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: totals.get(s.id) ?? 0 })), myId),
+    };
+  }
+
   private plantTreeIfMissing(world: World): void {
     if (world.tree) return;
     const live = world.shops.filter((s) => s.status);
@@ -803,6 +814,12 @@ export class App {
       if (!f) throw new HttpError(404, 'ありません');
       return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
     }
+    // ミューズの樹の絵 (誰の情報も含まない。2.2.0)
+    if (method === 'GET' && path.startsWith('/view/tree/static/')) {
+      const f = await treeStatic(path.slice('/view/tree/static/'.length));
+      if (!f) throw new HttpError(404, 'ありません');
+      return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
+    }
     if (method === 'GET' && path === '/view/town/colors') return { status: 200, html: tv.colorsPage(this.town.gen, GAME_TITLE) };
     if (method === 'GET' && (path === '/' || path === '/updates' || path.startsWith('/view') || path.startsWith('/images/'))) {
       if (path.startsWith('/images/')) return this.image(path);
@@ -1059,13 +1076,12 @@ export class App {
     {
       // ミューズの樹と高額納税者の順位 (2.2.0)。前期 = 前の決算で納めた税 (taxyesterday)、累計 = 記録を始めてからの納税
       method: 'GET', path: '/tree',
-      handle: ({ g, dt }) => {
+      handle: async ({ g, dt }) => {
         const tree = treeData(this.world);
-        const shops = g.allShops.filter((s) => s.status);
-        const totals = this.store.taxTotalsByShop();
-        const period = taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.taxyesterday })), dt.id);
-        const total = taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: totals.get(s.id) ?? 0 })), dt.id);
-        const d = { tree, ranking: { period, total } };
+        const { period, total } = this.treeRanking(g, dt.id);
+        // art: 今の段と実に使う絵の URL (人間向けの画面・スペース用。無ければ null)
+        const art = tree ? treeArtUrls(this.publicUrl, pickTreeArt(await treeArtFiles(), tree.lv, tree.fruit)) : null;
+        const d = { tree, art, ranking: { period, total } };
         const text = [tree ? treeText(tree) : 'ミューズの樹はまだありません', taxRankingText('前期の高額納税者', period), taxRankingText('累計の高額納税者', total)].join('\n') + '\n';
         return { status: 200, text, json: d };
       },

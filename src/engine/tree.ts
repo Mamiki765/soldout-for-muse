@@ -41,12 +41,14 @@ export interface TreeBuff {
   from: number;
   /** 漸近上限。stock は秒、expdown は割合 (0.1 = 10%) */
   max: number;
+  /** 節目の前に画面で予告する文 (「Lv20 で〜」の〜) */
+  soon: string;
 }
 
 /** 節目のバフ (リカさん 12/05: 最初は持ち時間、次の節目で熟練)。増やすときは経済の試算をしてから後ろに足す */
 export const TREE_BUFFS: readonly TreeBuff[] = Object.freeze([
-  { key: 'stock', name: '持ち時間の上限', from: 0, max: 12 * 3600 },
-  { key: 'expdown', name: '熟練の減り', from: 20, max: 0.1 },
+  { key: 'stock', name: '持ち時間の上限', from: 0, max: 12 * 3600, soon: '持ち時間の上限が上がります' },
+  { key: 'expdown', name: '熟練の減り', from: 20, max: 0.1, soon: '熟練の減りが遅くなります' },
 ]);
 
 /** 見た目の段 (名前は仮。絵はあとで Muse に) */
@@ -170,15 +172,21 @@ export function treeData(world: World) {
     exp: tree.exp,
     next: { into, need },
     fruit: treeFruit(tree.history),
-    buffs: TREE_BUFFS.map((b) => ({
-      key: b.key,
-      name: b.name,
-      from: b.from,
-      active: lv >= b.from,
-      ratio: Math.round(treeCapRatio(lv - b.from) * 1000) / 10,
-      value: b.key === 'stock' ? Math.trunc(treeBuffValue(b, lv)) : Math.round(treeBuffValue(b, lv) * 1000) / 10,
-      unit: b.key === 'stock' ? '秒' : '%',
-    })),
+    buffs: TREE_BUFFS.map((b) => {
+      const active = lv >= b.from;
+      const value = b.key === 'stock' ? Math.trunc(treeBuffValue(b, lv)) : Math.round(treeBuffValue(b, lv) * 1000) / 10;
+      return {
+        key: b.key,
+        name: b.name,
+        from: b.from,
+        active,
+        ratio: Math.round(treeCapRatio(lv - b.from) * 1000) / 10,
+        value,
+        unit: b.key === 'stock' ? '秒' : '%',
+        // 画面にそのまま出せる1行 (2.2.0)。付いていれば今の効き目、まだなら予告
+        label: active ? `${b.name} ${b.key === 'stock' ? `+${(value / 3600).toFixed(1)}時間` : `−${value.toFixed(1)}%`}` : `Lv${b.from} で${b.soon}`,
+      };
+    }),
   };
 }
 

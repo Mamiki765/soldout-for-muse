@@ -9,7 +9,7 @@ import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { settleShop, turnPeriod } from '../src/engine/period.js';
 import {
-  TREE_BUFFS, TREE_HISTORY_KEEP, taxRanking, plantTree, settleTree, treeCapRatio, treeData, treeExpDownCut, treeFruit, treeLevel,
+  TREE_BUFFS, TREE_HISTORY_KEEP, TREE_STAGES, taxRanking, plantTree, settleTree, treeCapRatio, treeData, treeExpDownCut, treeFruit, treeLevel,
   treeRequired, treeStockBonus,
 } from '../src/engine/tree.js';
 import { newWorld, type World } from '../src/engine/types.js';
@@ -17,6 +17,7 @@ import { loadUses, useItemAction } from '../src/engine/use.js';
 import { startRest } from '../src/engine/rest.js';
 import { Store } from '../src/store.js';
 import { registerShop, startServer } from './helpers.js';
+import { pickTreeArt } from '../src/api/tree-view.js';
 
 const T0 = 1_800_000_000;
 const HAMMER = itemNoByName('ミュートハンマー');
@@ -286,6 +287,61 @@ test('GET /api/v1/tree: 樹と、前期・累計の高額納税者 (金額つき
     const t = await (await fetch(base + '/api/v1/tree', { headers: auth })).text();
     assert.match(t, /前期の高額納税者/);
     assert.match(t, /累計の高額納税者/);
+  } finally {
+    server.close();
+  }
+});
+
+test('樹の絵: 無い段は前の段の絵、実は今の段か前の段の絵、実0や絵が無ければ null', () => {
+  const lvs = TREE_STAGES.map((s) => s.lv);
+  const [first, second, third] = lvs;
+  // どの段の絵も無い
+  assert.deepEqual(pickTreeArt([], third, 3), { tree: null, fruit: null });
+  // 1段目と3段目だけある: 2段目では1段目の絵
+  const have = [`stage-${first}.webp`, `stage-${third}.webp`, `fruit-${second}-2.webp`];
+  assert.equal(pickTreeArt(have, second, 0).tree, `stage-${first}.webp`);
+  assert.equal(pickTreeArt(have, third, 0).tree, `stage-${third}.webp`);
+  // 実: 段より上の段の実の絵は使わない、今の段か前の段の同じ数の絵を使う
+  assert.equal(pickTreeArt(have, first, 2).fruit, null, '前の段にも実の絵が無ければ null');
+  assert.equal(pickTreeArt(have, third, 2).fruit, `fruit-${second}-2.webp`);
+  assert.equal(pickTreeArt(have, third, 1).fruit, null, '数の違う実の絵は使わない');
+  assert.equal(pickTreeArt(have, third, 0).fruit, null, '実0なら重ねない');
+  // 一番上の段より上のレベルでも一番上の段の絵
+  assert.equal(pickTreeArt([`stage-${lvs.at(-1)}.webp`], lvs.at(-1)! * 10, 0).tree, `stage-${lvs.at(-1)}.webp`);
+});
+
+test('樹の恵みの1行: 付いていれば効き目、節目の前は「LvN で」の予告', () => {
+  const w = newWorld(T0, MAX_ITEM);
+  w.tree = treeAt(EXPDOWN.from - 1);
+  const before = treeData(w)!.buffs.find((b) => b.key === 'expdown')!;
+  assert.equal(before.active, false);
+  assert.ok(before.label.startsWith(`Lv${EXPDOWN.from} で`));
+  w.tree = treeAt(EXPDOWN.from + 5);
+  for (const b of treeData(w)!.buffs) {
+    assert.equal(b.active, true);
+    assert.ok(b.label.startsWith(b.name), b.label);
+  }
+});
+
+test('観戦ページ /view/tree: 樹と表。見学用リンクで入ったときだけ「この店は」の順位', async () => {
+  const { server, base } = await startServer();
+  try {
+    const { auth } = await registerShop(base, '納税の店');
+    let html = await (await fetch(base + '/view/tree')).text();
+    assert.match(html, /ミューズの樹/);
+    assert.match(html, /樹をよく育てた店 \(前期\)/);
+    assert.match(html, /樹をよく育てた店 \(累計\)/);
+    assert.doesNotMatch(html, /この店は/, '観戦だけでは自分の店は無い');
+    const link = (await (await fetch(base + '/api/v1/view-link?format=json', { method: 'POST', headers: auth })).json()) as { url: string };
+    const r = await fetch(link.url.replace('https://so.example', base), { redirect: 'manual' });
+    const cookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
+    html = await (await fetch(base + '/view/tree', { headers: { cookie } })).text();
+    assert.match(html, /この店は/);
+    // 絵: /tree の art は絵が無ければ null、置いてない名前は 404
+    const j = (await (await fetch(base + '/api/v1/tree?format=json', { headers: auth })).json()) as { art: { tree: string | null; fruit: string | null } };
+    assert.ok('tree' in j.art && 'fruit' in j.art);
+    assert.equal((await fetch(base + '/view/tree/static/../../package.json')).status, 404);
+    assert.equal((await fetch(base + '/view/tree/static/stage-99999.webp')).status, 404);
   } finally {
     server.close();
   }
