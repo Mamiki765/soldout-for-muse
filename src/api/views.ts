@@ -394,9 +394,11 @@ export function meText(d: ReturnType<typeof meData>): string {
 
 export function marketData(g: Game, prev: LastPrices = new Map()) {
   getMarketStatus(g);
+  const bargainOf = new Map(getResaleStore(g).map((c) => [c.itemno, c]));
   const cases = getWholeStore(g).map((c) => {
     const it = g.items[c.itemno];
     const p = prev.get(c.itemno);
+    const b = bargainOf.get(c.itemno);
     return {
       item: c.itemno, name: it.name, stock: c.stock, price: c.price, std: it.price, market: it.marketprice, balance: it.uppoint,
       // 2.0.0-beta: 維持費 (1個24時間。倉庫・棚に置いている間かかる)
@@ -413,6 +415,9 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
       market_change: changePct(it.marketprice, p?.market ?? 0),
       price_prev: p?.whole ?? 0,
       price_change: changePct(c.price, p?.whole ?? 0),
+      // 2.2.1 同じ品の掘り出し物 (無ければ 0)。掘り出し物だけの品は items には無く bargains に出る (目安箱)
+      bargain_stock: b?.stock ?? 0,
+      bargain_price: b?.price ?? 0,
     };
   });
   // 1.9.0 掘り出し物 (客に売れた素材の還流)。買うときは buy に "bargain":true
@@ -425,7 +430,8 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
   // 品ごとの記録 (今期・前期): 戻った数 made・市場で買われた数 bought・上限で戻せなかった数 rejected
   const resale_counts = [...new Set([...Object.keys(r?.today ?? {}), ...Object.keys(r?.yesterday ?? {})].map(Number))]
     .sort((a, b) => a - b)
-    .map((no) => ({ item: no, name: g.items[no].name, today: r?.today[no] ?? null, yesterday: r?.yesterday[no] ?? null }));
+    // 2.2.1 stock・price は今の掘り出し物の在庫と単価 (無ければ 0)。made/bought は数の記録で在庫ではない
+    .map((no) => ({ item: no, name: g.items[no].name, stock: bargainOf.get(no)?.stock ?? 0, price: bargainOf.get(no)?.price ?? 0, today: r?.today[no] ?? null, yesterday: r?.yesterday[no] ?? null }));
   return { people: shownPeople(g.world), events: g.eventMessages, items: cases, bargains, resale_counts };
 }
 
@@ -462,10 +468,11 @@ export function marketText(d: ReturnType<typeof marketData>): string {
   for (const c of d.items) {
     const std = c.std !== c.std_base ? `${c.std}(高騰中、普段${c.std_base})` : String(c.std);
     const market = c.market ? `${c.market}(${c.shelf_lo}〜${c.shelf_hi}・${c.shops}店)` : '-';
-    lines.push(`${c.item} ${c.name} ${c.stock} ${c.price} ${std} ${market} ${balanceWord(c.balance)} ${pctWord(c.price_change)}/${pctWord(c.market_change)} ${dealWord(c.deal_time)}`);
+    const bargain = c.bargain_stock ? ` (掘り出し物も${c.bargain_stock}@${c.bargain_price})` : '';
+    lines.push(`${c.item} ${c.name} ${c.stock} ${c.price} ${std} ${market} ${balanceWord(c.balance)} ${pctWord(c.price_change)}/${pctWord(c.market_change)} ${dealWord(c.deal_time)}${bargain}`);
   }
   if (d.bargains.length) {
-    lines.push('# 掘り出し物 (客に売れた素材が市場に戻ったもの。買うのは buy に "bargain":true) 品番 名前 在庫 単価 標準 取引');
+    lines.push('# 掘り出し物 (客に売れた素材が市場に戻ったもの。ふつうの在庫が0の品もここにあれば買える。買うのは buy に "bargain":true) 品番 名前 在庫 単価 標準 取引');
     for (const c of d.bargains) lines.push(`${c.item} ${c.name} ${c.stock} ${c.price} ${c.std} ${dealWord(c.deal_time)}`);
   }
   return lines.join('\n') + '\n';
@@ -744,6 +751,7 @@ export function itemPricesData(g: Game, itemno: number, history: PeriodPriceRow[
   getMarketStatus(g);
   const it = g.items[itemno];
   const wh = getWholeStore(g).find((c) => c.itemno === itemno);
+  const bargain = getResaleStore(g).find((c) => c.itemno === itemno);
   const st = g.world.mstat;
   const e = st?.items[itemno];
   return {
@@ -756,6 +764,9 @@ export function itemPricesData(g: Game, itemno: number, history: PeriodPriceRow[
     balance: it.marketprice ? it.uppoint : 0,
     whole: wh?.price ?? 0,
     whole_stock: g.world.wholestore[itemno - 1] ?? 0,
+    // 2.2.1 市場の掘り出し物 (ふつうの在庫とは別の枠) の今の単価と在庫。無ければ 0
+    bargain: bargain?.price ?? 0,
+    bargain_stock: bargain?.stock ?? 0,
     this_period: { since: st?.since ?? 0, market_lo: e?.[0] ?? 0, market_hi: e?.[1] ?? 0, whole_lo: e?.[2] ?? 0, whole_hi: e?.[3] ?? 0 },
     history,
   };
@@ -766,7 +777,8 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   const now = [
     `標準${p.std}${p.std !== p.std_base ? `(高騰中、普段${p.std_base})` : ''}`,
     p.market ? `相場${p.market}(棚${range(p.shelf_lo, p.shelf_hi)}・${p.shops}店・${balanceWord(p.balance)})` : '相場-(どの店にも並んでいない)',
-    p.whole ? `市場の単価${p.whole}(在庫${p.whole_stock})` : '市場に在庫なし',
+    p.whole ? `市場の単価${p.whole}(在庫${p.whole_stock})` : p.bargain ? '市場のふつうの在庫なし' : '市場に在庫なし',
+    ...(p.bargain ? [`掘り出し物の単価${p.bargain}(在庫${p.bargain_stock})`] : []),
   ];
   const lines = ['# 値動き 今: ' + now.join(' ')];
   const t = p.this_period;
@@ -793,6 +805,7 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
   const src = sourceOf(itemno);
   const note = itemNote(itemno).note;
   const wholeCase = dt ? getWholeStore(g).find((c) => c.itemno === itemno && c.stock > 0) : undefined;
+  const bargainCase = dt ? getResaleStore(g).find((c) => c.itemno === itemno && c.stock > 0) : undefined;
   return {
     item: itemno,
     name: it.name,
@@ -806,6 +819,8 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
     market: src.market,
     // 1.3.0: 市場に今あれば、あなたが市場で1回買うのにかかる時間 (秒、個数に関係しない)
     ...(dt && wholeCase ? { market_price: wholeCase.price, market_deal_time: g.buyTime(itemno, wholeCase.price, true) } : {}),
+    // 2.2.1: 市場の掘り出し物に今あれば、その単価と1回買う時間 (秒)
+    ...(dt && bargainCase ? { bargain_price: bargainCase.price, bargain_deal_time: g.buyTime(itemno, bargainCase.price, true) } : {}),
     ...(note ? { note } : {}),
     /** 値動き (0.6.0)。history を渡したときだけ */
     ...(history ? { prices: itemPricesData(g, itemno, history) } : {}),
@@ -855,6 +870,7 @@ export function itemDetailText(d: ReturnType<typeof itemDetailData>): string {
   const how = [d.market && '市場に入ってくる', d.note].filter(Boolean).join('。');
   if (how) lines.push('入手: ' + how);
   if (d.market_deal_time !== undefined) lines.push(`市場でいま単価${d.market_price}、あなたが買うと1回${dur(d.market_deal_time)} (何個買っても1回ぶん)`);
+  if (d.bargain_deal_time !== undefined) lines.push(`市場の掘り出し物でいま単価${d.bargain_price}、あなたが買うと1回${dur(d.bargain_deal_time)} (buy に "bargain":true)`);
   if (d.prices) lines.push(...itemPricesLines(d.prices));
   if (d.skill_item) lines.push(`熟練は${d.skill_item.name}と共通 (時間の縮み・増える熟練は${d.skill_item.name}の熟練)`);
   if (d.made_by.length) {
