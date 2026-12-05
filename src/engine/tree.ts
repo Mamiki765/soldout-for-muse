@@ -141,7 +141,9 @@ export function treeStage(lv: number): string {
  */
 export function settleTree(g: Game, at: number): void {
   const shops = g.shops;
-  const tax = shops.reduce((sum, dt) => sum + Math.max(0, dt.taxyesterday), 0);
+  // 営業中の店の前期の税 + 改装に入った店が先払いした税 (engine/rest.ts、1回だけ数えて消す)
+  const tax = shops.reduce((sum, dt) => sum + Math.max(0, dt.taxyesterday), 0) + Math.max(0, g.world.resttax ?? 0);
+  delete g.world.resttax;
   const tree = (g.world.tree ??= plantTree(0, tax, at));
   const before = tree.lv;
   // 円も経験値も JS の数 (倍精度)。整数として正確なのは約9千兆まで。届くことはまず無いが、超えたら止める (壊れた値にしない)

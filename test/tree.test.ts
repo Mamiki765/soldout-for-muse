@@ -14,6 +14,7 @@ import {
 } from '../src/engine/tree.js';
 import { newWorld, type World } from '../src/engine/types.js';
 import { loadUses, useItemAction } from '../src/engine/use.js';
+import { startRest } from '../src/engine/rest.js';
 import { Store } from '../src/store.js';
 import { registerShop, startServer } from './helpers.js';
 
@@ -206,4 +207,21 @@ test('ミュートハンマー: 熟練を集める本・地図すべて (13職�
   const port = BASE_ITEMS[itemNoByName('転職のススメ')].uses.map((u) => Number(u.params[0])).filter((n) => n > 0);
   for (const k of port) assert.ok(keys.includes(k), `職の本・地図 ${BASE_ITEMS[k].name}`);
   for (const name of ['修行キット', '解体/梱包キット', '広告パック', '禁断の書']) assert.ok(keys.includes(itemNoByName(name)), name);
+});
+
+test('ミューズの樹: 改装に入った店が先払いした売上税と入金庫の税は、次の決算で1回だけ樹に入る', () => {
+  const { g, dt } = fixture();
+  g.world.tree = plantTree(0, 0, T0);
+  dt.taxtoday = 12_345;                 // 今期の売上税
+  dt.moneystock = 4_000_000;             // 入金庫の税がかかる額
+  const [deposit] = g.taxToday(dt);
+  assert.ok(deposit > 0);
+  startRest(g, dt, 3, '', true);
+  const paid = 12_345 + deposit;
+  assert.equal(dt.taxyesterday, paid, '改装で2種類の税を納めた');
+  const before = g.world.tree.exp;
+  settleTree(g, T0 + 1);
+  assert.equal(g.world.tree.exp - before, paid, '休業中の次の決算で樹に入る');
+  settleTree(g, T0 + 2);
+  assert.equal(g.world.tree.exp - before, paid, '2回目の決算では入らない');
 });

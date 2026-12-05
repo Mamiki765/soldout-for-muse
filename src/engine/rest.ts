@@ -51,6 +51,8 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
   for (const [k, v] of Object.entries(dt.itemtoday)) rs[Number(k)] = (rs[Number(k)] ?? 0) + v;
   const rankNo = g.shopIndex(dt.id) + 1;
   settleShop(g, dt, g.now, rankNo);
+  // 先払いした税 (売上税・入金庫の税) は、休業中の店は次の全店決算で数えられないので、ミューズの樹のぶんだけ持ち越す (2.2.0)
+  if (dt.taxyesterday > 0) g.world.resttax = (g.world.resttax ?? 0) + dt.taxyesterday;
   const min = g.nextPeriodTime();
   const until = Math.max(min, g.now + days * 86400);
   dt.rest = { since: g.now, min, until };

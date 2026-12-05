@@ -456,7 +456,9 @@ export class App {
     const live = world.shops.filter((s) => s.status);
     const today = live.reduce((sum, s) => sum + Math.max(0, s.taxtoday), 0);
     const lastPeriod = live.reduce((sum, s) => sum + Math.max(0, s.taxyesterday), 0);
-    world.tree = plantTree(Math.max(0, this.store.taxTotalsSum() - today), lastPeriod, this.clock());
+    // 改装に入った店が先払いした税も、次の決算で樹に足すので過去の分から除く
+    const pending = Math.max(0, world.resttax ?? 0);
+    world.tree = plantTree(Math.max(0, this.store.taxTotalsSum() - today - pending), lastPeriod, this.clock());
   }
 
   private reloadWorld(): void {
