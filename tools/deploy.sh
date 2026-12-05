@@ -118,11 +118,13 @@ trap on_exit EXIT
 say "4/6 DBのバックアップ → $BACKUP"
 run mkdir -p "$BACKUP"
 # data/ は古い写しなどがコンテナの利用者のもので cp が Permission denied になるので、そのときは sudo で写す
+# 写すのは本体と -wal・-shm だけ (data/ にある soldout.sqlite.before-… などの古い写しは写さない)
+COPY_DB='for f in soldout.sqlite soldout.sqlite-wal soldout.sqlite-shm; do if [ -e "data/$f" ]; then cp -p "data/$f" "$1/" || exit 1; fi; done'
 if [ "$DRY" = 1 ]; then
-  run cp -p data/soldout.sqlite* "$BACKUP/"
-elif ! cp -p data/soldout.sqlite* "$BACKUP/" 2>/dev/null; then
+  run sh -c "$COPY_DB" sh "$BACKUP"
+elif ! sh -c "$COPY_DB" sh "$BACKUP" 2>/dev/null || [ ! -s "$BACKUP/soldout.sqlite" ]; then
   echo "  (自分の権限では写せないので sudo で写します)"
-  run sudo sh -c 'cp -p data/soldout.sqlite* "$1/"' sh "$BACKUP"
+  run sudo sh -c "$COPY_DB" sh "$BACKUP"
   run sudo chown -R "$(id -u):$(id -g)" "$BACKUP"
 fi
 if [ "$DRY" = 0 ]; then
