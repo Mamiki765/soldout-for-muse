@@ -66,9 +66,11 @@ esac
 if docker info >/dev/null 2>&1; then DOCKER="docker"; else DOCKER="sudo docker"; fi
 dc() { run $DOCKER compose "$@"; }
 
-# 取得先にトークンが埋め込まれていたら、値は出さずに知らせるだけ
+# 取得先にトークンが埋め込まれていたら、値は出さずに止める (公開リポジトリなのでトークンなしで取る決まり)
 if git remote get-url origin 2>/dev/null | grep -q '//[^/]*@'; then
-  warn "origin の URL に認証情報らしきものが入っています (値は表示しません)。公開リポジトリなのでトークンなしの https://github.com/... で取れます。"
+  warn "origin の URL に認証情報らしきものが入っています (値は表示しません)。取得はトークンなしで行う決まりなので止めます。"
+  warn "直し方 (1回だけ): cd $APP_DIR && git remote set-url origin https://github.com/Mamiki765/soldout-for-muse.git"
+  exit 1
 fi
 
 OLD_VER="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' package.json | head -n 1)"
@@ -154,7 +156,7 @@ if [ "$DRY" = 0 ]; then
   printf '  起動を待っています'
   ok=0; i=0
   while [ $i -lt 30 ]; do
-    if curl -fsS -o /dev/null http://127.0.0.1:8951/api/v1/help 2>/dev/null; then ok=1; break; fi
+    if curl -fsS --connect-timeout 2 --max-time 4 -o /dev/null http://127.0.0.1:8951/api/v1/help 2>/dev/null; then ok=1; break; fi
     printf '.'; sleep 2; i=$((i + 1))
   done
   echo
@@ -162,7 +164,7 @@ if [ "$DRY" = 0 ]; then
   if [ "$ok" = 1 ]; then
     say "できました: $OLD_VER → $NEW_VER (バックアップ $BACKUP)"
   else
-    warn "1分待っても応答がありません。様子: $DOCKER compose logs --tail 50"
+    warn "しばらく (最大およそ3分) 待っても応答がありません。様子: $DOCKER compose logs --tail 50"
     warn "元に戻すときは、コードと一緒にこのバックアップの DB も戻します: $BACKUP"
     exit 1
   fi
