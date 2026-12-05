@@ -53,6 +53,24 @@ Party の招待コードを更新したら同じコマンドで差し替えま�
 
 ### 更新するとき
 
+いつもの更新は `tools/deploy.sh` 1本でできます (取得 → 動かしたままビルド → 止める → DB のバックアップ → 起動 → 応答の確認。data/ の写し・docker・画像の箱で要るときは自分で sudo を付けます)。最初に1回だけ、短い名前 `sodeploy` を `~/.bashrc` に登録します。
+
+```sh
+cd ~/apps/soldout && git pull --ff-only && sh tools/deploy.sh --install && . ~/.bashrc
+```
+
+```sh
+sodeploy                  # いつもの更新。バックアップは ~/backup/soldout-before-<版>-<日時>/
+sodeploy --kit            # キットが変わる版 (ASSETS_ROOT=/srv/bot-assets/soldout sh tools/build-kit.sh も回す)
+sodeploy --seed 12        # 市場の初期投入がある版 (止めている間に seed-market 12)
+sodeploy --dry-run        # やることを表示するだけ
+```
+
+- 途中 (止めたあと・バックアップ前) で失敗したら、止まったまま理由と戻し方を表示します。キットの失敗では起動は止めません。
+- `give-hay` など版ごとの特別な手順は、今までどおり下の手で行います。
+
+手でやるときは:
+
 ```sh
 cd ~/apps/soldout
 git pull && docker compose build                 # 動かしたままビルド
