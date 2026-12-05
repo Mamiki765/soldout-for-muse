@@ -13,7 +13,7 @@ import { addResale, checkResale, closeResalePeriod, getResaleStore, resaleItems,
 import { seededRng } from '../src/engine/rng.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newWorld } from '../src/engine/types.js';
-import { marketData, marketText } from '../src/api/views.js';
+import { itemDetailData, itemDetailText, itemPricesData, itemPricesLines, marketData, marketText } from '../src/api/views.js';
 import { marketPage } from '../src/api/viewer.js';
 
 const NOW = Date.UTC(2027, 0, 13, 3, 0, 0) / 1000;
@@ -211,4 +211,55 @@ test('まとめ買いのギフト券は、2つを合わせた支払いで数え�
   const paid = money - me.money;
   assert.ok(paid >= 500000, '券が出るだけ払っている');
   assert.equal(me.item[gift - 1] - before, Math.min(Math.trunc(paid / 500000), g.items[gift].limit));
+});
+
+test('API でも観戦画面と同じ掘り出し物の在庫・単価が見える (目安箱: ふつうの在庫が0の品も)', () => {
+  const { g, me } = setup();
+  const sekitan = no(g, '石炭');
+  const seiko = no(g, '精鋼板');
+  for (const n of [sekitan, seiko]) {
+    g.world.wholestore[n - 1] = 0;
+    addResale(g, n, 1000);
+    assert.ok(resaleStock(g, n) > 0);
+  }
+  g.world.wholestore[seiko - 1] = 3; // 精鋼板はふつうの在庫もある
+  const pool = new Map(getResaleStore(g).map((c) => [c.itemno, c]));
+  const d = marketData(g);
+  // 掘り出し物だけの品は bargains に、在庫と単価は観戦画面と同じ
+  for (const n of [sekitan, seiko]) {
+    const b = d.bargains.find((x) => x.item === n)!;
+    assert.equal(b.stock, pool.get(n)!.stock);
+    assert.equal(b.price, pool.get(n)!.price);
+    const c = d.resale_counts.find((x) => x.item === n)!;
+    assert.equal(c.stock, pool.get(n)!.stock, 'resale_counts にも今の在庫');
+    assert.equal(c.price, pool.get(n)!.price);
+  }
+  assert.ok(!d.items.some((x) => x.item === sekitan), 'ふつうの一覧は今までどおり');
+  // ふつうの行にも同じ品の掘り出し物を添える
+  const row = d.items.find((x) => x.item === seiko)!;
+  assert.equal(row.bargain_stock, pool.get(seiko)!.stock);
+  assert.equal(row.bargain_price, pool.get(seiko)!.price);
+  assert.match(marketText(d), new RegExp(`掘り出し物も${row.bargain_stock}@${row.bargain_price}`));
+  // 品目詳細: ふつうの在庫が0でも掘り出し物が見え、「市場に在庫なし」とは言わない
+  const p = itemPricesData(g, sekitan);
+  assert.equal(p.bargain_stock, pool.get(sekitan)!.stock);
+  assert.equal(p.bargain, pool.get(sekitan)!.price);
+  const text = itemPricesLines(p).join('\n');
+  assert.doesNotMatch(text, /市場に在庫なし/);
+  assert.match(text, new RegExp(`掘り出し物の単価${p.bargain}\\(在庫${p.bargain_stock}\\)`));
+  const det = itemDetailData(g, sekitan, me, []);
+  assert.equal(det.bargain_price, pool.get(sekitan)!.price);
+  assert.equal(det.bargain_deal_time, g.buyTime(sekitan, pool.get(sekitan)!.price, true));
+  assert.equal(det.market_price, undefined, 'ふつうの在庫が無いので market_price は出さない (今までどおり)');
+  assert.match(itemDetailText(det), /掘り出し物でいま単価/);
+  // 掘り出し物の無い品は今までどおり
+  const kawa = no(g, '獣の革');
+  g.world.wholestore[kawa - 1] = 0;
+  const q = itemPricesData(g, kawa);
+  assert.equal(q.bargain_stock, 0);
+  assert.match(itemPricesLines(q).join('\n'), /市場に在庫なし/);
+  // 見えたとおりに買える (bargain を省略しても)
+  const before = resaleStock(g, sekitan);
+  buy(g, me, { from: 0, itemno: sekitan, count: 1 });
+  assert.equal(resaleStock(g, sekitan), before - 1);
 });
