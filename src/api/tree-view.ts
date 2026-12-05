@@ -1,6 +1,7 @@
 // SOLD OUT for Muse — ミューズの樹の絵と観戦ページ (2.2.0)。
-// 絵は public/view/tree/ に置く。段ごとの木 stage-<段のLv>.webp と、木に重ねる実 fruit-<段のLv>-<実の数>.webp。
-// 無い段は1つ前の段の絵を使う (実も同じ)。どの段の絵も無いうちは、ページでは簡単な仮の絵を出す。
+// 絵は public/view/tree/ に置く。段ごとの木 lv<段のLv>.webp と、木に重ねる実 fruit-<実の数>.webp (どの段の木とも位置が合う絵)。
+// 段ごとに実の位置を変えたいときは fruit-<段のLv>-<実の数>.webp を置けば、そちらを使う。
+// 無い段は1つ前の段の絵を使う。どの段の絵も無いうちは、ページでは簡単な仮の絵を出す (そのときは実の絵も重ねない)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { readdir, readFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { TREE_STAGES, type treeData, type taxRanking } from '../engine/tree.js';
 import { APP_VERSION } from '../updates.js';
 
 export const TREE_ART_DIR = fileURLToPath(new URL('../../../public/view/tree/', import.meta.url));
-const ART_FILE = /^(stage-\d+|fruit-\d+-[1-9])\.webp$/;
+const ART_FILE = /^(lv\d+|fruit-[1-9]|fruit-\d+-[1-9])\.webp$/;
 
 let files: Promise<string[]> | undefined;
 /** 置いてある絵の名前 (絵はデプロイでしか変わらないので、一度読んだら覚えておく) */
@@ -21,13 +22,14 @@ export function treeArtFiles(): Promise<string[]> {
 
 /**
  * 今のレベルと実の数に使う絵の名前。段の絵が無ければ1つ前の段 (それも無ければもっと前)。
- * 実の絵も、今の段かそれより前の段で一番近いものを使う。実が0なら実の絵は無し
+ * 実の絵は、段ごとの絵 (今の段か前の段で一番近いもの) があればそれ、なければどの段にも合う絵。実が0か木の絵が無ければ無し
  */
 export function pickTreeArt(have: readonly string[], lv: number, fruit: number): { tree: string | null; fruit: string | null } {
   const set = new Set(have);
   const stages = TREE_STAGES.filter((s) => lv >= s.lv).map((s) => s.lv).reverse();
-  const tree = stages.map((l) => `stage-${l}.webp`).find((f) => set.has(f)) ?? null;
-  const fr = fruit > 0 ? stages.map((l) => `fruit-${l}-${fruit}.webp`).find((f) => set.has(f)) ?? null : null;
+  const tree = stages.map((l) => `lv${l}.webp`).find((f) => set.has(f)) ?? null;
+  if (!tree || fruit <= 0) return { tree, fruit: null };
+  const fr = [...stages.map((l) => `fruit-${l}-${fruit}.webp`), `fruit-${fruit}.webp`].find((f) => set.has(f)) ?? null;
   return { tree, fruit: fr };
 }
 

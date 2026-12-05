@@ -292,22 +292,18 @@ test('GET /api/v1/tree: 樹と、前期・累計の高額納税者 (金額つき
   }
 });
 
-test('樹の絵: 無い段は前の段の絵、実は今の段か前の段の絵、実0や絵が無ければ null', () => {
+test('樹の絵: 無い段は前の段の絵、実は段ごとの絵かどの段にも合う絵、実0や木の絵が無ければ null', () => {
   const lvs = TREE_STAGES.map((s) => s.lv);
   const [first, second, third] = lvs;
-  // どの段の絵も無い
-  assert.deepEqual(pickTreeArt([], third, 3), { tree: null, fruit: null });
-  // 1段目と3段目だけある: 2段目では1段目の絵
-  const have = [`stage-${first}.webp`, `stage-${third}.webp`, `fruit-${second}-2.webp`];
-  assert.equal(pickTreeArt(have, second, 0).tree, `stage-${first}.webp`);
-  assert.equal(pickTreeArt(have, third, 0).tree, `stage-${third}.webp`);
-  // 実: 段より上の段の実の絵は使わない、今の段か前の段の同じ数の絵を使う
-  assert.equal(pickTreeArt(have, first, 2).fruit, null, '前の段にも実の絵が無ければ null');
-  assert.equal(pickTreeArt(have, third, 2).fruit, `fruit-${second}-2.webp`);
+  assert.deepEqual(pickTreeArt([`fruit-3.webp`], third, 3), { tree: null, fruit: null }, '木の絵が無ければ実も重ねない');
+  const have = [`lv${first}.webp`, `lv${third}.webp`, `fruit-2.webp`, `fruit-${second}-2.webp`];
+  assert.equal(pickTreeArt(have, second, 0).tree, `lv${first}.webp`, '無い段は前の段');
+  assert.equal(pickTreeArt(have, third, 0).tree, `lv${third}.webp`);
+  assert.equal(pickTreeArt(have, first, 2).fruit, 'fruit-2.webp', '段ごとの実が無ければどの段にも合う絵');
+  assert.equal(pickTreeArt(have, third, 2).fruit, `fruit-${second}-2.webp`, '段ごとの実の絵があればそちら');
   assert.equal(pickTreeArt(have, third, 1).fruit, null, '数の違う実の絵は使わない');
   assert.equal(pickTreeArt(have, third, 0).fruit, null, '実0なら重ねない');
-  // 一番上の段より上のレベルでも一番上の段の絵
-  assert.equal(pickTreeArt([`stage-${lvs.at(-1)}.webp`], lvs.at(-1)! * 10, 0).tree, `stage-${lvs.at(-1)}.webp`);
+  assert.equal(pickTreeArt([`lv${lvs.at(-1)}.webp`], lvs.at(-1)! * 10, 0).tree, `lv${lvs.at(-1)}.webp`, '一番上の段より上でも一番上の段');
 });
 
 test('樹の恵みの1行: 付いていれば効き目、節目の前は「LvN で」の予告', () => {
@@ -341,7 +337,7 @@ test('観戦ページ /view/tree: 樹と表。見学用リンクで入ったと�
     const j = (await (await fetch(base + '/api/v1/tree?format=json', { headers: auth })).json()) as { art: { tree: string | null; fruit: string | null } };
     assert.ok('tree' in j.art && 'fruit' in j.art);
     assert.equal((await fetch(base + '/view/tree/static/../../package.json')).status, 404);
-    assert.equal((await fetch(base + '/view/tree/static/stage-99999.webp')).status, 404);
+    assert.equal((await fetch(base + '/view/tree/static/lv99999.webp')).status, 404);
   } finally {
     server.close();
   }
