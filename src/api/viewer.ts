@@ -92,9 +92,10 @@ small{font-size:11px}
 .floors .tabs{display:flex;gap:4px;margin-bottom:-2px}
 .floors label{cursor:pointer;padding:2px 12px;border:1px solid #c9b48a;border-bottom:none;border-radius:6px 6px 0 0;background:#efe6d2;color:#6b5a3a;font-size:13px}
 .floors .hero{margin:0;display:none}
-#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2]{background:#fff;color:#333;font-weight:bold}
-#fl1:checked~.f1,#fl2:checked~.f2{display:block}
-#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2]{outline:2px solid #6b5a3a}
+.floors .f-event{aspect-ratio:2/1}
+#fl-event:checked~.tabs label[for=fl-event],#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2]{background:#fff;color:#333;font-weight:bold}
+#fl-event:checked~.f-event,#fl1:checked~.f1,#fl2:checked~.f2{display:block}
+#fl-event:focus-visible~.tabs label[for=fl-event],#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2]{outline:2px solid #6b5a3a}
 .top .main{flex:1;min-width:0}
 .top .side{width:300px;position:sticky;top:8px}
 @media (max-width:960px){.top{display:block}.top .side{width:auto;position:static}}
@@ -546,10 +547,26 @@ export function topFloorFiles(g: Game): string[] {
 }
 
 function topFloors(g: Game): string {
-  const TOP_FLOORS = topFloorFiles(g);
-  const radios = TOP_FLOORS.map((_, i) => `<input type="radio" name="floor" id="fl${i + 1}"${i ? '' : ' checked'}>`).join('');
-  const tabs = TOP_FLOORS.map((_, i) => `<label for="fl${i + 1}">${i + 1}F</label>`).join('');
-  const imgs = TOP_FLOORS.map((f, i) => `<img class="hero f${i + 1}" src="/images/${f}" alt="${GAME_TITLE} の酒場 ${i + 1}F に集まった店主たち" width="1600" height="900"${i ? ' loading="lazy"' : ''}>`).join('');
+  const views = topFloorFiles(g).map((file, i) => {
+    const floor = i + 1;
+    return {
+      id: `fl${floor}`,
+      imageClass: `f${floor}`,
+      label: `${floor}F`,
+      file,
+      alt: `${GAME_TITLE} の酒場 ${floor}F に集まった店主たち`,
+      width: 1600,
+      height: 900,
+    };
+  });
+  if (xmasOpen(g)) views.unshift({
+    id: 'fl-event', imageClass: 'f-event', label: 'イベント',
+    file: 'xmas-banner-2.4.0.png', alt: 'ミューズ達のX’mas 12月1日〜12月25日', width: 1774, height: 887,
+  });
+  const radios = views.map(({ id }, i) => `<input type="radio" name="floor" id="${id}"${i ? '' : ' checked'}>`).join('');
+  const tabs = views.map(({ id, label }) => `<label for="${id}">${label}</label>`).join('');
+  const imgs = views.map(({ imageClass, file, alt, width, height }, i) =>
+    `<img class="hero ${imageClass}" src="/images/${file}" alt="${alt}" width="${width}" height="${height}"${i ? ' loading="lazy"' : ''}>`).join('');
   return `<div class="floors">${radios}<div class="tabs">${tabs}</div>${imgs}</div>`;
 }
 
