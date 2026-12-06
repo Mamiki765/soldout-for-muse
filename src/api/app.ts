@@ -14,7 +14,7 @@ import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
 import { recountFixed } from '../home/recount.js';
-import { doubleGems } from '../engine/gem-double.js';
+import { doubleMaterials } from '../engine/material-double.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
 import * as sv from './survey-views.js';
@@ -246,7 +246,7 @@ export class App {
       if (applyFairyBackfill(this.world, rows, this.clock())) this.persist([], this.clock());
     }
     this.recountFixed();
-    this.doubleGems();
+    this.doubleMaterials();
     this.mail = new MailBox(this.store);
     // 店主アンケート (1.6.0): この版で初めて起きたときから受付を始める
     sv.openSurveys(this.store, this.clock());
@@ -254,11 +254,11 @@ export class App {
     this.initTown();
   }
 
-  /** 2.5.0: 研磨宝石の出来高を倍にしたので、持っている研磨宝石も1回だけ倍にする (src/engine/gem-double.ts) */
-  private doubleGems(): void {
+  /** 2.5.0: 研磨宝石・精鋼板の出来高を倍にしたので、持っている分も1回だけ倍にする (src/engine/material-double.ts) */
+  private doubleMaterials(): void {
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
-    if (doubleGems(g) < 0) return;
+    if (doubleMaterials(g) < 0) return;
     this.persist(g.newLogs, now);
   }
 

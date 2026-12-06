@@ -7938,7 +7938,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 24,
+                     "count" : 48,
                      "item_no" : 97,
                      "proba" : 800
                   }
@@ -8103,7 +8103,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 4,
+                     "count" : 8,
                      "item_no" : 97,
                      "proba" : 1000
                   },
@@ -16884,14 +16884,14 @@
       },
       {
          "code" : "refined-steel-plate",
-         "cost" : 90,
+         "cost" : 45,
          "flag" : "",
          "func" : null,
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
          "info" : "精製した鋼の板",
-         "limit" : 700,
+         "limit" : 1400,
          "local_func" : null,
          "local_funcbuy" : null,
          "local_funcsale" : null,
