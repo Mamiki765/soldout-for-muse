@@ -235,3 +235,14 @@ test('API: GET /api/v1/xmas と行動 xmas で納められる', async () => {
     s.server.close();
   }
 });
+
+test('季節の完成品は期間中だけ値段が上がり客が増える。期間外は元の数字 (持ち越しで相場を壊さない)', () => {
+  const out = fixture(OUT);
+  const { g } = openFixture();
+  for (const no of XMAS_DISPLAY_ITEMS) {
+    assert.equal(out.g.items[no].price, BASE_ITEMS[no].price, BASE_ITEMS[no].name);
+    assert.equal(out.g.items[no].popular, BASE_ITEMS[no].popular, BASE_ITEMS[no].name);
+    assert.ok(g.items[no].price > BASE_ITEMS[no].price, BASE_ITEMS[no].name);
+    assert.ok(g.items[no].popular < BASE_ITEMS[no].popular, BASE_ITEMS[no].name);
+  }
+});
