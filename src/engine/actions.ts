@@ -368,7 +368,7 @@ function clampInt(v: number, min: number, max: number): number {
 /** 原作 moneystock.cgi: 入金庫から資金へ移す */
 export function deposit(g: Game, dt: Shop, amount: number): string {
   let money = Math.trunc(amount);
-  if (!(money > 0)) throw new GameError('金額が不正です');
+  if (!(money > 0)) throw new GameError(`金額が不正です (amount は1円以上の数か "max"。今引き出せる最大額は /api/v1/me の deposit_max_now)`);
   if (dt.money + money > g.maxMoney) money = g.maxMoney - dt.money;
   if (money > dt.moneystock) money = dt.moneystock;
   if (!(money > 0)) throw new GameError(dt.moneystock > 0 ? `資金がもう上限 (￥${g.maxMoney}) です` : '入金庫は空です');
@@ -409,6 +409,19 @@ export function maxDeposit(g: Game, dt: Shop): number {
     else hi = mid;
   }
   return lo;
+}
+
+/**
+ * "amount":"max" の額。0円なら、なぜ0円かを GameError で返す (入金庫が空・資金が上限・持ち時間が1回の基本時間に届かない)。
+ * 前は0円のまま deposit に渡して「金額が不正です」になり、通るときと通らないときの違いが分からなかった (2.2.4)
+ */
+export function maxDepositOrWhy(g: Game, dt: Shop): number {
+  const max = maxDeposit(g, dt);
+  if (max > 0) return max;
+  if (!(dt.moneystock > 0)) throw new GameError('入金庫は空です ("max" で引き出せる額は0円)');
+  if (dt.money >= g.maxMoney) throw new GameError(`資金がもう上限 (￥${g.maxMoney}) です ("max" で引き出せる額は0円)`);
+  const need = g.timeDeal(1, undefined, undefined, dt);
+  throw new GameError(`時間が足りません (引き出しは1回ごとに最低${formatHms(need)}かかり、使える持ち時間は${formatHms(g.usableTime(dt))}なので、"max" で引き出せる額は0円です)。持ち時間が戻ってから送ってください`);
 }
 
 /** 原作 item-send.cgi: 商品を処分する (市場へ戻る) */
