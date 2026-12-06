@@ -177,20 +177,32 @@ test('アンケートの受付は、その版で初めて起きたときから�
   }
 });
 
-test('2回目のアンケート: 「いくつでも」は1つでも並べても選べ、必須の問いが足りないと断る。自由記述は省ける', () => {
+test('2回目のアンケート: 機能ごとの問いは「使った・知っていた・初めて知った」から1つ、細かい仕様は別の問い。「いくつでも」は並べて選べ、自由記述は省ける', () => {
   const s = SURVEY_2026_12_FEATURES;
+  const know = s.questions.filter((q) => q.kind === 'one' && q.choices!.some((c) => c.label === '使ったことがある'));
+  assert.ok(know.length > 0);
+  for (const q of know) {
+    const heads = ['使ったことがある', '知っていた', 'このアンケートで初めて知った', '特になし'];
+    assert.equal(q.choices!.length, heads.length, q.id);
+    q.choices!.forEach((c, i) => assert.ok(c.label.startsWith(heads[i]), `${q.id} ${c.label}`));
+  }
+  // 機能を知っていたかと、細かい仕様 (納品のお礼・その味) を知っていたかは、別の問いで聞く
+  const spec = s.questions.find((q) => /細かい仕様/.test(q.title))!;
+  assert.equal(spec.kind, 'many');
+  assert.ok(know.some((q) => /買い取り募集に納品/.test(q.title)));
+  const labels = spec.choices!.map((c) => c.label);
+  assert.ok(labels.some((l) => /お礼/.test(l) && /1期2本/.test(l)));
+  assert.ok(labels.some((l) => /ハッカ味/.test(l) && /ココア味/.test(l)), 'お礼の味が変わったことは、お礼があることとは別の選択肢');
+
   const req = s.questions.filter((q) => q.required).map((q) => q.id);
   assert.ok(s.questions.filter((q) => q.kind === 'text').every((q) => !q.required), '自由記述は任意');
   const ans = Object.fromEntries(req.map((id) => [id, 'a']));
-  const out = normalizeAnswers(s, { ...ans, q1: ['f', 'c', 'c'] });
-  assert.deepEqual(out.q1, ['c', 'f'], '重ねて選んでも1つ、並びは選択肢の順');
-  assert.deepEqual(out.q2, ['a'], '1つだけでも並びにする');
-  assert.throws(() => normalizeAnswers(s, { q1: 'a' }), (e) => e instanceof SurveyInputError && new RegExp(req.filter((x) => x !== 'q1').join(', ')).test(e.message));
-  assert.throws(() => normalizeAnswers(s, { ...ans, q5: ['a', 'b'] }), /ひとつ/);
-  // 機能の「使った」と「知らなかった」を同じ店で突き合わせられるよう、スペースと買い取り募集は両方の問いにある
-  const label = (id: string) => s.questions.find((q) => q.id === id)!.choices!.map((c) => c.label).join('\n');
-  assert.match(label('q1'), /スペース/);
-  assert.match(label('q2'), /スペース/);
-  assert.match(label('q1'), /買い取り募集に納品/);
-  assert.match(label('q2'), /買い取り募集に納品/);
+  const multi = s.questions.find((q) => q.kind === 'many')!;
+  const [k1, k2] = [multi.choices![2].key, multi.choices![1].key];
+  const out = normalizeAnswers(s, { ...ans, [multi.id]: [k1, k2, k1] });
+  assert.deepEqual(out[multi.id], [k2, k1], '重ねて選んでも1つ、並びは選択肢の順');
+  const other = s.questions.filter((q) => q.kind === 'many')[1];
+  assert.deepEqual(out[other.id], ['a'], '1つだけでも並びにする');
+  assert.throws(() => normalizeAnswers(s, { q1: 'a' }), (e) => e instanceof SurveyInputError && e.message.includes(req.filter((x) => x !== 'q1').join(', ')));
+  assert.throws(() => normalizeAnswers(s, { ...ans, [know[0].id]: ['a', 'b'] }), /ひとつ/);
 });
