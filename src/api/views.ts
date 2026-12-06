@@ -346,7 +346,8 @@ export function meData(g: Game, dt: Shop) {
     sale: { today: dt.saletoday, yesterday: dt.saleyesterday },
     pay: { today: dt.paytoday, yesterday: dt.payyesterday },
     cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) },
-    tax: { sale_rate: g.userTaxRate(dt), stock_tax: tax, stock_tax_rate: taxrate },
+    // stock_tax_free: 入金庫の税がかからない額 (100万円＋出金箱のランクごとの加算。2.3.0、目安箱・アンケートの声で)
+    tax: { sale_rate: g.userTaxRate(dt), stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
     next_period: g.nextPeriodTime(),
     comment: dt.comment,
     // 観戦画面の店長室にある項目 (スペースで同じ画面を作れるように。0.5.0)
@@ -777,8 +778,9 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   const now = [
     `標準${p.std}${p.std !== p.std_base ? `(高騰中、普段${p.std_base})` : ''}`,
     p.market ? `相場${p.market}(棚${range(p.shelf_lo, p.shelf_hi)}・${p.shops}店・${balanceWord(p.balance)})` : '相場-(どの店にも並んでいない)',
-    p.whole ? `市場の単価${p.whole}(在庫${p.whole_stock})` : p.bargain ? '市場のふつうの在庫なし' : '市場に在庫なし',
-    ...(p.bargain ? [`掘り出し物の単価${p.bargain}(在庫${p.bargain_stock})`] : []),
+    // 単価0円の品 (陳列棚増築取壊キットなど) も在庫があれば「在庫なし」にしない (2.3.0、アンケート2回目)
+    p.whole_stock > 0 ? `市場の単価${p.whole}(在庫${p.whole_stock})` : p.bargain_stock > 0 ? '市場のふつうの在庫なし' : '市場に在庫なし',
+    ...(p.bargain_stock > 0 ? [`掘り出し物の単価${p.bargain}(在庫${p.bargain_stock})`] : []),
   ];
   const lines = ['# 値動き 今: ' + now.join(' ')];
   const t = p.this_period;

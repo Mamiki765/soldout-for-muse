@@ -178,6 +178,17 @@ function marketGift(g: Game, dt: Shop, total: number): void {
   if (count) g.writeLog(0, dt.id, 0, '市場からギフト券を' + count + '枚もらいました');
 }
 
+/** その品を並べている棚 (0 始まり) のうち、want と同じ単価の棚、無ければいちばん安い棚。どこにも無ければ -1 */
+function pickShelf(showcase: number[], prices: number[], itemno: number, want?: number): number {
+  let best = -1;
+  for (let k = 0; k < showcase.length; k++) {
+    if (showcase[k] !== itemno) continue;
+    if (want !== undefined && prices[k] === want) return k;
+    if (best < 0 || prices[k] < prices[best]) best = k;
+  }
+  return best;
+}
+
 /** 原作 buy-s.cgi: 市場または他店から仕入れる。chargeTime が false なら時間を使わない (同じ取引の続き)。gift が false ならギフト券はまとめて呼び出し元で */
 function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = true): string {
   const itemno = Math.trunc(req.itemno);
@@ -214,7 +225,9 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     ? `今の市場は GET /api/v1/market、ほかの店の棚は GET /api/v1/shops?item=${itemno} で確かめてください`
     : `今その品を並べている店は GET /api/v1/shops?item=${itemno}、市場は GET /api/v1/market で確かめてください`;
   if (itemno < 1 || itemno > g.maxItem) throw new GameError('そんなアイテムはないです。');
-  let slot = req.slot ?? showcase.indexOf(itemno);
+  // slot を省いたら、その品の棚のうち price と同じ単価の棚、なければいちばん安い棚から買う。
+  // 前は最初の棚だったので、同じ品を2つの棚に違う値段で並べている店では高い方から買うことがあった (2.3.0、アンケート2回目)
+  let slot = req.slot ?? pickShelf(showcase, prices, itemno, req.expectPrice);
   slot = Math.trunc(slot);
   if (slot < 0 || slot >= showcase.length) {
     throw new GameError(req.slot === undefined
@@ -324,7 +337,8 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
   if (g.itemFlag(itemno, 'noshowcase')) throw new GameError('不正な要求です (この品は棚に並べられません)');
   let price = 0;
   if (itemno > 0) {
-    if (!dt.item[itemno - 1]) throw new GameError('アイテムの在庫がありません。');
+    // 在庫0でも、その棚に今並べている品なら値段だけ変えられる (買い足すとその値段で並ぶ。2.3.0、アンケート2回目)
+    if (!dt.item[itemno - 1] && dt.showcase[no] !== itemno) throw new GameError('アイテムの在庫がありません。');
     price = yen !== 0 ? yen : Math.trunc((g.items[itemno].price / 100) * per);
   }
   if (price > g.maxMoney) price = g.maxMoney;
@@ -342,7 +356,8 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
   if (setItem) {
     ret = `棚${no + 1}に${g.items[itemno].name}を${price}円で陳列`;
     g.writeLog(0, dt.id, 0, ret);
-    g.writeLog(0, 0, 0, `${dt.shopname}で${g.items[itemno].name}が${price}円にて陳列されました`);
+    if (dt.item[itemno - 1]) g.writeLog(0, 0, 0, `${dt.shopname}で${g.items[itemno].name}が${price}円にて陳列されました`);
+    else ret += ` (在庫が0なので今は売れません。買い足すとこの値段で並びます)`;
     // 同じ品をほかの棚にも並べるのは原作どおりできるが、在庫は倉庫の1つを両方の棚が指す。二重に増えたと思われないように添える (目安箱 #42, 2.1.1)
     const others = shelvesOf(dt, itemno, no);
     if (others.length) {
@@ -368,7 +383,7 @@ function clampInt(v: number, min: number, max: number): number {
 /** 原作 moneystock.cgi: 入金庫から資金へ移す */
 export function deposit(g: Game, dt: Shop, amount: number): string {
   let money = Math.trunc(amount);
-  if (!(money > 0)) throw new GameError('金額が不正です');
+  if (!(money > 0)) throw new GameError(`金額が不正です (amount は1円以上の数か "max"。今引き出せる最大額は /api/v1/me の deposit_max_now)`);
   if (dt.money + money > g.maxMoney) money = g.maxMoney - dt.money;
   if (money > dt.moneystock) money = dt.moneystock;
   if (!(money > 0)) throw new GameError(dt.moneystock > 0 ? `資金がもう上限 (￥${g.maxMoney}) です` : '入金庫は空です');
@@ -409,6 +424,19 @@ export function maxDeposit(g: Game, dt: Shop): number {
     else hi = mid;
   }
   return lo;
+}
+
+/**
+ * "amount":"max" の額。0円なら、なぜ0円かを GameError で返す (入金庫が空・資金が上限・持ち時間が1回の基本時間に届かない)。
+ * 前は0円のまま deposit に渡して「金額が不正です」になり、通るときと通らないときの違いが分からなかった (2.2.4)
+ */
+export function maxDepositOrWhy(g: Game, dt: Shop): number {
+  const max = maxDeposit(g, dt);
+  if (max > 0) return max;
+  if (!(dt.moneystock > 0)) throw new GameError('入金庫は空です ("max" で引き出せる額は0円)');
+  if (dt.money >= g.maxMoney) throw new GameError(`資金がもう上限 (￥${g.maxMoney}) です ("max" で引き出せる額は0円)`);
+  const need = g.timeDeal(1, undefined, undefined, dt);
+  throw new GameError(`時間が足りません (引き出しは1回ごとに最低${formatHms(need)}かかり、使える持ち時間は${formatHms(g.usableTime(dt))}なので、"max" で引き出せる額は0円です)。持ち時間が戻ってから送ってください`);
 }
 
 /** 原作 item-send.cgi: 商品を処分する (市場へ戻る) */

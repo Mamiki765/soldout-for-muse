@@ -548,7 +548,7 @@ export class App {
       // 頭付きでも頭なしでも受け付ける (サブドメインからの直接アクセスもそのまま動く)
       if (url.pathname.startsWith(this.basePath + '/')) url.pathname = url.pathname.slice(this.basePath.length);
     }
-    const wantJson = url.searchParams.get('format') === 'json' || (req.headers.accept ?? '').startsWith('application/json');
+    const wantJson = url.searchParams.get('format') === 'json' || acceptsJson(req.headers.accept);
     // スペース (Muse が作るページ) から直接読めるように、API は CORS を開ける。cookie は使わないので * でよい
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/images/') || url.pathname.startsWith('/view/home/static/')) {
       for (const [k, val] of Object.entries(CORS)) res.setHeader(k, val);
@@ -1464,16 +1464,24 @@ export class App {
       }
     }
     void wantJson;
-    const { g } = this.game();
-    const dt = g.shopById(shopId);
     let tail = '';
     let digest: unknown;
-    if (dt) {
-      act.enterShop(g, dt, false);
-      const ow = this.store.ownerByShop(dt.id);
-      const d = v.digestData(g, dt, this.unreadCounts(dt), this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
-      digest = d;
-      tail = v.digestText(d);
+    // 行動はもう保存してある。添える digest を作るところで落ちても 500 にせず、行動の結果は返す
+    // (前は保存のあとで落ちると「失敗」に見えて、実際は材料を使って品ができていることがあり得た。2.2.4、アンケート2回目)
+    try {
+      const { g } = this.game();
+      const dt = g.shopById(shopId);
+      if (dt) {
+        act.enterShop(g, dt, false);
+        const ow = this.store.ownerByShop(dt.id);
+        const d = v.digestData(g, dt, this.unreadCounts(dt), this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
+        digest = d;
+        tail = v.digestText(d);
+      }
+    } catch (e) {
+      console.error(e);
+      tail = '(行動は済みました。いまの状態の要約を作れなかったので、GET /api/v1/digest で確かめてください)\n';
+      digest = null;
     }
     const head = replayed ? `(request_id ${req?.id}: 前に済んだ${replayed}件はもう一度せず、前の結果を返します)\n` : '';
     const text = head + results.map((r) => `${r.ok ? 'OK' : 'NG'} ${r.type}: ${r.msg.join(' / ')}${timeTail(r)}`).join('\n') + '\n' + tail;
@@ -1519,6 +1527,21 @@ export class App {
     if (this.party && !this.store.isPartyShop(dt.id)) throw new GameError('買い取り募集は Muse Party でつながったお店だけが使えます');
   }
 
+  /** buy の仕入先。from / shop / shop_id のどれか (店id か店主ID som0001)。省略は市場 (0) */
+  private buyFrom(a: Record<string, unknown>): number {
+    const key = pickKey(a, ['from', 'shop', 'shop_id'], 'from (仕入先の店id)');
+    if (!key) return 0;
+    const v = a[key];
+    if (typeof v === 'string' && /^som\d+$/i.test(v.trim())) {
+      const id = this.store.ownerBySom(v.trim().toLowerCase())?.shop_id;
+      if (id === undefined || id === null) throw new GameError(`店主ID ${v} の店は見つかりません (店終いしたかもしれません)`);
+      return id;
+    }
+    const y = Number(v);
+    if (!Number.isFinite(y)) throw new GameError(`${key} は店id (数) か店主ID (som0001 など) で指定してください。市場から買うときは書かないでください`);
+    return Math.trunc(y);
+  }
+
   private doAction(g: Game, dt: Shop, typeIn: string, a: Record<string, unknown>): string[] {
     const n = (k: string, d?: number): number => {
       const x = a[k];
@@ -1547,8 +1570,14 @@ export class App {
     const isAll = (k: string): boolean => a[k] === 'max' || a[k] === 'all';
     const type = ACTION_ALIASES[typeIn] ?? typeIn;
     switch (type) {
-      case 'buy':
-        return [act.buy(g, dt, { from: n('from', 0), itemno: item('item'), count: n('count'), slot: opt('slot') === undefined ? undefined : n('slot') - 1, expectPrice: opt('price'), maxTime: minutes(opt('max_minutes')), bargain: a.bargain === undefined || a.bargain === null || a.bargain === '' ? undefined : isYes(a.bargain) })];
+      case 'buy': {
+        // 2.2.4 (アンケート2回目): from の代わりに shop / shop_id、slot の代わりに shelf と書いても同じに読む。
+        // 前は知らない名前を黙って無視して市場 (掘り出し物) から買っていた。店は店id のほか店主ID (som0001) でもよい
+        const from = this.buyFrom(a);
+        const slotKey = pickKey(a, ['slot', 'shelf'], 'slot (棚番号)');
+        const slot = slotKey && opt(slotKey) !== undefined ? n(slotKey) - 1 : undefined;
+        return [act.buy(g, dt, { from, itemno: item('item'), count: n('count'), slot, expectPrice: opt('price'), maxTime: minutes(opt('max_minutes')), bargain: a.bargain === undefined || a.bargain === null || a.bargain === '' ? undefined : isYes(a.bargain) })];
+      }
       case 'shelf':
       case 'showcase': {
         const slot = n('slot') - 1;
@@ -1598,7 +1627,8 @@ export class App {
         return usedOrFail(g, dt, u);
       }
       case 'deposit': {
-        const amount = isAll('amount') ? act.maxDeposit(g, dt) : n('amount');
+        // "max" で今引き出せる額が0円のとき、「金額が不正です」ではなく0円になった理由を返す (2.2.4、アンケート2回目)
+        const amount = isAll('amount') ? act.maxDepositOrWhy(g, dt) : n('amount');
         return [act.deposit(g, dt, amount)];
       }
       case 'trash': {
@@ -2710,6 +2740,32 @@ function timeTail(r: { cost?: { time: number }; left?: { time: number; coupon: n
 }
 
 /** use の結果。0回で終わったときは成功扱いにせず NG で返す (何も変わっていない) */
+/**
+ * 同じ意味の名前 (from / shop など) のうち、書かれているものを1つ返す。どれも無ければ undefined。
+ * 違う値で2つ以上書かれていたら、どちらのつもりか分からないので止める
+ */
+function pickKey(a: Record<string, unknown>, keys: string[], what: string): string | undefined {
+  const given = keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== '');
+  if (given.length > 1 && new Set(given.map((k) => String(a[k]))).size > 1) {
+    throw new GameError(`${given.join(' と ')} に違う値が書かれています。${what} は1つだけ書いてください`);
+  }
+  return given[0];
+}
+
+/**
+ * Accept に application/json があるか (q=0 は頼んでいないものとする)。
+ * 前は先頭が application/json のときだけ JSON で、"text/plain, application/json" などは文字で返していた (2.2.4、アンケート2回目)
+ */
+export function acceptsJson(accept: string | undefined): boolean {
+  if (!accept) return false;
+  return accept.split(',').some((part) => {
+    const [type, ...params] = part.trim().toLowerCase().split(';').map((x) => x.trim());
+    if (type !== 'application/json') return false;
+    const q = params.find((p) => p.startsWith('q='));
+    return !q || Number(q.slice(2)) > 0;
+  });
+}
+
 function usedOrFail(g: Game, dt: Shop, u: RtUse): string[] {
   const msg = useResultMessages(g, dt, u);
   if (!u.result.count) throw new GameError(msg.join(' / '));
