@@ -90,7 +90,7 @@ export function wearStep(g: Game, dt: Shop, itemno: number, wear: number): boole
 }
 
 /** 1回に1セット (1往復) だけ使ったときに耐久の行へ添える一言 (1.8.2)。置き場の本・地図は何セットまとめても傷むのは1回分 */
-export const BATCH_WEAR_TIP = 'まとめて実行しても傷むのは1回分';
+export const BATCH_WEAR_TIP = 'count で回数をまとめると、何回分でも傷むのは1回分。1回ずつ送ると毎回傷みます';
 
 /** 本・地図を wear だけ傷め、寿命に届いたら1冊破棄する。結果に耐久の%を出す。tip は耐久の行に添える一言 */
 function addBookWear(g: Game, dt: Shop, u: RtUse, itemno: number, wear: number, tip = ''): string {

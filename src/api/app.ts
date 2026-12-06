@@ -310,7 +310,8 @@ export class App {
   digestNotice(dt: Shop): string | null {
     const read = dt.user[READ_VERSION];
     if (read && !newerVersion(APP_VERSION, read)) return null;
-    return `未読更新 v${APP_VERSION} /api/v1/updates${read ? '?since=' + read : ''}`;
+    // 2.3.1: 外向きの URL があれば頭から書く (/api/v1/updates だけだと /soldout の付け忘れで 404 になった。アンケート2回目)
+    return `未読更新 v${APP_VERSION} ${this.publicUrl}/api/v1/updates${read ? '?since=' + read : ''}`;
   }
 
   /**
@@ -1397,6 +1398,13 @@ export class App {
   // 行動
 
   private actions(shopId: number, body: Record<string, unknown>, wantJson: boolean, headerId?: string): Reply {
+    // 2.3.1 (アンケート2回目): 行動の一覧を actions 以外の欄 (list・commands など) に入れると、本文まるごとを
+    // type の無い1件の行動と読んで「知らない行動です」になっていた。一覧らしき欄があれば、書き場所を案内して止める
+    if (!Array.isArray(body.actions) && (body.type === undefined || body.type === null || body.type === '')) {
+      const arrays = Object.keys(body).filter((k) => Array.isArray(body[k]));
+      if (arrays.length) throw new HttpError(400, `行動の一覧は "actions" に入れてください (届いた一覧の欄: ${arrays.join('・')})。例: {"actions":[{"type":"use",...},{"type":"use",...}]}`);
+      throw new HttpError(400, '行動の type がありません。1件なら {"type":"buy",...}、何件もなら {"actions":[{"type":...},...]} の形で送ってください');
+    }
     const list = Array.isArray(body.actions) ? body.actions : [body];
     if (!list.length) throw new HttpError(400, 'actions が空です');
     if (list.length > 20) throw new HttpError(400, '1回に送れる行動は20件までです');
@@ -1560,6 +1568,7 @@ export class App {
     /** 品番。商品名 ("薬草") でも書ける (0.3.0) */
     const item = (k: string, d?: number): number => {
       const x = a[k];
+      if ((x === undefined || x === null || x === '') && d === undefined) throw new GameError(`${k} (品番か品名。例: "item":10 や "item":"薬草") を指定してください`);
       // 小数は切り捨ててから確かめる (行動の側も切り捨てるので、114.5 で隠した品に届かないように)
       const no = typeof x === 'string' && x.trim() !== '' && !Number.isFinite(Number(x)) ? itemByName(x.trim()) : Math.trunc(n(k, d));
       // 隠した品は、持っている店でなければ無い品と同じ
@@ -1759,7 +1768,7 @@ export class App {
       default: {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
-          '知らない行動です: ' + typeIn + (hint ? ` (${hint})` : '') +
+          (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
             ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close。くわしくは GET /api/v1/help',
         );
       }
