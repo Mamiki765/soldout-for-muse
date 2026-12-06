@@ -22,7 +22,7 @@ cd "$APP_DIR"
 KIT=0
 SEED=""
 DRY=0
-ASSETS_ROOT="${ASSETS_ROOT:-}"   # 空なら、動いているサーバーが読む場所 (/data/assets のつなぎ先) を調べて使う
+ASSETS_ROOT="$APP_DIR/data/assets"   # 画像・キットの置き場はここ1か所 (サーバーの /data/assets。2.2.4 で統一)
 BACKUP_ROOT="${BACKUP_ROOT:-$HOME/backup}"
 
 say()  { printf '\n== %s\n' "$*"; }
@@ -138,23 +138,24 @@ fi
 started=1   # ここまで来ればバックアップは取れている。キットで失敗しても起動はする
 trap - EXIT
 
-# サーバー (コンテナ) が画像の箱として読む /data/assets が、VM のどこにつながっているか (2.2.4)。
-# 前は /srv/bot-assets/soldout に決め打ちで、compose がそこをつないでいないと、作った zip をサーバーが読めず 404 だった。
-# 見るのはつなぎ先 (Mounts) だけ (環境変数は認証情報が入るので見ない)
+# 画像・キットの置き場は data/assets の1か所に統一した (2.2.4)。
+# 前は /srv/bot-assets/soldout に作っていて、サーバーはそこをつないでいないので zip が 404 だった。
+# 念のため、サーバーが /data/assets を別の場所につないでいたら止める (つなぎ先 Mounts だけを見る。環境変数は認証情報が入るので見ない)
 assets_on_host() {
   cid="$($DOCKER compose ps -a -q soldout 2>/dev/null | head -n 1)"
-  [ -n "$cid" ] || return 1
-  $DOCKER inspect -f '{{range .Mounts}}{{.Destination}}|{{.Source}}{{"\n"}}{{end}}' "$cid" 2>/dev/null | awk -F'|' '
-    $1 == "/data/assets" { print $2; found = 1; exit }
-    $1 == "/data" { data = $2 }
-    END { if (!found && data != "") print data "/assets" }'
+  [ -n "$cid" ] || return 0
+  $DOCKER inspect -f '{{range .Mounts}}{{.Destination}}|{{.Source}}{{"\n"}}{{end}}' "$cid" 2>/dev/null | awk -F'|' '$1 == "/data/assets" { print $2; exit }'
 }
 
 if [ "$KIT" = 1 ]; then
-  if [ -z "$ASSETS_ROOT" ]; then
-    ASSETS_ROOT="$(assets_on_host || true)"
-    [ -n "$ASSETS_ROOT" ] || ASSETS_ROOT="$APP_DIR/data/assets"
+  other="$(assets_on_host || true)"
+  if [ -n "$other" ] && [ "$other" != "$ASSETS_ROOT" ]; then
+    warn "サーバーは /data/assets を $other につないでいます。置き場は $ASSETS_ROOT に統一したので、compose の assets のつなぎを外してから --kit で回してください (キットは作りません)"
+    KIT=0
   fi
+fi
+
+if [ "$KIT" = 1 ]; then
   say "5/6 キット (build-kit.sh → $ASSETS_ROOT)"
   [ -d "$ASSETS_ROOT" ] || run sudo mkdir -p "$ASSETS_ROOT"
   if [ -w "$ASSETS_ROOT" ] || [ "$DRY" = 1 ]; then
