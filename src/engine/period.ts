@@ -76,6 +76,8 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   onTutorialPeriod(dt);
   dt.saleyesterday = dt.saletoday;
   dt.saletoday = 0;
+  dt.timeyesterday = dt.timetoday ?? 0;
+  dt.timetoday = 0;
   dt.payyesterday = dt.paytoday;
   dt.paytoday = 0;
   dt.itemyesterday = dt.itemtoday;
