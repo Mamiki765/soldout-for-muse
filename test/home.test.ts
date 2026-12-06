@@ -58,12 +58,12 @@ test('私室から家具の画像一覧と、追加家具の原寸素材を参�
   const t = await setup({now:1_800_000_000});
   try {
     const { json:room } = await t.call(t.a.auth,'GET','/api/v1/home');
-    for (const url of [room.kit.furniture_gallery,room.kit.furniture_art,room.kit.furniture_in_room]) {
+    for (const url of [room.housing_guide.furniture_gallery,room.housing_guide.furniture_art,room.housing_guide.furniture_in_room]) {
       const image = await fetch(t.base + new URL(url).pathname);
       assert.equal(image.status,200);
       assert.match(image.headers.get('content-type') ?? '',/^image\/png/);
     }
-    const catalogPath = new URL(room.kit.furniture_art_catalog).pathname;
+    const catalogPath = new URL(room.housing_guide.furniture_art_catalog).pathname;
     const catalog = await (await fetch(t.base + catalogPath)).json() as {
       id:string; file:string; size:[number,number]; feet:[number,number]
     }[];
@@ -90,8 +90,10 @@ test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない'
     assert.equal(r.json.chara.name, 'Jolly');
     assert.equal(r.json.partner, null);
     assert.deepEqual(r.json.choices.chara, ['default']);
+    // 絵の作り方の欄は 2.2.4 で housing_guide に改名。前の名前 kit も同じ中身で残す (後方互換)
+    assert.deepEqual(r.json.kit, r.json.housing_guide);
     // 背景と Jolly の絵、ドット絵の作り方と見本は合言葉なしで読める
-    for (const url of [r.json.bg.url, r.json.chara.url, r.json.kit.guide, r.json.kit.furniture_guide, ...r.json.kit.refs]) {
+    for (const url of [r.json.bg.url, r.json.chara.url, r.json.housing_guide.guide, r.json.housing_guide.furniture_guide, ...r.json.housing_guide.refs]) {
       const f = await fetch(t.base + new URL(url).pathname);
       assert.equal(f.status, 200);
     }

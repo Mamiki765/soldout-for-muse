@@ -147,6 +147,15 @@ export class HomeService {
     }
     const co = this.owners.spriteOptions(ow, 'chara');
     const po = this.owners.spriteOptions(ow, 'partner');
+    const housingGuide = {
+      furniture_guide: this.staticBase + '/HOUSING-BETA.md',
+      furniture_gallery: this.staticBase + '/free-furniture.png',
+      furniture_art: this.staticBase + '/furniture-art.png',
+      furniture_in_room: this.staticBase + '/furniture-in-room.png',
+      furniture_art_catalog: this.staticBase + '/art.json',
+      guide: `${this.staticBase}/HOUSING-SPRITE.md`,
+      refs: HOME_KIT_REFS.map((f) => `${this.staticBase}/${f}`),
+    };
     return {
       som: ow.som,
       owner_name: ow.display_name,
@@ -162,16 +171,10 @@ export class HomeService {
         partner: [...(po.own ? ['own'] : []), ...(po.seed ? ['seed'] : []), 'none'],
       },
       picks: { chara: r.chara_pick, partner: r.partner_pick },
-      // ドット絵の作り方 (AI に渡す文と見本)
-      kit: {
-        furniture_guide: this.staticBase + '/HOUSING-BETA.md',
-        furniture_gallery: this.staticBase + '/free-furniture.png',
-        furniture_art: this.staticBase + '/furniture-art.png',
-        furniture_in_room: this.staticBase + '/furniture-in-room.png',
-        furniture_art_catalog: this.staticBase + '/art.json',
-        guide: `${this.staticBase}/HOUSING-SPRITE.md`,
-        refs: HOME_KIT_REFS.map((f) => `${this.staticBase}/${f}`),
-      },
+      // ハウジングの絵の作り方・遊び方 (AI に渡す文と見本)。2.2.4 で housing_guide に改名
+      // (スペース用キットの zip = card/frames の kit と紛れたため)。kit は前の名前で、同じ中身を残す
+      housing_guide: housingGuide,
+      kit: housingGuide,
       rev: r.rev,
     };
   }

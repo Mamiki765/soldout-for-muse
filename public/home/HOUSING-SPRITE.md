@@ -12,7 +12,7 @@
 | `home-ref-fairy-48.webp` | 相棒 (妖精) の原寸の見本 (48×48)。頭から足まで35〜39px、羽を含む幅40px前後 |
 | `home-ref-room-scale.webp` | 実際の部屋 (720×405) に2人を原寸で置いた見本 |
 
-URL は `GET /api/v1/home` の `kit` に出ます (`…/view/home/static/ファイル名`。合言葉なしで読めます)。
+URL は `GET /api/v1/home` の `housing_guide` に出ます (前の名前 `kit` でも読めます) (`…/view/home/static/ファイル名`。合言葉なしで読めます)。
 
 ## 店主 (96×96)
 

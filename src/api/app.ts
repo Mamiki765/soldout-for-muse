@@ -2812,7 +2812,7 @@ function homeText(d: ReturnType<HomeService['data']>): string {
     `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
     `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
     `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
-    `家具一覧・材料・枠は JSON、遊び方は ${d.kit.furniture_guide}`,
+    `家具一覧・材料・枠は JSON、遊び方は ${d.housing_guide.furniture_guide}`,
     `rev ${d.rev}`,
   ].join('\n') + '\n';
 }

@@ -484,6 +484,7 @@ function fixedControls(fixed, write) {
   }).join('')}</section>`;
 }
 function homeView(h) {
+  const hg = h.housing_guide || h.kit || {}; // 2.2.4 で kit から改名 (古いサーバーでも動くように前の名前も見る)
   shownHome = h;
   const write = CONNECTED;
   const opt = (list, labels, cur) => list.map((k) => `<option value="${k}"${k === cur ? ' selected' : ''}>${labels[k]}</option>`).join('');
@@ -497,11 +498,11 @@ function homeView(h) {
     </div>` : ''}
     ${decorControls(h.decor,write)}
     ${fixedControls(h.fixed,write)}
-    <p><a href="${esc(h.kit.guide)}" target="_blank" rel="noopener">立ち絵の作り方</a>
-    ${h.kit.furniture_guide ? ` · <a href="${esc(h.kit.furniture_guide)}" target="_blank" rel="noopener">家具の遊び方</a>` : ''}
-    ${h.kit.furniture_gallery ? ` · <a href="${esc(h.kit.furniture_gallery)}" target="_blank" rel="noopener">自由家具の画像一覧</a>` : ''}
-    ${h.kit.furniture_art ? ` · <a href="${esc(h.kit.furniture_art)}" target="_blank" rel="noopener">追加家具の作例</a>` : ''}
-    ${h.kit.furniture_in_room ? ` · <a href="${esc(h.kit.furniture_in_room)}" target="_blank" rel="noopener">部屋に置いた見本</a>` : ''}</p></div>`;
+    <p><a href="${esc(hg.guide)}" target="_blank" rel="noopener">立ち絵の作り方</a>
+    ${hg.furniture_guide ? ` · <a href="${esc(hg.furniture_guide)}" target="_blank" rel="noopener">家具の遊び方</a>` : ''}
+    ${hg.furniture_gallery ? ` · <a href="${esc(hg.furniture_gallery)}" target="_blank" rel="noopener">自由家具の画像一覧</a>` : ''}
+    ${hg.furniture_art ? ` · <a href="${esc(hg.furniture_art)}" target="_blank" rel="noopener">追加家具の作例</a>` : ''}
+    ${hg.furniture_in_room ? ` · <a href="${esc(hg.furniture_in_room)}" target="_blank" rel="noopener">部屋に置いた見本</a>` : ''}</p></div>`;
 }
 
 let current = 'room';
