@@ -58,7 +58,7 @@
     {"no":8,"name":"寝台の足元側","x":564,"y":285,"mount":"floor","width":42},
     {"no":9,"name":"寝台の壁","x":617,"y":185,"mount":"wall","width":38},
     {"no":10,"name":"暖炉右の壁","x":570,"y":172,"mount":"wall","width":60},
-    {"no":11,"name":"帳簿机の左端","x":159,"y":165,"mount":"tabletop","width":16},
+    {"no":11,"name":"帳簿机の左端","x":165,"y":165,"mount":"tabletop","width":32},
     {"no":12,"name":"鏡台の端","x":252,"y":145,"mount":"tabletop","width":16}
   ],
   "supportedSlotOffset": 12
