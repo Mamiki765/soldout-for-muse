@@ -98,6 +98,8 @@ apply_diff('v220-tree.json');
 apply_diff('v230-furniture.json');
 # 2.3.0: 聖夜の市 (毎年12/10〜12/31 の季節行事。季節の品160〜168、季節の行き先・作り方、イベント xmas)
 apply_diff('v230-xmas.json');
+# 2.4.0: 一覧の並び順 (sort)。店そのものに使う品を 10001〜 に
+apply_diff('v240-sort.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

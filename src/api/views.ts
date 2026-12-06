@@ -644,7 +644,8 @@ export function itemsData(g: Game, filter: { type?: string; q?: string } = {}) {
       flags: flagWords(it.flag),
     });
   }
-  return out;
+  // 2.4.0: 原作の並び順 (sort、小さいほど上) で並べる。同じ sort は品番順。sort は見せない
+  return out.sort((a, b) => BASE_ITEMS[a.item].sort - BASE_ITEMS[b.item].sort || a.item - b.item);
 }
 
 function flagWords(flag: string): string[] {

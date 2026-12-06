@@ -25,7 +25,7 @@
       "pricebase": 100,
       "pricehalf": 500,
       "scale": "本",
-      "sort": 0,
+      "sort": 20001,
       "type": 1,
       "wslimit": 1,
       "uses": []
@@ -54,7 +54,7 @@
       "pricebase": 100,
       "pricehalf": 500,
       "scale": "個",
-      "sort": 0,
+      "sort": 20002,
       "type": 1,
       "wslimit": 1,
       "uses": []
@@ -83,7 +83,7 @@
       "pricebase": 100,
       "pricehalf": 500,
       "scale": "巻",
-      "sort": 0,
+      "sort": 20003,
       "type": 1,
       "wslimit": 1,
       "uses": []
@@ -112,7 +112,7 @@
       "pricebase": 20,
       "pricehalf": 30,
       "scale": "本",
-      "sort": 0,
+      "sort": 20005,
       "type": 8,
       "wslimit": 0,
       "uses": []
@@ -141,7 +141,7 @@
       "pricebase": 20,
       "pricehalf": 30,
       "scale": "個",
-      "sort": 0,
+      "sort": 20004,
       "type": 8,
       "wslimit": 0,
       "uses": []
@@ -170,7 +170,7 @@
       "pricebase": 20,
       "pricehalf": 30,
       "scale": "袋",
-      "sort": 0,
+      "sort": 20006,
       "type": 8,
       "wslimit": 0,
       "uses": []
@@ -199,7 +199,7 @@
       "pricebase": 20,
       "pricehalf": 30,
       "scale": "本",
-      "sort": 0,
+      "sort": 20007,
       "type": 3,
       "wslimit": 0,
       "uses": []
@@ -228,7 +228,7 @@
       "pricebase": 20,
       "pricehalf": 30,
       "scale": "枚",
-      "sort": 0,
+      "sort": 20008,
       "type": 2,
       "wslimit": 0,
       "uses": []
@@ -257,7 +257,7 @@
       "pricebase": 20,
       "pricehalf": 30,
       "scale": "瓶",
-      "sort": 0,
+      "sort": 20009,
       "type": 3,
       "wslimit": 0,
       "uses": []
