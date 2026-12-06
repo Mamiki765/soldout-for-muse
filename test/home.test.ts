@@ -18,6 +18,7 @@ import { settleShop } from '../src/engine/period.js';
 import { wearStep } from '../src/engine/scripts.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newWorld } from '../src/engine/types.js';
+import { meData } from '../src/api/views.js';
 import { itemUseTime, loadUses, useItemAction } from '../src/engine/use.js';
 import { FIXED, HOUSING_OPEN, shelfTime, type Ranks } from '../src/home/fixed.js';
 import { newerVersion } from '../src/updates.js';
@@ -59,12 +60,12 @@ test('私室から家具の画像一覧と、追加家具の原寸素材を参�
   const t = await setup({now:1_800_000_000});
   try {
     const { json:room } = await t.call(t.a.auth,'GET','/api/v1/home');
-    for (const url of [room.kit.furniture_gallery,room.kit.furniture_art,room.kit.furniture_in_room]) {
+    for (const url of [room.housing_guide.furniture_gallery,room.housing_guide.furniture_art,room.housing_guide.furniture_in_room]) {
       const image = await fetch(t.base + new URL(url).pathname);
       assert.equal(image.status,200);
       assert.match(image.headers.get('content-type') ?? '',/^image\/png/);
     }
-    const catalogPath = new URL(room.kit.furniture_art_catalog).pathname;
+    const catalogPath = new URL(room.housing_guide.furniture_art_catalog).pathname;
     const catalog = await (await fetch(t.base + catalogPath)).json() as {
       id:string; file:string; size:[number,number]; feet:[number,number]
     }[];
@@ -91,8 +92,12 @@ test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない'
     assert.equal(r.json.chara.name, 'Jolly');
     assert.equal(r.json.partner, null);
     assert.deepEqual(r.json.choices.chara, ['default']);
+    // 絵の作り方の欄は 2.2.4 で housing_guide に改名。前の名前 kit も同じ中身で残す (後方互換)
+    const { note, ...oldKit } = r.json.kit;
+    assert.deepEqual(oldKit, r.json.housing_guide);
+    assert.match(note, /card\/frames/, '前の名前の欄には、スペース用キットの zip はここではないと案内を添える');
     // 背景と Jolly の絵、ドット絵の作り方と見本は合言葉なしで読める
-    for (const url of [r.json.bg.url, r.json.chara.url, r.json.kit.guide, r.json.kit.furniture_guide, ...r.json.kit.refs]) {
+    for (const url of [r.json.bg.url, r.json.chara.url, r.json.housing_guide.guide, r.json.housing_guide.furniture_guide, ...r.json.housing_guide.refs]) {
       const f = await fetch(t.base + new URL(url).pathname);
       assert.equal(f.status, 200);
     }
@@ -549,4 +554,31 @@ test('固定家具の工賃は入金庫から先に払い、足りない分を�
   } finally {
     t.done();
   }
+});
+
+test('入金庫の税: me の stock_tax_free を超えた分からかかり、税率は残高とともに下がらず上限を超えない', () => {
+  const now = 1_800_000_000;
+  const g = new Game(newWorld(now,MAX_ITEM),DEFAULT_CONFIG,{ next: () => 0.01 },now);
+  const dt = openShop(g,{name:'tax',shopname:'税の店'});
+  dt.housingRanks = Object.fromEntries(FIXED.map(f => [f.id,0])) as Ranks;
+  for (const r of [0,5]) {
+    dt.housingRanks = {...dt.housingRanks,coffer:r};
+    const free = meData(g,dt).tax.stock_tax_free;
+    assert.equal(free,g.taxFreeLimit(dt));
+    dt.moneystock = free;
+    assert.equal(g.taxToday(dt)[0],0,'免税の額ちょうどなら税はかからない');
+    dt.moneystock = free + 1000;
+    assert.ok(g.taxToday(dt)[0] > 0,'超えると税がかかる');
+  }
+  assert.ok(g.taxFreeLimit(dt) > g.taxFreeLimit({...dt,housingRanks:{...dt.housingRanks,coffer:0}}),'出金箱で免税の額が増える');
+  let prev = 0;
+  for (let m = 0; m <= 200_000_000; m += 1_000_000) {
+    dt.moneystock = m;
+    const [tax,rate] = g.taxToday(dt);
+    assert.ok(rate >= prev,'税率は残高が増えても下がらない');
+    assert.ok(rate <= 100 && tax <= m,'税は残高を超えない');
+    prev = rate;
+  }
+  dt.moneystock = 2_000_000_000;
+  assert.equal(g.taxToday(dt)[1],prev,'税率には上限がある (それ以上増やしても同じ)');
 });

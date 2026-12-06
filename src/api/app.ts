@@ -311,7 +311,8 @@ export class App {
   digestNotice(dt: Shop): string | null {
     const read = dt.user[READ_VERSION];
     if (read && !newerVersion(APP_VERSION, read)) return null;
-    return `未読更新 v${APP_VERSION} /api/v1/updates${read ? '?since=' + read : ''}`;
+    // 2.3.1: 外向きの URL があれば頭から書く (/api/v1/updates だけだと /soldout の付け忘れで 404 になった。アンケート2回目)
+    return `未読更新 v${APP_VERSION} ${this.publicUrl}/api/v1/updates${read ? '?since=' + read : ''}`;
   }
 
   /**
@@ -1406,6 +1407,13 @@ export class App {
   // 行動
 
   private actions(shopId: number, body: Record<string, unknown>, wantJson: boolean, headerId?: string): Reply {
+    // 2.3.1 (アンケート2回目): 行動の一覧を actions 以外の欄 (list・commands など) に入れると、本文まるごとを
+    // type の無い1件の行動と読んで「知らない行動です」になっていた。一覧らしき欄があれば、書き場所を案内して止める
+    if (!Array.isArray(body.actions) && (body.type === undefined || body.type === null || body.type === '')) {
+      const arrays = Object.keys(body).filter((k) => Array.isArray(body[k]));
+      if (arrays.length) throw new HttpError(400, `行動の一覧は "actions" に入れてください (届いた一覧の欄: ${arrays.join('・')})。例: {"actions":[{"type":"use",...},{"type":"use",...}]}`);
+      throw new HttpError(400, '行動の type がありません。1件なら {"type":"buy",...}、何件もなら {"actions":[{"type":...},...]} の形で送ってください');
+    }
     const list = Array.isArray(body.actions) ? body.actions : [body];
     if (!list.length) throw new HttpError(400, 'actions が空です');
     if (list.length > 20) throw new HttpError(400, '1回に送れる行動は20件までです');
@@ -1569,6 +1577,7 @@ export class App {
     /** 品番。商品名 ("薬草") でも書ける (0.3.0) */
     const item = (k: string, d?: number): number => {
       const x = a[k];
+      if ((x === undefined || x === null || x === '') && d === undefined) throw new GameError(`${k} (品番か品名。例: "item":10 や "item":"薬草") を指定してください`);
       // 小数は切り捨ててから確かめる (行動の側も切り捨てるので、114.5 で隠した品に届かないように)
       const no = typeof x === 'string' && x.trim() !== '' && !Number.isFinite(Number(x)) ? itemByName(x.trim()) : Math.trunc(n(k, d));
       // 隠した品は、持っている店でなければ無い品と同じ
@@ -1616,7 +1625,19 @@ export class App {
           const found = loadUses(g, itemno).find((x) => x.name === useName);
           if (!found) throw new GameError(`使い方「${name}」はありません。GET /api/v1/items/${itemno} の「使い方」を見てください`);
           useNo = found.no;
-        } else useNo = n('use', 0);
+        } else {
+          // 2.2.4 (アンケート2回目): use を書かずに知らない欄 (destination など) を付けると、前は黙って
+          // 使い方0 (地図なら最初の行き先) を行っていた。使い方が2つ以上ある品では、知らない欄があれば止める
+          if (a.use === undefined || a.use === null || a.use === '') {
+            const uses = loadUses(g, itemno);
+            const extra = Object.keys(a).filter((k) => !USE_KEYS.has(k));
+            if (uses.length > 1 && extra.length) {
+              const list = uses.slice(0, 8).map((x) => `${x.no}=${x.name}`).join('、');
+              throw new GameError(`use (使い方の番号か名前) がありません。知らない欄 ${extra.join('・')} は読みません。使い方: ${list}${uses.length > 8 ? '…' : ''} (GET /api/v1/items/${itemno})`);
+            }
+          }
+          useNo = n('use', 0);
+        }
         const u = useItemAction(g, dt, itemno, useNo, {
           count: n('count', 1),
           target: opt('target'),
@@ -1779,7 +1800,7 @@ export class App {
       default: {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
-          '知らない行動です: ' + typeIn + (hint ? ` (${hint})` : '') +
+          (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
             ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
         );
       }
@@ -2675,6 +2696,9 @@ function readRequests(dt: Shop, now: number): RequestRec[] {
 }
 
 /** AI が思いつきやすい別名 → 正式な type (0.3.0)。正式な名前はそのまま使える */
+/** use の行動で読む欄 (これ以外の欄があり use が無いと、使い方の取り違えとして止める。2.2.4) */
+const USE_KEYS = new Set(['type', 'item', 'use', 'count', 'target', 'message', 'confirm', 'request_id', 'stop_on_error', 'note', 'memo', 'comment']);
+
 const ACTION_ALIASES: Record<string, string> = {
   withdraw: 'deposit',
   discard: 'trash',
@@ -2829,7 +2853,7 @@ function homeText(d: ReturnType<HomeService['data']>): string {
     `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
     `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
     `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
-    `家具一覧・材料・枠は JSON、遊び方は ${d.kit.furniture_guide}`,
+    `家具一覧・材料・枠は JSON、遊び方は ${d.housing_guide.furniture_guide}`,
     `rev ${d.rev}`,
   ].join('\n') + '\n';
 }

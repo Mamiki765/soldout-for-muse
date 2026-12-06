@@ -14,6 +14,13 @@
 - 入口 (`/api/v1/...`) は `src/api/app.ts` の表 (`publicRoutes`・`shopGetRoutes`・`shopPostRoutes` など) に1行ずつ書く。表に無い入口は 404。
 - 入口を足す・外すときは `docs/API.md` も直す。表と説明書のずれは `test/routes.test.ts` が赤にする。説明書に載せない管理用の入口は、表の行に `undocumented` で理由を書く。
 
+## スペース用キットの置き場所
+
+- キットの zip の場所は **start (入門の案内) が正**: 「`GET /api/v1/card/frames` の `kit`」。Muse にはこれ以外の場所を案内しない。
+- 中身は VM の `data/assets/kit` (サーバーの `/data/assets/kit`) の1か所に置き、サーバーが `/assets/kit/…` で配る。作るのは `sodeploy --kit` (`tools/build-kit.sh`)。別のフォルダ (`/srv/bot-assets` など) を足さない。
+- キットに入るもの (`kit/`・`public/home/` の説明書や絵など) が変わったら、キットの版を上げる (zip は名前ごとに1年キャッシュされるので、同じ名前のままだと古い中身が配られる)。上げるときは `tools/build-kit.sh` の `VERSION`・`src/api/owners.ts` の `KIT_ZIP`・`kit/README.md` の見出しを同時に。
+- 置き場所・URL・案内を変えるときは、start (`src/api/onboarding.ts`)・`docs/API.md`・`kit/README.md`・`tools/build-kit.sh`・`tools/deploy.sh` を同じ PR で直す。ずれは `test/kit-location.test.ts` が赤にする。
+
 ## 本番VMと認証情報
 
 - 本番VMでは、認証情報が画面やツール出力に出うるコマンドを使わない。例: `git remote -v`、`git config -l`、`env`・`printenv`、`.env` や credentials ファイルの `cat`。

@@ -334,7 +334,7 @@ function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: strin
   buyer.moneystock += toStock;
   // 取引時間は個数によらず1回ぶん。1個も買えなかったときだけ返す (棚で1回も買わなかったのと同じ)
   const timeBack = o.left === o.count ? o.time : 0;
-  if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0);
+  if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0, o.created);
   const msg =
     `募集#${o.id} ${item.name}を${reason} (届いた${got}/${o.count}${item.scale}を倉庫へ` +
     (put < got ? `、所持上限を超えた${got - put}${item.scale}は破棄` : '') +
@@ -534,7 +534,12 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
     if (seen.has(id)) throw new GameError(`募集#${id}が2回入っています`);
     seen.add(id);
     const o = orders(g).find((x) => x.id === id);
-    if (!o || o.shop !== buyer.id || o.expires <= g.now) throw new GameError(`募集#${id}は${buyer.shopname}の募集ではありません (終わったかもしれません)`);
+    if (o && o.shop !== buyer.id && o.expires > g.now) {
+      // 2.3.1 (アンケート2回目): 1セットに入れられるのは同じ店の募集だけ、と分かるように
+      const other = g.shopById(o.shop);
+      throw new GameError(`募集#${id}は${other ? other.shopname : '別の店'}の募集です。1セットに入れられるのは同じ店 (${buyer.shopname}) の募集だけなので、店ごとに分けて deliver してください`);
+    }
+    if (!o || o.expires <= g.now) throw new GameError(`募集#${id}は${buyer.shopname}の募集ではありません (終わったかもしれません)`);
     assertNotKept(g, dt, o.item, '納品する');
     const item = g.items[o.item];
     let num = Math.trunc(line.count);

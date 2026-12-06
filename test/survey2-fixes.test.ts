@@ -110,3 +110,46 @@ test('在庫0でも、その棚に並べている品なら値段だけ変えら�
     t.server.close();
   }
 });
+
+test('use を書かずに知らない欄 (行き先の書き間違い) を付けたら、使い方0を黙って行わずに止める', async () => {
+  const { t, buyer, result } = await setup();
+  try {
+    const g = t.app.viewerGame();
+    const { loadUses } = await import('../src/engine/use.js');
+    const no = Object.keys(g.items).map(Number).find((k) => k > 0 && loadUses(g, k).length > 1)!;
+    assert.ok(no, '使い方が2つ以上ある品がある');
+    const dt = t.app.world.shops.find((x) => x.id === buyer.shopId)!;
+    dt.item[no - 1] = 1;
+    const snapshot = JSON.stringify(dt.item) + dt.money;
+    const r = await result({ type: 'use', item: no, destination: loadUses(g, no)[1].name });
+    assert.equal(r.ok, false, r.msg.join(' / '));
+    assert.match(r.msg.join(' '), /destination/);
+    assert.match(r.msg.join(' '), /use/);
+    assert.equal(JSON.stringify(dt.item) + dt.money, snapshot, '何も起きていない');
+  } finally {
+    t.server.close();
+  }
+});
+
+test('消費しない道具の本でも傷むものは、作り方の材料に1セットごとの耐久の減り (wear) を添える', async () => {
+  const { t, buyer } = await setup();
+  try {
+    const g = t.app.viewerGame();
+    const { loadUses } = await import('../src/engine/use.js');
+    let found: { item: number; use: number; tool: number } | undefined;
+    for (const k of Object.keys(g.items).map(Number)) {
+      const u = loadUses(g, k).find((x) => x.result.function === 'lostbooktool' && Number(x.params[1]) > 0 && Number(x.params[2]) > 0);
+      if (u) { found = { item: k, use: u.no, tool: Number(u.params[1]) }; break; }
+    }
+    assert.ok(found, '道具の本を使う作り方がある');
+    const r = await fetch(`${t.base}/api/v1/items/${found.item}`, { headers: { ...buyer.auth, accept: 'application/json' } });
+    const body = await r.json() as { uses: { use: number; needs: { item: number; consume: number; wear?: number }[] }[] };
+    const need = body.uses.find((x) => x.use === found!.use)!.needs.find((x) => x.item === found!.tool)!;
+    assert.equal(need.consume, 0, '道具の本は消費しない');
+    assert.ok((need.wear ?? 0) > 0, '傷む割合が出る');
+    const text = await (await fetch(`${t.base}/api/v1/items/${found.item}`, { headers: { ...buyer.auth, accept: 'text/plain' } })).text();
+    assert.match(text, /消費しない・1セットごとに耐久[\d.]+%減る/);
+  } finally {
+    t.server.close();
+  }
+});

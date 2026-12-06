@@ -192,7 +192,7 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
 /** ハウジングガイド (public/home/HOUSING-BETA.md) の「固定家具を育てる」の2つの表。RANK_ITEMS から作る。
  * ガイドの表はこれと同じでなければならない (test/home-furniture.test.ts)。直すときは tools/housing/rank-table.mjs で書き直す */
 export function rankTableMarkdown() {
-  const cell = (list: readonly (readonly [number | 'catalog', number])[]) => list.map(([want,count]) => wantName(want).replace(' (1〜3のどれでも)','(1〜3のどれでも)') + count).join('・');
+  const cell = (list: readonly (readonly [number | 'catalog', number])[]) => list.map(([want,count]) => wantName(want).replace(' (','(') + count).join('・');
   const table = (from: number, to: number) => {
     const head = '| 家具 | ' + Array.from({length: to-from}, (_,i) => 'ランク' + (from+i+1)).join(' | ') + ' |';
     const sep = '|---|' + '---|'.repeat(to-from);

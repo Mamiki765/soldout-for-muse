@@ -242,6 +242,7 @@ export class Game {
       dt.user[COUPON_LEFT] = String(coupon - fromCoupon);
     }
     dt.time += tm - fromCoupon;
+    dt.timetoday = (dt.timetoday ?? 0) + tm;
     return fromCoupon;
   }
 
@@ -249,9 +250,13 @@ export class Game {
    * 使った時間を戻す (買い取り募集の取り下げなど)。
    * クーポンから払った分 coupon は、払った週 week が今週ならクーポンへ戻し、週が変わっていれば捨てる。残りは持ち時間へ。
    */
-  refundTime(dt: Shop, tm: number, coupon = 0, week = 0): void {
+  refundTime(dt: Shop, tm: number, coupon = 0, week = 0, paidAt = this.now): void {
     const c = Math.max(0, Math.min(coupon, tm));
     dt.time -= tm - c;
+    // 使った時間の合計 (2.3.0) は、払った期のほうから引く (決算をまたいで戻すときに今期の別の行動の分を消さないように)
+    const start = this.nextPeriodTime() - this.config.oneDayTime;
+    if (paidAt >= start) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) - tm);
+    else if (paidAt >= start - this.config.oneDayTime) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) - tm);
     if (c > 0 && this.config.couponTime > 0 && week === this.couponWeekStart()) {
       dt.user[COUPON_WEEK] = String(week);
       dt.user[COUPON_LEFT] = String(Math.min(this.couponMax(dt), this.couponTime(dt) + c));

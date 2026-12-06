@@ -23,12 +23,10 @@ services:
       PARTY_INTERNAL_KEY: ${PARTY_INTERNAL_KEY:-}
       PARTY_ROOM: sakaba
       # アイコン・許可証 (0.5.0)。保存先は下の volumes の /data/assets。
-      # assets.museimg.party を assets 箱につないだら、その URL を入れる (空ならこのサーバーが PUBLIC_URL/assets/ で自分で配る)
-      # ASSETS_BASE_URL: "https://assets.museimg.party/soldout"
+      # 空ならこのサーバーが PUBLIC_URL/assets/ で配る (今はこれだけ)
     volumes:
       - ./data:/data
-      # assets 箱 (マリアちゃんと同じ /srv/bot-assets) に置くときは、soldout フォルダだけを書き込み可でつなぐ
-      # - /srv/bot-assets/soldout:/data/assets
+      # アイコン・許可証・キットは data/assets (= /data/assets) の1か所に置く (2.2.4 で統一。別の場所はつながない)
     ports:
       - "127.0.0.1:8951:8080"   # NPM か cloudflared からだけ届く。外には出さない
     # ---- 同居先を守る上限 ----
