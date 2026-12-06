@@ -17,6 +17,7 @@ import { settleShop } from '../src/engine/period.js';
 import { wearStep } from '../src/engine/scripts.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newWorld } from '../src/engine/types.js';
+import { meData } from '../src/api/views.js';
 import { itemUseTime, loadUses, useItemAction } from '../src/engine/use.js';
 import { FIXED, HOUSING_OPEN, shelfTime, type Ranks } from '../src/home/fixed.js';
 import { newerVersion } from '../src/updates.js';
@@ -548,4 +549,31 @@ test('固定家具の工賃は入金庫から先に払い、足りない分を�
   } finally {
     t.done();
   }
+});
+
+test('入金庫の税: me の stock_tax_free を超えた分からかかり、税率は残高とともに下がらず上限を超えない', () => {
+  const now = 1_800_000_000;
+  const g = new Game(newWorld(now,MAX_ITEM),DEFAULT_CONFIG,{ next: () => 0.01 },now);
+  const dt = openShop(g,{name:'tax',shopname:'税の店'});
+  dt.housingRanks = Object.fromEntries(FIXED.map(f => [f.id,0])) as Ranks;
+  for (const r of [0,5]) {
+    dt.housingRanks = {...dt.housingRanks,coffer:r};
+    const free = meData(g,dt).tax.stock_tax_free;
+    assert.equal(free,g.taxFreeLimit(dt));
+    dt.moneystock = free;
+    assert.equal(g.taxToday(dt)[0],0,'免税の額ちょうどなら税はかからない');
+    dt.moneystock = free + 1000;
+    assert.ok(g.taxToday(dt)[0] > 0,'超えると税がかかる');
+  }
+  assert.ok(g.taxFreeLimit(dt) > g.taxFreeLimit({...dt,housingRanks:{...dt.housingRanks,coffer:0}}),'出金箱で免税の額が増える');
+  let prev = 0;
+  for (let m = 0; m <= 200_000_000; m += 1_000_000) {
+    dt.moneystock = m;
+    const [tax,rate] = g.taxToday(dt);
+    assert.ok(rate >= prev,'税率は残高が増えても下がらない');
+    assert.ok(rate <= 100 && tax <= m,'税は残高を超えない');
+    prev = rate;
+  }
+  dt.moneystock = 2_000_000_000;
+  assert.equal(g.taxToday(dt)[1],prev,'税率には上限がある (それ以上増やしても同じ)');
 });
