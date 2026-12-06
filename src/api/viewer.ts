@@ -28,6 +28,7 @@ import { joblvData } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { FAIRY_SIZE } from './owners.js';
 import { treeData } from '../engine/tree.js';
+import { xmasOpen } from '../engine/xmas.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
 
 interface Reply {
@@ -537,8 +538,15 @@ function homeLine(app: App, town: Town, som: string): string {
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
 /** 酒場の1F・2F (2.0.0)。店が増えて1枚に収まらないので階に分け、札で切り替える (JS なし)。2F は開いたときに読む */
 const TOP_FLOORS = ['top-2.4.0-1f.jpg', 'top-2.4.0-2f.jpg'];
+/** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 (2.4.0) */
+const TOP_FLOORS_XMAS = ['top-2.4.0-christmas-1f.jpg', 'top-2.4.0-christmas-2f.jpg'];
 
-function topFloors(): string {
+export function topFloorFiles(g: Game): string[] {
+  return xmasOpen(g) ? TOP_FLOORS_XMAS : TOP_FLOORS;
+}
+
+function topFloors(g: Game): string {
+  const TOP_FLOORS = topFloorFiles(g);
   const radios = TOP_FLOORS.map((_, i) => `<input type="radio" name="floor" id="fl${i + 1}"${i ? '' : ' checked'}>`).join('');
   const tabs = TOP_FLOORS.map((_, i) => `<label for="fl${i + 1}">${i + 1}F</label>`).join('');
   const imgs = TOP_FLOORS.map((f, i) => `<img class="hero f${i + 1}" src="/images/${f}" alt="${GAME_TITLE} の酒場 ${i + 1}F に集まった店主たち" width="1600" height="900"${i ? ' loading="lazy"' : ''}>`).join('');
@@ -549,7 +557,7 @@ function topPage(app: App, g: Game): string {
   const start = app.party && app.partyPublicUrl && viewerGateOn(app) && app.store.getSetting('party_join_invite')
     ? ' <a href="./start">[Museでもわかる！導入法]</a>' : '';
   // トップの看板絵 (1.8.0)。版が変わって絵を替えるときはファイル名ごと替える (画像は1週間キャッシュされる)
-  let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors()}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
+  let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors(g)}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
   if (g.eventMessages.length) s += '●街の様子<br>' + g.eventMessages.map(esc).join('<br>') + '<hr>';
   // 街の地図の小窓 (押すとその地区の地図へ) と、カードの住所 (1.2.0)
   const ad = townAddresses(app, g);

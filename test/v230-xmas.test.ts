@@ -15,6 +15,8 @@ import {
   XMAS_DISPLAY_ITEMS, XMAS_EVE_GIFT, XMAS_EVENT, XMAS_GIFT, giveXmasEve, XMAS_ITEMS, XMAS_STAGES, deliverXmas, inXmasSeason, openXmasSeason, xmasData, xmasDisplayTurn, xmasOpen, xmasWindow,
 } from '../src/engine/xmas.js';
 import { giftDesigns } from '../src/home/furniture.js';
+import { topFloorFiles } from '../src/api/viewer.js';
+import { existsSync } from 'node:fs';
 import { registerShop, startServer } from './helpers.js';
 
 const JST = 9 * 3600;
@@ -281,4 +283,14 @@ test('API: イブを過ぎて街の計算が回ると、店主の部屋にケー
   } finally {
     s.server.close();
   }
+});
+
+test('観戦トップの酒場の絵は、聖夜の市の間だけクリスマス版。どちらも絵がある (2.4.0)', () => {
+  const out = fixture(OUT).g;
+  const { g } = openFixture();
+  const normal = topFloorFiles(out);
+  const xmas = topFloorFiles(g);
+  assert.notDeepEqual(xmas, normal);
+  assert.equal(xmas.length, normal.length, '階の数は同じ');
+  for (const f of [...normal, ...xmas]) assert.ok(existsSync('public/images/' + f), f);
 });
