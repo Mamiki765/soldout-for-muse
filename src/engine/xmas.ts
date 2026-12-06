@@ -1,7 +1,7 @@
 // SOLD OUT for Muse — 聖夜の市 (2.3.0、リカさん 2026-12-06。GPT企画書＋共同納品の案)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 //
-// - 毎年 12/10 0時〜12/31 24時 (日本時間) に、日付で開く季節行事。運営の手作業はいらない。
+// - 毎年 12/1 0時〜12/25 24時 (日本時間) に、日付で開く季節行事。運営の手作業はいらない。
 //   開いている間はイベント xmas が world.events に入る (digest のイベント行・市場の入荷はイベントの仕組みのまま)。
 // - 季節の品 (160〜168) は維持費0で、終わっても持っていられる。採る・作るは期間中だけ (使い方の前処理 xmas_season)。
 // - 共同納品「ミューズ街のクリスマスツリー」: 街が買い手。段ごとに決まった品を、営業中の店の数に比例した数だけ集める。
@@ -19,7 +19,7 @@ import type { Shop } from './types.js';
 
 export const XMAS_EVENT = 'xmas';
 /** 開く期間 (日本時間)。月は1〜12、終わりの日はその日の24時まで */
-export const XMAS_SEASON = { fromMonth: 12, fromDay: 10, toMonth: 12, toDay: 31 } as const;
+export const XMAS_SEASON = { fromMonth: 12, fromDay: 1, toMonth: 12, toDay: 25 } as const;
 /** 季節の品 (維持費0、終わっても残る) */
 export const XMAS_ITEMS: readonly number[] = Object.freeze([160, 161, 162, 163, 164, 165, 166, 167, 168]);
 /** 棚に並べると人気が少し上がる完成品 */
@@ -90,7 +90,7 @@ export function openXmasSeason(g: Game, at: number): void {
   const win = xmasWindow(at);
   w.events[XMAS_EVENT] = win.end;
   if (w.xmas?.year !== win.year) w.xmas = newState(g, win.year);
-  g.writeLog(2, 0, 0, '街に聖夜の市が立ちました (12/31まで)。季節の行き先・作り方と、' + XMAS_TREE_NAME + 'への納品 (GET /api/v1/xmas) があります');
+  g.writeLog(2, 0, 0, '街に聖夜の市が立ちました (12/25まで)。季節の行き先・作り方と、' + XMAS_TREE_NAME + 'への納品 (GET /api/v1/xmas) があります');
 }
 
 function newState(g: Game, year: number): XmasState {
@@ -129,7 +129,7 @@ export interface XmasDeliverResult {
 
 /** ツリーへ納める (1店1日1セット)。lines は同じ段の品 */
 export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverResult {
-  if (!xmasOpen(g)) throw new GameError('聖夜の市の期間 (毎年12/10〜12/31) ではありません');
+  if (!xmasOpen(g)) throw new GameError('聖夜の市の期間 (毎年12/1〜12/25) ではありません');
   const st = state(g);
   if (st.stage >= XMAS_STAGES.length) throw new GameError(`${XMAS_TREE_NAME}はもう全部の飾りがそろいました。ありがとうございました`);
   const today = jstDay(g.now);

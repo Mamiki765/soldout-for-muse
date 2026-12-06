@@ -530,7 +530,7 @@ export function scaleUseMaterials(dt: Shop, u: RtUse): void {
 export type UseBeforeFunc = (g: Game, dt: Shop, u: RtUse) => number;
 
 export const USE_BEFORE_FUNCS: Record<string, UseBeforeFunc> = {
-  // 2.3.0 聖夜の市の季節の行き先・作り方: 期間中 (毎年12/10〜12/31) だけ
+  // 2.3.0 聖夜の市の季節の行き先・作り方: 期間中 (毎年12/1〜12/25) だけ
   xmas_season(g) {
     return xmasOpen(g) ? 0 : 1;
   },

@@ -21,7 +21,7 @@ const JST = 9 * 3600;
 /** 日本時間の y年m月d日 h時 */
 const at = (y: number, m: number, d: number, h = 0, min = 0) => Date.UTC(y, m - 1, d, h, min) / 1000 - JST;
 const IN = at(2026, 12, 15, 12);
-const OUT = at(2026, 12, 5, 12);
+const OUT = at(2026, 11, 25, 12);
 
 function fixture(now = IN, world: World = newWorld(now, MAX_ITEM), shops = 1) {
   const g = new Game(world, { ...DEFAULT_CONFIG, couponTime: 0 }, { next: () => 0.2 }, now);
@@ -45,32 +45,32 @@ function openFixture(shops = 1) {
   return { g, shops: f.shops.map((s) => g.shopById(s.id)!), dt };
 }
 
-test('聖夜の市は毎年12/10 0時〜12/31 24時 (日本時間) だけ', () => {
+test('聖夜の市は毎年12/1 0時〜12/25 24時 (日本時間) だけ (リカさん 12/06)', () => {
   for (const y of [2026, 2027, 2030]) {
-    assert.ok(!inXmasSeason(at(y, 12, 9, 23, 59)), `${y} 12/9`);
-    assert.ok(inXmasSeason(at(y, 12, 10, 0, 0)), `${y} 12/10`);
-    assert.ok(inXmasSeason(at(y, 12, 31, 23, 59)), `${y} 12/31`);
-    assert.ok(!inXmasSeason(at(y + 1, 1, 1, 0, 0)), `${y + 1} 1/1`);
+    assert.ok(!inXmasSeason(at(y, 11, 30, 23, 59)), `${y} 11/30`);
+    assert.ok(inXmasSeason(at(y, 12, 1, 0, 0)), `${y} 12/1`);
+    assert.ok(inXmasSeason(at(y, 12, 25, 23, 59)), `${y} 12/25`);
+    assert.ok(!inXmasSeason(at(y, 12, 26, 0, 0)), `${y} 12/26`);
     assert.ok(!inXmasSeason(at(y, 7, 1)), `${y} 7/1`);
   }
   const w = xmasWindow(IN);
-  assert.equal(w.end - w.start, 22 * 86400);
+  assert.equal(w.end - w.start, 25 * 86400);
 });
 
 test('期間に入ると街の計算で日付で開き (くじではない)、期間の終わりで閉じる。期間外は開かない', () => {
   const ev = EVENTS.get(XMAS_EVENT)!;
   assert.ok(ev.startproba < 0, 'くじでは始まらない');
   // 期間の前日から、期間中へ時間を進める
-  const before = at(2026, 12, 9, 23);
+  const before = at(2026, 11, 30, 23);
   const { g } = fixture(before);
   turnProc(g);
   assert.ok(!xmasOpen(g));
-  const g2 = new Game(g.world, g.config, { next: () => 0.2 }, at(2026, 12, 10, 1));
+  const g2 = new Game(g.world, g.config, { next: () => 0.2 }, at(2026, 12, 1, 1));
   turnProc(g2);
   assert.ok(xmasOpen(g2));
   assert.equal(g2.world.events[XMAS_EVENT], xmasWindow(IN).end);
   // 終わったあと
-  const g3 = new Game(g2.world, g2.config, { next: () => 0.2 }, at(2027, 1, 1, 1));
+  const g3 = new Game(g2.world, g2.config, { next: () => 0.2 }, at(2026, 12, 26, 1));
   turnProc(g3);
   assert.ok(!xmasOpen(g3));
 });
@@ -213,14 +213,14 @@ test('季節の品を棚に並べると期間中だけ人気が上がり、何�
 });
 
 test('API: GET /api/v1/xmas と行動 xmas で納められる', async () => {
-  let now = at(2026, 12, 9, 23);
+  let now = at(2026, 11, 30, 23);
   const s = await startServer({ clock: () => now });
   try {
     const { auth, shopId } = await registerShop(s.base, '聖夜商店');
     const off = await (await fetch(s.base + '/api/v1/xmas?format=json', { headers: auth })).json() as ReturnType<typeof xmasData>;
     assert.equal(off.open, false);
     // 期間に入ってから街の計算が回ると開く
-    now = at(2026, 12, 10, 0, 30);
+    now = at(2026, 12, 1, 0, 30);
     await fetch(s.base + '/api/v1/digest', { headers: auth });
     const j = await (await fetch(s.base + '/api/v1/xmas?format=json', { headers: auth })).json() as ReturnType<typeof xmasData>;
     assert.equal(j.open, true);

@@ -280,7 +280,7 @@ export function turnProc(g: Game): void {
       }
     }
 
-    // 2.3.0 聖夜の市: 期間 (毎年12/10〜12/31 日本時間) に入ったら、くじではなく日付で開く
+    // 2.3.0 聖夜の市: 期間 (毎年12/1〜12/25 日本時間) に入ったら、くじではなく日付で開く
     if (!activeGroups.has(EVENTS.get(XMAS_EVENT)?.group ?? '')) {
       openXmasSeason(g, temptimenow + timespan);
       if (XMAS_EVENT in w.events) activeGroups.add(EVENTS.get(XMAS_EVENT)?.group ?? '');
