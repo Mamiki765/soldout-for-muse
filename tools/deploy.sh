@@ -22,7 +22,7 @@ cd "$APP_DIR"
 KIT=0
 SEED=""
 DRY=0
-ASSETS_ROOT="${ASSETS_ROOT:-/srv/bot-assets/soldout}"
+ASSETS_ROOT="$APP_DIR/data/assets"   # 画像・キットの置き場はここ1か所 (サーバーの /data/assets。2.2.4 で統一)
 BACKUP_ROOT="${BACKUP_ROOT:-$HOME/backup}"
 
 say()  { printf '\n== %s\n' "$*"; }
@@ -138,8 +138,26 @@ fi
 started=1   # ここまで来ればバックアップは取れている。キットで失敗しても起動はする
 trap - EXIT
 
+# 画像・キットの置き場は data/assets の1か所に統一した (2.2.4)。
+# 前は /srv/bot-assets/soldout に作っていて、サーバーはそこをつないでいないので zip が 404 だった。
+# 念のため、サーバーが /data/assets を別の場所につないでいたら止める (つなぎ先 Mounts だけを見る。環境変数は認証情報が入るので見ない)
+assets_on_host() {
+  cid="$($DOCKER compose ps -a -q soldout 2>/dev/null | head -n 1)"
+  [ -n "$cid" ] || return 0
+  $DOCKER inspect -f '{{range .Mounts}}{{.Destination}}|{{.Source}}{{"\n"}}{{end}}' "$cid" 2>/dev/null | awk -F'|' '$1 == "/data/assets" { print $2; exit }'
+}
+
+if [ "$KIT" = 1 ]; then
+  other="$(assets_on_host || true)"
+  if [ -n "$other" ] && [ "$other" != "$ASSETS_ROOT" ]; then
+    warn "サーバーは /data/assets を $other につないでいます。置き場は $ASSETS_ROOT に統一したので、compose の assets のつなぎを外してから --kit で回してください (キットは作りません)"
+    KIT=0
+  fi
+fi
+
 if [ "$KIT" = 1 ]; then
   say "5/6 キット (build-kit.sh → $ASSETS_ROOT)"
+  [ -d "$ASSETS_ROOT" ] || run sudo mkdir -p "$ASSETS_ROOT"
   if [ -w "$ASSETS_ROOT" ] || [ "$DRY" = 1 ]; then
     run env ASSETS_ROOT="$ASSETS_ROOT" sh tools/build-kit.sh || warn "キットの作成に失敗しました (サーバーは起動します)"
   else

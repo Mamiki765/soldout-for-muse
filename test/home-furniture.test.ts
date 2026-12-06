@@ -3,12 +3,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import layout from '../src/home/layout.json' with { type: 'json' };
 import { BASE_ITEMS } from '../src/data/catalog.js';
-import { CATALOG_ITEMS, giftDesigns } from '../src/home/furniture.js';
+import { CATALOG_ITEMS, giftDesigns, rankTableMarkdown } from '../src/home/furniture.js';
 import { FIXED, HOUSING_OPEN, RANK_COST, RANK_ITEMS } from '../src/home/fixed.js';
 import { sha256, newToken } from '../src/store.js';
 import { registerShop, startServer } from './helpers.js';
@@ -26,7 +26,7 @@ test('飾り家具はどれも、どこか1つの枠 (台の天板を含む) に
   }
 });
 
-test('作れる飾り家具はカタログ1〜3のどれかに載り、材料はある品で、記念品は作れない', () => {
+test('作れる飾り家具は家具カタログのどれかに載り、材料はある品で、記念品は作れない', () => {
   for (const f of designs) {
     if (f.gift) {
       assert.equal(f.catalog ?? null, null, f.id);
@@ -96,4 +96,9 @@ test('固定家具に納める品は、どれも作るか採るか、市場に�
   for (const f of FIXED) for (const list of RANK_ITEMS[f.id]) for (const [w] of list) {
     for (const no of w === 'catalog' ? CATALOG_ITEMS : [w]) assert.ok(made.has(no) || BASE_ITEMS[no].plus > 0, `${f.id} ${BASE_ITEMS[no].name}`);
   }
+});
+
+test('ハウジングガイドの固定家具の表は、実際の納品リスト (RANK_ITEMS) と同じ (ずれたら node tools/housing/rank-table.mjs)', () => {
+  const md = readFileSync('public/home/HOUSING-BETA.md', 'utf8');
+  for (const table of rankTableMarkdown()) assert.ok(md.includes(table), table.split('\n')[0]);
 });

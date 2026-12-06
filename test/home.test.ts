@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerShop, startServer } from './helpers.js';
 import { HOME_WRITES_PER_HOUR, SPOTS } from '../src/home/home.js';
+import { CATALOG_ITEMS } from '../src/home/furniture.js';
 import { importHomeSeeds } from '../src/home/seed.js';
 import { BASE_ITEMS, CATALOG, MAX_ITEM } from '../src/data/catalog.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
@@ -17,6 +18,7 @@ import { settleShop } from '../src/engine/period.js';
 import { wearStep } from '../src/engine/scripts.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newWorld } from '../src/engine/types.js';
+import { meData } from '../src/api/views.js';
 import { itemUseTime, loadUses, useItemAction } from '../src/engine/use.js';
 import { FIXED, HOUSING_OPEN, shelfTime, type Ranks } from '../src/home/fixed.js';
 import { newerVersion } from '../src/updates.js';
@@ -58,12 +60,12 @@ test('私室から家具の画像一覧と、追加家具の原寸素材を参�
   const t = await setup({now:1_800_000_000});
   try {
     const { json:room } = await t.call(t.a.auth,'GET','/api/v1/home');
-    for (const url of [room.kit.furniture_gallery,room.kit.furniture_art,room.kit.furniture_in_room]) {
+    for (const url of [room.housing_guide.furniture_gallery,room.housing_guide.furniture_art,room.housing_guide.furniture_in_room]) {
       const image = await fetch(t.base + new URL(url).pathname);
       assert.equal(image.status,200);
       assert.match(image.headers.get('content-type') ?? '',/^image\/png/);
     }
-    const catalogPath = new URL(room.kit.furniture_art_catalog).pathname;
+    const catalogPath = new URL(room.housing_guide.furniture_art_catalog).pathname;
     const catalog = await (await fetch(t.base + catalogPath)).json() as {
       id:string; file:string; size:[number,number]; feet:[number,number]
     }[];
@@ -90,8 +92,12 @@ test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない'
     assert.equal(r.json.chara.name, 'Jolly');
     assert.equal(r.json.partner, null);
     assert.deepEqual(r.json.choices.chara, ['default']);
+    // 絵の作り方の欄は 2.2.4 で housing_guide に改名。前の名前 kit も同じ中身で残す (後方互換)
+    const { note, ...oldKit } = r.json.kit;
+    assert.deepEqual(oldKit, r.json.housing_guide);
+    assert.match(note, /card\/frames/, '前の名前の欄には、スペース用キットの zip はここではないと案内を添える');
     // 背景と Jolly の絵、ドット絵の作り方と見本は合言葉なしで読める
-    for (const url of [r.json.bg.url, r.json.chara.url, r.json.kit.guide, r.json.kit.furniture_guide, ...r.json.kit.refs]) {
+    for (const url of [r.json.bg.url, r.json.chara.url, r.json.housing_guide.guide, r.json.housing_guide.furniture_guide, ...r.json.housing_guide.refs]) {
       const f = await fetch(t.base + new URL(url).pathname);
       assert.equal(f.status, 200);
     }
@@ -273,9 +279,9 @@ test('家具カタログ1で相棒に製作を頼み、完成した家具を置�
     const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
     const decor = home.decor;
     assert.equal(BASE_ITEMS[decor.catalog_item].name,'家具カタログ1');
-    assert.deepEqual(decor.catalog.filter((f: {catalog_item:number}) => f.catalog_item === decor.catalog_item).map((f: {id:string}) => f.id),[
-      'coffee-table','side-table','plant','table-lamp','wall-hanging','stone-bench',
-    ]);
+    // 初期の6種はカタログ1に載ったまま (家具が増えても外れない)
+    const first = decor.catalog.filter((f: {catalog_item:number}) => f.catalog_item === decor.catalog_item).map((f: {id:string}) => f.id);
+    for (const id of ['coffee-table','side-table','plant','table-lamp','wall-hanging','stone-bench']) assert.ok(first.includes(id), id);
     const table = decor.catalog.find((f: {id:string}) => f.id === 'coffee-table');
     const lamp = decor.catalog.find((f: {id:string}) => f.id === 'table-lamp');
     const make = {action:'craft',id:table.id};
@@ -411,7 +417,7 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
       const fresh = await read();
       const after = fresh.fixed.find((f: {id:string}) => f.id === 'books');
       const catalogs = after.accepts.filter((m: {need:string}) => m.need === 'catalog').map((m: {item:number}) => m.item);
-      assert.deepEqual(catalogs,[145,148,149],'カタログ1〜3のどれでも1冊');
+      assert.deepEqual(catalogs,[...CATALOG_ITEMS],'どのカタログでも1冊');
       // カタログは共通で数える: 2と3を1冊ずつ納めると、カタログの行が2冊進む
       dt.item[148-1] = 1; dt.item[149-1] = 1;
       let r = (await edit({action:'contribute',id:'books',item:148,count:1},fresh.rev)).json.room;
@@ -499,4 +505,80 @@ test('版の比べ方: 試作 (2.0.0-alpha) は 1.11.0 より新しく、2.0.0 �
   assert.ok(!newerVersion('2.0.0-alpha', '2.0.0'));
   assert.ok(newerVersion('2.0.0-beta', '2.0.0-alpha'));
   assert.ok(!newerVersion('2.0.0-alpha', '2.0.0-alpha'));
+});
+
+test('固定家具の工賃は入金庫から先に払い、足りない分を資金 (手持ち) から払う。合わせても足りなければ強化しない (2.2.4)', async () => {
+  const clock = { now: 1_800_000_000 };
+  const t = await setup(clock);
+  try {
+    const path = '/api/v1/home';
+    const edit = (body: object, rev: number) => t.call(t.a.auth,'POST',path,{...body,if_rev:rev});
+    let room = (await t.call(t.a.auth,'GET',path)).json;
+    const desk = room.fixed.find((f: {id:string}) => f.id === 'desk');
+    const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
+    for (const n of desk.needs as {item:number;count:number}[]) {
+      dt.item[n.item-1] = n.count;
+      room = (await edit({action:'contribute',id:desk.id,item:n.item,count:n.count},room.rev)).json.room;
+    }
+    assert.ok(desk.fee > 1);
+    const upgrade = {action:'upgrade',id:desk.id,rank:1};
+    // 入金庫と資金を合わせて1円足りない
+    const stock = Math.floor(desk.fee / 3);
+    dt.moneystock = stock;
+    dt.money = desk.fee - stock - 1;
+    assert.equal((await edit(upgrade,room.rev)).status,409);
+    let saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.housingRanks?.desk ?? 0,0,'足りないときは上がらない');
+    // 合わせて足りれば、入金庫を使い切ってから資金で払う
+    dt.money = desk.fee - stock + 500;
+    const before = dt.money + dt.moneystock;
+    const up = await edit(upgrade,room.rev);
+    assert.equal(up.status,200);
+    saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.housingRanks?.desk,1);
+    assert.equal(saved.moneystock,0,'入金庫から先に払う');
+    assert.equal(saved.money + saved.moneystock,before - desk.fee,'払うのは工賃ちょうど');
+    // 入金庫だけで足りるときは資金に触らない
+    const deskNext = up.json.room.fixed.find((f: {id:string}) => f.id === 'desk');
+    room = up.json.room;
+    for (const n of deskNext.needs as {item:number;count:number}[]) {
+      dt.item[n.item-1] = n.count;
+      room = (await edit({action:'contribute',id:desk.id,item:n.item,count:n.count},room.rev)).json.room;
+    }
+    dt.moneystock = deskNext.fee + 7;
+    const money = dt.money;
+    assert.equal((await edit({action:'upgrade',id:desk.id,rank:2},room.rev)).status,200);
+    saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.moneystock,7);
+    assert.equal(saved.money,money);
+  } finally {
+    t.done();
+  }
+});
+
+test('入金庫の税: me の stock_tax_free を超えた分からかかり、税率は残高とともに下がらず上限を超えない', () => {
+  const now = 1_800_000_000;
+  const g = new Game(newWorld(now,MAX_ITEM),DEFAULT_CONFIG,{ next: () => 0.01 },now);
+  const dt = openShop(g,{name:'tax',shopname:'税の店'});
+  dt.housingRanks = Object.fromEntries(FIXED.map(f => [f.id,0])) as Ranks;
+  for (const r of [0,5]) {
+    dt.housingRanks = {...dt.housingRanks,coffer:r};
+    const free = meData(g,dt).tax.stock_tax_free;
+    assert.equal(free,g.taxFreeLimit(dt));
+    dt.moneystock = free;
+    assert.equal(g.taxToday(dt)[0],0,'免税の額ちょうどなら税はかからない');
+    dt.moneystock = free + 1000;
+    assert.ok(g.taxToday(dt)[0] > 0,'超えると税がかかる');
+  }
+  assert.ok(g.taxFreeLimit(dt) > g.taxFreeLimit({...dt,housingRanks:{...dt.housingRanks,coffer:0}}),'出金箱で免税の額が増える');
+  let prev = 0;
+  for (let m = 0; m <= 200_000_000; m += 1_000_000) {
+    dt.moneystock = m;
+    const [tax,rate] = g.taxToday(dt);
+    assert.ok(rate >= prev,'税率は残高が増えても下がらない');
+    assert.ok(rate <= 100 && tax <= m,'税は残高を超えない');
+    prev = rate;
+  }
+  dt.moneystock = 2_000_000_000;
+  assert.equal(g.taxToday(dt)[1],prev,'税率には上限がある (それ以上増やしても同じ)');
 });

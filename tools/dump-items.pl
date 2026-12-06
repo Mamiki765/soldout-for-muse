@@ -89,6 +89,8 @@ apply_diff('v203-butter.json');
 apply_diff('v203-ore.json');
 # 2.2.0: ミュートハンマー (ミューズの樹と同じ版)
 apply_diff('v220-tree.json');
+# 2.3.0: アンケートの飾り家具16点と家具カタログ4「縁側」 (名前は仮)
+apply_diff('v230-furniture.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

@@ -6,8 +6,8 @@ import type { Store } from '../store.js';
 import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityRank, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
-/** 家具カタログ (1: 初期6種、2「書斎」、3「くつろぎ」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
-export const CATALOG_ITEMS = [145, 148, 149] as const;
+/** 家具カタログ (1: 初期と工房、2「書斎」、3「くつろぎ」、4「縁側」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
+export const CATALOG_ITEMS = [145, 148, 149, 159] as const;
 const catalogItem = CATALOG_ITEMS[0];
 const catalogWear = 30;
 type Owned = ReturnType<Store['homeItems']>;
@@ -65,7 +65,7 @@ export function decorData(store: Store, som: string, url: string, now: number) {
 
 /** 家財の品番が、納品リストの1行 (品番か 'catalog') に当たるか */
 const matches = (want: number | 'catalog', item: number) => want === 'catalog' ? (CATALOG_ITEMS as readonly number[]).includes(item) : want === item;
-const wantName = (want: number | 'catalog') => want === 'catalog' ? '家具カタログ (1〜3のどれでも)' : BASE_ITEMS[want].name;
+const wantName = (want: number | 'catalog') => want === 'catalog' ? '家具カタログ (1〜4のどれでも)' : BASE_ITEMS[want].name;
 const wantPrice = (want: number | 'catalog') => BASE_ITEMS[want === 'catalog' ? catalogItem : want].price;
 
 export function fixedData(store: Store, som: string) {
@@ -94,13 +94,21 @@ export function fixedData(store: Store, som: string) {
       return label;
     };
     const open = level < HOUSING_OPEN.rank && list.length > 0;
-    // accepts は今納められる品 (品番ごと。limit = 残りの数)。カタログの行は1〜3のそれぞれを並べ、残りは共通
+    // accepts は今納められる品 (品番ごと。limit = 残りの数)。カタログの行は1〜4のそれぞれを並べ、残りは共通
     const accepts = open ? needs.filter(n => n.left > 0).flatMap(n => (n.item === 'catalog' ? [...CATALOG_ITEMS] : [n.item]).map(item => ({
       item, name: BASE_ITEMS[item].name, value: BASE_ITEMS[item].price, limit: n.left, need: String(n.item),
     }))) : [];
     return {id:f.id,name:f.name,job:f.job,rank:level,max_rank:HOUSING_OPEN.rank,now:effect(level),next:level<5 ? effect(level+1) : null,
       needs: open ? needs : [], progress, target, fee:(RANK_COST[level] ?? 0) / 5, accepts, delivered};
   });
+}
+
+/** 工賃の払い方: 入金庫から先に、足りない分を資金から。両方合わせても足りなければ undefined */
+export function feeSplit(shop: Pick<Shop,'money'|'moneystock'>, fee: number): { stock: number; money: number } | undefined {
+  const stock = Math.min(fee, Math.max(0, shop.moneystock));
+  const money = fee - stock;
+  if (money > Math.max(0, shop.money)) return undefined;
+  return { stock, money };
 }
 
 /** 所有・位置は結果を指定。親の移動前に天板を空にして同じトランザクションで確定する。 */
@@ -167,12 +175,29 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
       write: () => store.putHomeFixed(som,f.id,f.rank,f.progress + material.value*n,JSON.stringify(delivered))};
   }
   if (body.action !== 'upgrade' || body.rank !== f.rank+1) throw new GameError('次のランクを指定してください');
-  if (!f.needs.length || f.needs.some(x => x.left > 0) || shop.moneystock < f.fee) throw new GameError('納品リストの品または入金庫の工賃が足りません');
+  if (!f.needs.length || f.needs.some(x => x.left > 0)) throw new GameError('納品リストの品がまだそろっていません');
+  // 工賃は入金庫から先に払い、足りない分を資金 (手持ち) から払う (2.2.4、アンケート2回目でリカさん決定)
+  const split = feeSplit(shop, f.fee);
+  if (!split) throw new GameError(`工賃が足りません (工賃￥${f.fee}、入金庫￥${Math.max(0, shop.moneystock)}＋資金￥${Math.max(0, shop.money)})`);
   return {pay: () => {
-    shop.moneystock -= f.fee;
+    shop.moneystock -= split.stock;
+    shop.money -= split.money;
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
     store.putHomeFixed(som,f.id,f.rank+1,0,'{}');
     shop.housingRanks = store.homeRanks(som);
   }};
+}
+
+/** ハウジングガイド (public/home/HOUSING-BETA.md) の「固定家具を育てる」の2つの表。RANK_ITEMS から作る。
+ * ガイドの表はこれと同じでなければならない (test/home-furniture.test.ts)。直すときは tools/housing/rank-table.mjs で書き直す */
+export function rankTableMarkdown() {
+  const cell = (list: readonly (readonly [number | 'catalog', number])[]) => list.map(([want,count]) => wantName(want).replace(' (','(') + count).join('・');
+  const table = (from: number, to: number) => {
+    const head = '| 家具 | ' + Array.from({length: to-from}, (_,i) => 'ランク' + (from+i+1)).join(' | ') + ' |';
+    const sep = '|---|' + '---|'.repeat(to-from);
+    const rows = FIXED.map(f => '| ' + f.name + ' | ' + RANK_ITEMS[f.id].slice(from,to).map(cell).join(' | ') + ' |');
+    return [head, sep, ...rows].join('\n');
+  };
+  return [table(0,2), table(2,5)];
 }

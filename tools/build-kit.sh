@@ -1,12 +1,12 @@
 #!/bin/sh
 # SOLD OUT for Muse — 許可証キットの zip を作って、画像の箱 (ASSETS_ROOT/kit) に置く。
 # フォント (しっぽり明朝 B1 ExtraBold、SIL OFL 1.1) は重いのでリポジトリに入れず、ここで取ってくる。
-# 使い方 (VM で): ASSETS_ROOT=/srv/bot-assets/soldout sh tools/build-kit.sh
+# 使い方 (VM で): sodeploy --kit が回す。単独なら sh tools/build-kit.sh (置き場は data/assets の1か所。2.2.4 で統一)
 # This program is free software under the GNU GPL v2 or later. See LICENSE.
 set -eu
 cd "$(dirname "$0")/.."
-ASSETS_ROOT="${ASSETS_ROOT:?ASSETS_ROOT (画像の箱のフォルダ) を指定してください}"
-VERSION=2.2.2
+ASSETS_ROOT="${ASSETS_ROOT:-$(pwd)/data/assets}"
+VERSION=2.3.0
 FONT_BASE=https://raw.githubusercontent.com/google/fonts/main/ofl/shipporiminchob1
 OUT="$ASSETS_ROOT/kit"
 WORK="$(mktemp -d)"
