@@ -467,7 +467,8 @@ export function materialLow(g: Game, dt: Shop): { item: number; name: string; ru
       if (!(exp > 0) || exp < u.needexp) continue;
       scaleUseMaterials(dt, u);
       for (const l of u.use) {
-        if (!(l.count > 0) || l.no === tool) continue;
+        // proba 0 は使っても減らない道具 (本執筆キットの入門書など)。何回でも使えるので数えない
+        if (!(l.count > 0) || l.proba === 0 || l.no === tool) continue;
         const runs = Math.floor((dt.item[l.no - 1] ?? 0) / l.count);
         // 0回分 (もう切れている) は出さない: digest の「他店の棚に」と on_shelf が受け持つ。ここは切れる前の知らせ
         if (runs < 1 || runs >= WATCH_RULES.materialRuns) continue;
@@ -478,11 +479,12 @@ export function materialLow(g: Game, dt: Shop): { item: number; name: string; ru
   return [...low].sort((a, b) => a[0] - b[0]).map(([item, runs]) => ({ item, name: g.items[item].name, runs }));
 }
 
-/** 最後の1つになっていて、耐久が WATCH_RULES.wornPercent 以下の本・地図・道具 (2.3.0)。品番順 */
+/** 最後の1つになっていて、耐久が WATCH_RULES.wornPercent 以下の本・地図・道具 (耐久の記録があるもの。2.3.0)。品番順 */
 export function wornTools(g: Game, dt: Shop): { item: number; name: string; durability: number }[] {
   const out: { item: number; name: string; durability: number }[] = [];
   for (let no = 1; no <= g.maxItem; no++) {
-    if (dt.item[no - 1] !== 1 || !g.items[no]?.uses?.length) continue;
+    // 耐久の記録があるもの (本・地図のほか、ツルハシ・オノ・飼い葉桶など作り方を持たない道具も)
+    if (dt.item[no - 1] !== 1 || !dt.bookwear?.[no]) continue;
     const d = bookDurability(dt, no);
     if (d !== undefined && d <= WATCH_RULES.wornPercent) out.push({ item: no, name: g.items[no].name, durability: d });
   }

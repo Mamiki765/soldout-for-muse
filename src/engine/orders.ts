@@ -334,7 +334,7 @@ function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: strin
   buyer.moneystock += toStock;
   // 取引時間は個数によらず1回ぶん。1個も買えなかったときだけ返す (棚で1回も買わなかったのと同じ)
   const timeBack = o.left === o.count ? o.time : 0;
-  if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0);
+  if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0, o.created);
   const msg =
     `募集#${o.id} ${item.name}を${reason} (届いた${got}/${o.count}${item.scale}を倉庫へ` +
     (put < got ? `、所持上限を超えた${got - put}${item.scale}は破棄` : '') +

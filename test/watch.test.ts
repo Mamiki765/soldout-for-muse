@@ -321,9 +321,47 @@ test('今期使った時間: 行動で増え、戻すと減り、決算で前期
   assert.equal(dt.timetoday, 900);
   g.refundTime(dt, 300);
   assert.equal(dt.timetoday, 600);
+  dt.timeyesterday = 1000;
+  g.refundTime(dt, 200, 0, 0, g.nextPeriodTime() - g.config.oneDayTime - 60);
+  assert.equal(dt.timetoday, 600, '前の期に払った分を戻すときは今期の合計を減らさない');
+  assert.equal(dt.timeyesterday, 800, '払った前期の合計から引く');
   g.useTime(-100);
   assert.equal(dt.timetoday, 600, '時間が増える使い方 (シガレット) は数えない');
   settleShop(g, dt, T, 0);
   assert.equal(dt.timeyesterday, 600);
   assert.equal(dt.timetoday, 0);
+});
+
+test('材料の残りわずか: 使っても減らない道具 (proba 0) は数えない', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  for (let tool = 1; tool <= g.maxItem; tool++) {
+    if (!g.items[tool]?.uses?.length) continue;
+    for (const u of loadUses(g, tool)) {
+      const keep = u.use.find((l) => l.proba === 0 && l.count > 0 && l.no !== tool);
+      if (!keep) continue;
+      dt.item[tool - 1] = 1;
+      dt.exp[u.expno] = Math.max(1, u.needexp);
+      dt.item[keep.no - 1] = keep.count;
+      const others = loadUses(g, tool).flatMap((x) => x.use).filter((l) => l.no === keep.no && l.proba !== 0);
+      if (others.length) continue;
+      assert.equal(materialLow(g, dt).some((m) => m.item === keep.no), false);
+      return;
+    }
+  }
+  assert.fail('減らない道具を使う作り方が見つからない');
+});
+
+test('道具の耐久わずか: 作り方を持たない道具 (耐久の記録があるもの) も数える', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  let no = 1;
+  while (no <= g.maxItem && g.items[no]?.uses?.length) no++;
+  dt.item[no - 1] = 1;
+  dt.bookwear = { [no]: [BOOK_LIFE_MIN, 1] };
+  assert.ok(wornTools(g, dt).some((w) => w.item === no));
 });
