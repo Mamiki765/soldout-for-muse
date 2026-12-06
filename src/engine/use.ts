@@ -11,6 +11,7 @@ import { gatherToolFor } from './gather-tools.js';
 import type { Shop } from './types.js';
 import { hasJobBonus, isHandyRecipe } from './jobs.js';
 import { JOBLV_YIELD_PCT, joblvProgress } from './joblv.js';
+import { xmasOpen } from './xmas.js';
 
 export interface UseResultLine {
   item_no: number;
@@ -172,6 +173,7 @@ function checkUseItem(g: Game, dt: Shop, u: RtUse): number {
 
 /** 使えない理由を短く (熟練 → 材料・道具の順。どちらでもなければ条件) */
 function useNgReason(g: Game, dt: Shop, u: RtUse): string {
+  if (u.def.func_before === 'xmas_season' && !xmasOpen(g)) return '聖夜の市の期間 (毎年12/10〜12/31) だけ使えます';
   const exp = dt.exp[u.expno] ?? 0;
   if (exp < u.needexp) return `熟練が足りません (${isPublicItem(u.expno) ? g.items[u.expno].name : HIDDEN_NAME}の熟練が要${u.needexp / 10}%、今${exp / 10}%)`;
   const short = u.use.filter((l) => dt.item[l.no - 1] < l.count).map((l) => `${isPublicItem(l.no) ? g.items[l.no].name : HIDDEN_NAME}x${l.count}${l.proba === 0 ? '(道具)' : ''}`);

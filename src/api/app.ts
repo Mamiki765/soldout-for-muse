@@ -30,6 +30,7 @@ import * as ord from '../engine/orders.js';
 import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
 import { plantTree, taxRanking, taxRankingText, treeData, treeText } from '../engine/tree.js';
+import * as xmas from '../engine/xmas.js';
 import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import { editKeep } from '../engine/keep.js';
 import * as tut from '../engine/tutorial.js';
@@ -1074,6 +1075,14 @@ export class App {
       },
     },
     {
+      // 聖夜の市の共同納品「ミューズ街のクリスマスツリー」(2.3.0)。今の段の品・目標・届いた数・手持ち、今日納めたか
+      method: 'GET', path: '/xmas',
+      handle: ({ g, dt }) => {
+        const d = xmas.xmasData(g, dt);
+        return { status: 200, text: xmas.xmasText(d), json: d };
+      },
+    },
+    {
       // ミューズの樹と高額納税者の順位 (2.2.0)。前期 = 前の決算で納めた税 (taxyesterday)、累計 = 記録を始めてからの納税
       method: 'GET', path: '/tree',
       handle: async ({ g, dt }) => {
@@ -1664,6 +1673,29 @@ export class App {
         if (!this.store.isPartyShop(to) && this.party) throw new GameError('その店は募集を使えません');
         return ord.deliver(g, dt, to, lines);
       }
+      case 'xmas': {
+        // 2.3.0 聖夜の市: 街のクリスマスツリーへ納める。items: [{item, count}] か item / count
+        const raw = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [{ item: a.item, count: a.count }];
+        const lines = raw.map((x, i) => {
+          const v = x?.item;
+          const no = typeof v === 'string' && v.trim() !== '' && !Number.isFinite(Number(v)) ? itemByName(v.trim()) : Math.trunc(Number(v));
+          const count = Number(x?.count);
+          if (!Number.isFinite(no) || !Number.isFinite(count)) throw new GameError(`items[${i}] は {item, count} で指定してください`);
+          return { item: no, count };
+        });
+        const r = xmas.deliverXmas(g, dt, lines);
+        if (r.gift) {
+          // 全段そろった: 営業中の全店の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
+          const shops = g.shops.map((s) => s.id);
+          g.pendingWrites.push(() => {
+            for (const id of shops) {
+              const som = this.store.ownerByShop(id)?.som;
+              if (som && !this.store.homeItems(som).some((i) => i.design === xmas.XMAS_GIFT)) this.store.putHomeItem(som, xmas.XMAS_GIFT, null, 0);
+            }
+          });
+        }
+        return r.msgs;
+      }
       case 'wish':
       case 'unwish':
         // ほしい物リスト (1.7.0)。時間はかからない。item なしなら今のリスト
@@ -1748,7 +1780,7 @@ export class App {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
           '知らない行動です: ' + typeIn + (hint ? ` (${hint})` : '') +
-            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close。くわしくは GET /api/v1/help',
+            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
         );
       }
     }
@@ -2651,7 +2683,7 @@ const ACTION_ALIASES: Record<string, string> = {
 };
 
 /** doAction が受け付ける行動 (改装中の確認は、知らない行動には行わない。知らない行動の案内を先に出すため) */
-const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close']);
+const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
 
 /** 別名にはしないが、送られがちな名前への案内 */
 /** renew の値。日本語の名前でも受ける */

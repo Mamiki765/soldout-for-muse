@@ -2,6 +2,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 import type { TreeState } from './tree.js';
+import type { XmasState } from './xmas.js';
 
 /**
  * 店舗 1 件。原作の $DT (@DTindexnamelist の各項目＋棚・倉庫など)。
@@ -154,6 +155,8 @@ export interface World {
   taxTrackingStartedAt?: number;
   /** 2.2.0 ミューズの樹 (engine/tree.ts)。導入前の保存データには無い */
   tree?: TreeState;
+  /** 2.3.0 聖夜の市の共同納品 (engine/xmas.ts)。行事が始まった年から入る */
+  xmas?: XmasState;
   /** 街の人口 ($DTpeople) */
   people: number;
   /** 次の店舗 id ($DTnextid) */
