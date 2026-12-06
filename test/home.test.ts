@@ -582,3 +582,31 @@ test('入金庫の税: me の stock_tax_free を超えた分からかかり、�
   dt.moneystock = 2_000_000_000;
   assert.equal(g.taxToday(dt)[1],prev,'税率には上限がある (それ以上増やしても同じ)');
 });
+
+test('天板の家具: 置ける枠が無いときは理由 (幅と、置けるテーブル) を出し、狭い枠に置こうとしたら幅を返す (目安箱#46)', async () => {
+  const clock = { now: 1_800_000_000 };
+  const t = await setup(clock);
+  try {
+    const home = (await t.call(t.a.auth,'GET','/api/v1/home')).json;
+    type D = {id:string;name:string;mount:string;size:[number,number];fits:number[];fits_note:string|null;catalog_item:number|null};
+    const designs = home.decor.catalog as D[];
+    for (const d of designs) {
+      if (d.fits.length) assert.equal(d.fits_note, null, d.name);
+      else assert.ok(d.fits_note && d.fits_note.includes('幅'), `${d.name} は置けない理由が出る`);
+      if (!d.fits.length && d.mount === 'tabletop') assert.match(d.fits_note!, /を床に置くと/, `${d.name} はどのテーブルなら置けるかが出る`);
+    }
+    // 床に何も無くても置ける天板の家具が、初期の卓上ランプのほかにもある (前はカタログ2〜4の天板の家具がテーブルなしでは1つも置けなかった)
+    const tabletop = designs.filter((d) => d.mount === 'tabletop');
+    assert.ok(tabletop.filter((d) => d.fits.length && d.catalog_item !== home.decor.catalog_item).length > 0);
+    // 狭い枠を指定したら、枠と家具の幅を返す
+    const narrow = (home.decor.slots as {no:number;mount:string;width:number}[]).filter((s) => s.mount === 'tabletop').sort((a, b) => a.width - b.width)[0];
+    const wide = tabletop.find((d) => d.size[0] > narrow.width)!;
+    const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
+    t.store.putHomeItem(t.store.ownerByShop(dt.id)!.som, wide.id, null, 0);
+    const r = await t.call(t.a.auth,'POST','/api/v1/home',{action:'place',id:wide.id,slot:narrow.no,if_rev:home.rev});
+    assert.equal(r.status, 409);
+    assert.match(JSON.stringify(r.json), new RegExp(`幅${narrow.width}.*幅${wide.size[0]}`));
+  } finally {
+    t.server.close();
+  }
+});
