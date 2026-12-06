@@ -36,5 +36,5 @@
   {"id":"small-shrine","name":"小さな神棚","file":"small-shrine.png","mount":"wall","size":[30,28],"feet":[15,21]},
   {"id":"cbt-trophy","name":"黎明の業物(ver0参加記念)","file":"cbt-trophy.png","mount":"surface","size":[29,29],"feet":[16,28]},
   {"id":"mip-trophy","name":"栄冠の業物(ver1参加記念)","file":"mip-trophy.png","mount":"surface","size":[29,29],"feet":[16,28]},
-  {"id":"xmas-tree-ornament","name":"聖夜のツリー飾り","file":"xmas-tree-ornament.png","mount":"surface","size":[29,29],"feet":[14,28]}
+  {"id":"xmas-tree-ornament","name":"聖夜のツリー飾り","file":"xmas-tree-ornament.png","mount":"floor","size":[60,96],"feet":[30,95]}
 ]
