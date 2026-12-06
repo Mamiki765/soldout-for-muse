@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG, type GameConfig } from '../src/config.js';
 import { CATALOG, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { itemDetailData } from '../src/api/views.js';
-import { deposit, maxDeposit, openShop } from '../src/engine/actions.js';
+import { deposit, maxDeposit, maxDepositOrWhy, openShop } from '../src/engine/actions.js';
+import { GameError } from '../src/engine/game.js';
 import { Game } from '../src/engine/game.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld, type LogEntry } from '../src/engine/types.js';
@@ -399,4 +400,26 @@ test('admin: 未対応の案が200件を超えても、新しい案で鍵が変�
   } finally {
     server.close();
   }
+});
+
+test('2.2.4: "max" で引き出せる額が0円のときは、「金額が不正」ではなく0円の理由を返す (入金庫が空・資金が上限・持ち時間)', () => {
+  const cfg = { ...DEFAULT_CONFIG, couponTime: 0 };
+  const world = newWorld(T0, MAX_ITEM);
+  const g = new Game(world, cfg, seededRng(1), T0);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  const why = (re: RegExp) => assert.throws(() => maxDepositOrWhy(g, dt), (e: unknown) => e instanceof GameError && re.test(e.message) && !/不正/.test(e.message));
+  dt.time = T0 - cfg.maxStockTime;
+  dt.money = 0;
+  dt.moneystock = 0;
+  why(/入金庫は空/);
+  dt.moneystock = 1000;
+  dt.money = g.maxMoney;
+  why(/上限/);
+  dt.money = 0;
+  dt.time = T0;
+  why(/時間が足りません/);
+  // 引き出せるときは maxDeposit と同じ額
+  dt.time = T0 - cfg.maxStockTime;
+  assert.equal(maxDepositOrWhy(g, dt), maxDeposit(g, dt));
+  assert.ok(maxDepositOrWhy(g, dt) > 0);
 });

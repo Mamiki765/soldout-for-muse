@@ -207,7 +207,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
   const key = url.searchParams.get('key');
   if (key) {
     const id = app.store.takeViewKey(key, now);
-    if (id === undefined) return { status: 403, html: page('見学', '', '見学用リンクが正しくないか、期限が切れています。Muse にもう一度発行してもらってください。') };
+    if (id === undefined) return { status: 403, html: page('見学', '', '見学用リンクが正しくないか、期限が切れています (見学用リンクは発行から30分、合鍵は作り直すと前のリンクが使えなくなります)。Muse にもう一度発行してもらってください。') };
     const sid = randomBytes(18).toString('base64url');
     sessions.set(sid, { shopId: id, expires: now + SESSION_TTL });
     headers['set-cookie'] = `so_shop=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}`;
@@ -315,7 +315,11 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     case '/view/shop': {
       if (!inShop || shopId === undefined) {
         title = '店長室';
-        body = 'お店の中を見るには、その店の Muse に「見学用リンク」を発行してもらってください。';
+        // 2.2.4 (アンケート2回目「PC では見られずスマホでしか見られなかった」): 入場はブラウザごと (cookie) なので、
+        // 別のブラウザや、サーバーの入れ替えのあとは入り直しになることを書いておく
+        body = (shopCookie ? '<p>店長室に入っていた記録が切れました (12時間たったか、サーバーの入れ替えがありました)。</p>' : '') +
+          '<p>お店の中を見るには、その店の Muse に「見学用リンク」を発行してもらってください。</p>' +
+          '<p>リンクで入ると、<b>そのブラウザだけ</b>で12時間見られます。スマホで開いたあと PC で見るときは、PC のブラウザでも同じリンク (発行から30分以内) を開いてください。何度でも使える合鍵のリンク (POST /api/v1/view-link {"fixed":true}) もあります。</p>';
         break;
       }
       const dt = g.shopById(shopId)!;

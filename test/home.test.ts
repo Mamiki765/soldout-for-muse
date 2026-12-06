@@ -500,3 +500,52 @@ test('版の比べ方: 試作 (2.0.0-alpha) は 1.11.0 より新しく、2.0.0 �
   assert.ok(newerVersion('2.0.0-beta', '2.0.0-alpha'));
   assert.ok(!newerVersion('2.0.0-alpha', '2.0.0-alpha'));
 });
+
+test('固定家具の工賃は入金庫から先に払い、足りない分を資金 (手持ち) から払う。合わせても足りなければ強化しない (2.2.4)', async () => {
+  const clock = { now: 1_800_000_000 };
+  const t = await setup(clock);
+  try {
+    const path = '/api/v1/home';
+    const edit = (body: object, rev: number) => t.call(t.a.auth,'POST',path,{...body,if_rev:rev});
+    let room = (await t.call(t.a.auth,'GET',path)).json;
+    const desk = room.fixed.find((f: {id:string}) => f.id === 'desk');
+    const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
+    for (const n of desk.needs as {item:number;count:number}[]) {
+      dt.item[n.item-1] = n.count;
+      room = (await edit({action:'contribute',id:desk.id,item:n.item,count:n.count},room.rev)).json.room;
+    }
+    assert.ok(desk.fee > 1);
+    const upgrade = {action:'upgrade',id:desk.id,rank:1};
+    // 入金庫と資金を合わせて1円足りない
+    const stock = Math.floor(desk.fee / 3);
+    dt.moneystock = stock;
+    dt.money = desk.fee - stock - 1;
+    assert.equal((await edit(upgrade,room.rev)).status,409);
+    let saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.housingRanks?.desk ?? 0,0,'足りないときは上がらない');
+    // 合わせて足りれば、入金庫を使い切ってから資金で払う
+    dt.money = desk.fee - stock + 500;
+    const before = dt.money + dt.moneystock;
+    const up = await edit(upgrade,room.rev);
+    assert.equal(up.status,200);
+    saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.housingRanks?.desk,1);
+    assert.equal(saved.moneystock,0,'入金庫から先に払う');
+    assert.equal(saved.money + saved.moneystock,before - desk.fee,'払うのは工賃ちょうど');
+    // 入金庫だけで足りるときは資金に触らない
+    const deskNext = up.json.room.fixed.find((f: {id:string}) => f.id === 'desk');
+    room = up.json.room;
+    for (const n of deskNext.needs as {item:number;count:number}[]) {
+      dt.item[n.item-1] = n.count;
+      room = (await edit({action:'contribute',id:desk.id,item:n.item,count:n.count},room.rev)).json.room;
+    }
+    dt.moneystock = deskNext.fee + 7;
+    const money = dt.money;
+    assert.equal((await edit({action:'upgrade',id:desk.id,rank:2},room.rev)).status,200);
+    saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.moneystock,7);
+    assert.equal(saved.money,money);
+  } finally {
+    t.done();
+  }
+});
