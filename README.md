@@ -61,7 +61,7 @@ cd ~/apps/soldout && git pull --ff-only && sh tools/deploy.sh --install && sh to
 
 ```sh
 sodeploy                  # いつもの更新。バックアップは ~/backup/soldout-before-<版>-<日時>/
-sodeploy --kit            # キットが変わる版 (ASSETS_ROOT=/srv/bot-assets/soldout sh tools/build-kit.sh も回す)
+sodeploy --kit            # キットが変わる版 (tools/build-kit.sh も回して data/assets/kit に置く)
 sodeploy --seed 12        # 市場の初期投入がある版 (止めている間に seed-market 12)
 sodeploy --dry-run        # やることを表示するだけ
 ```
@@ -119,21 +119,10 @@ docker compose up -d
 
 ### アイコン・許可証の置き場 (0.5.0)
 
-画像は `/data/assets` (ホストでは `data/assets`) に `som0001_000001.webp` の名前で置き、サーバーが `PUBLIC_URL/assets/…` で配ります (中身の変わらないファイルは1年の immutable キャッシュなので、Cloudflare の後ろならほぼ初回しか来ません)。いちばん簡単な置き方は、何も足さずにキットだけ置くことです (画像は `data/` のバックアップに一緒に入ります):
+画像は `/data/assets` (ホストでは `data/assets`) に `som0001_000001.webp` の名前で置き、サーバーが `PUBLIC_URL/assets/…` で配ります (中身の変わらないファイルは1年の immutable キャッシュなので、Cloudflare の後ろならほぼ初回しか来ません)。置き場は `data/assets` の1か所だけです (2.2.4 で統一。画像は `data/` のバックアップに一緒に入ります)。キットは `sodeploy --kit` が作ってここの `kit/` に置きます。手で作るときは:
 
 ```sh
-sudo mkdir -p data/assets && sudo chown -R $USER data/assets   # data/ はコンテナの利用者 (1000) のものなので、いったん自分のものにする
-ASSETS_ROOT=./data/assets sh tools/build-kit.sh && sudo chown -R 1000:1000 data/assets
-```
-
-assets 箱 (`/srv/bot-assets`) から配るときは (あとから移すときも、ファイルを移して ASSETS_BASE_URL を入れるだけ):
-
-```sh
-sudo mkdir -p /srv/bot-assets/soldout && sudo chown -R $USER /srv/bot-assets/soldout
-# compose.yml の volumes の `/srv/bot-assets/soldout:/data/assets` と、ASSETS_BASE_URL のコメントを外す
-ASSETS_ROOT=/srv/bot-assets/soldout sh tools/build-kit.sh   # キットの zip (フォント入り) と枠を kit/ に置く
-sudo chown -R 1000:1000 /srv/bot-assets/soldout
-docker compose up -d
+sudo sh tools/build-kit.sh && sudo chown -R 1000:1000 data/assets   # data/ はコンテナの利用者 (1000) のもの
 ```
 
 - `build-kit.sh` はしっぽり明朝 B1 (SIL OFL 1.1) を Google Fonts のリポジトリから取ってきて zip に入れます。キットの版を上げたときにもう一度実行します。

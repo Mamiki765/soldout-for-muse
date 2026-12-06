@@ -769,8 +769,8 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
 
 /** アイテム一覧 (原作にない追加)。作り方・材料になる先まで1ページで見せる。隠した品は「品番 ？？？」 */
 function itemsPage(g: Game): string {
-  const mats = (l: { item: number; name: string; count: number; consume: number }[]) =>
-    l.map((n) => `${esc(n.name)}×${n.count}${n.consume === 100 ? '' : n.consume === 0 ? '(消費しない)' : `(${n.consume}%で消費)`}`).join('、') || '－';
+  const mats = (l: { item: number; name: string; count: number; consume: number; wear?: number }[]) =>
+    l.map((n) => `${esc(n.name)}×${n.count}${n.consume === 100 ? '' : n.consume === 0 ? (n.wear ? `(消費しない・1セットごとに耐久${n.wear}%減る)` : '(消費しない)') : `(${n.consume}%で消費)`}`).join('、') || '－';
   const gets = (l: { name: string; count: number; chance: number; extra_chance?: number }[]) =>
     l.map((n) => `${esc(n.name)}×${n.count}${n.chance === 100 ? '' : `(${n.chance}%)`}${n.extra_chance ? ` ＋1個(${n.extra_chance}%)` : ''}`).join('、') || '－';
   // スマホ幅でも読めるように、表ではなく1品ずつの箱にする (横に並べると作り方の列が細くなり、行が縦に伸びる)

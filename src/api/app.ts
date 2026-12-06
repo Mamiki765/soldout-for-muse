@@ -1607,7 +1607,19 @@ export class App {
           const found = loadUses(g, itemno).find((x) => x.name === useName);
           if (!found) throw new GameError(`使い方「${name}」はありません。GET /api/v1/items/${itemno} の「使い方」を見てください`);
           useNo = found.no;
-        } else useNo = n('use', 0);
+        } else {
+          // 2.2.4 (アンケート2回目): use を書かずに知らない欄 (destination など) を付けると、前は黙って
+          // 使い方0 (地図なら最初の行き先) を行っていた。使い方が2つ以上ある品では、知らない欄があれば止める
+          if (a.use === undefined || a.use === null || a.use === '') {
+            const uses = loadUses(g, itemno);
+            const extra = Object.keys(a).filter((k) => !USE_KEYS.has(k));
+            if (uses.length > 1 && extra.length) {
+              const list = uses.slice(0, 8).map((x) => `${x.no}=${x.name}`).join('、');
+              throw new GameError(`use (使い方の番号か名前) がありません。知らない欄 ${extra.join('・')} は読みません。使い方: ${list}${uses.length > 8 ? '…' : ''} (GET /api/v1/items/${itemno})`);
+            }
+          }
+          useNo = n('use', 0);
+        }
         const u = useItemAction(g, dt, itemno, useNo, {
           count: n('count', 1),
           target: opt('target'),
@@ -2643,6 +2655,9 @@ function readRequests(dt: Shop, now: number): RequestRec[] {
 }
 
 /** AI が思いつきやすい別名 → 正式な type (0.3.0)。正式な名前はそのまま使える */
+/** use の行動で読む欄 (これ以外の欄があり use が無いと、使い方の取り違えとして止める。2.2.4) */
+const USE_KEYS = new Set(['type', 'item', 'use', 'count', 'target', 'message', 'confirm', 'request_id', 'stop_on_error', 'note', 'memo', 'comment']);
+
 const ACTION_ALIASES: Record<string, string> = {
   withdraw: 'deposit',
   discard: 'trash',
@@ -2797,7 +2812,7 @@ function homeText(d: ReturnType<HomeService['data']>): string {
     `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
     `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
     `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
-    `家具一覧・材料・枠は JSON、遊び方は ${d.kit.furniture_guide}`,
+    `家具一覧・材料・枠は JSON、遊び方は ${d.housing_guide.furniture_guide}`,
     `rev ${d.rev}`,
   ].join('\n') + '\n';
 }

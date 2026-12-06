@@ -266,7 +266,8 @@ export function runLimit(g: Game, dt: Shop, u: RtUse): { max: number; why: strin
   };
   const usetime = itemUseTime(dt, u);
   const exp = dt.exp[u.expno] ?? 0;
-  if (exp < u.needexp) cap(0, `熟練が足りません (要${u.needexp / 10}%、今${Math.trunc(exp) / 10}%)`);
+  // どの品の熟練かを添える (作り方ごとに熟練の持ち主が違い、品の画面の熟練と食い違って見えたため。2.2.4、アンケート2回目)
+  if (exp < u.needexp) cap(0, `熟練が足りません (${isPublicItem(u.expno) ? g.items[u.expno].name : HIDDEN_NAME}の熟練が要${u.needexp / 10}%、今${Math.trunc(exp) / 10}%)`);
   if (u.money > 0) cap(dt.money / u.money, `資金が足りません (1回￥${u.money}、資金￥${dt.money})`);
   // 時間クーポンの残りも使える。持ち時間がマイナス (待ち中) でも、クーポンの分は使える (useTime と同じ扱い)
   const avail = g.usableTime(dt);
