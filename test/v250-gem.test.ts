@@ -58,3 +58,32 @@ test('研磨宝石を所持上限いっぱいに持っても、1日の維持費�
   assert.ok(a.limit >= b.limit);
   assert.ok(a.limit * a.cost <= b.limit * b.cost);
 });
+
+test('2.5.0 の切り替えで、持っている研磨宝石は1回だけ倍になり、所持上限は超えない', async () => {
+  const { DEFAULT_CONFIG } = await import('../src/config.js');
+  const { MAX_ITEM } = await import('../src/data/catalog.js');
+  const { openShop } = await import('../src/engine/actions.js');
+  const { Game } = await import('../src/engine/game.js');
+  const { newWorld } = await import('../src/engine/types.js');
+  const { doubleGems } = await import('../src/engine/gem-double.js');
+  const T0 = 1_800_000_000;
+  const g = new Game(newWorld(T0, MAX_ITEM), DEFAULT_CONFIG, { next: () => 0.2 }, T0);
+  const a = openShop(g, { name: 'a', shopname: '試験商店A' });
+  const b = openShop(g, { name: 'b', shopname: '試験商店B' });
+  const c = openShop(g, { name: 'c', shopname: '試験商店C' });
+  const limit = byNo(now, GEM).limit;
+  a.item[GEM - 1] = 7;
+  b.item[GEM - 1] = limit - 1;
+  c.item[GEM - 1] = 0;
+  const other = GEM + 1;
+  a.item[other - 1] = 5;
+
+  assert.equal(doubleGems(g), 2);
+  assert.equal(a.item[GEM - 1], 14);
+  assert.equal(b.item[GEM - 1], limit);
+  assert.equal(c.item[GEM - 1], 0);
+  assert.equal(a.item[other - 1], 5, 'ほかの品は変えない');
+
+  assert.equal(doubleGems(g), -1, '2回目は何もしない');
+  assert.equal(a.item[GEM - 1], 14);
+});
