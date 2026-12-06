@@ -376,3 +376,24 @@ test('道具の耐久わずか: 作り方を持たない道具 (耐久の記録�
   dt.bookwear = { [no]: [BOOK_LIFE_MIN, 1] };
   assert.ok(wornTools(g, dt).some((w) => w.item === no));
 });
+
+test('今期使った時間: 決算ちょうどに決算の計算より先に使った分は、次の期 (決算のあと) の合計に入る', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  const S = g.periodAfter(T) - g.config.oneDayTime;
+  const end = g.periodAfter(S);
+  dt.timesince = S;
+  dt.timetoday = 1800;
+  // 決算の時刻に、決算の計算より先に再掲で使った (まだ合計は前の期を数えている)
+  g.addTimeUsed(dt, 900, end);
+  assert.equal(dt.timetoday, 1800, '決算を待っている期の合計には入れない');
+  settleShop(g, dt, end, 0);
+  assert.equal(dt.timeyesterday, 1800, '前期は前期に使った分だけ');
+  assert.equal(dt.timetoday, 900, '決算のあと、次の期の合計に入る');
+  // その募集を取り下げて戻すと、使った期 (今期) から引く
+  g.refundTime(dt, 900, 0, 0, end);
+  assert.equal(dt.timetoday, 0);
+  assert.equal(dt.timeyesterday, 1800, '前期の合計は変わらない');
+});

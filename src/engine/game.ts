@@ -252,6 +252,12 @@ export class Game {
    * 決算ちょうどに期限切れの募集を戻すとき (決算の計算より先に戻す) に、まだ前の期を数えている合計を取り違える (2.3.1)
    */
   addTimeUsed(dt: Shop, tm: number, at = this.now): void {
+    // 合計の期の次の決算の時刻を過ぎて使った (戻した) 分は、まだ決算の計算が済んでいない次の期のもの。
+    // 決算ちょうどの自動再掲などで、決算の計算より先に使うときに起きる。決算で今期の合計へ移す (settleShop)
+    if (dt.timesince !== undefined && at >= this.periodAfter(dt.timesince)) {
+      dt.timepending = (dt.timepending ?? 0) + tm;
+      return;
+    }
     if (dt.timesince === undefined || at >= dt.timesince) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) + tm);
     else if (dt.timesinceprev === undefined || at >= dt.timesinceprev) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) + tm);
   }
@@ -466,6 +472,13 @@ export class Game {
   }
 
   /** 次回決算の時刻 */
+  /** 時刻 t のあとに来る決算の時刻 */
+  periodAfter(t: number): number {
+    const offset = this.config.tzOffset - this.config.dateReviseTime;
+    const x = t + offset;
+    return x + this.config.oneDayTime - (x % this.config.oneDayTime) - offset;
+  }
+
   nextPeriodTime(): number {
     const offset = this.config.tzOffset - this.config.dateReviseTime;
     const now = this.world.lasttime + offset;

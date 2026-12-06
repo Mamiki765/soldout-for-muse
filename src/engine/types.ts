@@ -44,6 +44,8 @@ export interface Shop {
   /** timetoday・timeyesterday が数え始めた時刻 (その店の決算の時刻。2.3.1)。戻した時間などをどちらの期に付けるかに使う */
   timesince?: number;
   timesinceprev?: number;
+  /** 決算の計算より先に、次の期の分として使った (戻した) 時間。決算で timetoday へ移す (2.3.1) */
+  timepending?: number;
   taxyesterday: number;
   /** 入金庫 (売上はここに入る。資金へは入金処理で移す) */
   moneystock: number;
