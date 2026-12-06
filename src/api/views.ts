@@ -24,6 +24,7 @@ import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
 import { JOB_CHILDREN } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
+import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
@@ -953,7 +954,10 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
   if (opt.mine && dt) list = list.filter((o) => o.shop === dt.id);
   list = [...list].sort((a, b) => a.item - b.item || b.price - a.price || a.id - b.id);
   const stats = orderStats(g);
+  // 聖夜の市の間は、街が買い手のツリーへの納品も募集の一番上に添える (品で絞ったとき・自分の募集だけのときは出さない)
+  const x = xmasOpen(g) && !opt.item && !opt.mine ? xmasData(g, dt) : undefined;
   return {
+    xmas: x ? { ...x, reward_text: xmasRewardLine(x) } : undefined,
     orders: list.map((o) => ({ ...orderView(g, o), have: dt ? dt.item[o.item - 1] : undefined })),
     today: dt
       ? {
@@ -978,6 +982,15 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
       (o.have ? ` 在庫${o.have}` : ''),
   );
   if (!lines.length) lines.push('募集はありません');
+  if (d.xmas) {
+    const x = d.xmas;
+    const head = `★${x.name} (街が買い手、飾り ${x.done}/${x.stages}段)`;
+    const body = x.stage
+      ? `今の段 ${x.stage.no}「${x.stage.name}」: ` + x.stage.items.map((i) => `${i.name}(品番${i.item})@${i.price} 残${i.left}/${i.target}` + (i.have ? ` 在庫${i.have}` : '')).join('、') +
+        (x.delivered_today ? ' / 今日はもう納めました' : ' / 納め方 {"type":"xmas","items":[{"item":品番,"count":数}]} 1店1日1セット')
+      : '全部の飾りがそろいました';
+    lines.unshift(head, body, x.reward_text);
+  }
   lines.unshift(ORDER_RULES_LINE + ORDER_RENEW_LINE);
   if (d.today) {
     const t = d.today;
