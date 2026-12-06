@@ -536,7 +536,7 @@ function homeLine(app: App, town: Town, som: string): string {
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
 /** 酒場の1F・2F (2.0.0)。店が増えて1枚に収まらないので階に分け、札で切り替える (JS なし)。2F は開いたときに読む */
-const TOP_FLOORS = ['top-2.0.0-1f.jpg', 'top-2.0.0-2f.jpg'];
+const TOP_FLOORS = ['top-2.4.0-1f.jpg', 'top-2.4.0-2f.jpg'];
 
 function topFloors(): string {
   const radios = TOP_FLOORS.map((_, i) => `<input type="radio" name="floor" id="fl${i + 1}"${i ? '' : ' checked'}>`).join('');
