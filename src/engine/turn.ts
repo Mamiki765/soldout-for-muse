@@ -48,6 +48,9 @@ export function turnProc(g: Game): void {
     lasttime += D - (lasttime % D);
   }
   timespans.push([false, now - lasttime]);
+  // 決算の時刻がない旧セーブは、街の時計が進む前の期から数える。
+  const usagePeriodStart = g.nextPeriodTime() - D;
+  for (const shop of g.shops) shop.timesince ??= usagePeriodStart;
   w.lasttime = g.now;
   w.mobsaleSince ??= g.now;
 

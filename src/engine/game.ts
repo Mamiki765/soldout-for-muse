@@ -256,12 +256,15 @@ export class Game {
   addTimeUsed(dt: Shop, tm: number, at = this.now): void {
     // 合計の期の次の決算の時刻を過ぎて使った (戻した) 分は、まだ決算の計算が済んでいない次の期のもの。
     // 決算ちょうどの自動再掲などで、決算の計算より先に使うときに起きる。決算で今期の合計へ移す (settleShop)
-    if (dt.timesince !== undefined && at >= this.periodAfter(dt.timesince)) {
+    const periodLength = this.config.oneDayTime;
+    const start = dt.timesince ?? (this.nextPeriodTime() - periodLength);
+    const next = this.periodAfter(start);
+    if (dt.timesince !== undefined && at >= next) {
       dt.timepending = (dt.timepending ?? 0) + tm;
       return;
     }
-    if (dt.timesince === undefined || at >= dt.timesince) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) + tm);
-    else if (dt.timesinceprev === undefined || at >= dt.timesinceprev) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) + tm);
+    if (at >= start) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) + tm);
+    else if (at >= (dt.timesinceprev ?? (next - 2 * periodLength))) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) + tm);
   }
 
   /**

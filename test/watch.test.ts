@@ -397,3 +397,22 @@ test('今期使った時間: 決算ちょうどに決算の計算より先に使
   assert.equal(dt.timetoday, 0);
   assert.equal(dt.timeyesterday, 1800, '前期の合計は変わらない');
 });
+
+test('決算時刻をまだ保存していない店も、募集で使った期の合計に時間を戻す', () => {
+  const now = 1_800_000_000;
+  const world = newWorld(now, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), now);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  delete dt.timesince;
+  delete dt.timesinceprev;
+  const start = g.nextPeriodTime() - g.config.oneDayTime;
+  dt.timetoday = 300;
+  dt.timeyesterday = 500;
+  g.refundTime(dt, 100, 0, 0, start - 1);
+  assert.equal(dt.timetoday, 300);
+  assert.equal(dt.timeyesterday, 400);
+  g.refundTime(dt, 100, 0, 0, start - g.config.oneDayTime - 1);
+  assert.equal(dt.timeyesterday, 400, '前々期の分は集計の対象外');
+  g.refundTime(dt, 100, 0, 0, start);
+  assert.equal(dt.timetoday, 200);
+});
