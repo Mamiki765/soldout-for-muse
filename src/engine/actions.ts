@@ -251,12 +251,13 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
   if (num + dt.item[itemno - 1] > g.items[itemno].limit) {
     num = g.items[itemno].limit - dt.item[itemno - 1];
     if (num < 0) num = 0;
-    if (!num && !why) why = `所持上限 (${g.items[itemno].limit}) に達しています`;
+    if (!num && !why) why = `すでに${dt.item[itemno - 1]}${g.items[itemno].scale}持っていて、所持上限 (${g.items[itemno].limit}) に達しています`;
   }
   if (dt.money < num * price) num = Math.trunc(dt.money / price);
   if (num < 0) num = 0;
   if (!num && !why) why = '資金が足りません';
-  if (!num) throw new GameError(`冷やかしですか？ (${why})`);
+  // 理由を先に書く (冗談めかした原作の文だけだと、買えなかった理由が一目で分からなかった。2.3.1、アンケート2回目)
+  if (!num) throw new GameError(`買えません: ${why} (冷やかしですか？)`);
 
   // 時間は1回の取引ごと (個数に関係しない)。式は g.buyTime (市場は半分)
   const usetime = chargeTime ? g.buyTime(itemno, baseprice, isWhole) : 0;
@@ -348,7 +349,7 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
   // 成功した行動なので、ほかの行動と同じく不在閉店までの日数は延びる
   if (dt.showcase[no] === setItem && dt.price[no] === price) {
     return setItem
-      ? `棚${no + 1}には今も${g.items[setItem].name}が${price}円で並んでいます。変更なし (時間は使っていません)`
+      ? `棚${no + 1}には今も${g.items[setItem].name}が${price}円で並んでいます。変更なし (時間は使っていません。棚に並ぶ数は決めるものではなく、倉庫の在庫がそのまま並びます。増やすときは仕入れるか作ってください)`
       : `棚${no + 1}は今も空です。変更なし (時間は使っていません)`;
   }
   g.useTime(shelfTime(dt, CATALOG.timeEditShowcase));
