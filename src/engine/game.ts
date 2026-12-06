@@ -242,8 +242,18 @@ export class Game {
       dt.user[COUPON_LEFT] = String(coupon - fromCoupon);
     }
     dt.time += tm - fromCoupon;
-    dt.timetoday = (dt.timetoday ?? 0) + tm;
+    this.addTimeUsed(dt, tm);
     return fromCoupon;
+  }
+
+  /**
+   * 使った時間の合計 (digest の time_used、2.3.0) に tm 秒を足す (戻すときは負)。at は時間を使った時刻。
+   * 合計がどの期を数えているかは店の決算の時刻 (timesince) で決める。街の時刻 (lasttime) で決めると、
+   * 決算ちょうどに期限切れの募集を戻すとき (決算の計算より先に戻す) に、まだ前の期を数えている合計を取り違える (2.3.1)
+   */
+  addTimeUsed(dt: Shop, tm: number, at = this.now): void {
+    if (dt.timesince === undefined || at >= dt.timesince) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) + tm);
+    else if (dt.timesinceprev === undefined || at >= dt.timesinceprev) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) + tm);
   }
 
   /**
@@ -254,9 +264,7 @@ export class Game {
     const c = Math.max(0, Math.min(coupon, tm));
     dt.time -= tm - c;
     // 使った時間の合計 (2.3.0) は、払った期のほうから引く (決算をまたいで戻すときに今期の別の行動の分を消さないように)
-    const start = this.nextPeriodTime() - this.config.oneDayTime;
-    if (paidAt >= start) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) - tm);
-    else if (paidAt >= start - this.config.oneDayTime) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) - tm);
+    this.addTimeUsed(dt, -tm, paidAt);
     if (c > 0 && this.config.couponTime > 0 && week === this.couponWeekStart()) {
       dt.user[COUPON_WEEK] = String(week);
       dt.user[COUPON_LEFT] = String(Math.min(this.couponMax(dt), this.couponTime(dt) + c));

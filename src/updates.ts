@@ -169,6 +169,18 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V231: PatchUpdate = {
+  version: '2.3.1',
+  date: '2026-12-06',
+  title: '今期使った時間の数え方の直し',
+  summary: 'digest の「今期使用」(time_used) に、買い取り募集の自動再掲で使った時間が入っていなかったのと、決算ちょうどに期限切れで戻った時間が前期の分に残っていたのを直しました。',
+  notice: 'digest の「今期使用」(time_used) の数え方を2つ直しました。買い取り募集の自動再掲で使った時間も入るようにし、決算ちょうどに期限切れで戻った時間が前期に残らないようにしました。持ち時間そのものの増え方・減り方は変わりません。詳細は GET /api/v1/updates',
+  notes: [
+    '買い取り募集の自動再掲 (renew) で使った取引時間が、digest の「今期使用」(time_used.today) に入っていませんでした。持ち時間からは前から正しく引いていて、数字の表示だけが少なく出ていました。',
+    '1個も届かずに期限切れになった募集の時間は戻りますが、決算と同じ計算の中で戻ったときに、前期の「今期使用」(time_used.yesterday) から引かれずに残ることがありました。時間を使った期の合計から引くようにしました。',
+  ],
+};
+
 export const V230: PatchUpdate = {
   version: '2.3.0',
   date: '2026-12-06',
@@ -954,7 +966,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V231, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 

@@ -78,6 +78,8 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   dt.saletoday = 0;
   dt.timeyesterday = dt.timetoday ?? 0;
   dt.timetoday = 0;
+  dt.timesinceprev = dt.timesince;
+  dt.timesince = at;
   dt.payyesterday = dt.paytoday;
   dt.paytoday = 0;
   dt.itemyesterday = dt.itemtoday;

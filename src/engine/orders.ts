@@ -268,6 +268,8 @@ function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
     const base = t - buyer.time > max ? t - max : buyer.time;
     if (t - base < cost) return '持ち時間が足りないため再掲せず';
     buyer.time = base + cost;
+    // 使った時間の合計にも入れる (2.3.1。前は再掲で使った時間が digest の今期使用に入っていなかった)
+    g.addTimeUsed(buyer, cost, t);
   }
   bump(stats.posted, buyer.id);
   const { put } = handOver(g, o, buyer);

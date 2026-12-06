@@ -321,15 +321,26 @@ test('今期使った時間: 行動で増え、戻すと減り、決算で前期
   assert.equal(dt.timetoday, 900);
   g.refundTime(dt, 300);
   assert.equal(dt.timetoday, 600);
+  const S = T - 3600;
+  dt.timesince = S;
+  dt.timesinceprev = S - g.config.oneDayTime;
   dt.timeyesterday = 1000;
-  g.refundTime(dt, 200, 0, 0, g.nextPeriodTime() - g.config.oneDayTime - 60);
+  g.refundTime(dt, 200, 0, 0, S - 60);
   assert.equal(dt.timetoday, 600, '前の期に払った分を戻すときは今期の合計を減らさない');
   assert.equal(dt.timeyesterday, 800, '払った前期の合計から引く');
+  // 街の時計が次の決算を過ぎていても、店の決算の計算より先に戻すなら、まだ数えている期 (今期) から引く
+  const late = new Game(world, DEFAULT_CONFIG, seededRng(1), S + 2 * g.config.oneDayTime);
+  late.refundTime(dt, 100, 0, 0, S + 60);
+  assert.equal(dt.timetoday, 500, '決算ちょうどで戻すときも、払った期の合計から引く');
+  dt.timesince = undefined;
+  dt.timesinceprev = undefined;
+  const kept = dt.timetoday;
   g.useTime(-100);
-  assert.equal(dt.timetoday, 600, '時間が増える使い方 (シガレット) は数えない');
+  assert.equal(dt.timetoday, kept, '時間が増える使い方 (シガレット) は数えない');
   settleShop(g, dt, T, 0);
-  assert.equal(dt.timeyesterday, 600);
+  assert.equal(dt.timeyesterday, kept);
   assert.equal(dt.timetoday, 0);
+  assert.equal(dt.timesince, T, '決算の時刻から数え直す');
 });
 
 test('材料の残りわずか: 使っても減らない道具 (proba 0) は数えない', () => {
