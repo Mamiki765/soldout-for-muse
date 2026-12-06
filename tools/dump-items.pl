@@ -100,6 +100,8 @@ apply_diff('v230-furniture.json');
 apply_diff('v230-xmas.json');
 # 2.4.0: 一覧の並び順 (sort)。店そのものに使う品を 10001〜 に
 apply_diff('v240-sort.json');
+# 2.5.0: 研磨宝石の出来高・所持上限を倍、維持費を半分、装飾細工で使う数を倍
+apply_diff('v250-gem.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

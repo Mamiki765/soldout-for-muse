@@ -14400,7 +14400,7 @@
                      "proba" : 1000
                   },
                   {
-                     "count" : 4,
+                     "count" : 8,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -14423,7 +14423,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 10,
+                     "count" : 20,
                      "item_no" : 102,
                      "proba" : 900
                   }
@@ -14608,7 +14608,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 10,
+                     "count" : 20,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -14969,7 +14969,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 6,
+                     "count" : 12,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -15050,7 +15050,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 10,
+                     "count" : 20,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -17029,14 +17029,14 @@
       },
       {
          "code" : "polished-gem",
-         "cost" : 100,
+         "cost" : 50,
          "flag" : "",
          "func" : null,
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
          "info" : "磨いてカットした宝石",
-         "limit" : 500,
+         "limit" : 1000,
          "local_func" : null,
          "local_funcbuy" : null,
          "local_funcsale" : null,
