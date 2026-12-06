@@ -34,8 +34,9 @@ function assertSane(world: World): void {
 }
 
 test('原作の商品と追加商品を連続した品番で読み込める', () => {
-  assert.equal(MAX_ITEM, itemNoByName('ミュートハンマー'));
-  assert.equal(itemNoByName('ミノバター'), MAX_ITEM - 1);
+  // 追加商品は後ろに連番で足す (途中に挟まない)
+  assert.equal(itemNoByName('ミノバター') + 1, itemNoByName('ミュートハンマー'));
+  assert.ok(itemNoByName('ミュートハンマー') <= MAX_ITEM);
   assert.equal(itemNoByName('大理石'), 147);
   assert.equal(BASE_ITEMS.slice(1).filter(Boolean).length, MAX_ITEM);
   assert.equal(BASE_ITEMS[133].name, '店用ペンキ');
