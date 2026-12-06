@@ -44,7 +44,7 @@
     {"id":"small-shrine","name":"小さな神棚","mount":"wall","size":[30,28],"feet":[15,21],"materials":[[151,1],[94,2],[105,1]],"file":"art/small-shrine.png","seconds":3600,"catalog":159},
     {"id":"cbt-trophy","name":"黎明の業物(ver0参加記念)","mount":"surface","size":[29,29],"feet":[16,28],"materials":[],"file":"art/cbt-trophy.png","seconds":0,"catalog":null,"gift":"1.0.0"},
     {"id":"mip-trophy","name":"栄冠の業物(ver1参加記念)","mount":"surface","size":[29,29],"feet":[16,28],"materials":[],"file":"art/mip-trophy.png","seconds":0,"catalog":null,"gift":"2.0.0"},
-    {"id":"xmas-tree-ornament","name":"聖夜のツリー飾り","mount":"surface","size":[29,29],"feet":[14,28],"materials":[],"file":"art/xmas-tree-ornament.png","seconds":0,"catalog":null,"gift":"2.3.0"}
+    {"id":"xmas-tree-ornament","name":"聖夜のツリー飾り","mount":"surface","size":[29,29],"feet":[14,28],"materials":[],"file":"art/xmas-tree-ornament.png","seconds":0,"catalog":null,"gift":"2.4.0"}
   ],
   "slots": [
     {"no":1,"name":"暖炉前","x":400,"y":248,"mount":"floor","width":75},
