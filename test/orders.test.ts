@@ -385,6 +385,7 @@ test('B 再掲: 残りを同じ単価・長さで出し直し、そのたびに�
   // 残り20。期限 T0+10h で再掲
   const stock0 = shopOf(world, buyer.id).item[LEATHER - 1];
   const before = shopOf(world, buyer.id).time;
+  const used0 = shopOf(world, buyer.id).timetoday ?? 0;
   const g = at(world, T0 + 10 * H);
   const cost = g.timeDeal(20 * 100, LEATHER, 20);
   const p0 = world.orderStats!.period === periodNo(at(world, T0 + 10 * H)) ? world.orderStats!.posted[buyer.id] ?? 0 : 0;
@@ -398,6 +399,7 @@ test('B 再掲: 残りを同じ単価・長さで出し直し、そのたびに�
   assert.equal(o1.repeat, 1);
   assert.equal(shopOf(world, buyer.id).item[LEATHER - 1], stock0 + 280, '届いた分は倉庫へ');
   assert.equal(shopOf(world, buyer.id).time, Math.max(before, T0 + 10 * H - 48 * H) + cost, '期限の時点の持ち時間 (48時間まで) から、新しい募集と同じ取引時間');
+  assert.equal(shopOf(world, buyer.id).timetoday ?? 0, used0 + cost, '再掲で使った時間も今期使った時間に入る');
   assert.equal(world.orderStats!.posted[buyer.id], p0 + 1, '募集の回数を1回使う');
   assert.equal(shopOf(world, buyer.id).money, money0, '代金は動かない');
 

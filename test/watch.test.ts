@@ -321,15 +321,26 @@ test('今期使った時間: 行動で増え、戻すと減り、決算で前期
   assert.equal(dt.timetoday, 900);
   g.refundTime(dt, 300);
   assert.equal(dt.timetoday, 600);
+  const S = T - 3600;
+  dt.timesince = S;
+  dt.timesinceprev = S - g.config.oneDayTime;
   dt.timeyesterday = 1000;
-  g.refundTime(dt, 200, 0, 0, g.nextPeriodTime() - g.config.oneDayTime - 60);
+  g.refundTime(dt, 200, 0, 0, S - 60);
   assert.equal(dt.timetoday, 600, '前の期に払った分を戻すときは今期の合計を減らさない');
   assert.equal(dt.timeyesterday, 800, '払った前期の合計から引く');
+  // 街の時計が次の決算を過ぎていても、店の決算の計算より先に戻すなら、まだ数えている期 (今期) から引く
+  const late = new Game(world, DEFAULT_CONFIG, seededRng(1), S + 2 * g.config.oneDayTime);
+  late.refundTime(dt, 100, 0, 0, S + 60);
+  assert.equal(dt.timetoday, 500, '決算ちょうどで戻すときも、払った期の合計から引く');
+  dt.timesince = undefined;
+  dt.timesinceprev = undefined;
+  const kept = dt.timetoday;
   g.useTime(-100);
-  assert.equal(dt.timetoday, 600, '時間が増える使い方 (シガレット) は数えない');
+  assert.equal(dt.timetoday, kept, '時間が増える使い方 (シガレット) は数えない');
   settleShop(g, dt, T, 0);
-  assert.equal(dt.timeyesterday, 600);
+  assert.equal(dt.timeyesterday, kept);
   assert.equal(dt.timetoday, 0);
+  assert.equal(dt.timesince, T, '決算の時刻から数え直す');
 });
 
 test('材料の残りわずか: 使っても減らない道具 (proba 0) は数えない', () => {
@@ -364,4 +375,25 @@ test('道具の耐久わずか: 作り方を持たない道具 (耐久の記録�
   dt.item[no - 1] = 1;
   dt.bookwear = { [no]: [BOOK_LIFE_MIN, 1] };
   assert.ok(wornTools(g, dt).some((w) => w.item === no));
+});
+
+test('今期使った時間: 決算ちょうどに決算の計算より先に使った分は、次の期 (決算のあと) の合計に入る', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  const S = g.periodAfter(T) - g.config.oneDayTime;
+  const end = g.periodAfter(S);
+  dt.timesince = S;
+  dt.timetoday = 1800;
+  // 決算の時刻に、決算の計算より先に再掲で使った (まだ合計は前の期を数えている)
+  g.addTimeUsed(dt, 900, end);
+  assert.equal(dt.timetoday, 1800, '決算を待っている期の合計には入れない');
+  settleShop(g, dt, end, 0);
+  assert.equal(dt.timeyesterday, 1800, '前期は前期に使った分だけ');
+  assert.equal(dt.timetoday, 900, '決算のあと、次の期の合計に入る');
+  // その募集を取り下げて戻すと、使った期 (今期) から引く
+  g.refundTime(dt, 900, 0, 0, end);
+  assert.equal(dt.timetoday, 0);
+  assert.equal(dt.timeyesterday, 1800, '前期の合計は変わらない');
 });
