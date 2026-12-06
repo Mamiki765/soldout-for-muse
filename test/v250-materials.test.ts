@@ -18,40 +18,43 @@ const added: Record<string, Use[]> = load('tools/v203-deco.json').add_uses;
 
 const noOf = (name: string) => now.find((x) => x.name === name)!.no;
 const byNo = (list: Item[], no: number) => list.find((x) => x.no === no)!;
+// maker: 2.4.0 までただ1つ作れた本。makers: 2.5.0 から作れる本 (精鋼板は盾の作り方・鎧の作り方にも足した。リカさん 12/07)
 const MATERIALS = [
-  { name: '研磨宝石', maker: '装飾細工入門' },
-  { name: '精鋼板', maker: '剣の鍛え方' },
+  { name: '研磨宝石', maker: '装飾細工入門', makers: ['装飾細工入門'] },
+  { name: '精鋼板', maker: '剣の鍛え方', makers: ['剣の鍛え方', '盾の作り方', '鎧の作り方'] },
 ];
 
 for (const m of MATERIALS) {
   const MAT = noOf(m.name);
   const MAKER = noOf(m.maker);
   const count = (lines: Line[] | null | undefined) => lines?.find((l) => l.item_no === MAT)?.count ?? 0;
-  const yieldOf = (list: Item[]) => count(byNo(list, MAKER).uses!.find((u) => count(u.get) > 0)!.get);
+  const MAKERS = m.makers.map(noOf);
+  const yieldIn = (list: Item[], book: number) => count(byNo(list, book).uses!.find((u) => count(u.get) > 0)!.get);
+  const yieldOf = (list: Item[]) => yieldIn(list, MAKER);
   const before = (owner: number, name: string) => {
     const u = byNo(base, owner)?.uses?.find((x) => x.name === name) ?? added[String(owner)]?.find((x) => x.name === name);
     return u ? count(u.use) : undefined;
   };
 
-  test(`${m.name}を作れるのは${m.maker}だけで、1回の出来高は前より少なくない`, () => {
+  test(`${m.name}を作れるのは決まった本だけで、1回の出来高は前より少なくない`, () => {
     const makers = now.flatMap((it) => (it.uses ?? []).filter((u) => count(u.get) > 0).map(() => it.no));
-    assert.deepEqual([...new Set(makers)], [MAKER]);
-    assert.ok(yieldOf(now) >= yieldOf(base));
+    assert.deepEqual([...new Set(makers)].sort((a, b) => a - b), [...MAKERS].sort((a, b) => a - b));
+    for (const book of MAKERS) assert.ok(yieldIn(now, book) >= yieldOf(base), m.makers[MAKERS.indexOf(book)]);
   });
 
-  test(`${m.maker}で${m.name}を使う品は、1つ作るのに要る${m.name}を作る回数が前と同じ`, () => {
-    const uses = byNo(now, MAKER).uses!.filter((u) => count(u.use) > 0);
-    assert.ok(uses.length > 0);
-    for (const u of uses) {
-      const old = before(MAKER, u.name);
-      if (old === undefined) continue; // 2.5.0 より後に足した品は対象外
-      assert.equal(count(u.use) / yieldOf(now), old / yieldOf(base), u.name);
+  test(`${m.name}を作れる本で${m.name}を使う品は、1つ作るのに要る${m.name}を作る回数が前と同じ`, () => {
+    for (const book of MAKERS) {
+      for (const u of byNo(now, book).uses!.filter((x) => count(x.use) > 0)) {
+        const old = before(book, u.name);
+        if (old === undefined) continue; // 2.5.0 より後に足した品は対象外
+        assert.equal(count(u.use) / yieldIn(now, book), old / yieldOf(base), `${m.makers[MAKERS.indexOf(book)]} ${u.name}`);
+      }
     }
   });
 
   test(`ほかの本・道具の作り方は、${m.name}を前より多く求めない`, () => {
     for (const it of now) {
-      if (it.no === MAKER) continue;
+      if (MAKERS.includes(it.no)) continue;
       for (const u of it.uses ?? []) {
         const old = before(it.no, u.name);
         if (old === undefined || !count(u.use)) continue;
