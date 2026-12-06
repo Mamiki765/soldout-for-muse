@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerShop, startServer } from './helpers.js';
 import { HOME_WRITES_PER_HOUR, SPOTS } from '../src/home/home.js';
+import { CATALOG_ITEMS } from '../src/home/furniture.js';
 import { importHomeSeeds } from '../src/home/seed.js';
 import { BASE_ITEMS, CATALOG, MAX_ITEM } from '../src/data/catalog.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
@@ -278,9 +279,9 @@ test('家具カタログ1で相棒に製作を頼み、完成した家具を置�
     const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
     const decor = home.decor;
     assert.equal(BASE_ITEMS[decor.catalog_item].name,'家具カタログ1');
-    assert.deepEqual(decor.catalog.filter((f: {catalog_item:number}) => f.catalog_item === decor.catalog_item).map((f: {id:string}) => f.id),[
-      'coffee-table','side-table','plant','table-lamp','wall-hanging','stone-bench',
-    ]);
+    // 初期の6種はカタログ1に載ったまま (家具が増えても外れない)
+    const first = decor.catalog.filter((f: {catalog_item:number}) => f.catalog_item === decor.catalog_item).map((f: {id:string}) => f.id);
+    for (const id of ['coffee-table','side-table','plant','table-lamp','wall-hanging','stone-bench']) assert.ok(first.includes(id), id);
     const table = decor.catalog.find((f: {id:string}) => f.id === 'coffee-table');
     const lamp = decor.catalog.find((f: {id:string}) => f.id === 'table-lamp');
     const make = {action:'craft',id:table.id};
@@ -416,7 +417,7 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
       const fresh = await read();
       const after = fresh.fixed.find((f: {id:string}) => f.id === 'books');
       const catalogs = after.accepts.filter((m: {need:string}) => m.need === 'catalog').map((m: {item:number}) => m.item);
-      assert.deepEqual(catalogs,[145,148,149],'カタログ1〜3のどれでも1冊');
+      assert.deepEqual(catalogs,[...CATALOG_ITEMS],'どのカタログでも1冊');
       // カタログは共通で数える: 2と3を1冊ずつ納めると、カタログの行が2冊進む
       dt.item[148-1] = 1; dt.item[149-1] = 1;
       let r = (await edit({action:'contribute',id:'books',item:148,count:1},fresh.rev)).json.room;

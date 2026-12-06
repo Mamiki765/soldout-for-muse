@@ -6,8 +6,8 @@ import type { Store } from '../store.js';
 import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityRank, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
-/** 家具カタログ (1: 初期6種、2「書斎」、3「くつろぎ」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
-export const CATALOG_ITEMS = [145, 148, 149] as const;
+/** 家具カタログ (1: 初期と工房、2「書斎」、3「くつろぎ」、4「縁側」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
+export const CATALOG_ITEMS = [145, 148, 149, 159] as const;
 const catalogItem = CATALOG_ITEMS[0];
 const catalogWear = 30;
 type Owned = ReturnType<Store['homeItems']>;
@@ -65,7 +65,7 @@ export function decorData(store: Store, som: string, url: string, now: number) {
 
 /** 家財の品番が、納品リストの1行 (品番か 'catalog') に当たるか */
 const matches = (want: number | 'catalog', item: number) => want === 'catalog' ? (CATALOG_ITEMS as readonly number[]).includes(item) : want === item;
-const wantName = (want: number | 'catalog') => want === 'catalog' ? '家具カタログ (1〜3のどれでも)' : BASE_ITEMS[want].name;
+const wantName = (want: number | 'catalog') => want === 'catalog' ? '家具カタログ (1〜4のどれでも)' : BASE_ITEMS[want].name;
 const wantPrice = (want: number | 'catalog') => BASE_ITEMS[want === 'catalog' ? catalogItem : want].price;
 
 export function fixedData(store: Store, som: string) {
@@ -94,7 +94,7 @@ export function fixedData(store: Store, som: string) {
       return label;
     };
     const open = level < HOUSING_OPEN.rank && list.length > 0;
-    // accepts は今納められる品 (品番ごと。limit = 残りの数)。カタログの行は1〜3のそれぞれを並べ、残りは共通
+    // accepts は今納められる品 (品番ごと。limit = 残りの数)。カタログの行は1〜4のそれぞれを並べ、残りは共通
     const accepts = open ? needs.filter(n => n.left > 0).flatMap(n => (n.item === 'catalog' ? [...CATALOG_ITEMS] : [n.item]).map(item => ({
       item, name: BASE_ITEMS[item].name, value: BASE_ITEMS[item].price, limit: n.left, need: String(n.item),
     }))) : [];
@@ -192,7 +192,7 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
 /** ハウジングガイド (public/home/HOUSING-BETA.md) の「固定家具を育てる」の2つの表。RANK_ITEMS から作る。
  * ガイドの表はこれと同じでなければならない (test/home-furniture.test.ts)。直すときは tools/housing/rank-table.mjs で書き直す */
 export function rankTableMarkdown() {
-  const cell = (list: readonly (readonly [number | 'catalog', number])[]) => list.map(([want,count]) => wantName(want).replace(' (1〜3のどれでも)','(1〜3のどれでも)') + count).join('・');
+  const cell = (list: readonly (readonly [number | 'catalog', number])[]) => list.map(([want,count]) => wantName(want).replace(' (','(') + count).join('・');
   const table = (from: number, to: number) => {
     const head = '| 家具 | ' + Array.from({length: to-from}, (_,i) => 'ランク' + (from+i+1)).join(' | ') + ' |';
     const sep = '|---|' + '---|'.repeat(to-from);
