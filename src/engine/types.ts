@@ -38,6 +38,9 @@ export interface Shop {
   payyesterday: number;
   profitstock: number;
   costtoday: number;
+  /** 今期・前期に行動で使った持ち時間の合計 (秒、クーポンから使った分も含む。2.3.0)。古い店は無い */
+  timetoday?: number;
+  timeyesterday?: number;
   taxyesterday: number;
   /** 入金庫 (売上はここに入る。資金へは入金処理で移す) */
   moneystock: number;

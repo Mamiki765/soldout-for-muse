@@ -12,7 +12,10 @@ import { openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
-import { discardPlan, peekData, periodAfter, periodEstimate } from '../src/engine/watch.js';
+import { discardPlan, materialLow, peekData, periodAfter, periodEstimate, WATCH_RULES, wornTools } from '../src/engine/watch.js';
+import { BOOK_LIFE_MIN } from '../src/engine/scripts.js';
+import { loadUses } from '../src/engine/use.js';
+import { settleShop } from '../src/engine/period.js';
 import { sha256, Store } from '../src/store.js';
 import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
@@ -238,4 +241,89 @@ test('破棄の予告: 同じ品の募集が2件あれば、預かり分を足�
   assert.equal(plan.get(2), 10);
   dt.user._alerts = JSON.stringify({ mode: 'normal' });
   assert.ok(peekData(g, dt).alerts.some((a) => a.type === 'order_discard' && a.key === 'discard:2'));
+});
+
+test('空棚の知らせは、空のまま決算をまたぐと鍵が変わってもう一度届く', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g0 = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g0, { name: 'a', shopname: 'あ商店' });
+  const key = (now: number) => peekData(new Game(world, DEFAULT_CONFIG, seededRng(1), now), dt).alerts.find((a) => a.type === 'shelf1_low')?.key;
+  const first = key(T);
+  assert.ok(first);
+  assert.equal(key(T + 60), first, '同じ期のうちは同じ鍵');
+  const next = periodAfter(g0, T);
+  assert.notEqual(key(next + 60), first, '次の期にはもう一度新着になる');
+  assert.ok(peekData(new Game(world, DEFAULT_CONFIG, seededRng(1), T), dt).next_timed! <= next, '番犬が寝ていても次の決算で起きられる');
+});
+
+/** 材料つきの作り方がある道具を1つ探す (品のデータに数字を直書きしない) */
+function toolWithMaterial(g: Game) {
+  for (let tool = 1; tool <= g.maxItem; tool++) {
+    if (!g.items[tool]?.uses?.length) continue;
+    for (const u of loadUses(g, tool)) {
+      const line = u.use.find((l) => l.count > 0 && l.no !== tool);
+      if (line && u.itemcode !== 'mino') return { tool, u, line };
+    }
+  }
+  throw new Error('材料つきの作り方がない');
+}
+
+test('材料の残りわずか (material_low): 使ったことのある作り方の材料が切れる前に出て、買い足すと消える。選んだ店だけ', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  dt.user._alerts = JSON.stringify({ mode: 'normal', on: ['material_low'] });
+  const { tool, u, line } = toolWithMaterial(g);
+  dt.item[tool - 1] = 2;
+  dt.item[line.no - 1] = 0;
+  const has = () => peekData(g, dt).alerts.some((a) => a.type === 'material_low');
+  dt.exp[u.expno] = 0;
+  assert.equal(materialLow(g, dt).some((m) => m.item === line.no), false, '使ったことのない作り方は数えない');
+  dt.exp[u.expno] = Math.max(1, u.needexp);
+  assert.equal(materialLow(g, dt).some((m) => m.item === line.no), false, 'もう切れた品は出さない (他店の棚の知らせが受け持つ)');
+  dt.item[line.no - 1] = line.count;
+  assert.ok(materialLow(g, dt).some((m) => m.item === line.no && m.runs === 1));
+  assert.ok(has());
+  dt.item[line.no - 1] = line.count * WATCH_RULES.materialRuns;
+  assert.equal(materialLow(g, dt).some((m) => m.item === line.no), false, '決めた回数ぶんあれば出ない');
+  dt.item[line.no - 1] = line.count;
+  dt.user._alerts = JSON.stringify({ mode: 'normal' });
+  assert.equal(has(), false, '選んでいなければ「ふつう」では出ない');
+});
+
+test('道具の耐久わずか (tool_worn): 最後の1つで耐久が決めた%以下なら出て、2つ以上なら出ない', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  const { tool } = toolWithMaterial(g);
+  dt.item[tool - 1] = 1;
+  dt.bookwear = { [tool]: [BOOK_LIFE_MIN * (1 - WATCH_RULES.wornPercent / 100), 1] };
+  assert.ok(wornTools(g, dt).some((w) => w.item === tool && w.durability <= WATCH_RULES.wornPercent));
+  dt.bookwear = { [tool]: [0, 1] };
+  assert.equal(wornTools(g, dt).length, 0, '新品なら出ない');
+  dt.bookwear = { [tool]: [BOOK_LIFE_MIN, 1] };
+  dt.item[tool - 1] = 2;
+  assert.equal(wornTools(g, dt).length, 0, '替えがあれば出ない');
+});
+
+test('今期使った時間: 行動で増え、戻すと減り、決算で前期に移って0から数え直す', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g, { name: 'a', shopname: 'あ商店' });
+  dt.time = T - g.config.maxStockTime;
+  g.dt = dt;
+  g.useTime(600);
+  g.useTime(300);
+  assert.equal(dt.timetoday, 900);
+  g.refundTime(dt, 300);
+  assert.equal(dt.timetoday, 600);
+  g.useTime(-100);
+  assert.equal(dt.timetoday, 600, '時間が増える使い方 (シガレット) は数えない');
+  settleShop(g, dt, T, 0);
+  assert.equal(dt.timeyesterday, 600);
+  assert.equal(dt.timetoday, 0);
 });

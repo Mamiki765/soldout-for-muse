@@ -242,6 +242,7 @@ export class Game {
       dt.user[COUPON_LEFT] = String(coupon - fromCoupon);
     }
     dt.time += tm - fromCoupon;
+    dt.timetoday = (dt.timetoday ?? 0) + tm;
     return fromCoupon;
   }
 
@@ -252,6 +253,7 @@ export class Game {
   refundTime(dt: Shop, tm: number, coupon = 0, week = 0): void {
     const c = Math.max(0, Math.min(coupon, tm));
     dt.time -= tm - c;
+    dt.timetoday = Math.max(0, (dt.timetoday ?? 0) - tm);
     if (c > 0 && this.config.couponTime > 0 && week === this.couponWeekStart()) {
       dt.user[COUPON_WEEK] = String(week);
       dt.user[COUPON_LEFT] = String(Math.min(this.couponMax(dt), this.couponTime(dt) + c));

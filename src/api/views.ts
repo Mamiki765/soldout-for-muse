@@ -209,6 +209,8 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     moneystock_time: g.depositTime(dt).all,
     time: stock,
     time_full_in: full > 0 ? full : 0,
+    /** 行動で使った持ち時間の合計 (秒、クーポン分も含む。today は今期、yesterday は前期。2.3.0) */
+    time_used: { today: dt.timetoday ?? 0, yesterday: dt.timeyesterday ?? 0 },
     coupon: g.couponTime(dt),
     coupon_first: g.couponFirst(dt),
     coupon_reset: g.nextCouponTime(),
@@ -261,7 +263,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     d.new.mail && `郵便${d.new.mail}(${d.mail_from.join(',')}) /api/v1/mail`,
   ].filter(Boolean);
   const lines = [
-    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
+    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.time_used.today ? `(今期使用${dur(d.time_used.today)})` : ''}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
     `棚 ${shelves}`,
   ];
   const tail: string[] = [];
