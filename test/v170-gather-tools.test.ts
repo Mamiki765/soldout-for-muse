@@ -10,6 +10,7 @@ import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { GATHER_TOOLS } from '../src/engine/gather-tools.js';
 import { newWorld } from '../src/engine/types.js';
+import { openXmasSeason } from '../src/engine/xmas.js';
 import { useItemAction, useResultMessages } from '../src/engine/use.js';
 
 const T0 = 1_800_000_000;
@@ -34,6 +35,8 @@ function fixture(job: string) {
   dt.time = T0 - 48 * 3600;
   dt.money = 500_000;
   enterShop(g, dt, true);
+  // 2.3.0: 聖夜の市の季節の使い方 (期間中だけ) も「どの使い方でも」に入るので、聖夜の市を開いた街で確かめる
+  openXmasSeason(g, Date.UTC(2026, 11, 15) / 1000);
   dt.item[MAP_MINE - 1] = 1;
   dt.item[MAP_WOOD - 1] = 1;
   return { g, dt };

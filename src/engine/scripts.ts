@@ -14,6 +14,7 @@ import { formatHms, itemUseTime, type RtUse } from './use.js';
 import { giveJobGift } from './campaign.js';
 import { HANDY } from './jobs.js';
 import { joblvName } from './joblv.js';
+import { xmasDisplayTurn, xmasOpen } from './xmas.js';
 
 const TROUGH = 131;
 
@@ -529,6 +530,10 @@ export function scaleUseMaterials(dt: Shop, u: RtUse): void {
 export type UseBeforeFunc = (g: Game, dt: Shop, u: RtUse) => number;
 
 export const USE_BEFORE_FUNCS: Record<string, UseBeforeFunc> = {
+  // 2.3.0 聖夜の市の季節の行き先・作り方: 期間中 (毎年12/1〜12/25) だけ
+  xmas_season(g) {
+    return xmasOpen(g) ? 0 : 1;
+  },
   // 干し草を与えて搾る: 干し草が1回に頭数ぶん要る (定義には1頭ぶんで書いてあり、使い方を調べるときに頭数ぶんへ直す)
   'mino:_local_b2'(_g, dt, u) {
     scaleUseMaterials(dt, u);
@@ -550,6 +555,10 @@ export type TurnFunc = (g: Game, item: RtItem, shops: Shop[], timespan: number) 
 
 /** キーは商品コード */
 export const TURN_FUNCS: Record<string, TurnFunc> = {
+  // 2.3.0 聖夜の市: 季節の品を棚に並べている店の人気を少し上げる。店ごとに1つ分なので、品ごとではなく街で1回 (クリスマスツリーに付けて呼ぶ)
+  'xmas-tree'(g, _item, _shops, timespan) {
+    xmasDisplayTurn(g, timespan);
+  },
   // ナユタの首飾り: 一押し棚に標準価格以下で並べていると人気が上がる
   // 1.9.0: 効いている間は本と同じ耐久の仕組みで首飾りがすり減る。item.param = 1決算あたりの傷み (1000 = 平均1個)。
   // 原作は所持上限1・材料が売値より高く、売れたら効果が止まる「お金で人気を買う」品だったので、効果にだけ値段をつけ直す

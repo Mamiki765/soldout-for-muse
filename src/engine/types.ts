@@ -2,6 +2,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 import type { TreeState } from './tree.js';
+import type { XmasState } from './xmas.js';
 
 /**
  * 店舗 1 件。原作の $DT (@DTindexnamelist の各項目＋棚・倉庫など)。
@@ -41,6 +42,11 @@ export interface Shop {
   /** 今期・前期に行動で使った持ち時間の合計 (秒、クーポンから使った分も含む。2.3.0)。古い店は無い */
   timetoday?: number;
   timeyesterday?: number;
+  /** timetoday・timeyesterday が数え始めた時刻 (その店の決算の時刻。2.3.1)。戻した時間などをどちらの期に付けるかに使う */
+  timesince?: number;
+  timesinceprev?: number;
+  /** 決算の計算より先に、次の期の分として使った (戻した) 時間。決算で timetoday へ移す (2.3.1) */
+  timepending?: number;
   taxyesterday: number;
   /** 入金庫 (売上はここに入る。資金へは入金処理で移す) */
   moneystock: number;
@@ -157,6 +163,8 @@ export interface World {
   taxTrackingStartedAt?: number;
   /** 2.2.0 ミューズの樹 (engine/tree.ts)。導入前の保存データには無い */
   tree?: TreeState;
+  /** 2.3.0 聖夜の市の共同納品 (engine/xmas.ts)。行事が始まった年から入る */
+  xmas?: XmasState;
   /** 街の人口 ($DTpeople) */
   people: number;
   /** 次の店舗 id ($DTnextid) */

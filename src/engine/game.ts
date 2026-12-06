@@ -79,6 +79,8 @@ export class Game {
   pendingPrices: { at: number; sold: Map<number, number> } | undefined;
   /** 街の保存と同じトランザクションで書くもの (街の地図の引っ越し・色など。1.2.0) */
   readonly pendingWrites: (() => void)[] = [];
+  /** 店主の家に届ける飾り家具 (2.4.0 聖夜の市)。保存側が、街の保存と同じトランザクションで、持っていない店主にだけ置く */
+  readonly homeGifts: { design: string; shops: number[] }[] = [];
   /** この計算で閉じた店の、閉じる直前の写し (2.0.2)。保存と同じトランザクションで closed_shops 表に残す */
   readonly closedShops: Shop[] = [];
 
@@ -242,8 +244,27 @@ export class Game {
       dt.user[COUPON_LEFT] = String(coupon - fromCoupon);
     }
     dt.time += tm - fromCoupon;
-    dt.timetoday = (dt.timetoday ?? 0) + tm;
+    this.addTimeUsed(dt, tm);
     return fromCoupon;
+  }
+
+  /**
+   * 使った時間の合計 (digest の time_used、2.3.0) に tm 秒を足す (戻すときは負)。at は時間を使った時刻。
+   * 合計がどの期を数えているかは店の決算の時刻 (timesince) で決める。街の時刻 (lasttime) で決めると、
+   * 決算ちょうどに期限切れの募集を戻すとき (決算の計算より先に戻す) に、まだ前の期を数えている合計を取り違える (2.3.1)
+   */
+  addTimeUsed(dt: Shop, tm: number, at = this.now): void {
+    // 合計の期の次の決算の時刻を過ぎて使った (戻した) 分は、まだ決算の計算が済んでいない次の期のもの。
+    // 決算ちょうどの自動再掲などで、決算の計算より先に使うときに起きる。決算で今期の合計へ移す (settleShop)
+    const periodLength = this.config.oneDayTime;
+    const start = dt.timesince ?? (this.nextPeriodTime() - periodLength);
+    const next = this.periodAfter(start);
+    if (dt.timesince !== undefined && at >= next) {
+      dt.timepending = (dt.timepending ?? 0) + tm;
+      return;
+    }
+    if (at >= start) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) + tm);
+    else if (at >= (dt.timesinceprev ?? (next - 2 * periodLength))) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) + tm);
   }
 
   /**
@@ -254,9 +275,7 @@ export class Game {
     const c = Math.max(0, Math.min(coupon, tm));
     dt.time -= tm - c;
     // 使った時間の合計 (2.3.0) は、払った期のほうから引く (決算をまたいで戻すときに今期の別の行動の分を消さないように)
-    const start = this.nextPeriodTime() - this.config.oneDayTime;
-    if (paidAt >= start) dt.timetoday = Math.max(0, (dt.timetoday ?? 0) - tm);
-    else if (paidAt >= start - this.config.oneDayTime) dt.timeyesterday = Math.max(0, (dt.timeyesterday ?? 0) - tm);
+    this.addTimeUsed(dt, -tm, paidAt);
     if (c > 0 && this.config.couponTime > 0 && week === this.couponWeekStart()) {
       dt.user[COUPON_WEEK] = String(week);
       dt.user[COUPON_LEFT] = String(Math.min(this.couponMax(dt), this.couponTime(dt) + c));
@@ -458,6 +477,13 @@ export class Game {
   }
 
   /** 次回決算の時刻 */
+  /** 時刻 t のあとに来る決算の時刻 */
+  periodAfter(t: number): number {
+    const offset = this.config.tzOffset - this.config.dateReviseTime;
+    const x = t + offset;
+    return x + this.config.oneDayTime - (x % this.config.oneDayTime) - offset;
+  }
+
   nextPeriodTime(): number {
     const offset = this.config.tzOffset - this.config.dateReviseTime;
     const now = this.world.lasttime + offset;

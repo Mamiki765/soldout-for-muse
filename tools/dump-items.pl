@@ -38,6 +38,7 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 #               作り方・行き先の成果 (get) と材料 (use) の行を、品番で選んで書き換える (行は足さない・消さない)
 #   add_items : [ 品 ]                            品を足す。品番は連番 (今の最後の品番 + 1)
 #   add_uses  : { 品番: [ 使い方 ] }              本・道具の uses の後ろに使い方を足す。no は連番
+#   add_events: [ イベント ]                       イベントを足す。code は今あるものと重ねない (2.3.0)
 sub apply_diff {
 	my ($file) = @_;
 	open(my $vf, '<:raw', "$FindBin::Bin/$file") or die "$file: $!";
@@ -76,6 +77,10 @@ sub apply_diff {
 			push @{ $it->{uses} }, $u;
 		}
 	}
+	for my $e (@{ $v->{add_events} // [] }) {
+		die "$file: イベント $e->{code} はもうあります" if grep { $_->{code} eq $e->{code} } @{ $data->{events} };
+		push @{ $data->{events} }, $e;
+	}
 }
 
 # 2.0.2: 掘り出し物の還流率 50%、銘木・舶来の織物の売れにくさ
@@ -91,6 +96,10 @@ apply_diff('v203-ore.json');
 apply_diff('v220-tree.json');
 # 2.3.0: アンケートの飾り家具16点と家具カタログ4「縁側」 (名前は仮)
 apply_diff('v230-furniture.json');
+# 2.3.0: 聖夜の市 (毎年12/10〜12/31 の季節行事。季節の品160〜168、季節の行き先・作り方、イベント xmas)
+apply_diff('v230-xmas.json');
+# 2.4.0: 一覧の並び順 (sort)。店そのものに使う品を 10001〜 に
+apply_diff('v240-sort.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

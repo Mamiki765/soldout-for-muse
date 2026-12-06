@@ -15,6 +15,7 @@ import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
 import { specialtyOf } from './specialty.js';
+import { giveXmasEve, openXmasSeason, XMAS_EVENT } from './xmas.js';
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -47,6 +48,9 @@ export function turnProc(g: Game): void {
     lasttime += D - (lasttime % D);
   }
   timespans.push([false, now - lasttime]);
+  // 決算の時刻がない旧セーブは、街の時計が進む前の期から数える。
+  const usagePeriodStart = g.nextPeriodTime() - D;
+  for (const shop of g.shops) shop.timesince ??= usagePeriodStart;
   w.lasttime = g.now;
   w.mobsaleSince ??= g.now;
 
@@ -257,8 +261,8 @@ export function turnProc(g: Game): void {
     const activeGroups = new Set<string>();
     for (const key of Object.keys(w.events)) {
       const ev = EVENTS.get(key);
-      // 原作の %EVENT には自然発生しないイベント (start -1) は入っていない
-      const E = ev && ev.auto_start ? ev : undefined;
+      // 原作の %EVENT には自然発生しないイベント (start -1) は入っていない。聖夜の市 (2.3.0) はくじではなく日付で開くが、終わりの知らせは出す
+      const E = ev && (ev.auto_start || ev.code === XMAS_EVENT) ? ev : undefined;
       if (w.events[key] < temptimenow + timespan) {
         let ret = 1;
         if (E?.endfunc) {
@@ -278,6 +282,14 @@ export function turnProc(g: Game): void {
         activeGroups.add(E?.group ?? '');
       }
     }
+
+    // 2.3.0 聖夜の市: 期間 (毎年12/1〜12/25 日本時間) に入ったら、くじではなく日付で開く
+    if (!activeGroups.has(EVENTS.get(XMAS_EVENT)?.group ?? '')) {
+      openXmasSeason(g, temptimenow + timespan);
+      if (XMAS_EVENT in w.events) activeGroups.add(EVENTS.get(XMAS_EVENT)?.group ?? '');
+    }
+    // 2.4.0 イブの贈り物 (毎年12/24、その時の全店に記念のケーキ)
+    giveXmasEve(g, temptimenow + timespan);
 
     // イベント開始処理 (原作は Perl のハッシュ順。ここでは定義順)
     for (const E of EVENTS.values()) {

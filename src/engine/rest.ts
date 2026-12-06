@@ -74,6 +74,8 @@ export function endRest(g: Game, dt: Shop, at: number = g.now, auto = false): st
   if (!auto && at < r.min) throw new GameError(`改装はこの期の決算 (${fmt(g, r.min)}) が済むまで終われません`);
   dt.resttotal = (dt.resttotal ?? 0) + Math.max(0, at - r.since);
   delete dt.rest;
+  // 自動再開は街の決算を進めた後に行う。使った時間は実際に営業を再開した期から数える。
+  dt.timesince = auto ? g.now : at;
   dt.rankingyesterday = 0;
   dt.pointyesterday = 0;
   if (dt.lastlogin < at) dt.lastlogin = at;

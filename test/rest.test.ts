@@ -285,3 +285,24 @@ test('API: rest / reopen の行動と、管理人の代理', async () => {
     server.close();
   }
 });
+
+test('決算をまたいで自動再開が遅れても、再開後に使った時間は今期に入る', () => {
+  const { world, a } = setup();
+  let g = game(world, T0);
+  startRest(g, g.shopById(a.id)!, 1, '', true);
+  const until = find(world, a.id).rest!.until;
+  g = game(world, g.periodAfter(until) + 600);
+  turn(g);
+  const me = g.shopById(a.id)!;
+  assert.equal(me.rest, undefined);
+  assert.equal(me.lastlogin, until, '不在閉店の時計は休業期限から動く');
+  enterShop(g, me, true);
+  g.useTime(300);
+  assert.equal(me.timetoday, 300);
+  assert.equal(me.timepending, undefined);
+
+  g = game(world, g.nextPeriodTime());
+  turn(g);
+  assert.equal(me.timeyesterday, 300);
+  assert.equal(me.timetoday, 0);
+});

@@ -8,6 +8,7 @@ import { BASE_ITEMS, MAX_ITEM } from '../src/data/catalog.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { newWorld } from '../src/engine/types.js';
+import { openXmasSeason } from '../src/engine/xmas.js';
 import { useItemAction } from '../src/engine/use.js';
 import { itemDetailData, itemDetailText } from '../src/api/views.js';
 
@@ -21,6 +22,8 @@ function fixture(job = '') {
   const dt = openShop(g, { name: 'test', shopname: '試験商店' });
   dt.time = T0 - 48 * 3600;
   enterShop(g, dt, true);
+  // 2.3.0: 聖夜の市の季節の使い方 (期間中だけ) も「どの使い方でも」に入るので、聖夜の市を開いた街で確かめる
+  openXmasSeason(g, Date.UTC(2026, 11, 15) / 1000);
   dt.job = job;
   return { g, dt };
 }
