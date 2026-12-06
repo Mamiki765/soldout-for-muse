@@ -34,11 +34,16 @@ interface XmasFile {
   cigarette_item: number;
   cigarettes: number;
   gift: string;
+  eve_gift: string;
+  eve_day: number;
   stages: { name: string; items: [number, number][] }[];
 }
 const DATA = xmasRaw as unknown as XmasFile;
 export const XMAS_TREE_NAME = DATA.name;
 export const XMAS_GIFT = DATA.gift;
+/** 12月の eve_day (日本時間0時) に、その時の全店に配る飾り家具 (2.4.0、リカさん 12/06) */
+export const XMAS_EVE_GIFT = DATA.eve_gift;
+export const XMAS_EVE_DAY = DATA.eve_day;
 export const XMAS_STAGES = DATA.stages;
 
 export interface XmasState {
@@ -54,6 +59,8 @@ export interface XmasState {
   by: number[];
   /** 店ごとに最後に納めた日 (日本時間の日の番号) */
   day: Record<number, number>;
+  /** 今年のイブの贈り物を配ったか (2.4.0) */
+  eve?: boolean;
 }
 
 /** 日本時間の日の番号 (1970-01-01 = 0) */
@@ -91,6 +98,20 @@ export function openXmasSeason(g: Game, at: number): void {
   w.events[XMAS_EVENT] = win.end;
   if (w.xmas?.year !== win.year) w.xmas = newState(g, win.year);
   g.writeLog(2, 0, 0, '街に聖夜の市が立ちました (12/25まで)。季節の行き先・作り方と、' + XMAS_TREE_NAME + 'への納品 (GET /api/v1/xmas) があります');
+}
+
+/** イブ (12月 XMAS_EVE_DAY 日 日本時間0時) を過ぎていて、今年まだなら、いまある全店に飾り家具を配る。
+ *  行事の期間中だけ。配るのは保存側 (g.homeGifts、持っている店主は飛ばす) */
+export function giveXmasEve(g: Game, at: number): void {
+  if (!(XMAS_EVENT in g.world.events) || !inXmasSeason(at)) return;
+  const win = xmasWindow(at);
+  const eve = Date.UTC(win.year, 11, XMAS_EVE_DAY) / 1000 - JST;
+  if (at < eve) return;
+  const st = state(g);
+  if (st.eve) return;
+  st.eve = true;
+  g.homeGifts.push({ design: XMAS_EVE_GIFT, shops: g.shops.map((s) => s.id) });
+  g.writeLog(2, 0, 0, '聖夜の贈り物として、街のすべての店主の部屋にケーキが届きました');
 }
 
 function newState(g: Game, year: number): XmasState {

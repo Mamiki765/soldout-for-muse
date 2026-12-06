@@ -4,6 +4,8 @@
   "cigarette_item": 144,
   "cigarettes": 1,
   "gift": "xmas-tree-ornament",
+  "eve_gift": "xmas-cake",
+  "eve_day": 24,
   "stages": [
     { "name": "モミの木を立てる", "items": [[160, 4], [99, 4], [139, 10], [41, 2], [46, 2], [53, 1], [58, 1]] },
     { "name": "星を飾る", "items": [[164, 4], [161, 4], [150, 2], [102, 1], [30, 20]] },

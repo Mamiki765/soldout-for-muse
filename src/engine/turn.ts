@@ -15,7 +15,7 @@ import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
 import { specialtyOf } from './specialty.js';
-import { openXmasSeason, XMAS_EVENT } from './xmas.js';
+import { giveXmasEve, openXmasSeason, XMAS_EVENT } from './xmas.js';
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -285,6 +285,8 @@ export function turnProc(g: Game): void {
       openXmasSeason(g, temptimenow + timespan);
       if (XMAS_EVENT in w.events) activeGroups.add(EVENTS.get(XMAS_EVENT)?.group ?? '');
     }
+    // 2.4.0 イブの贈り物 (毎年12/24、その時の全店に記念のケーキ)
+    giveXmasEve(g, temptimenow + timespan);
 
     // イベント開始処理 (原作は Perl のハッシュ順。ここでは定義順)
     for (const E of EVENTS.values()) {

@@ -12,7 +12,7 @@ import { newWorld, type World } from '../src/engine/types.js';
 import { loadUses, useItemAction } from '../src/engine/use.js';
 import { editKeep } from '../src/engine/keep.js';
 import {
-  XMAS_DISPLAY_ITEMS, XMAS_EVENT, XMAS_GIFT, XMAS_ITEMS, XMAS_STAGES, deliverXmas, inXmasSeason, openXmasSeason, xmasData, xmasDisplayTurn, xmasOpen, xmasWindow,
+  XMAS_DISPLAY_ITEMS, XMAS_EVE_GIFT, XMAS_EVENT, XMAS_GIFT, giveXmasEve, XMAS_ITEMS, XMAS_STAGES, deliverXmas, inXmasSeason, openXmasSeason, xmasData, xmasDisplayTurn, xmasOpen, xmasWindow,
 } from '../src/engine/xmas.js';
 import { giftDesigns } from '../src/home/furniture.js';
 import { registerShop, startServer } from './helpers.js';
@@ -244,5 +244,41 @@ test('季節の完成品は期間中だけ値段が上がり客が増える。�
     assert.equal(out.g.items[no].popular, BASE_ITEMS[no].popular, BASE_ITEMS[no].name);
     assert.ok(g.items[no].price > BASE_ITEMS[no].price, BASE_ITEMS[no].name);
     assert.ok(g.items[no].popular < BASE_ITEMS[no].popular, BASE_ITEMS[no].name);
+  }
+});
+
+test('イブ (12/24 日本時間0時) を過ぎると、その年1回だけ、いまある全店に記念の飾り家具を配る (2.4.0、リカさん 12/06)', () => {
+  assert.ok(giftDesigns().some((f) => f.id === XMAS_EVE_GIFT), '配る飾り家具がある (作れない記念品)');
+  const { g, shops } = openFixture(3);
+  giveXmasEve(g, at(2026, 12, 23, 23, 59));
+  assert.equal(g.homeGifts.length, 0, '23日のうちは配らない');
+  giveXmasEve(g, at(2026, 12, 24, 0, 1));
+  assert.equal(g.homeGifts.length, 1);
+  assert.equal(g.homeGifts[0].design, XMAS_EVE_GIFT);
+  assert.deepEqual([...g.homeGifts[0].shops].sort(), shops.map((s) => s.id).sort());
+  giveXmasEve(g, at(2026, 12, 25, 12));
+  assert.equal(g.homeGifts.length, 1, '同じ年に2回は配らない');
+  // 期間外 (行事が閉じている) なら配らない
+  const out = fixture(OUT);
+  giveXmasEve(out.g, at(2026, 12, 26, 1));
+  assert.equal(out.g.homeGifts.length, 0);
+});
+
+test('API: イブを過ぎて街の計算が回ると、店主の部屋にケーキが届く (二重には届かない)', async () => {
+  let now = at(2026, 12, 23, 23);
+  const s = await startServer({ clock: () => now });
+  try {
+    const { auth } = await registerShop(s.base, '聖夜商店');
+    const owned = async () => ((await (await fetch(s.base + '/api/v1/home', { headers: { ...auth, accept: 'application/json' } })).json()) as { decor: { owned: { design: string }[] } }).decor.owned.filter((i) => i.design === XMAS_EVE_GIFT).length;
+    await fetch(s.base + '/api/v1/digest', { headers: auth });
+    assert.equal(await owned(), 0);
+    now = at(2026, 12, 24, 1);
+    await fetch(s.base + '/api/v1/digest', { headers: auth });
+    assert.equal(await owned(), 1);
+    now = at(2026, 12, 24, 5);
+    await fetch(s.base + '/api/v1/digest', { headers: auth });
+    assert.equal(await owned(), 1);
+  } finally {
+    s.server.close();
   }
 });

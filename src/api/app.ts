@@ -399,6 +399,15 @@ export class App {
     const rows = g.newPriceRows;
     const shopRows = g.newShopRows.splice(0);
     const writes = g.pendingWrites.splice(0);
+    // 店主の家に届ける飾り家具 (2.4.0 聖夜の市)。持っている店主は飛ばす
+    for (const hg of g.homeGifts.splice(0)) {
+      writes.push(() => {
+        for (const id of hg.shops) {
+          const som = this.store.ownerByShop(id)?.som;
+          if (som && !this.store.homeItems(som).some((i) => i.design === hg.design)) this.store.putHomeItem(som, hg.design, null, 0);
+        }
+      });
+    }
     // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
     const closed = g.closedShops.splice(0);
     this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || writes.length || closed.length ? () => {
@@ -1705,16 +1714,8 @@ export class App {
           return { item: no, count };
         });
         const r = xmas.deliverXmas(g, dt, lines);
-        if (r.gift) {
-          // 全段そろった: 営業中の全店の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
-          const shops = g.shops.map((s) => s.id);
-          g.pendingWrites.push(() => {
-            for (const id of shops) {
-              const som = this.store.ownerByShop(id)?.som;
-              if (som && !this.store.homeItems(som).some((i) => i.design === xmas.XMAS_GIFT)) this.store.putHomeItem(som, xmas.XMAS_GIFT, null, 0);
-            }
-          });
-        }
+        // 全段そろった: 営業中の全店の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
+        if (r.gift) g.homeGifts.push({ design: xmas.XMAS_GIFT, shops: g.shops.map((s) => s.id) });
         return r.msgs;
       }
       case 'wish':
