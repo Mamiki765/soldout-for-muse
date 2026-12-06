@@ -209,6 +209,8 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     moneystock_time: g.depositTime(dt).all,
     time: stock,
     time_full_in: full > 0 ? full : 0,
+    /** 行動で使った持ち時間の合計 (秒、クーポン分も含む。today は今期、yesterday は前期。2.3.0) */
+    time_used: { today: dt.timetoday ?? 0, yesterday: dt.timeyesterday ?? 0 },
     coupon: g.couponTime(dt),
     coupon_first: g.couponFirst(dt),
     coupon_reset: g.nextCouponTime(),
@@ -261,7 +263,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     d.new.mail && `郵便${d.new.mail}(${d.mail_from.join(',')}) /api/v1/mail`,
   ].filter(Boolean);
   const lines = [
-    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
+    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.time_used.today ? `(今期使用${dur(d.time_used.today)})` : ''}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
     `棚 ${shelves}`,
   ];
   const tail: string[] = [];
@@ -693,6 +695,18 @@ function jobWords(u: RtUse): string[] {
 }
 
 const lineOut = (l: { no: number; count: number; proba: number }, key: 'consume' | 'chance') => ({ item: l.no, name: shownName(l.no), count: l.count, [key]: l.proba / 10 }) as { item: number; name: string; count: number } & Record<typeof key, number>;
+/**
+ * 材料の行。消費しない道具の本 (調香の手引き・乳菓のレシピなど) は、なくならないが1セットごとに耐久が減るので、
+ * その割合を wear (%) で添える (2.2.4、アンケート2回目: 「消費しない」とあるのに傷むと分かりにくかった)。
+ * まとめて N セット作ったときの傷みは 1-(1-wear)^N
+ */
+function needsOut(u: RtUse) {
+  const tool = u.result.function === 'lostbooktool' ? Number(u.params[1]) : 0;
+  const wear = tool ? Number(u.params[2]) / 10 : 0;
+  return u.use.map((l) => ({ ...lineOut(l, 'consume'), ...(tool && l.no === tool && wear > 0 ? { wear } : {}) }));
+}
+const needMark = (n: { consume: number; wear?: number }) =>
+  n.consume === 100 ? '' : n.consume === 0 ? (n.wear ? `(消費しない・1セットごとに耐久${n.wear}%減る)` : '(消費しない)') : `(${n.consume}%で消費)`;
 const getLineOut = (l: RtUse['result']['create'][number]) => ({
   ...lineOut(l, 'chance'),
   ...(l.fraction ? { extra_chance: l.proba * l.fraction / 10000 } : {}),
@@ -728,7 +742,7 @@ function recipeData(g: Game, tool: number, useNo: number, dt?: Shop) {
     time: u.def.time,
     time_skilled: u.def.exptime,
     money: u.money,
-    needs: u.use.map((l) => lineOut(l, 'consume')),
+    needs: needsOut(u),
     gets: u.result.create.map(getLineOut),
     skill_item: { item: skill, name: shownName(skill) },
     needexp: Math.trunc(u.needexp / 10),
@@ -837,7 +851,7 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
       money: u.money,
       exp: Math.trunc(u.exp / 10),
       needexp: Math.trunc(u.needexp / 10),
-      needs: u.use.map((l) => lineOut(l, 'consume')),
+      needs: needsOut(u),
       gets: u.result.create.map(getLineOut),
       target: u.argspec.includes('target'),
       message: u.argspec.includes('message'),
@@ -850,8 +864,8 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
   };
 }
 
-const needsText = (needs: { name: string; count: number; consume: number }[]) =>
-  needs.map((n) => `${n.name}x${n.count}${n.consume === 100 ? '' : n.consume === 0 ? '(消費しない)' : `(${n.consume}%で消費)`}`).join(',') || '-';
+const needsText = (needs: { name: string; count: number; consume: number; wear?: number }[]) =>
+  needs.map((n) => `${n.name}x${n.count}${needMark(n)}`).join(',') || '-';
 const getsText = (gets: ReturnType<typeof getLineOut>[]) =>
   gets.map((n) => `${n.name}x${n.count}${n.chance === 100 ? '' : `(${n.chance}%)`}${n.extra_chance ? ` +1個(${n.extra_chance}%)` : ''}`).join(',') || '-';
 

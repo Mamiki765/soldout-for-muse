@@ -12,6 +12,8 @@ import type { Game } from './game.js';
 import { onShelf } from './onshelf.js';
 import { orders, ordersEscrow } from './orders.js';
 import type { Shop } from './types.js';
+import { bookDurability, scaleUseMaterials } from './scripts.js';
+import { loadUses } from './use.js';
 
 /** アラートの重さ。番犬はこれと type を見て起こすかを決める */
 export type AlertLevel = 'critical' | 'high' | 'mid' | 'low';
@@ -45,6 +47,8 @@ export const ALERT_TYPES = [
   'on_shelf',
   'update',
   'mail',
+  'material_low',
+  'tool_worn',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 
@@ -92,6 +96,10 @@ export const WATCH_RULES = {
   wantedPercent: 120,
   /** 自分の募集が締まった知らせを出し続ける時間 */
   orderClosedFor: 24 * 3600,
+  /** 材料がこの回数ぶんを割ったら material_low (2.3.0) */
+  materialRuns: 2,
+  /** 最後の1つの本・地図などの耐久がこの%以下なら tool_worn (2.3.0) */
+  wornPercent: 20,
 };
 
 /** 店ごとの設定 (Shop.user に JSON で保存) */
@@ -294,11 +302,11 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   }
   const s1 = shelves[0];
   if (s1 && (!s1.item || s1.stock <= 1)) {
-    add({ type: 'shelf1_low', level: 'high', key: `shelf1:${s1.item}`, msg: s1.item ? `1番棚の${s1.name}が${s1.stock ? '残り1' : '売切'}` : '1番棚が空' });
+    add({ type: 'shelf1_low', level: 'high', key: `shelf1:${s1.item}:${nextPeriod}`, msg: s1.item ? `1番棚の${s1.name}が${s1.stock ? '残り1' : '売切'}` : '1番棚が空' });
   }
   const emptyOthers = shelves.slice(1).filter((s) => !s.item || s.stock === 0);
   if (emptyOthers.length >= 2) {
-    add({ type: 'shelves_empty', level: 'mid', key: `shelves:${emptyOthers.map((s) => s.slot).join(',')}`, msg: `棚${emptyOthers.map((s) => s.slot).join('・')}が空/売切` });
+    add({ type: 'shelves_empty', level: 'mid', key: `shelves:${emptyOthers.map((s) => s.slot).join(',')}:${nextPeriod}`, msg: `棚${emptyOthers.map((s) => s.slot).join('・')}が空/売切` });
   }
   if (nextPeriod - now <= WATCH_RULES.periodSoon) {
     const estimateLabel = periodPending ? '未反映の決算の見込み支払い' : '見込み支払い';
@@ -343,6 +351,15 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
       add({ type: 'on_shelf', level: 'low', key: `onshelf:${x.item}`, msg: `${x.why === 'order' ? '募集中の' : x.why === 'wish' ? 'ほしい物リストの' : '材料の'}${it.name}が` + (x.shops ? `ほかの店の棚に${x.shops}店 (最安 店${x.shop} ￥${x.cheapest})${x.market ? '・市場にも' : ''}。GET /api/v1/shops?item=${x.item}` : '市場にあります。GET /api/v1/market') });
     }
   }
+  // 材料・耐久は Power向けか on で選んだ店だけ (多くの店で常に何か当てはまるので、ふつうに入れると起こしすぎる。2.3.0)
+  if (on.has('material_low')) {
+    for (const m of materialLow(g, dt)) {
+      add({ type: 'material_low', level: 'low', key: `material:${m.item}`, msg: `${m.name}が残りわずか (使ったことのある作り方であと${m.runs}回分)` });
+    }
+  }
+  if (on.has('tool_worn')) for (const w of wornTools(g, dt)) {
+    add({ type: 'tool_worn', level: 'low', key: `worn:${w.item}`, msg: `${w.name}は最後の1つで、耐久${w.durability}%です${w.durability === 0 ? ' (いつ壊れてもおかしくない)' : ''}` });
+  }
   const somethingToDo = shelves.some((s) => !s.item || s.stock === 0) || wantedCount > 0;
   if (timeFullIn <= WATCH_RULES.timeFull && somethingToDo) {
     add({ type: 'time_full', level: 'low', key: `timefull:${dt.time}`, msg: timeFullIn ? `持ち時間があと${hours(timeFullIn)}で満タン` : '持ち時間が満タン (溢れています)' });
@@ -353,6 +370,8 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   // 今まさに鳴っている時刻のものは、その次の回も入れる (決算前の2時間に読んだとき、次の決算の予告を飛ばさないように)
   if (on.has('period_soon')) timed.push(nextPeriod - WATCH_RULES.periodSoon, nextPeriod + g.config.oneDayTime - WATCH_RULES.periodSoon);
   // 重い知らせは段階ごとに鍵が変わるので、その切り替わりの時刻も入れる (next_timed まで寝る番犬が見逃さないように)
+  // 空棚の知らせは決算ごとにもう一度届く (2.3.0)。いま鳴っていれば次の決算の時刻も入れる
+  if (alerts.some((a) => a.type === 'shelf1_low' || a.type === 'shelves_empty')) timed.push(nextPeriod);
   if (on.has('closing_soon')) timed.push(closeAt - WATCH_RULES.closingSoon, closeAt - 86400, closeAt - 6 * 3600);
   if (on.has('bankrupt_risk') && est.short > 0) timed.push(nextPeriod - 6 * 3600, nextPeriod - 2 * 3600);
   if (on.has('order_cancel_risk') && est.short === 0 && shortWithoutOrders > 0 && est.order_escrow > 0) timed.push(nextPeriod - 6 * 3600, nextPeriod - 2 * 3600);
@@ -432,4 +451,42 @@ function hours(sec: number): string {
   const m = Math.floor((s % 3600) / 60);
   if (h >= 48) return `${Math.floor(h / 24)}日${h % 24}時間`;
   return h ? `${h}時間${m}分` : `${m}分`;
+}
+
+/**
+ * 材料が残りわずかな品 (2.3.0、アンケートの声)。倉庫にある本・地図などのうち、一度でも使ったことがあり
+ * (熟練 > 0) 今の熟練で使える作り方の材料で、あと WATCH_RULES.materialRuns 回ぶんを割ったもの。品番順。
+ * runs は今の在庫で何回ぶんか (同じ材料を複数の作り方で使うなら、いちばん少ない回数)
+ */
+export function materialLow(g: Game, dt: Shop): { item: number; name: string; runs: number }[] {
+  const low = new Map<number, number>();
+  for (let tool = 1; tool <= g.maxItem; tool++) {
+    if (!(dt.item[tool - 1] > 0) || !g.items[tool]?.uses?.length) continue;
+    for (const u of loadUses(g, tool)) {
+      const exp = dt.exp[u.expno] ?? 0;
+      if (!(exp > 0) || exp < u.needexp) continue;
+      scaleUseMaterials(dt, u);
+      for (const l of u.use) {
+        // proba 0 は使っても減らない道具 (本執筆キットの入門書など)。何回でも使えるので数えない
+        if (!(l.count > 0) || l.proba === 0 || l.no === tool) continue;
+        const runs = Math.floor((dt.item[l.no - 1] ?? 0) / l.count);
+        // 0回分 (もう切れている) は出さない: digest の「他店の棚に」と on_shelf が受け持つ。ここは切れる前の知らせ
+        if (runs < 1 || runs >= WATCH_RULES.materialRuns) continue;
+        low.set(l.no, Math.min(low.get(l.no) ?? runs, runs));
+      }
+    }
+  }
+  return [...low].sort((a, b) => a[0] - b[0]).map(([item, runs]) => ({ item, name: g.items[item].name, runs }));
+}
+
+/** 最後の1つになっていて、耐久が WATCH_RULES.wornPercent 以下の本・地図・道具 (耐久の記録があるもの。2.3.0)。品番順 */
+export function wornTools(g: Game, dt: Shop): { item: number; name: string; durability: number }[] {
+  const out: { item: number; name: string; durability: number }[] = [];
+  for (let no = 1; no <= g.maxItem; no++) {
+    // 耐久の記録があるもの (本・地図のほか、ツルハシ・オノ・飼い葉桶など作り方を持たない道具も)
+    if (dt.item[no - 1] !== 1 || !dt.bookwear?.[no]) continue;
+    const d = bookDurability(dt, no);
+    if (d !== undefined && d <= WATCH_RULES.wornPercent) out.push({ item: no, name: g.items[no].name, durability: d });
+  }
+  return out;
 }
