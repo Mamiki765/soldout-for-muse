@@ -1,15 +1,15 @@
-// SOLD OUT for Muse — 2.5.0 研磨宝石・精鋼板の出来高を倍にしたときに、もう持っている分も倍にする (リカさん 12/07)。
-// 作れる職の中でそれを使う品の必要数も倍にしたので、前に作った分を倍にしないと、作れる数が半分に減ってしまう。
-// 店の倉庫 (棚に並べている分も含む)・買い取り募集に届いている分・市場の在庫・掘り出し物の在庫を倍にする。
-// 所持上限は超えない (上限も倍にしたので超えない)。街に印 (upgrades) を付けて1回だけ。起動のたびに呼んでよい。
+// SOLD OUT for Muse — 2.5.0 研磨宝石の出来高を倍・精鋼板を1.5倍にしたときに、もう持っている分も同じ倍率にする (リカさん 12/07)。
+// 作れる職の中でそれを使う品の必要数も同じ倍率にしたので、前に作った分もそろえないと、作れる数が減ってしまう。
+// 店の倉庫 (棚に並べている分も含む)・買い取り募集に届いている分・市場の在庫・掘り出し物の在庫に掛ける (端数は切り捨て)。
+// 所持上限は超えない (上限も同じ倍率にしたので超えない)。街に印 (upgrades) を付けて1回だけ。起動のたびに呼んでよい。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { BASE_ITEMS, itemNoByName } from '../data/catalog.js';
 import type { Game } from './game.js';
 
 export const MATERIAL_DOUBLE_MARK = 'material-x2:2.5.0';
-/** 2.5.0 で出来高を倍にした品 */
-export const DOUBLED_MATERIALS = ['研磨宝石', '精鋼板'] as const;
+/** 2.5.0 で出来高を増やした品と倍率 */
+export const DOUBLED_MATERIALS = [{ name: '研磨宝石', rate: 2 }, { name: '精鋼板', rate: 1.5 }] as const;
 
 /** 倍にした店の数 (品ごとに数える) を返す。もう済んでいれば何もしないで -1 */
 export function doubleMaterials(g: Game): number {
@@ -17,13 +17,15 @@ export function doubleMaterials(g: Game): number {
   if (w.upgrades?.includes(MATERIAL_DOUBLE_MARK)) return -1;
   const logs = new Map<number, string[]>();
   let count = 0;
-  for (const name of DOUBLED_MATERIALS) {
+  for (const { name, rate } of DOUBLED_MATERIALS) {
     const no = itemNoByName(name);
+    const up = (n: number) => Math.floor(n * rate);
     const item = BASE_ITEMS[no];
     for (const shop of w.shops) {
       const have = shop.item[no - 1] ?? 0;
       if (have <= 0) continue;
-      const after = Math.min(have * 2, item.limit);
+      const after = Math.min(up(have), item.limit);
+      if (after === have) continue;
       shop.item[no - 1] = after;
       count++;
       if (shop.status) {
@@ -36,13 +38,13 @@ export function doubleMaterials(g: Game): number {
     for (const o of w.orders ?? []) {
       if (o.item !== no) continue;
       const got = o.count - o.left;
-      if (got > 0) o.count += got;
+      if (got > 0) o.count = o.left + up(got);
     }
-    if (w.wholestore[no - 1] > 0) w.wholestore[no - 1] *= 2;
-    if (w.resale?.stock[no] && w.resale.stock[no] > 0) w.resale.stock[no] *= 2;
+    if (w.wholestore[no - 1] > 0) w.wholestore[no - 1] = up(w.wholestore[no - 1]);
+    if (w.resale?.stock[no] && w.resale.stock[no] > 0) w.resale.stock[no] = up(w.resale.stock[no]);
   }
   for (const [id, list] of logs) {
-    g.writeLog(0, id, 0, `${DOUBLED_MATERIALS.join('・')}の出来高を倍にしたので (2.5.0)、持っていた${list.join('、')}しました`);
+    g.writeLog(0, id, 0, `研磨宝石・精鋼板の出来高を増やしたので (2.5.0)、持っていた${list.join('、')}しました`);
   }
   (w.upgrades ??= []).push(MATERIAL_DOUBLE_MARK);
   return count;

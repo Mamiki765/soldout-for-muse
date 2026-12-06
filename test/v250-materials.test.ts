@@ -52,7 +52,7 @@ for (const m of MATERIALS) {
     }
   });
 
-  test(`後から${m.name}を作れるようにした本では、${m.name}をそのまま売る稼ぎがその本の一番の品を超えない (本業を超えない)`, () => {
+  test(`${m.name}を作れる本では、${m.name}をそのまま売る稼ぎがその本の一番の品を超えない (本業を超えない)`, () => {
     // 熟練100%・標準価格・材料は標準価格で買う、1時間あたり
     const perHour = (u: Use & { exptime?: number; time?: number }) => {
       const price = (no: number) => byNo(now, no) as Item & { price: number; type: number };
@@ -60,7 +60,7 @@ for (const m of MATERIALS) {
       const mat = (u.use ?? []).filter((l) => price(l.item_no).type === 1).reduce((a, l) => a + l.count * price(l.item_no).price, 0);
       return (out - mat) / (u.exptime || u.time!);
     };
-    for (const book of MAKERS.filter((b) => b !== MAKER)) {
+    for (const book of MAKERS) {
       const uses = byNo(now, book).uses! as (Use & { exptime?: number; time?: number })[];
       const mine = uses.find((u) => count(u.get) > 0)!;
       const best = Math.max(...uses.filter((u) => u !== mine).map(perHour));
@@ -86,7 +86,7 @@ for (const m of MATERIALS) {
   });
 }
 
-test('2.5.0 の切り替えで、持っている研磨宝石・精鋼板は1回だけ倍になり、所持上限は超えない', async () => {
+test('2.5.0 の切り替えで、持っている研磨宝石・精鋼板は1回だけ出来高と同じ倍率で増え、所持上限は超えない', async () => {
   const { DEFAULT_CONFIG } = await import('../src/config.js');
   const { MAX_ITEM } = await import('../src/data/catalog.js');
   const { openShop } = await import('../src/engine/actions.js');
@@ -112,7 +112,7 @@ test('2.5.0 の切り替えで、持っている研磨宝石・精鋼板は1回�
 
   assert.ok(doubleMaterials(g) > 0);
   assert.equal(a.item[GEM - 1], 14);
-  assert.equal(a.item[STEEL - 1], 6);
+  assert.equal(a.item[STEEL - 1], 4, '精鋼板は1.5倍 (端数は切り捨て)');
   assert.equal(b.item[GEM - 1], limit, '所持上限は超えない');
   assert.equal(c.item[GEM - 1], 0);
   assert.equal(a.item[other - 1], 5, 'ほかの品は変えない');
