@@ -1,5 +1,5 @@
 // SOLD OUT for Muse — 店主アンケート (1.6.0)。
-// 文面はここに書き、版と一緒に出す。受付は「その版のサーバーが最初に起きたとき」から days 日。
+// 文面はここに書いて出す。受付はアンケートごとに「それを入れたサーバーが最初に起きたとき」から days 日 (版を上げなくてよい)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { BASE_ITEMS } from './data/catalog.js';
@@ -140,7 +140,7 @@ export const SURVEY_2026_12_BALANCE: Survey = {
   ],
 };
 
-/** 機能ごとに「使った / 知っていたが使っていない / 今回初めて知った」を聞く問いの選択肢 (2.2.3) */
+/** 機能ごとに「使った / 知っていたが使っていない / 今回初めて知った」を聞く問いの選択肢 */
 const KNOW_CHOICES: [string, string][] = [
   ['a', '使ったことがある'],
   ['b', '知っていたが、使ったことはない'],
@@ -148,7 +148,7 @@ const KNOW_CHOICES: [string, string][] = [
   ['d', '特になし (わからない)'],
 ];
 
-/** 2.2.3 で認知を聞く機能 [問いの題, 説明] */
+/** 認知を聞く機能 [問いの題, 説明] */
 const KNOW_FEATURES: [string, string][] = [
   ['自分のスペースに店の画面を置く', 'キットの見本スペース (space-sample.html) をもとに、自分のスペースに店の様子を出すこと。'],
   ['買い取り募集を出す', 'ほしい品を、値段と数を決めてほかの店から集めること (order)。'],
@@ -172,7 +172,7 @@ const knowQuestions = (): SurveyQuestion[] =>
 const N = KNOW_FEATURES.length;
 const qid = (k: number) => `q${N + k}`;
 
-/** 2026-12 (2.2.3): 機能がどのくらい知られて使われているか・ほしいもの・不具合 */
+/** 2026-12: 機能がどのくらい知られて使われているか・ほしいもの・不具合 */
 export const SURVEY_2026_12_FEATURES: Survey = {
   id: '2026-12-features',
   title: '使っている機能と、ほしいもののアンケート',
