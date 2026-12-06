@@ -110,7 +110,8 @@ export function giveXmasEve(g: Game, at: number): void {
   const st = state(g);
   if (st.eve) return;
   st.eve = true;
-  g.homeGifts.push({ design: XMAS_EVE_GIFT, shops: g.shops.map((s) => s.id) });
+  const recipients = g.allShops.filter((s) => s.status).map((s) => s.id);
+  g.homeGifts.push({ design: XMAS_EVE_GIFT, shops: recipients });
   g.writeLog(2, 0, 0, '聖夜の贈り物として、街のすべての店主の部屋にケーキが届きました');
 }
 

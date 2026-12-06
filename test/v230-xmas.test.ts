@@ -251,13 +251,17 @@ test('季節の完成品は期間中だけ値段が上がり客が増える。�
 
 test('イブ (12/24 日本時間0時) を過ぎると、その年1回だけ、いまある全店に記念の飾り家具を配る (2.4.0、リカさん 12/06)', () => {
   assert.ok(giftDesigns().some((f) => f.id === XMAS_EVE_GIFT), '配る飾り家具がある (作れない記念品)');
-  const { g, shops } = openFixture(3);
+  const { g, shops: [operating, renovating, closed] } = openFixture(3);
+  const eve = at(2026, 12, 24);
+  renovating.rest = { since: eve - 3600, min: eve + 3600, until: eve + 7200 };
+  g.closeShop(closed.id, '試験閉店', eve);
   giveXmasEve(g, at(2026, 12, 23, 23, 59));
   assert.equal(g.homeGifts.length, 0, '23日のうちは配らない');
   giveXmasEve(g, at(2026, 12, 24, 0, 1));
   assert.equal(g.homeGifts.length, 1);
   assert.equal(g.homeGifts[0].design, XMAS_EVE_GIFT);
-  assert.deepEqual([...g.homeGifts[0].shops].sort(), shops.map((s) => s.id).sort());
+  assert.deepEqual([...g.homeGifts[0].shops].sort(), [operating.id, renovating.id].sort(), '改装中にも配り、閉店済みの店は含めない');
+  delete renovating.rest;
   giveXmasEve(g, at(2026, 12, 25, 12));
   assert.equal(g.homeGifts.length, 1, '同じ年に2回は配らない');
   // 期間外 (行事が閉じている) なら配らない
