@@ -146,8 +146,8 @@ for (const basePath of ['', '/soldout']) test(`更新履歴HTML・JSON・digest�
     assert.deepEqual(await res.json(),[]);
     app = new App({ partyVerifier: fakePartyVerifier,store,basePath,clock:()=>1_800_000_000});
     await fetch(base+'/api/v1/me',{headers:auth});
-    assert.equal(store.readLogs(shop_id,{limit:100}).filter((l) => l.msg.startsWith('【更新】')).length,1);
-    assert.equal(store.readLogs(shop_id,{limit:100}).find((l) => l.msg.startsWith('【更新】'))!.msg,'【更新】' + UPDATE_NOTICE);
+    assert.equal(store.readLogs(shop_id,{limit:1000}).filter((l) => l.msg.startsWith('【更新】')).length,1);
+    assert.equal(store.readLogs(shop_id,{limit:1000}).find((l) => l.msg.startsWith('【更新】'))!.msg,'【更新】' + UPDATE_NOTICE);
     const dt = app.world.shops.find((s) => s.id === shop_id)!;
     assert.equal(dt.user._seen_version,APP_VERSION);
     dt.user._seen_version = '0.2.1'; // バージョンが進んだ場合だけ、再び1回通知
@@ -155,12 +155,12 @@ for (const basePath of ['', '/soldout']) test(`更新履歴HTML・JSON・digest�
     await fetch(base+'/api/v1/me',{headers:auth});
     // 上の1回 + 0.2.1 より新しい版の数 (版が増えるたびに数字を直さないように、更新履歴から数える)
     const afterV021 = 1 + UPDATES.findIndex((u) => u.version === '0.2.1');
-    assert.equal(store.readLogs(shop_id,{limit:100}).filter((l) => l.msg.startsWith('【更新】')).length,afterV021);
+    assert.equal(store.readLogs(shop_id,{limit:1000}).filter((l) => l.msg.startsWith('【更新】')).length,afterV021);
     dt.user._seen_version = '0.1.0'; // 2つ前なら、取りこぼした版も古い順に届く
     // 7日放置すると、優勝賞品の店番ロボット (維持費3万/日) で倒産することがある。下の確認は倒産と関係ないので資金を足しておく
     dt.money = 10_000_000;
     await fetch(base+'/api/v1/me',{headers:auth});
-    const notes = store.readLogs(shop_id,{limit:100}).filter((l) => l.msg.startsWith('【更新】')).map((l) => l.msg);
+    const notes = store.readLogs(shop_id,{limit:1000}).filter((l) => l.msg.startsWith('【更新】')).map((l) => l.msg);
     assert.equal(notes.length,afterV021 + UPDATES.length);
     // 版の文字数に関係なく、どの版の通知も届いている
     for (const update of UPDATES) assert.ok(notes.some((m) => m.startsWith(`【更新】v${update.version}: `)), update.version);

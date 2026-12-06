@@ -34,6 +34,21 @@ function slotsFor(owned: Owned) {
   return slots;
 }
 
+/**
+ * どの枠にも置けないとき、何があれば置けるか (2.4.1、目安箱#46: 天板の家具は fits が空としか見えず、
+ * 「データが無い」のか「幅が足りない」のか分からなかった)。置ける枠があれば null
+ */
+function fitNote(design: Design, slots: ReturnType<typeof slotsFor>): string | null {
+  if (slots.some(s => fits(design, s))) return null;
+  const w = design.size[0];
+  if (design.mount === 'tabletop') {
+    const tables = catalog.filter(t => t.topWidth && t.topWidth >= w)
+      .map(t => `${t.name}${t.catalog ? ` (${BASE_ITEMS[t.catalog].name})` : ''}`);
+    return `幅${w}の天板の家具です。今ある天板の枠は幅が足りません` + (tables.length ? `。${tables.join('・')}を床に置くと、その天板に置けます` : '');
+  }
+  return `幅${w}の家具です。今ある枠には幅が足りません`;
+}
+
 /** 作れず、管理人が配る記念品の家具 */
 export function giftDesigns() {
   return catalog.filter(f => f.gift).map(f => ({id: f.id, name: f.name, gift: f.gift!}));
@@ -50,6 +65,7 @@ export function decorData(store: Store, som: string, url: string, now: number) {
     across_url: f.across ? url + '/' + f.across : null,
     materials: f.materials.map(([item,count]) => ({item,name:BASE_ITEMS[item].name,count})),
     fits: slots.filter(s => fits(f,s)).map(s => s.no),
+    fits_note: fitNote(f, slots),
   }));
   const layers = owned.flatMap(item => {
     const design = designs.find(f => f.id === item.design);
@@ -146,7 +162,11 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
   }
   if (destination !== null) {
     const slot = slotsFor(owned).find(s => s.no === destination);
-    if (!slot || !fits(design,slot)) throw new GameError('その家具を置ける枠を指定してください');
+    if (!slot || !fits(design,slot)) {
+      const why = slot && slot.width < design.size[0] ? ` (枠${slot.no}「${slot.name}」は幅${slot.width}、${design.name}は幅${design.size[0]})` : '';
+      const note = fitNote(design, slotsFor(owned));
+      throw new GameError('その家具を置ける枠を指定してください' + why + (note ? `。${note}` : ''));
+    }
     if (owned.some(i => i.slot === destination && i.design !== design.id)) throw new GameError('その枠には既に家具があります');
   }
   if (destination === item.slot && direction === item.direction) return null;
