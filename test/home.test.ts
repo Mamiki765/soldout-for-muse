@@ -91,7 +91,9 @@ test('ドット絵の無い店は既定の Jolly が立ち、相棒は出ない'
     assert.equal(r.json.partner, null);
     assert.deepEqual(r.json.choices.chara, ['default']);
     // 絵の作り方の欄は 2.2.4 で housing_guide に改名。前の名前 kit も同じ中身で残す (後方互換)
-    assert.deepEqual(r.json.kit, r.json.housing_guide);
+    const { note, ...oldKit } = r.json.kit;
+    assert.deepEqual(oldKit, r.json.housing_guide);
+    assert.match(note, /card\/frames/, '前の名前の欄には、スペース用キットの zip はここではないと案内を添える');
     // 背景と Jolly の絵、ドット絵の作り方と見本は合言葉なしで読める
     for (const url of [r.json.bg.url, r.json.chara.url, r.json.housing_guide.guide, r.json.housing_guide.furniture_guide, ...r.json.housing_guide.refs]) {
       const f = await fetch(t.base + new URL(url).pathname);

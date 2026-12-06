@@ -174,7 +174,7 @@ export class HomeService {
       // ハウジングの絵の作り方・遊び方 (AI に渡す文と見本)。2.2.4 で housing_guide に改名
       // (スペース用キットの zip = card/frames の kit と紛れたため)。kit は前の名前で、同じ中身を残す
       housing_guide: housingGuide,
-      kit: housingGuide,
+      kit: { ...housingGuide, note: 'これはハウジングの絵の作り方です (新しい名前は housing_guide)。スペース用キットの zip はここではなく GET /api/v1/card/frames の kit にあります' },
       rev: r.rev,
     };
   }
