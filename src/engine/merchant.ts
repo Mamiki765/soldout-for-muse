@@ -9,7 +9,7 @@ import type { Shop } from './types.js';
 
 export const MERCHANT_YEN_PER_POINT = 1000;
 export const MERCHANT_CAP_PER_PERIOD = 2000;
-export const MERCHANT_BALANCE_FINGERPRINT = 'a9e7fa881c7e273534480d3c2728e1064bd36bfb37d45e0c20acbd8bb246d649';
+export const MERCHANT_BALANCE_FINGERPRINT = '30c8560dfee990c7faa454476b3c3d8ca3a70b8076b27dfddf3dac7a36da8613';
 
 /** 計算に使う職バランスの数値。説明文や翻訳の更新では変わらない。 */
 export function merchantBalanceFingerprint(items: ItemDef[] = BASE_ITEMS): string {

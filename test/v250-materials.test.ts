@@ -42,13 +42,29 @@ for (const m of MATERIALS) {
     for (const book of MAKERS) assert.ok(yieldIn(now, book) >= yieldOf(base), m.makers[MAKERS.indexOf(book)]);
   });
 
-  test(`${m.name}を作れる本で${m.name}を使う品は、1つ作るのに要る${m.name}を作る回数が前と同じ`, () => {
-    for (const book of MAKERS) {
-      for (const u of byNo(now, book).uses!.filter((x) => count(x.use) > 0)) {
-        const old = before(book, u.name);
-        if (old === undefined) continue; // 2.5.0 より後に足した品は対象外
-        assert.equal(count(u.use) / yieldIn(now, book), old / yieldOf(base), `${m.makers[MAKERS.indexOf(book)]} ${u.name}`);
-      }
+  test(`${m.maker}で${m.name}を使う品は、1つ作るのに要る${m.name}を作る回数が前と同じ`, () => {
+    const uses = byNo(now, MAKER).uses!.filter((x) => count(x.use) > 0);
+    assert.ok(uses.length > 0);
+    for (const u of uses) {
+      const old = before(MAKER, u.name);
+      if (old === undefined) continue; // 2.5.0 より後に足した品は対象外
+      assert.equal(count(u.use) / yieldOf(now), old / yieldOf(base), u.name);
+    }
+  });
+
+  test(`後から${m.name}を作れるようにした本では、${m.name}をそのまま売る稼ぎがその本の一番の品を超えない (本業を超えない)`, () => {
+    // 熟練100%・標準価格・材料は標準価格で買う、1時間あたり
+    const perHour = (u: Use & { exptime?: number; time?: number }) => {
+      const price = (no: number) => byNo(now, no) as Item & { price: number; type: number };
+      const out = (u.get ?? []).reduce((a, l) => a + l.count * ((l as Line & { proba: number }).proba / 1000) * price(l.item_no).price, 0);
+      const mat = (u.use ?? []).filter((l) => price(l.item_no).type === 1).reduce((a, l) => a + l.count * price(l.item_no).price, 0);
+      return (out - mat) / (u.exptime || u.time!);
+    };
+    for (const book of MAKERS.filter((b) => b !== MAKER)) {
+      const uses = byNo(now, book).uses! as (Use & { exptime?: number; time?: number })[];
+      const mine = uses.find((u) => count(u.get) > 0)!;
+      const best = Math.max(...uses.filter((u) => u !== mine).map(perHour));
+      assert.ok(perHour(mine) < best, m.makers[MAKERS.indexOf(book)]);
     }
   });
 

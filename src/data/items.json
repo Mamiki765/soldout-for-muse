@@ -8756,7 +8756,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 24,
+                     "count" : 32,
                      "item_no" : 97,
                      "proba" : 800
                   }
@@ -9320,7 +9320,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 24,
+                     "count" : 32,
                      "item_no" : 97,
                      "proba" : 800
                   }
