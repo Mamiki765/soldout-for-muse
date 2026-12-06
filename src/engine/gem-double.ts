@@ -1,6 +1,6 @@
 // SOLD OUT for Muse — 2.5.0 研磨宝石の出来高を倍にしたときに、もう持っている研磨宝石も倍にする (リカさん 12/07)。
 // 装飾細工入門で研磨宝石を使う品の必要数も倍にしたので、前に磨いた分を倍にしないと、作れる数が半分に減ってしまう。
-// 店の倉庫 (棚に並べている分も含む)・市場の在庫・掘り出し物の在庫を倍にする。所持上限は超えない (上限も倍にしたので超えない)。
+// 店の倉庫 (棚に並べている分も含む)・買い取り募集に届いている分・市場の在庫・掘り出し物の在庫を倍にする。所持上限は超えない (上限も倍にしたので超えない)。
 // 街に印 (upgrades) を付けて1回だけ。起動のたびに呼んでよい。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
@@ -25,6 +25,12 @@ export function doubleGems(g: Game): number {
     if (shop.status) {
       g.writeLog(0, shop.id, 0, `研磨宝石の出来高を倍にしたので (2.5.0)、持っていた研磨宝石${have}${item.scale}を${after}${item.scale}にしました`);
     }
+  }
+  // 買い取り募集に届いている分 (count - left) も店のもの。まだ届いていない数 (left) と預り金はそのまま (Codex 指摘)
+  for (const o of w.orders ?? []) {
+    if (o.item !== no) continue;
+    const got = o.count - o.left;
+    if (got > 0) o.count += got;
   }
   if (w.wholestore[no - 1] > 0) w.wholestore[no - 1] *= 2;
   if (w.resale?.stock[no] && w.resale.stock[no] > 0) w.resale.stock[no] *= 2;

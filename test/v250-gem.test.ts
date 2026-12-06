@@ -78,7 +78,15 @@ test('2.5.0 の切り替えで、持っている研磨宝石は1回だけ倍に�
   const other = GEM + 1;
   a.item[other - 1] = 5;
 
+  const order = { id: 1, shop: a.id, item: GEM, price: 3000, count: 12, left: 4, min: 0, escrow: 12000, time: 0, created: T0, expires: T0 + 86400 };
+  const unfilled = { ...order, id: 2, count: 5, left: 5, escrow: 15000 };
+  g.world.orders = [order, unfilled];
+
   assert.equal(doubleGems(g), 2);
+  assert.equal(order.count - order.left, 16, '募集に届いている分も倍');
+  assert.equal(order.left, 4, 'まだ届いていない数は変えない');
+  assert.equal(order.escrow, 12000, '預り金は変えない');
+  assert.deepEqual([unfilled.count, unfilled.left], [5, 5]);
   assert.equal(a.item[GEM - 1], 14);
   assert.equal(b.item[GEM - 1], limit);
   assert.equal(c.item[GEM - 1], 0);
