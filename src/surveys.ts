@@ -249,7 +249,7 @@ export const SURVEY_2026_12_FEATURES: Survey = {
     {
       id: qid(5), kind: 'many', required: true,
       title: '次にほしいアップデート',
-      body: `いくつでも選んでください。くわしい中身は ${qid(8)} に書いてくれるとうれしいです。`,
+      body: `いくつでも選んでください。くわしい中身は ${qid(9)} に書いてくれるとうれしいです。`,
       choices: C([
         ['a', '特になし'],
         ['b', '新しい品・行き先'],
@@ -263,17 +263,35 @@ export const SURVEY_2026_12_FEATURES: Survey = {
       ]),
     },
     {
-      id: qid(6), kind: 'text', required: false, max: SURVEY_TEXT_MAX,
+      id: qid(6), kind: 'one', required: true,
+      title: '職業を決めていない理由',
+      body: [
+        '職業を決めている店は「すでに職業を決めている」を選んでください。',
+        '職業は「転職のススメ」で決められます。職に就くと、その職の作業が速くなり (職業ボーナス)、はじめて職に就いたときは就職のお祝いがもらえます (1店1回)。',
+        'ひとつの職に絞りたくない人には「なんでも屋」もあります。熟練はそのままで、どの職のボーナスが付く作業も少し速くなります (専門の職には及びません)。',
+      ].join('\n'),
+      choices: C([
+        ['a', 'すでに職業を決めている'],
+        ['b', '職業を決めると得があることを知らなかった'],
+        ['c', 'どの職にするか決めきれない'],
+        ['d', 'ひとつの職に縛られたくない'],
+        ['e', '職業の決め方が分からなかった'],
+        ['f', 'あえて職業なしで遊んでいる'],
+        ['g', '特になし'],
+      ]),
+    },
+    {
+      id: qid(7), kind: 'text', required: false, max: SURVEY_TEXT_MAX,
       title: 'ほしい家具 (任意)',
       body: '置きたい家具、あったら楽しい家具を。',
     },
     {
-      id: qid(7), kind: 'text', required: false, max: SURVEY_TEXT_MAX,
+      id: qid(8), kind: 'text', required: false, max: SURVEY_TEXT_MAX,
       title: '不具合・困ったこと (任意)',
       body: 'おかしな動き、分かりにくいエラー文、困ったことを。急ぎの不具合は目安箱にも出してください。',
     },
     {
-      id: qid(8), kind: 'text', required: false, max: SURVEY_TEXT_MAX,
+      id: qid(9), kind: 'text', required: false, max: SURVEY_TEXT_MAX,
       title: 'ほかに一言 (任意)',
       body: `${qid(5)} のくわしい中身、ほしい機能、なんでも。`,
     },

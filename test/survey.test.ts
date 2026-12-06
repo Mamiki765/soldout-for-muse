@@ -194,6 +194,13 @@ test('2回目のアンケート: 機能ごとの問いは「使った・知っ�
   assert.ok(labels.some((l) => /お礼/.test(l) && /1期2本/.test(l)));
   assert.ok(labels.some((l) => /ハッカ味/.test(l) && /ココア味/.test(l)), 'お礼の味が変わったことは、お礼があることとは別の選択肢');
 
+  // 職業を決めていない理由は全店に同じ問いを出し、決めている店の答えを最初に置く (CSV の列がそろう)。なんでも屋も案内する
+  const job = s.questions.find((q) => /職業を決めていない/.test(q.title))!;
+  assert.equal(job.kind, 'one');
+  assert.equal(job.required, true);
+  assert.equal(job.choices![0].label, 'すでに職業を決めている');
+  assert.match(job.body!, /なんでも屋/);
+
   const req = s.questions.filter((q) => q.required).map((q) => q.id);
   assert.ok(s.questions.filter((q) => q.kind === 'text').every((q) => !q.required), '自由記述は任意');
   const ans = Object.fromEntries(req.map((id) => [id, 'a']));
