@@ -777,8 +777,9 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   const now = [
     `標準${p.std}${p.std !== p.std_base ? `(高騰中、普段${p.std_base})` : ''}`,
     p.market ? `相場${p.market}(棚${range(p.shelf_lo, p.shelf_hi)}・${p.shops}店・${balanceWord(p.balance)})` : '相場-(どの店にも並んでいない)',
-    p.whole ? `市場の単価${p.whole}(在庫${p.whole_stock})` : p.bargain ? '市場のふつうの在庫なし' : '市場に在庫なし',
-    ...(p.bargain ? [`掘り出し物の単価${p.bargain}(在庫${p.bargain_stock})`] : []),
+    // 単価0円の品 (陳列棚増築取壊キットなど) も在庫があれば「在庫なし」にしない (2.3.0、アンケート2回目)
+    p.whole_stock > 0 ? `市場の単価${p.whole}(在庫${p.whole_stock})` : p.bargain_stock > 0 ? '市場のふつうの在庫なし' : '市場に在庫なし',
+    ...(p.bargain_stock > 0 ? [`掘り出し物の単価${p.bargain}(在庫${p.bargain_stock})`] : []),
   ];
   const lines = ['# 値動き 今: ' + now.join(' ')];
   const t = p.this_period;
