@@ -165,6 +165,8 @@ export interface World {
   tree?: TreeState;
   /** 2.3.0 聖夜の市の共同納品 (engine/xmas.ts)。行事が始まった年から入る */
   xmas?: XmasState;
+  /** 1回だけの直しを済ませた印 (2.5.0 研磨宝石を倍に など)。古い保存データには無い */
+  upgrades?: string[];
   /** 街の人口 ($DTpeople) */
   people: number;
   /** 次の店舗 id ($DTnextid) */

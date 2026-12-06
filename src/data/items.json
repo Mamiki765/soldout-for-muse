@@ -7938,7 +7938,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 24,
+                     "count" : 36,
                      "item_no" : 97,
                      "proba" : 800
                   }
@@ -8103,7 +8103,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 4,
+                     "count" : 6,
                      "item_no" : 97,
                      "proba" : 1000
                   },
@@ -8743,6 +8743,72 @@
                      "proba" : 1000
                   }
                ]
+            },
+            {
+               "action" : "鍛える",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 20,
+               "exptime" : 4800,
+               "func" : "lostbook",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 32,
+                     "item_no" : 97,
+                     "proba" : 800
+                  }
+               ],
+               "info" : "精鋼板を作成します",
+               "jobs" : [
+                  {
+                     "job" : "armor",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "精鋼板を作成する",
+               "needexp" : null,
+               "ngmsg" : "鍛えるのに失敗しました…",
+               "no" : 8,
+               "okmsg" : "精鋼板を作りました",
+               "params" : [
+                  "55",
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 7200,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 18,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 8,
+                     "item_no" : 5,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 20,
+                     "item_no" : 88,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 92,
+                     "proba" : 1000
+                  }
+               ]
             }
          ],
          "wslimit" : 0.2
@@ -9238,6 +9304,72 @@
                   {
                      "count" : 15,
                      "item_no" : 6,
+                     "proba" : 1000
+                  }
+               ]
+            },
+            {
+               "action" : "鍛える",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 20,
+               "exptime" : 4800,
+               "func" : "lostbook",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 32,
+                     "item_no" : 97,
+                     "proba" : 800
+                  }
+               ],
+               "info" : "精鋼板を作成します",
+               "jobs" : [
+                  {
+                     "job" : "armor",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "精鋼板を作成する",
+               "needexp" : null,
+               "ngmsg" : "鍛えるのに失敗しました…",
+               "no" : 8,
+               "okmsg" : "精鋼板を作りました",
+               "params" : [
+                  "55",
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 7200,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 18,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 8,
+                     "item_no" : 5,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 20,
+                     "item_no" : 88,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 10,
+                     "item_no" : 92,
                      "proba" : 1000
                   }
                ]
@@ -14400,7 +14532,7 @@
                      "proba" : 1000
                   },
                   {
-                     "count" : 4,
+                     "count" : 8,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -14423,7 +14555,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 10,
+                     "count" : 20,
                      "item_no" : 102,
                      "proba" : 900
                   }
@@ -14608,7 +14740,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 10,
+                     "count" : 20,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -14969,7 +15101,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 6,
+                     "count" : 12,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -15050,7 +15182,7 @@
                      "proba" : 0
                   },
                   {
-                     "count" : 10,
+                     "count" : 20,
                      "item_no" : 102,
                      "proba" : 1000
                   },
@@ -16884,14 +17016,14 @@
       },
       {
          "code" : "refined-steel-plate",
-         "cost" : 90,
+         "cost" : 60,
          "flag" : "",
          "func" : null,
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
          "info" : "精製した鋼の板",
-         "limit" : 700,
+         "limit" : 1050,
          "local_func" : null,
          "local_funcbuy" : null,
          "local_funcsale" : null,
@@ -17029,14 +17161,14 @@
       },
       {
          "code" : "polished-gem",
-         "cost" : 100,
+         "cost" : 50,
          "flag" : "",
          "func" : null,
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
          "info" : "磨いてカットした宝石",
-         "limit" : 500,
+         "limit" : 1000,
          "local_func" : null,
          "local_funcbuy" : null,
          "local_funcsale" : null,
