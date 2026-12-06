@@ -4,11 +4,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newToken, sha256, Store } from '../src/store.js';
-import { normalizeAnswers, SURVEY_2026_12_BALANCE, SURVEYS, SurveyInputError } from '../src/surveys.js';
+import { normalizeAnswers, SURVEY_2026_12_BALANCE, SURVEY_2026_12_FEATURES, SURVEYS, SurveyInputError } from '../src/surveys.js';
 import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const CIG = 132;
 const ID = SURVEY_2026_12_BALANCE.id;
+const BALANCE_LINE = /アンケート受付中「次の調整についての意見募集」/;
+const FEATURES_LINE = /アンケート受付中「使っている機能と、ほしいもののアンケート」/;
 
 async function start(clock: () => number, store = new Store(':memory:')) {
   const admin = newToken('sa_');
@@ -60,8 +62,8 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
 
     // 一覧と digest の案内
     let list = (await (await get(a, '/surveys')).json()) as { surveys: { id: string; open: boolean; answered: boolean; reward: string }[] };
-    assert.deepEqual(list.surveys.map((x) => [x.id, x.open, x.answered]), [[ID, true, false]]);
-    assert.equal(list.surveys[0].reward, 'タイムシガレット（ココア味）4本 (2時間)');
+    assert.deepEqual(list.surveys.map((x) => [x.id, x.open, x.answered]), SURVEYS.map((x) => [x.id, true, false]), '版で出したアンケートは、新しい順にどれも受付中');
+    assert.equal(list.surveys.find((x) => x.id === ID)!.reward, 'タイムシガレット（ココア味）4本 (2時間)');
     assert.match(await digestText(a), new RegExp(`アンケート受付中「次の調整についての意見募集」.*GET /api/v1/surveys/${ID}`));
 
     // 問いの文面
@@ -83,8 +85,9 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     assert.equal(r.status, 201);
     assert.deepEqual(((await r.json()) as { reward: unknown }).reward, [{ item: CIG, name: 'タイムシガレット（ココア味）', count: 4 }]);
     assert.equal(await cigs(a), before + 4);
-    assert.doesNotMatch(await digestText(a), /アンケート受付中/);
-    assert.match(await digestText(b), /アンケート受付中/, 'ほかの店にはまだ出る');
+    assert.doesNotMatch(await digestText(a), BALANCE_LINE);
+    assert.match(await digestText(a), FEATURES_LINE, 'まだ答えていないほうは出たまま');
+    assert.match(await digestText(b), BALANCE_LINE, 'ほかの店にはまだ出る');
     const log = await (await fetch(base + '/api/v1/log?all=1', { headers: { authorization: a.authorization } })).text();
     assert.match(log, /アンケート「次の調整についての意見募集」のお礼にタイムシガレット（ココア味）4本/);
 
@@ -138,7 +141,7 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     // 締切: 7日たつと答えられず、digest の案内も出ない
     now += 7 * 86400;
     const c = await open('chai', 'チャイ堂');
-    assert.doesNotMatch(await digestText(c), /アンケート受付中/);
+    assert.doesNotMatch(await digestText(c), /アンケート受付中/, 'どのアンケートも締め切った');
     assert.equal((await post(c, `/surveys/${ID}`, { answers: full })).status, 409);
     // 管理用で締切を延ばせる
     r = await fetch(base + `/api/v1/admin/surveys/${ID}?format=json`, { method: 'POST', headers: adm, body: JSON.stringify({ days: 2 }) });
@@ -161,11 +164,52 @@ test('アンケートの受付は、その版で初めて起きたときから�
   const s2 = await start(() => now, store);
   try {
     const adm = { authorization: 'Bearer ' + s2.admin };
-    const d = (await (await fetch(s2.base + '/api/v1/admin/surveys?format=json', { headers: adm })).json()) as { surveys: { opened_at: number; closes_at: number; open: boolean }[] };
-    assert.equal(d.surveys[0].opened_at, 1_800_000_000);
-    assert.equal(d.surveys[0].closes_at, 1_800_000_000 + 7 * 86400);
-    assert.equal(d.surveys[0].open, true);
+    const d = (await (await fetch(s2.base + '/api/v1/admin/surveys?format=json', { headers: adm })).json()) as { surveys: { id: string; opened_at: number; closes_at: number; open: boolean }[] };
+    assert.equal(d.surveys.length, SURVEYS.length);
+    for (const x of d.surveys) {
+      const sv = SURVEYS.find((y) => y.id === x.id)!;
+      assert.equal(x.opened_at, 1_800_000_000, x.id);
+      assert.equal(x.closes_at, 1_800_000_000 + sv.days * 86400, x.id);
+      assert.equal(x.open, true, x.id);
+    }
   } finally {
     s2.server.close();
   }
+});
+
+test('2回目のアンケート: 機能ごとの問いは「使った・知っていた・初めて知った」から1つ、細かい仕様は別の問い。「いくつでも」は並べて選べ、自由記述は省ける', () => {
+  const s = SURVEY_2026_12_FEATURES;
+  const know = s.questions.filter((q) => q.kind === 'one' && q.choices!.some((c) => c.label === '使ったことがある'));
+  assert.ok(know.length > 0);
+  for (const q of know) {
+    const heads = ['使ったことがある', '知っていた', 'このアンケートで初めて知った', '特になし'];
+    assert.equal(q.choices!.length, heads.length, q.id);
+    q.choices!.forEach((c, i) => assert.ok(c.label.startsWith(heads[i]), `${q.id} ${c.label}`));
+  }
+  // 機能を知っていたかと、細かい仕様 (納品のお礼・その味) を知っていたかは、別の問いで聞く
+  const spec = s.questions.find((q) => /細かい仕様/.test(q.title))!;
+  assert.equal(spec.kind, 'many');
+  assert.ok(know.some((q) => /買い取り募集に納品/.test(q.title)));
+  const labels = spec.choices!.map((c) => c.label);
+  assert.ok(labels.some((l) => /お礼/.test(l) && /1期2本/.test(l)));
+  assert.ok(labels.some((l) => /ハッカ味/.test(l) && /ココア味/.test(l)), 'お礼の味が変わったことは、お礼があることとは別の選択肢');
+
+  // 職業を決めていない理由は全店に同じ問いを出し、決めている店の答えを最初に置く (CSV の列がそろう)。なんでも屋も案内する
+  const job = s.questions.find((q) => /職業を決めていない/.test(q.title))!;
+  assert.equal(job.kind, 'one');
+  assert.equal(job.required, true);
+  assert.equal(job.choices![0].label, 'すでに職業を決めている');
+  assert.match(job.body!, /なんでも屋/);
+
+  const req = s.questions.filter((q) => q.required).map((q) => q.id);
+  assert.ok(s.questions.filter((q) => q.kind === 'text').every((q) => !q.required), '自由記述は任意');
+  const ans = Object.fromEntries(req.map((id) => [id, 'a']));
+  const multi = s.questions.find((q) => q.kind === 'many')!;
+  const [k1, k2] = [multi.choices![2].key, multi.choices![1].key];
+  const out = normalizeAnswers(s, { ...ans, [multi.id]: [k1, k2, k1] });
+  assert.deepEqual(out[multi.id], [k2, k1], '重ねて選んでも1つ、並びは選択肢の順');
+  const other = s.questions.filter((q) => q.kind === 'many')[1];
+  assert.deepEqual(out[other.id], ['a'], '1つだけでも並びにする');
+  assert.throws(() => normalizeAnswers(s, { q1: 'a' }), (e) => e instanceof SurveyInputError && e.message.includes(req.filter((x) => x !== 'q1').join(', ')));
+  assert.throws(() => normalizeAnswers(s, { ...ans, [know[0].id]: ['a', 'b'] }), /ひとつ/);
 });
