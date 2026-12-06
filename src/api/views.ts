@@ -692,6 +692,18 @@ function jobWords(u: RtUse): string[] {
 }
 
 const lineOut = (l: { no: number; count: number; proba: number }, key: 'consume' | 'chance') => ({ item: l.no, name: shownName(l.no), count: l.count, [key]: l.proba / 10 }) as { item: number; name: string; count: number } & Record<typeof key, number>;
+/**
+ * 材料の行。消費しない道具の本 (調香の手引き・乳菓のレシピなど) は、なくならないが1セットごとに耐久が減るので、
+ * その割合を wear (%) で添える (2.2.4、アンケート2回目: 「消費しない」とあるのに傷むと分かりにくかった)。
+ * まとめて N セット作ったときの傷みは 1-(1-wear)^N
+ */
+function needsOut(u: RtUse) {
+  const tool = u.result.function === 'lostbooktool' ? Number(u.params[1]) : 0;
+  const wear = tool ? Number(u.params[2]) / 10 : 0;
+  return u.use.map((l) => ({ ...lineOut(l, 'consume'), ...(tool && l.no === tool && wear > 0 ? { wear } : {}) }));
+}
+const needMark = (n: { consume: number; wear?: number }) =>
+  n.consume === 100 ? '' : n.consume === 0 ? (n.wear ? `(消費しない・1セットごとに耐久${n.wear}%減る)` : '(消費しない)') : `(${n.consume}%で消費)`;
 const getLineOut = (l: RtUse['result']['create'][number]) => ({
   ...lineOut(l, 'chance'),
   ...(l.fraction ? { extra_chance: l.proba * l.fraction / 10000 } : {}),
@@ -727,7 +739,7 @@ function recipeData(g: Game, tool: number, useNo: number, dt?: Shop) {
     time: u.def.time,
     time_skilled: u.def.exptime,
     money: u.money,
-    needs: u.use.map((l) => lineOut(l, 'consume')),
+    needs: needsOut(u),
     gets: u.result.create.map(getLineOut),
     skill_item: { item: skill, name: shownName(skill) },
     needexp: Math.trunc(u.needexp / 10),
@@ -836,7 +848,7 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
       money: u.money,
       exp: Math.trunc(u.exp / 10),
       needexp: Math.trunc(u.needexp / 10),
-      needs: u.use.map((l) => lineOut(l, 'consume')),
+      needs: needsOut(u),
       gets: u.result.create.map(getLineOut),
       target: u.argspec.includes('target'),
       message: u.argspec.includes('message'),
@@ -849,8 +861,8 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
   };
 }
 
-const needsText = (needs: { name: string; count: number; consume: number }[]) =>
-  needs.map((n) => `${n.name}x${n.count}${n.consume === 100 ? '' : n.consume === 0 ? '(消費しない)' : `(${n.consume}%で消費)`}`).join(',') || '-';
+const needsText = (needs: { name: string; count: number; consume: number; wear?: number }[]) =>
+  needs.map((n) => `${n.name}x${n.count}${needMark(n)}`).join(',') || '-';
 const getsText = (gets: ReturnType<typeof getLineOut>[]) =>
   gets.map((n) => `${n.name}x${n.count}${n.chance === 100 ? '' : `(${n.chance}%)`}${n.extra_chance ? ` +1個(${n.extra_chance}%)` : ''}`).join(',') || '-';
 

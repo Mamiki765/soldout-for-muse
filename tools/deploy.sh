@@ -22,7 +22,7 @@ cd "$APP_DIR"
 KIT=0
 SEED=""
 DRY=0
-ASSETS_ROOT="${ASSETS_ROOT:-/srv/bot-assets/soldout}"
+ASSETS_ROOT="${ASSETS_ROOT:-}"   # 空なら、動いているサーバーが読む場所 (/data/assets のつなぎ先) を調べて使う
 BACKUP_ROOT="${BACKUP_ROOT:-$HOME/backup}"
 
 say()  { printf '\n== %s\n' "$*"; }
@@ -138,8 +138,25 @@ fi
 started=1   # ここまで来ればバックアップは取れている。キットで失敗しても起動はする
 trap - EXIT
 
+# サーバー (コンテナ) が画像の箱として読む /data/assets が、VM のどこにつながっているか (2.2.4)。
+# 前は /srv/bot-assets/soldout に決め打ちで、compose がそこをつないでいないと、作った zip をサーバーが読めず 404 だった。
+# 見るのはつなぎ先 (Mounts) だけ (環境変数は認証情報が入るので見ない)
+assets_on_host() {
+  cid="$($DOCKER compose ps -a -q soldout 2>/dev/null | head -n 1)"
+  [ -n "$cid" ] || return 1
+  $DOCKER inspect -f '{{range .Mounts}}{{.Destination}}|{{.Source}}{{"\n"}}{{end}}' "$cid" 2>/dev/null | awk -F'|' '
+    $1 == "/data/assets" { print $2; found = 1; exit }
+    $1 == "/data" { data = $2 }
+    END { if (!found && data != "") print data "/assets" }'
+}
+
 if [ "$KIT" = 1 ]; then
+  if [ -z "$ASSETS_ROOT" ]; then
+    ASSETS_ROOT="$(assets_on_host || true)"
+    [ -n "$ASSETS_ROOT" ] || ASSETS_ROOT="$APP_DIR/data/assets"
+  fi
   say "5/6 キット (build-kit.sh → $ASSETS_ROOT)"
+  [ -d "$ASSETS_ROOT" ] || run sudo mkdir -p "$ASSETS_ROOT"
   if [ -w "$ASSETS_ROOT" ] || [ "$DRY" = 1 ]; then
     run env ASSETS_ROOT="$ASSETS_ROOT" sh tools/build-kit.sh || warn "キットの作成に失敗しました (サーバーは起動します)"
   else
