@@ -74,3 +74,39 @@ test('Accept に application/json が含まれていれば (先頭でなくて�
     t.server.close();
   }
 });
+
+test('他店の棚から slot を省いて買うと、同じ品の棚のうち安い方から買う (price を付けたらその単価の棚)', async () => {
+  const { t, seller, s, result } = await setup();
+  try {
+    const std = t.app.viewerGame().items[LEATHER].price;
+    s.showcasecount = Math.max(s.showcasecount, 3);
+    s.showcase[0] = LEATHER; s.price[0] = std * 2;
+    s.showcase[1] = LEATHER; s.price[1] = std;
+    let r = await result({ type: 'buy', item: LEATHER, count: 1, from: seller.shopId });
+    assert.ok(r.ok, r.msg.join(' / '));
+    assert.match(r.msg.join(' '), new RegExp(`@￥${std}\\(`), '安い方の棚');
+    r = await result({ type: 'buy', item: LEATHER, count: 1, from: seller.shopId, price: std * 2 });
+    assert.ok(r.ok, r.msg.join(' / '));
+    assert.match(r.msg.join(' '), new RegExp(`@￥${std * 2}\\(`), 'price を付けたらその単価の棚');
+  } finally {
+    t.server.close();
+  }
+});
+
+test('在庫0でも、その棚に並べている品なら値段だけ変えられる。並べていない品は在庫0では並べられない', async () => {
+  const { t, buyer, result } = await setup();
+  try {
+    const b = t.app.world.shops.find((x) => x.id === buyer.shopId)!;
+    b.showcase[0] = LEATHER; b.price[0] = 100; b.item[LEATHER - 1] = 0;
+    const r = await result({ type: 'shelf', slot: 1, item: LEATHER, price: 150 });
+    assert.ok(r.ok, r.msg.join(' / '));
+    assert.equal(b.price[0], 150);
+    assert.equal(b.item[LEATHER - 1], 0, '在庫は増えない');
+    const other = itemNoByName('薬草');
+    b.item[other - 1] = 0;
+    assert.equal((await result({ type: 'shelf', slot: 1, item: other, price: 50 })).ok, false);
+    assert.equal(b.showcase[0], LEATHER);
+  } finally {
+    t.server.close();
+  }
+});

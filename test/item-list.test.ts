@@ -217,3 +217,12 @@ test('手引きの「誰も出していない品」「混んでいる品」に�
     overrideItemVisibility(PUDDING);
   }
 });
+
+test('品目詳細の値動き: 単価0円の品でも市場に在庫があれば「在庫なし」と書かない (2.3.0)', async () => {
+  const { itemPricesLines } = await import('../src/api/views.js');
+  const p = { std: 0, std_base: 0, market: 0, shelf_lo: 0, shelf_hi: 0, shops: 0, balance: 0, whole: 0, whole_stock: 160, bargain: 0, bargain_stock: 0, this_period: { since: 0, market_lo: 0, market_hi: 0, whole_lo: 0, whole_hi: 0 }, history: [] };
+  const line = itemPricesLines(p)[0];
+  assert.match(line, /市場の単価0\(在庫160\)/);
+  assert.doesNotMatch(line, /在庫なし/);
+  assert.match(itemPricesLines({ ...p, whole_stock: 0 })[0], /市場に在庫なし/);
+});

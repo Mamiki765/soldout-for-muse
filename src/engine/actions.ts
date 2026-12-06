@@ -178,6 +178,17 @@ function marketGift(g: Game, dt: Shop, total: number): void {
   if (count) g.writeLog(0, dt.id, 0, '市場からギフト券を' + count + '枚もらいました');
 }
 
+/** その品を並べている棚 (0 始まり) のうち、want と同じ単価の棚、無ければいちばん安い棚。どこにも無ければ -1 */
+function pickShelf(showcase: number[], prices: number[], itemno: number, want?: number): number {
+  let best = -1;
+  for (let k = 0; k < showcase.length; k++) {
+    if (showcase[k] !== itemno) continue;
+    if (want !== undefined && prices[k] === want) return k;
+    if (best < 0 || prices[k] < prices[best]) best = k;
+  }
+  return best;
+}
+
 /** 原作 buy-s.cgi: 市場または他店から仕入れる。chargeTime が false なら時間を使わない (同じ取引の続き)。gift が false ならギフト券はまとめて呼び出し元で */
 function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = true): string {
   const itemno = Math.trunc(req.itemno);
@@ -214,7 +225,9 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     ? `今の市場は GET /api/v1/market、ほかの店の棚は GET /api/v1/shops?item=${itemno} で確かめてください`
     : `今その品を並べている店は GET /api/v1/shops?item=${itemno}、市場は GET /api/v1/market で確かめてください`;
   if (itemno < 1 || itemno > g.maxItem) throw new GameError('そんなアイテムはないです。');
-  let slot = req.slot ?? showcase.indexOf(itemno);
+  // slot を省いたら、その品の棚のうち price と同じ単価の棚、なければいちばん安い棚から買う。
+  // 前は最初の棚だったので、同じ品を2つの棚に違う値段で並べている店では高い方から買うことがあった (2.3.0、アンケート2回目)
+  let slot = req.slot ?? pickShelf(showcase, prices, itemno, req.expectPrice);
   slot = Math.trunc(slot);
   if (slot < 0 || slot >= showcase.length) {
     throw new GameError(req.slot === undefined
@@ -324,7 +337,8 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
   if (g.itemFlag(itemno, 'noshowcase')) throw new GameError('不正な要求です (この品は棚に並べられません)');
   let price = 0;
   if (itemno > 0) {
-    if (!dt.item[itemno - 1]) throw new GameError('アイテムの在庫がありません。');
+    // 在庫0でも、その棚に今並べている品なら値段だけ変えられる (買い足すとその値段で並ぶ。2.3.0、アンケート2回目)
+    if (!dt.item[itemno - 1] && dt.showcase[no] !== itemno) throw new GameError('アイテムの在庫がありません。');
     price = yen !== 0 ? yen : Math.trunc((g.items[itemno].price / 100) * per);
   }
   if (price > g.maxMoney) price = g.maxMoney;
@@ -342,7 +356,8 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
   if (setItem) {
     ret = `棚${no + 1}に${g.items[itemno].name}を${price}円で陳列`;
     g.writeLog(0, dt.id, 0, ret);
-    g.writeLog(0, 0, 0, `${dt.shopname}で${g.items[itemno].name}が${price}円にて陳列されました`);
+    if (dt.item[itemno - 1]) g.writeLog(0, 0, 0, `${dt.shopname}で${g.items[itemno].name}が${price}円にて陳列されました`);
+    else ret += ` (在庫が0なので今は売れません。買い足すとこの値段で並びます)`;
     // 同じ品をほかの棚にも並べるのは原作どおりできるが、在庫は倉庫の1つを両方の棚が指す。二重に増えたと思われないように添える (目安箱 #42, 2.1.1)
     const others = shelvesOf(dt, itemno, no);
     if (others.length) {
