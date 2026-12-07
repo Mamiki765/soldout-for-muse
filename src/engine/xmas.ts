@@ -5,7 +5,7 @@
 //   開いている間はイベント xmas が world.events に入る (digest のイベント行・市場の入荷はイベントの仕組みのまま)。
 // - 季節の品 (160〜168) は維持費0で、終わっても持っていられる。採る・作るは期間中だけ (使い方の前処理 xmas_season)。
 // - 共同納品「ミューズ街のクリスマスツリー」: 街が買い手。段ごとに決まった品を、営業中の店の数に比例した数だけ集める。
-//   納めた店は標準価格で代金を受け取る (普段の売上税はかかる)。1店1日1セット。店の買い取り募集の枠・回数は使わない。
+//   納めた店は標準価格で代金を受け取る (普段の売上税はかかる)。1セットごとに運ぶ手間がかかり、回数の上限はない (2.6.1、前は1店1日1セット)。店の買い取り募集の枠・回数は使わない。
 //   段がそろうと営業中の全店にタイムシガレット、全段そろうと記念の飾り家具。順位は出さない。届かなくても罰はない。
 // - 季節の品を棚に並べると、期間中だけ人気が少し上がる (何種類・何個並べても1つ分)。
 
@@ -149,13 +149,12 @@ export interface XmasDeliverResult {
   gift: boolean;
 }
 
-/** ツリーへ納める (1店1日1セット)。lines は同じ段の品 */
+/** ツリーへ納める (何回でも。2.6.1 リカさん 12/07)。lines は同じ段の品 */
 export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverResult {
   if (!xmasOpen(g)) throw new GameError('聖夜の市の期間 (毎年12/1〜12/25) ではありません');
   const st = state(g);
   if (st.stage >= XMAS_STAGES.length) throw new GameError(`${XMAS_TREE_NAME}はもう全部の飾りがそろいました。ありがとうございました`);
   const today = jstDay(g.now);
-  if (st.day[dt.id] === today) throw new GameError('ツリーへの納品は1店1日1セットまでです (日本時間の0時に戻ります)');
   if (!lines.length) throw new GameError('items に [{"item":品番,"count":数}] を入れてください');
   const seen = new Set<number>();
   const take: [number, number][] = [];
@@ -278,7 +277,7 @@ export function xmasText(d: ReturnType<typeof xmasData>): string {
     lines.push(`飾り ${d.done}/${d.stages}段`);
     if (d.stage) {
       lines.push(`今の段 ${d.stage.no}「${d.stage.name}」: ` + d.stage.items.map((x) => `${x.name}(品番${x.item}) ${x.got}/${x.target} 残り${x.left} [手持ち${x.have ?? '-'}]`).join('、'));
-      lines.push(d.delivered_today ? '今日はもう納めました (日本時間の0時に戻ります)' : '納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (1店1日1セット、標準価格で買い取り・売上税あり)');
+      lines.push('納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (何回でも。1セットごとに運ぶ手間、標準価格で買い取り・売上税あり)' + (d.delivered_today ? ' / 今日も納めました' : ''));
     } else lines.push('全部の飾りがそろいました。ありがとうございました');
     lines.push(xmasRewardLine(d));
     if (d.shops.length) lines.push('飾った店: ' + d.shops.join('、'));

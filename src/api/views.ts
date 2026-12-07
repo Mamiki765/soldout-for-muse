@@ -996,7 +996,7 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
     const head = `★${x.name} (街が買い手、飾り ${x.done}/${x.stages}段)`;
     const body = x.stage
       ? `今の段 ${x.stage.no}「${x.stage.name}」: ` + x.stage.items.map((i) => `${i.name}(品番${i.item})@${i.price} 残${i.left}/${i.target}` + (i.have ? ` 在庫${i.have}` : '')).join('、') +
-        (x.delivered_today ? ' / 今日はもう納めました' : ' / 納め方 {"type":"xmas","items":[{"item":品番,"count":数}]} 1店1日1セット')
+        ' / 納め方 {"type":"xmas","items":[{"item":品番,"count":数}]} 何回でも'
       : '全部の飾りがそろいました';
     lines.unshift(head, body, x.reward_text);
   }
