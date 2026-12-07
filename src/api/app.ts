@@ -14,6 +14,7 @@ import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
 import { recountFixed } from '../home/recount.js';
+import { doubleMaterials } from '../engine/material-double.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
 import * as sv from './survey-views.js';
@@ -245,11 +246,20 @@ export class App {
       if (applyFairyBackfill(this.world, rows, this.clock())) this.persist([], this.clock());
     }
     this.recountFixed();
+    this.doubleMaterials();
     this.mail = new MailBox(this.store);
     // 店主アンケート (1.6.0): この版で初めて起きたときから受付を始める
     sv.openSurveys(this.store, this.clock());
     this.town = new TownService(this.store, this.config.oneDayTime);
     this.initTown();
+  }
+
+  /** 2.5.0: 研磨宝石・精鋼板の出来高を倍にしたので、持っている分も1回だけ倍にする (src/engine/material-double.ts) */
+  private doubleMaterials(): void {
+    const now = this.clock();
+    const g = new Game(this.world, this.config, this.rng, now);
+    if (doubleMaterials(g) < 0) return;
+    this.persist(g.newLogs, now);
   }
 
   /**
@@ -1975,7 +1985,10 @@ export class App {
     logs.reverse();
     const after = this.seenLog(dt);
     const left = (scope !== 'town' ? this.store.countLogsSince(dt.id, after.me, 'me') : 0) + (scope !== 'me' ? this.store.countLogsSince(dt.id, after.town, 'town') : 0);
-    const text = v.logText(logs) + (left ? `(まだ未読が${left}件あります。もう一度 GET すると続きを読めます)\n` : '');
+    // 未読は古い順に返すので、長く読んでいないと街の記録が何日も前から始まる (アンケート2回目「街のログが数日遅れて見える」)。
+    // 続きがあるときは、いまの出来事だけ見る書き方も添える (既読の進め方は変えない)
+    const latest = scope === 'me' ? '' : ` いまの出来事だけ見るなら ?scope=${scope === 'town' ? 'town' : 'all'}&all=1 (既読にはなりません)`;
+    const text = v.logText(logs) + (left ? `(まだ未読が${left}件あります。古い順に返しています。もう一度 GET すると続きを読めます。${latest})\n` : '');
     return { status: 200, text, json: logs, headers: { 'x-unread-left': String(left) } };
   }
 
