@@ -12,7 +12,7 @@ import { newWorld, type World } from '../src/engine/types.js';
 import { loadUses, useItemAction } from '../src/engine/use.js';
 import { editKeep } from '../src/engine/keep.js';
 import {
-  XMAS_DAILY_SHARE, XMAS_DISPLAY_ITEMS, XMAS_EVE_GIFT, xmasDailyMax, XMAS_EVENT, XMAS_GIFT, giveXmasEve, XMAS_ITEMS, XMAS_STAGES, deliverXmas, inXmasSeason, openXmasSeason, xmasData, xmasDisplayTurn, xmasOpen, xmasWindow,
+  XMAS_DISPLAY_ITEMS, XMAS_EVE_GIFT, XMAS_EVENT, XMAS_GIFT, giveXmasEve, XMAS_ITEMS, XMAS_STAGES, deliverXmas, inXmasSeason, openXmasSeason, xmasData, xmasDisplayTurn, xmasOpen, xmasWindow,
 } from '../src/engine/xmas.js';
 import { giftDesigns } from '../src/home/furniture.js';
 import { topFloorFiles, xmasProgress } from '../src/api/viewer.js';
@@ -129,21 +129,19 @@ test('ツリーへの納品: 標準価格で代金、税はかかる。在庫・
   const { g, dt } = openFixture();
   const stage = xmasData(g, dt).stage!;
   const first = stage.items[0];
-  // 残りが1つになるまでほかの店が納めた形にする (1店1日の上限より少ない残り)
-  g.world.xmas!.got[first.item] = first.target - 1;
-  dt.item[first.item - 1] = 50;
+  dt.item[first.item - 1] = first.target + 50;
   const money = dt.moneystock;
-  const r = deliverXmas(g, dt, [{ item: first.item, count: 50 }]);
+  const r = deliverXmas(g, dt, [{ item: first.item, count: first.target + 50 }]);
   assert.ok(r.msgs.length);
-  assert.equal(dt.item[first.item - 1], 49, '残りの分だけ納める');
-  const gross = 1 * first.price;
+  assert.equal(dt.item[first.item - 1], 50, '残りの分だけ納める');
+  const gross = first.target * first.price;
   assert.ok(dt.moneystock > money && dt.moneystock <= money + gross, '代金は標準価格まで (税を引く)');
   assert.ok(dt.item.every((n) => n >= 0));
   assert.equal(xmasData(g, dt).stage!.items[0].left, 0);
 });
 
 test('ツリーへの納品は1日に何回でもできる (2.6.1、リカさん 12/07 で1日1セットをやめた)。今の段にない品・★の品・期間外は断る', () => {
-  const { g, dt } = openFixture(30);
+  const { g, dt } = openFixture();
   const stage = xmasData(g, dt).stage!;
   const [a, b] = stage.items;
   dt.item[a.item - 1] = 10;
@@ -177,24 +175,18 @@ test('段の目標は営業中の店の数に比例する (店が多い街ほど
 });
 
 test('段がそろうと営業中の全店にタイムシガレット、次の段へ。全段そろうと記念の飾り家具を配る合図', () => {
-  const { g, shops } = openFixture(6);
+  const { g, shops } = openFixture(2);
   const cig = 144;
   const before = shops.map((s) => s.item[cig - 1]);
   let gift = false;
   for (let stage = 0; stage < XMAS_STAGES.length; stage++) {
-    // 1店1日の上限があるので、段がそろうまで店を替え日を進めて納める
-    let r: ReturnType<typeof deliverXmas> | undefined;
     const day = new Game(g.world, g.config, { next: () => 0.2 }, IN + stage * 86400);
-    for (const s of shops) {
-      const dt = day.shopById(s.id)!;
-      const items = xmasData(day, dt).stage!.items.filter((x) => x.left > 0 && x.today_left! > 0);
-      if (!items.length) break;
-      for (const x of items) dt.item[x.item - 1] = Math.max(dt.item[x.item - 1], x.left);
-      r = deliverXmas(day, dt, items.map((x) => ({ item: x.item, count: x.left })));
-      if (xmasData(day, dt).done === stage + 1) break;
-    }
-    assert.equal(xmasData(day).done, stage + 1, '何店かで納めれば1日で段はそろう');
-    gift = r!.gift;
+    const dt = day.shopById(shops[0].id)!;
+    const items = xmasData(day, dt).stage!.items;
+    for (const x of items) dt.item[x.item - 1] = Math.max(dt.item[x.item - 1], x.left);
+    const r = deliverXmas(day, dt, items.map((x) => ({ item: x.item, count: x.left })));
+    assert.equal(xmasData(day, dt).done, stage + 1);
+    gift = r.gift;
     assert.equal(gift, stage === XMAS_STAGES.length - 1);
   }
   assert.ok(gift);
@@ -357,29 +349,4 @@ test('買い取り募集の一覧の一番上に、聖夜の市の間だけツ�
   const text = ordersText(d).split('\n');
   assert.ok(text[1].includes(d.xmas!.name), 'ルールの次、募集より上');
   assert.equal(ordersData(g, dt, { item: 1 }).xmas, undefined, '品で絞ったときは出さない');
-});
-
-test('1店が1日に1品を納められるのは目標の一定割合 (切り上げ、1以上) まで。超えた分は納めず、次の日 (日本時間) に戻る (2.6.1、リカさん 12/07)', () => {
-  assert.ok(XMAS_DAILY_SHARE > 0 && XMAS_DAILY_SHARE < 1);
-  assert.equal(xmasDailyMax(1), 1, '目標が小さくても1は納められる');
-  const { g, dt } = openFixture(30);
-  const st = xmasData(g, dt).stage!;
-  const a = st.items.reduce((x, y) => (y.target > x.target ? y : x));
-  const cap = xmasDailyMax(a.target);
-  assert.ok(cap < a.target, '一店で段を埋められない');
-  assert.equal(a.daily_max, cap);
-  assert.equal(a.today_left, cap);
-  dt.item[a.item - 1] = a.target;
-  deliverXmas(g, dt, [{ item: a.item, count: a.target }]);
-  assert.equal(dt.item[a.item - 1], a.target - cap, '今日の分を超えた数は納めない (在庫に残る)');
-  assert.equal(xmasData(g, dt).stage!.items.find((x) => x.item === a.item)!.today_left, 0);
-  assert.throws(() => deliverXmas(g, dt, [{ item: a.item, count: 1 }]), /今日はもう/);
-  // 別の店は納められる
-  const other = g.shops.find((s) => s.id !== dt.id)!;
-  other.item[a.item - 1] = 1;
-  deliverXmas(g, other, [{ item: a.item, count: 1 }]);
-  // 次の日はまた納められる
-  const g2 = new Game(g.world, g.config, { next: () => 0.2 }, IN + 86400);
-  const dt2 = g2.shopById(dt.id)!;
-  deliverXmas(g2, dt2, [{ item: a.item, count: 1 }]);
 });

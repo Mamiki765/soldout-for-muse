@@ -24,7 +24,7 @@ import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
 import { JOB_CHILDREN } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
-import { XMAS_DAILY_SHARE, xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
+import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
@@ -995,8 +995,8 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
     const x = d.xmas;
     const head = `★${x.name} (街が買い手、飾り ${x.done}/${x.stages}段)`;
     const body = x.stage
-      ? `今の段 ${x.stage.no}「${x.stage.name}」: ` + x.stage.items.map((i) => `${i.name}(品番${i.item})@${i.price} 残${i.left}/${i.target}` + (i.today_left !== undefined ? ` 今日あと${i.today_left}` : '') + (i.have ? ` 在庫${i.have}` : '')).join('、') +
-        ' / 納め方 {"type":"xmas","items":[{"item":品番,"count":数}]} 何回でも (1品は1日に目標の' + Math.round(XMAS_DAILY_SHARE * 100) + '%まで)'
+      ? `今の段 ${x.stage.no}「${x.stage.name}」: ` + x.stage.items.map((i) => `${i.name}(品番${i.item})@${i.price} 残${i.left}/${i.target}` + (i.have ? ` 在庫${i.have}` : '')).join('、') +
+        ' / 納め方 {"type":"xmas","items":[{"item":品番,"count":数}]} 何回でも'
       : '全部の飾りがそろいました';
     lines.unshift(head, body, x.reward_text);
   }
