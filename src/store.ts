@@ -877,6 +877,12 @@ export class Store {
   }
 
   /** その店主が今日 (since 以降) 上げた数 */
+  /** since 以降の登録の時刻を古い順に (24時間の回数の上限で、次に登録できる時刻を出すため。2.6.0) */
+  assetTimesSince(som: string, kind: string, since: number): number[] {
+    const rows = this.db.prepare('SELECT created_at FROM assets WHERE som = ? AND kind = ? AND created_at >= ? ORDER BY created_at').all(som, kind, since) as { created_at: number }[];
+    return rows.map((r) => r.created_at);
+  }
+
   countAssetsSince(som: string, kind: string, since: number): number {
     const row = this.db.prepare('SELECT COUNT(*) AS c FROM assets WHERE som = ? AND kind = ? AND created_at >= ?').get(som, kind, since) as { c: number };
     return row.c;
