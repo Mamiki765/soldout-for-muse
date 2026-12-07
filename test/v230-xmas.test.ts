@@ -140,7 +140,7 @@ test('ツリーへの納品: 標準価格で代金、税はかかる。在庫・
   assert.equal(xmasData(g, dt).stage!.items[0].left, 0);
 });
 
-test('ツリーへの納品は1店1日1セット。今の段にない品・★の品・期間外は断る', () => {
+test('ツリーへの納品は1日に何回でもできる (2.6.1、リカさん 12/07 で1日1セットをやめた)。今の段にない品・★の品・期間外は断る', () => {
   const { g, dt } = openFixture();
   const stage = xmasData(g, dt).stage!;
   const [a, b] = stage.items;
@@ -151,11 +151,13 @@ test('ツリーへの納品は1店1日1セット。今の段にない品・★�
   assert.throws(() => deliverXmas(g, dt, [{ item: notInStage, count: 1 }]), /集めていません/);
   editKeep(g, dt, b.item, false, true);
   assert.throws(() => deliverXmas(g, dt, [{ item: b.item, count: 1 }]), /★|大事/);
+  const t0 = dt.time;
   deliverXmas(g, dt, [{ item: a.item, count: 1 }]);
-  assert.throws(() => deliverXmas(g, dt, [{ item: a.item, count: 1 }]), /1日1セット/);
-  // 次の日 (日本時間) はまた納められる
-  const g2 = new Game(g.world, g.config, { next: () => 0.2 }, IN + 86400);
-  deliverXmas(g2, g2.shopById(dt.id)!, [{ item: a.item, count: 1 }]);
+  const once = dt.time - t0;
+  assert.ok(once > 0, '1回ごとに運ぶ手間 (時間) はかかる');
+  deliverXmas(g, dt, [{ item: a.item, count: 1 }]);
+  assert.equal(dt.time - t0, once * 2, '同じ日の2回目も納められ、手間も同じだけかかる');
+  assert.equal(dt.item[a.item - 1], 8);
   const out = fixture(OUT);
   out.dt.item[a.item - 1] = 1;
   assert.throws(() => deliverXmas(out.g, out.dt, [{ item: a.item, count: 1 }]), /期間/);
