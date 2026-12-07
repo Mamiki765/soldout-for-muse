@@ -131,7 +131,7 @@ export function buy(g: Game, dt: Shop, req: BuyRequest): string {
   // 売切のまま棚に残っていた品を買い足すと、その棚でまた売れ始める。黙って並ぶと気づきにくいので一言添える (目安箱 #42, 2.1.1)
   if (before === 0 && dt.item[no - 1] > 0) {
     const slots = shelvesOf(dt, no);
-    if (slots.length) ret += `\n(${slots.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} は${g.items[no].name}を指したままだったので、買った分がこの値段で並びます。値段を変えるなら shelf、やめるなら item:0)`;
+    if (slots.length) ret += `\n(${slots.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} は${g.items[no].name}を指したままだったので、買った分がこの値段で並びます。値段を変えるなら shelf、やめるなら item:0。次からは、買い足す前の売り切れのうちに shelf で値段を直すと時間を使いません)`;
   }
   return ret;
 }
@@ -352,20 +352,23 @@ export function editShowcase(g: Game, dt: Shop, req: ShowcaseRequest): string {
       ? `棚${no + 1}には今も${g.items[setItem].name}が${price}円で並んでいます。変更なし (時間は使っていません。棚に並ぶ数は決めるものではなく、倉庫の在庫がそのまま並びます。増やすときは仕入れるか作ってください)`
       : `棚${no + 1}は今も空です。変更なし (時間は使っていません)`;
   }
-  g.useTime(shelfTime(dt, CATALOG.timeEditShowcase));
+  // 売り切れの棚 (在庫0の品を指したまま) の値段の付け替え・陳列やめは、売り物が無いので時間を使わない (2.6.1、目安箱 #43)。
+  // 買い足すと前の値段のまま売れ始めるので、買う前に値段を直せるようにする。ほかの品への差し替えはふだんどおり時間を使う
+  const soldOut = dt.showcase[no] > 0 && !dt.item[dt.showcase[no] - 1] && (setItem === dt.showcase[no] || setItem === 0);
+  if (!soldOut) g.useTime(shelfTime(dt, CATALOG.timeEditShowcase));
   let ret: string;
   if (setItem) {
     ret = `棚${no + 1}に${g.items[itemno].name}を${price}円で陳列`;
     g.writeLog(0, dt.id, 0, ret);
     if (dt.item[itemno - 1]) g.writeLog(0, 0, 0, `${dt.shopname}で${g.items[itemno].name}が${price}円にて陳列されました`);
-    else ret += ` (在庫が0なので今は売れません。買い足すとこの値段で並びます)`;
+    else ret += ` (在庫が0なので今は売れません。買い足すとこの値段で並びます${soldOut ? '。売り切れの棚の値段直しなので時間は使っていません' : ''})`;
     // 同じ品をほかの棚にも並べるのは原作どおりできるが、在庫は倉庫の1つを両方の棚が指す。二重に増えたと思われないように添える (目安箱 #42, 2.1.1)
     const others = shelvesOf(dt, itemno, no);
     if (others.length) {
       ret += `\n(${others.map((k) => `棚${k + 1}￥${dt.price[k]}`).join('・')} にも同じ品が並んでいます。棚が増えるぶん売れる速さは上がりますが、在庫が増えるわけではありません (倉庫の${dt.item[itemno - 1]}${g.items[itemno].scale}を両方の棚で共有し、どちらで売れても同じ在庫が減ります)。片方をやめるなら item:0)`;
     }
   } else {
-    ret = `棚${no + 1}への陳列をやめました`;
+    ret = `棚${no + 1}への陳列をやめました${soldOut ? ' (売り切れの棚なので時間は使っていません)' : ''}`;
     g.writeLog(0, dt.id, 0, ret);
   }
   dt.showcase[no] = setItem;
