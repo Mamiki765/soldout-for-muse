@@ -167,7 +167,12 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
       const note = fitNote(design, slotsFor(owned));
       throw new GameError('その家具を置ける枠を指定してください' + why + (note ? `。${note}` : ''));
     }
-    if (owned.some(i => i.slot === destination && i.design !== design.id)) throw new GameError('その枠には既に家具があります');
+    const occupant = owned.find(i => i.slot === destination && i.design !== design.id);
+    if (occupant) {
+      // どの家具が置いてあるか、どうすれば空くかも書く (アンケート2回目「枠が埋まっているときの理由が分かりにくい」)
+      const name = catalog.find(f => f.id === occupant.design)?.name ?? occupant.design;
+      throw new GameError(`枠${destination}には${name}が置いてあります。先に {"action":"place","id":"${occupant.design}","slot":null} で収納するか、空いている枠 (decor.catalog[].fits のうち、ほかの家具が無い枠) を選んでください`);
+    }
   }
   if (destination === item.slot && direction === item.direction) return null;
   return {write: () => {
