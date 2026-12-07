@@ -102,6 +102,8 @@ apply_diff('v230-xmas.json');
 apply_diff('v240-sort.json');
 # 2.5.0: 研磨宝石・精鋼板の出来高・所持上限を倍、維持費を半分、作れる職の中で使う数を倍
 apply_diff('v250-materials.json');
+# 2.6.0: アンケートの飾り家具・第2弾24点 (カタログ1〜4の説明の家具の数)
+apply_diff('v260-furniture.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

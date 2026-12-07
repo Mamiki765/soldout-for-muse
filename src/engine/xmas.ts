@@ -199,7 +199,8 @@ export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverRe
   st.day[dt.id] = today;
   if (!st.by.includes(dt.id)) st.by.push(dt.id);
   const msg = `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (代金￥${total}、税￥${taxSum})`;
-  msgs.push(msg);
+  // 結果の文には、受け取り先と、募集の納品のお礼 (ハッカ) とは別枠であることを添える (ログは短いまま)
+  msgs.push(msg.replace(/\)$/, '、入金庫へ)') + '。街が買い手の納品なので、買い取り募集の納品のお礼 (ハッカ) の対象外です');
   g.writeLog(0, dt.id, 0, msg);
 
   let gift = false;
@@ -231,7 +232,8 @@ function finishStage(g: Game, st: XmasState): string[] {
 }
 
 /** GET /api/v1/xmas の中身 */
-export function xmasData(g: Game, dt: Shop) {
+/** dt なし (観戦トップ) なら、手持ち・今日納めたかは出さない */
+export function xmasData(g: Game, dt?: Shop) {
   const open = xmasOpen(g);
   const win = xmasWindow(g.now);
   const st = g.world.xmas?.year === win.year ? g.world.xmas : undefined;
@@ -251,14 +253,19 @@ export function xmasData(g: Game, dt: Shop) {
           items: stage.items.map(([no]) => {
             const target = st.target[no] ?? 0;
             const got = Math.min(target, st.got[no] ?? 0);
-            return { item: no, name: g.items[no].name, price: g.items[no].price, target, got, left: target - got, have: dt.item[no - 1] };
+            return { item: no, name: g.items[no].name, price: g.items[no].price, target, got, left: target - got, have: dt ? dt.item[no - 1] : undefined };
           }),
         }
       : null,
-    delivered_today: !!st && st.day[dt.id] === jstDay(g.now),
+    delivered_today: !!st && !!dt && st.day[dt.id] === jstDay(g.now),
     reward: { cigarette: g.items[DATA.cigarette_item].name, per_stage: DATA.cigarettes, gift: XMAS_GIFT },
     shops: st ? st.by.map((id) => g.shopById(id)?.shopname).filter((x): x is string => !!x) : [],
   };
+}
+
+/** 納めると何がもらえるか (店主向けの一言、2.4.1 のあと) */
+export function xmasRewardLine(d: ReturnType<typeof xmasData>): string {
+  return `納めた店: 標準価格の代金が入金庫に (売上税あり)。段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本 (納めていない店にも)、全段そろうと全店に記念の飾り家具。買い取り募集の納品のお礼 (ハッカ) の対象外`;
 }
 
 export function xmasText(d: ReturnType<typeof xmasData>): string {
@@ -270,10 +277,10 @@ export function xmasText(d: ReturnType<typeof xmasData>): string {
   if (d.open) {
     lines.push(`飾り ${d.done}/${d.stages}段`);
     if (d.stage) {
-      lines.push(`今の段 ${d.stage.no}「${d.stage.name}」: ` + d.stage.items.map((x) => `${x.name}(品番${x.item}) ${x.got}/${x.target} 残り${x.left} [手持ち${x.have}]`).join('、'));
+      lines.push(`今の段 ${d.stage.no}「${d.stage.name}」: ` + d.stage.items.map((x) => `${x.name}(品番${x.item}) ${x.got}/${x.target} 残り${x.left} [手持ち${x.have ?? '-'}]`).join('、'));
       lines.push(d.delivered_today ? '今日はもう納めました (日本時間の0時に戻ります)' : '納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (1店1日1セット、標準価格で買い取り・売上税あり)');
     } else lines.push('全部の飾りがそろいました。ありがとうございました');
-    lines.push(`段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本、全段そろうと記念の飾り家具`);
+    lines.push(xmasRewardLine(d));
     if (d.shops.length) lines.push('飾った店: ' + d.shops.join('、'));
   }
   return lines.join('\n') + '\n';

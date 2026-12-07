@@ -24,6 +24,7 @@ import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
 import { JOB_CHILDREN } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
+import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
@@ -48,6 +49,15 @@ export function jst(t: number): string {
 }
 
 export const pct = (rank: number) => Math.trunc(rank / 100);
+
+/**
+ * /me の tax.sale_rate の決まり (2.6.0、アンケート2回目「8%から15%に変わった理由が分からない」)。
+ * 原作どおり、決算ごとに直近の期の利益をならした額 (profitstock) 2万円につき1%、最大50%
+ */
+export const SALE_RATE_NOTE = '基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして2万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります';
+
+/** 耐久0%の品に添える一言 (2.6.0、アンケート2回目「壊れたのかまだ使えるのか分からない」) */
+export const DURABILITY_ZERO_NOTE = 'まだ使えます。0%のあとは、いつ壊れてもおかしくありません (壊れると1個減ります)';
 
 /** 棚の一覧。slot は 1 始まり (行動の shelf / buy の slot・peek と同じ番号。0.3.3 までの JSON は 0 始まりだった) */
 export function shelfData(g: Game, dt: Shop) {
@@ -307,7 +317,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
 
 export function meData(g: Game, dt: Shop) {
   getMarketStatus(g);
-  const stock: { item: number; name: string; count: number; limit: number; today: number; yesterday: number; exp: number; market: number; std: number; cost: number; balance: number; shelves: number[]; keep?: true; durability?: number }[] = [];
+  const stock: { item: number; name: string; count: number; limit: number; today: number; yesterday: number; exp: number; market: number; std: number; cost: number; balance: number; shelves: number[]; keep?: true; durability?: number; durability_note?: string }[] = [];
   for (let no = 1; no <= g.maxItem; no++) {
     const c = dt.item[no - 1];
     const today = dt.itemtoday[no] ?? 0;
@@ -320,7 +330,7 @@ export function meData(g: Game, dt: Shop) {
     for (let k = 0; k < dt.showcasecount; k++) if (dt.showcase[k] === no) shelves.push(k + 1);
     // durability=本・地図・牛・桶・ナユタの首飾り (1.9.0) の耐久% (新品100、0になるといつ壊れてもおかしくない。使ったことのあるものだけ。1.1.0)
     const durability = bookDurability(dt, no);
-    stock.push({ item: no, name: it.name, count: c, limit: it.limit, today, yesterday, exp: Math.trunc(exp / 10), market: it.marketprice, std: it.price, cost: it.cost, balance: it.uppoint, shelves, ...(isKept(dt, no) ? { keep: true } : {}), ...(durability !== undefined ? { durability } : {}) });
+    stock.push({ item: no, name: it.name, count: c, limit: it.limit, today, yesterday, exp: Math.trunc(exp / 10), market: it.marketprice, std: it.price, cost: it.cost, balance: it.uppoint, shelves, ...(isKept(dt, no) ? { keep: true } : {}), ...(durability !== undefined ? { durability } : {}), ...(durability === 0 ? { durability_note: DURABILITY_ZERO_NOTE } : {}) });
   }
   stock.sort((a, b) => g.items[a.item].sort - g.items[b.item].sort);
   const [tax, taxrate] = g.taxToday(dt);
@@ -349,7 +359,7 @@ export function meData(g: Game, dt: Shop) {
     pay: { today: dt.paytoday, yesterday: dt.payyesterday },
     cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) },
     // stock_tax_free: 入金庫の税がかからない額 (100万円＋出金箱のランクごとの加算。2.3.0、目安箱・アンケートの声で)
-    tax: { sale_rate: g.userTaxRate(dt), stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
+    tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: SALE_RATE_NOTE, stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
     next_period: g.nextPeriodTime(),
     comment: dt.comment,
     // 観戦画面の店長室にある項目 (スペースで同じ画面を作れるように。0.5.0)
@@ -953,7 +963,10 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
   if (opt.mine && dt) list = list.filter((o) => o.shop === dt.id);
   list = [...list].sort((a, b) => a.item - b.item || b.price - a.price || a.id - b.id);
   const stats = orderStats(g);
+  // 聖夜の市の間は、街が買い手のツリーへの納品も募集の一番上に添える (品で絞ったとき・自分の募集だけのときは出さない)
+  const x = xmasOpen(g) && !opt.item && !opt.mine ? xmasData(g, dt) : undefined;
   return {
+    xmas: x ? { ...x, reward_text: xmasRewardLine(x) } : undefined,
     orders: list.map((o) => ({ ...orderView(g, o), have: dt ? dt.item[o.item - 1] : undefined })),
     today: dt
       ? {
@@ -978,6 +991,15 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
       (o.have ? ` 在庫${o.have}` : ''),
   );
   if (!lines.length) lines.push('募集はありません');
+  if (d.xmas) {
+    const x = d.xmas;
+    const head = `★${x.name} (街が買い手、飾り ${x.done}/${x.stages}段)`;
+    const body = x.stage
+      ? `今の段 ${x.stage.no}「${x.stage.name}」: ` + x.stage.items.map((i) => `${i.name}(品番${i.item})@${i.price} 残${i.left}/${i.target}` + (i.have ? ` 在庫${i.have}` : '')).join('、') +
+        (x.delivered_today ? ' / 今日はもう納めました' : ' / 納め方 {"type":"xmas","items":[{"item":品番,"count":数}]} 1店1日1セット')
+      : '全部の飾りがそろいました';
+    lines.unshift(head, body, x.reward_text);
+  }
   lines.unshift(ORDER_RULES_LINE + ORDER_RENEW_LINE);
   if (d.today) {
     const t = d.today;
