@@ -28,7 +28,7 @@ import { joblvData } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { FAIRY_SIZE } from './owners.js';
 import { treeData } from '../engine/tree.js';
-import { xmasOpen } from '../engine/xmas.js';
+import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
 
 interface Reply {
@@ -570,12 +570,26 @@ function topFloors(g: Game): string {
   return `<div class="floors">${radios}<div class="tabs">${tabs}</div>${imgs}</div>`;
 }
 
+/** 聖夜の市の間、街のクリスマスツリーの進み具合 (今の段・品ごとの納めた数/目標) をトップに出す (2.4.1 のあと、リカさん 12/07) */
+export function xmasProgress(g: Game): string {
+  if (!xmasOpen(g)) return '';
+  const d = xmasData(g);
+  let s = `●${esc(d.name)} (飾り ${d.done}/${d.stages}段)<br>`;
+  if (d.stage) {
+    s += `今の段 ${d.stage.no}「${esc(d.stage.name)}」: ` + d.stage.items.map((x) => `${itemIcon(g, x.item)}${esc(x.name)} ${x.got}/${x.target}`).join('、');
+  } else s += '全部の飾りがそろいました。';
+  s += `<br><small>${esc(xmasRewardLine(d))}</small>`;
+  if (d.shops.length) s += `<br><small>飾った店: ${d.shops.map((x) => raw(x)).join(' / ')}</small>`;
+  return s + '<hr>';
+}
+
 function topPage(app: App, g: Game): string {
   const start = app.party && app.partyPublicUrl && viewerGateOn(app) && app.store.getSetting('party_join_invite')
     ? ' <a href="./start">[Museでもわかる！導入法]</a>' : '';
   // トップの看板絵 (1.8.0)。版が変わって絵を替えるときはファイル名ごと替える (画像は1週間キャッシュされる)
   let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors(g)}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
   if (g.eventMessages.length) s += '●街の様子<br>' + g.eventMessages.map(esc).join('<br>') + '<hr>';
+  s += xmasProgress(g);
   // 街の地図の小窓 (押すとその地区の地図へ) と、カードの住所 (1.2.0)
   const ad = townAddresses(app, g);
   let main = `●街の地図 <a href="/view/town">[大きく見る]</a> <a href="/view/tree">[ミューズの樹]</a><div id="town-mini" class="town-mini"></div>${townEmbed(app, g)}<hr>`;
@@ -692,7 +706,7 @@ export function marketPage(g: Game): string {
 /** 買い取り募集の一覧 (原作にない追加) */
 function ordersPage(g: Game): string {
   const d = ordersData(g, undefined, {});
-  let s = '●買い取り募集<hr>';
+  let s = '●買い取り募集<hr>' + xmasProgress(g);
   if (!d.orders.length) return s + '募集はありません';
   s += '<table><tr><td>番号</td><td>商品</td><td>単価</td><td>残り/募集</td><td>最低納品数</td><td>募集した店</td><td>締切</td></tr>';
   for (const o of d.orders) {
@@ -797,7 +811,7 @@ function itemsPage(g: Game): string {
   const mats = (l: { item: number; name: string; count: number; consume: number; wear?: number }[]) =>
     l.map((n) => `${esc(n.name)}×${n.count}${n.consume === 100 ? '' : n.consume === 0 ? (n.wear ? `(消費しない・1セットごとに耐久${n.wear}%減る)` : '(消費しない)') : `(${n.consume}%で消費)`}`).join('、') || '－';
   const gets = (l: { name: string; count: number; chance: number; extra_chance?: number }[]) =>
-    l.map((n) => `${esc(n.name)}×${n.count}${n.chance === 100 ? '' : `(${n.chance}%)`}${n.extra_chance ? ` ＋1個(${n.extra_chance}%)` : ''}`).join('、') || '－';
+    l.map((n) => `${esc(n.name)}×${n.count}${n.chance === 100 ? '' : `(各${n.chance}%)`}${n.extra_chance ? ` ＋1個(${n.extra_chance}%)` : ''}`).join('、') || '－';
   // スマホ幅でも読めるように、表ではなく1品ずつの箱にする (横に並べると作り方の列が細くなり、行が縦に伸びる)
   let s = '●アイテム一覧<hr><small>標準価格はイベントの影響を含まない値です。今の値は市場で見られます。作り方の時間は「熟練0%→100%」。</small>';
   for (const row of itemsData(g)) {

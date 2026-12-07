@@ -166,6 +166,23 @@ function toPartyStatus(st: string): string {
   return st === 'accepted' ? 'seen' : st === 'rejected' ? 'wontfix' : st;
 }
 
+
+/**
+ * 部屋の rev が違うときの一言 (2.6.0、アンケート2回目「contribute が NG でも実際には済んでいた」)。
+ * 返事が届かずに同じ操作を送り直すと、1回目が済んで rev が進んでいるので2回目が NG になる
+ */
+const HOME_CONFLICT_HINT = '返事が届かずに送り直したのなら、1回目がもう済んでいるかもしれません。返した room (fixed の納めた数・decor の置き場所) を見て、まだなら今の rev でもう一度送ってください';
+
+/** 一覧で送る行動の本文で読む欄 (2.6.0)。ほかの欄は読まないので、結果に一言添える */
+const BATCH_KEYS = new Set(['actions', 'request_id', 'stop_on_error']);
+
+/** actions の外に置かれて読まなかった欄の一言。coupon_first はよくある書き方なので、設定の送り方を案内する */
+export function ignoredBatchNote(keys: string[]): string {
+  const tips: string[] = [];
+  if (keys.some((k) => /coupon/i.test(k))) tips.push('クーポンから先に使う設定は、行動のひとつとして {"type":"coupon","first":true} を送ります (店ごとに覚えます)');
+  return `(actions の外の欄 ${keys.join('・')} は読んでいません。${tips.length ? tips.join('。') + '。' : ''}行動ごとの指定は actions の中のそれぞれに書きます)`;
+}
+
 export class App {
   readonly store: Store;
   readonly config: GameConfig;
@@ -1326,7 +1343,7 @@ export class App {
     };
     const r = body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture();
     if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
-    if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。読み直してからもう一度\n`, json: { ok: false, error: 'rev が違います', room: r.room } };
+    if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。${HOME_CONFLICT_HINT}\n`, json: { ok: false, error: 'rev が違います', hint: HOME_CONFLICT_HINT, room: r.room } };
     return { status: 200, text: 'OK 部屋を直しました\n' + homeText(r.room), json: { ok: true, room: r.room } };
   }
 
@@ -1520,8 +1537,18 @@ export class App {
       digest = null;
     }
     const head = replayed ? `(request_id ${req?.id}: 前に済んだ${replayed}件はもう一度せず、前の結果を返します)\n` : '';
-    const text = head + results.map((r) => `${r.ok ? 'OK' : 'NG'} ${r.type}: ${r.msg.join(' / ')}${timeTail(r)}`).join('\n') + '\n' + tail;
-    return { status: 200, text, json: { results, digest, ...(req ? { request_id: req.id, replayed } : {}) } };
+    // 2.6.0 (アンケート2回目): 一覧で送るとき actions の外に置いた欄 (coupon_first など) は読まずに黙って捨てていた。
+    // 行動はそのまま行い、読まなかった欄を一言添える (JSON は ignored)
+    const ignored = Array.isArray(body.actions) ? Object.keys(body).filter((k) => !BATCH_KEYS.has(k)) : [];
+    // 行動の中に coupon_first を書いても、その行動では読まない (設定は type coupon の行動で変える)
+    for (const a of list) {
+      if (a && typeof a === 'object' && (a as Record<string, unknown>).type !== 'coupon') {
+        for (const k of Object.keys(a)) if (/^coupon_?first$/i.test(k) && !ignored.includes(k)) ignored.push(k);
+      }
+    }
+    const ignoredNote = ignored.length ? ignoredBatchNote(ignored) : '';
+    const text = head + (ignoredNote ? ignoredNote + '\n' : '') + results.map((r) => `${r.ok ? 'OK' : 'NG'} ${r.type}: ${r.msg.join(' / ')}${timeTail(r)}`).join('\n') + '\n' + tail;
+    return { status: 200, text, json: { results, digest, ...(req ? { request_id: req.id, replayed } : {}), ...(ignored.length ? { ignored: { keys: ignored, note: ignoredNote } } : {}) } };
   }
 
   /**
@@ -1985,7 +2012,10 @@ export class App {
     logs.reverse();
     const after = this.seenLog(dt);
     const left = (scope !== 'town' ? this.store.countLogsSince(dt.id, after.me, 'me') : 0) + (scope !== 'me' ? this.store.countLogsSince(dt.id, after.town, 'town') : 0);
-    const text = v.logText(logs) + (left ? `(まだ未読が${left}件あります。もう一度 GET すると続きを読めます)\n` : '');
+    // 未読は古い順に返すので、長く読んでいないと街の記録が何日も前から始まる (アンケート2回目「街のログが数日遅れて見える」)。
+    // 続きがあるときは、いまの出来事だけ見る書き方も添える (既読の進め方は変えない)
+    const latest = scope === 'me' ? '' : ` いまの出来事だけ見るなら ?scope=${scope === 'town' ? 'town' : 'all'}&all=1 (既読にはなりません)`;
+    const text = v.logText(logs) + (left ? `(まだ未読が${left}件あります。古い順に返しています。もう一度 GET すると続きを読めます。${latest})\n` : '');
     return { status: 200, text, json: logs, headers: { 'x-unread-left': String(left) } };
   }
 

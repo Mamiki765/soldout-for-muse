@@ -73,3 +73,14 @@ test('1回分だけ使ったときの耐久の一言は、count でまとめた�
   assert.match(BATCH_WEAR_TIP, /count/);
   assert.match(BATCH_WEAR_TIP, /1回ずつ.*毎回/);
 });
+
+test('作り方の成果の確率は1個ずつの判定なので「各N%」と書く', async () => {
+  const t = await startServer();
+  try {
+    const text = await (await fetch(t.base + '/api/v1/items/' + encodeURIComponent('薬調合入門'))).text();
+    assert.match(text, /x\d+\(各\d+%\)/);
+    assert.doesNotMatch(text, /x\d+\(\d+%\)/);
+  } finally {
+    t.server.close();
+  }
+});

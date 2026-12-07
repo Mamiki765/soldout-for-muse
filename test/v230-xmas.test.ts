@@ -15,7 +15,7 @@ import {
   XMAS_DISPLAY_ITEMS, XMAS_EVE_GIFT, XMAS_EVENT, XMAS_GIFT, giveXmasEve, XMAS_ITEMS, XMAS_STAGES, deliverXmas, inXmasSeason, openXmasSeason, xmasData, xmasDisplayTurn, xmasOpen, xmasWindow,
 } from '../src/engine/xmas.js';
 import { giftDesigns } from '../src/home/furniture.js';
-import { topFloorFiles } from '../src/api/viewer.js';
+import { topFloorFiles, xmasProgress } from '../src/api/viewer.js';
 import { existsSync } from 'node:fs';
 import { registerShop, startServer } from './helpers.js';
 
@@ -320,4 +320,31 @@ test('観戦トップのイベントタブとバナーは聖夜の市の間だ�
   } finally {
     s.server.close();
   }
+});
+
+test('観戦トップに、聖夜の市の間だけツリーの進み具合 (今の段・品ごとの納めた数/目標) が出る', () => {
+  assert.equal(xmasProgress(fixture(OUT).g), '', '期間外は出さない');
+  const { g } = openFixture(2);
+  const html = xmasProgress(g);
+  const d = xmasData(g);
+  assert.ok(d.stage);
+  assert.ok(html.includes(`${d.done}/${d.stages}段`));
+  for (const x of d.stage!.items) {
+    assert.ok(html.includes(x.name), x.name);
+    assert.ok(html.includes(`${x.got}/${x.target}`), x.name);
+    assert.equal(x.have, undefined, '観戦では手持ちを出さない');
+  }
+});
+
+test('買い取り募集の一覧の一番上に、聖夜の市の間だけツリーの納品と、もらえるもの (代金・シガレット・家具) が出る', async () => {
+  const { ordersData, ordersText } = await import('../src/api/views.js');
+  assert.equal(ordersData(fixture(OUT).g, undefined, {}).xmas, undefined, '期間外は出さない');
+  const { g, dt } = openFixture(2);
+  const d = ordersData(g, dt, {});
+  assert.ok(d.xmas?.stage);
+  assert.match(d.xmas!.reward_text, /代金/);
+  assert.ok(d.xmas!.reward_text.includes(g.items[144].name));
+  const text = ordersText(d).split('\n');
+  assert.ok(text[1].includes(d.xmas!.name), 'ルールの次、募集より上');
+  assert.equal(ordersData(g, dt, { item: 1 }).xmas, undefined, '品で絞ったときは出さない');
 });
