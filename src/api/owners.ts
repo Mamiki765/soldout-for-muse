@@ -12,7 +12,7 @@ import type { Shop, World } from '../engine/types.js';
 import type { Owner, Store, StoredAsset } from '../store.js';
 import { sjisLength } from '../engine/actions.js';
 import { inspectWebp, WebpError } from './webp.js';
-import { jobName, pct, shelfData, specialtyType } from './views.js';
+import { jobName, jst, pct, shelfData, specialtyType } from './views.js';
 import { CATALOG } from '../data/catalog.js';
 
 /** アイコンの大きさ (正方形) と容量の上限 */
@@ -254,8 +254,13 @@ export class OwnerHub {
 
   private checkQuota(som: string, kind: AssetKind, now: number): void {
     const inflight = this.pending.get(som + ':' + kind) ?? 0;
-    if (this.store.countAssetsSince(som, kind, now - 86400) + inflight >= UPLOADS_PER_DAY) {
-      throw new GameError(`${assetLabel[kind]}の登録は24時間に${UPLOADS_PER_DAY}回までです。作り直しは手元で済ませてから送ってください`);
+    const times = this.store.assetTimesSince(som, kind, now - 86400);
+    if (times.length + inflight >= UPLOADS_PER_DAY) {
+      // 2.6.0 (アンケート2回目): 次に登録できる時刻を添える (前は分からず何度も試すことになっていた)。
+      // 24時間の窓から古い登録が1つ抜けると1回分あく。書き込み中の分があればその分あとの登録を待つ
+      const free = times[Math.min(times.length - 1, Math.max(0, times.length + inflight - UPLOADS_PER_DAY))];
+      const next = free !== undefined ? `次に登録できるのは ${jst(free + 86400)} ごろです。` : '書き込み中の登録が済むまで待ってください。';
+      throw new GameError(`${assetLabel[kind]}の登録は24時間に${UPLOADS_PER_DAY}回までです。${next}作り直しは手元で済ませてから送ってください`);
     }
   }
 
