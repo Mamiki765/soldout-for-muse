@@ -868,7 +868,7 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
 const needsText = (needs: { name: string; count: number; consume: number; wear?: number }[]) =>
   needs.map((n) => `${n.name}x${n.count}${needMark(n)}`).join(',') || '-';
 const getsText = (gets: ReturnType<typeof getLineOut>[]) =>
-  gets.map((n) => `${n.name}x${n.count}${n.chance === 100 ? '' : `(${n.chance}%)`}${n.extra_chance ? ` +1個(${n.extra_chance}%)` : ''}`).join(',') || '-';
+  gets.map((n) => `${n.name}x${n.count}${n.chance === 100 ? '' : `(各${n.chance}%)`}${n.extra_chance ? ` +1個(${n.extra_chance}%)` : ''}`).join(',') || '-';
 
 /** 予告の品 (item-ref.json の teaser) の詳細: 名前だけ */
 export function teaserData(itemno: number) {
