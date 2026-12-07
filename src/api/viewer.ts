@@ -538,9 +538,9 @@ function homeLine(app: App, town: Town, som: string): string {
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
 /** 酒場の1F・2F (2.0.0)。店が増えて1枚に収まらないので階に分け、札で切り替える (JS なし)。2F は開いたときに読む */
-const TOP_FLOORS = ['top-2.4.0-1f.jpg', 'top-2.4.0-2f.jpg'];
+const TOP_FLOORS = ['top-2.6.0-1f.jpg', 'top-2.6.0-2f.jpg'];
 /** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 (2.4.0) */
-const TOP_FLOORS_XMAS = ['top-2.4.0-christmas-1f.jpg', 'top-2.4.0-christmas-2f.jpg'];
+const TOP_FLOORS_XMAS = ['top-2.6.0-christmas-1f.jpg', 'top-2.6.0-christmas-2f.jpg'];
 
 export function topFloorFiles(g: Game): string[] {
   return xmasOpen(g) ? TOP_FLOORS_XMAS : TOP_FLOORS;
