@@ -610,3 +610,33 @@ test('天板の家具: 置ける枠が無いときは理由 (幅と、置ける�
     t.server.close();
   }
 });
+
+test('飾り家具: ほかの家具がある枠を指定したら、何が置いてあるかと空け方を返す', async () => {
+  const clock = { now: 1_800_000_000 };
+  const t = await setup(clock);
+  try {
+    const home = (await t.call(t.a.auth,'GET','/api/v1/home')).json;
+    type D = {id:string;name:string;fits:number[]};
+    const designs = home.decor.catalog as D[];
+    // 同じ床の枠に置ける家具を2つ選ぶ
+    let pair: [D, D, number] | undefined;
+    for (const a of designs) for (const b of designs) {
+      if (pair || a.id === b.id) continue;
+      const slot = a.fits.find((n) => b.fits.includes(n));
+      if (slot !== undefined) pair = [a, b, slot];
+    }
+    assert.ok(pair);
+    const [a, b, slot] = pair;
+    const som = t.store.ownerByShop(t.a.shopId)!.som;
+    t.store.putHomeItem(som, a.id, slot, 0);
+    t.store.putHomeItem(som, b.id, null, 0);
+    const rev = (await t.call(t.a.auth,'GET','/api/v1/home')).json.rev;
+    const r = await t.call(t.a.auth,'POST','/api/v1/home',{action:'place',id:b.id,slot,if_rev:rev});
+    assert.equal(r.status, 409);
+    const msg = JSON.stringify(r.json);
+    assert.ok(msg.includes(a.name), '置いてある家具の名前');
+    assert.match(msg, /収納/);
+  } finally {
+    t.server.close();
+  }
+});
