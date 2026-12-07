@@ -33,6 +33,7 @@ interface XmasFile {
   name: string;
   cigarette_item: number;
   cigarettes: number;
+  daily_share: number;
   gift: string;
   eve_gift: string;
   eve_day: number;
@@ -41,6 +42,8 @@ interface XmasFile {
 const DATA = xmasRaw as unknown as XmasFile;
 export const XMAS_TREE_NAME = DATA.name;
 export const XMAS_GIFT = DATA.gift;
+/** 1店が1日に1品を納められる、目標に対する割合 (2.6.1) */
+export const XMAS_DAILY_SHARE = DATA.daily_share;
 /** 12月の eve_day (日本時間0時) に、その時の全店に配る飾り家具 (2.4.0、リカさん 12/06) */
 export const XMAS_EVE_GIFT = DATA.eve_gift;
 export const XMAS_EVE_DAY = DATA.eve_day;
@@ -59,6 +62,8 @@ export interface XmasState {
   by: number[];
   /** 店ごとに最後に納めた日 (日本時間の日の番号) */
   day: Record<number, number>;
+  /** 店ごとの、今日 (day の日) この段で納めた数 (品番→数)。日か段が変わると数え直す (2.6.1) */
+  mine?: Record<number, { stage: number; day: number; got: Record<number, number> }>;
   /** 今年のイブの贈り物を配ったか (2.4.0) */
   eve?: boolean;
 }
@@ -149,12 +154,24 @@ export interface XmasDeliverResult {
   gift: boolean;
 }
 
-/** ツリーへ納める (何回でも。2.6.1 リカさん 12/07)。lines は同じ段の品 */
+/** 1店が1日に1品を納められる数 = 目標の daily_share (切り上げ、1以上)。2.6.1 リカさん 12/07 */
+export function xmasDailyMax(target: number): number {
+  return Math.max(1, Math.ceil(target * DATA.daily_share));
+}
+
+/** 今日この段でこの店が納めた数 (品番→数) */
+function mineToday(st: XmasState, shopId: number, day: number): Record<number, number> {
+  const m = st.mine?.[shopId];
+  return m && m.stage === st.stage && m.day === day ? m.got : {};
+}
+
+/** ツリーへ納める (回数の上限なし、1品は1日に目標の2割まで。2.6.1 リカさん 12/07)。lines は同じ段の品 */
 export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverResult {
   if (!xmasOpen(g)) throw new GameError('聖夜の市の期間 (毎年12/1〜12/25) ではありません');
   const st = state(g);
   if (st.stage >= XMAS_STAGES.length) throw new GameError(`${XMAS_TREE_NAME}はもう全部の飾りがそろいました。ありがとうございました`);
   const today = jstDay(g.now);
+  const mine = mineToday(st, dt.id, today);
   if (!lines.length) throw new GameError('items に [{"item":品番,"count":数}] を入れてください');
   const seen = new Set<number>();
   const take: [number, number][] = [];
@@ -170,6 +187,9 @@ export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverRe
     const left = target - (st.got[no] ?? 0);
     if (left <= 0) throw new GameError(`${item.name}はこの段ではもう集まりました`);
     if (num > left) num = left;
+    const dailyLeft = xmasDailyMax(target) - (mine[no] ?? 0);
+    if (dailyLeft <= 0) throw new GameError(`${item.name}は今日はもう納められません (1店が1日に納められるのは目標の${Math.round(DATA.daily_share * 100)}%、${xmasDailyMax(target)}${item.scale}まで。日本時間の0時に戻ります)`);
+    if (num > dailyLeft) num = dailyLeft;
     assertNotKept(g, dt, no, '納品する');
     const have = dt.item[no - 1];
     if (have < num) throw new GameError(`${item.name}の在庫が足りません (在庫${have})`);
@@ -191,11 +211,13 @@ export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverRe
     dt.saletoday += amount;
     g.recordSaleTax(dt, tax, amount);
     st.got[no] = (st.got[no] ?? 0) + num;
+    mine[no] = (mine[no] ?? 0) + num;
     total += amount;
     taxSum += tax;
     parts.push(`${item.name}${num}${item.scale}`);
   }
   st.day[dt.id] = today;
+  (st.mine ??= {})[dt.id] = { stage: st.stage, day: today, got: mine };
   if (!st.by.includes(dt.id)) st.by.push(dt.id);
   const msg = `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (代金￥${total}、税￥${taxSum})`;
   // 結果の文には、受け取り先と、募集の納品のお礼 (ハッカ) とは別枠であることを添える (ログは短いまま)
@@ -252,7 +274,9 @@ export function xmasData(g: Game, dt?: Shop) {
           items: stage.items.map(([no]) => {
             const target = st.target[no] ?? 0;
             const got = Math.min(target, st.got[no] ?? 0);
-            return { item: no, name: g.items[no].name, price: g.items[no].price, target, got, left: target - got, have: dt ? dt.item[no - 1] : undefined };
+            const daily_max = xmasDailyMax(target);
+            const today_left = dt ? Math.max(0, Math.min(target - got, daily_max - (mineToday(st, dt.id, jstDay(g.now))[no] ?? 0))) : undefined;
+            return { item: no, name: g.items[no].name, price: g.items[no].price, target, got, left: target - got, daily_max, today_left, have: dt ? dt.item[no - 1] : undefined };
           }),
         }
       : null,
@@ -276,8 +300,8 @@ export function xmasText(d: ReturnType<typeof xmasData>): string {
   if (d.open) {
     lines.push(`飾り ${d.done}/${d.stages}段`);
     if (d.stage) {
-      lines.push(`今の段 ${d.stage.no}「${d.stage.name}」: ` + d.stage.items.map((x) => `${x.name}(品番${x.item}) ${x.got}/${x.target} 残り${x.left} [手持ち${x.have ?? '-'}]`).join('、'));
-      lines.push('納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (何回でも。1セットごとに運ぶ手間、標準価格で買い取り・売上税あり)' + (d.delivered_today ? ' / 今日も納めました' : ''));
+      lines.push(`今の段 ${d.stage.no}「${d.stage.name}」: ` + d.stage.items.map((x) => `${x.name}(品番${x.item}) ${x.got}/${x.target} 残り${x.left} 今日あと${x.today_left ?? '-'} [手持ち${x.have ?? '-'}]`).join('、'));
+      lines.push('納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (回数は何回でも、1品は1店1日に目標の' + Math.round(DATA.daily_share * 100) + '%まで。1セットごとに運ぶ手間、標準価格で買い取り・売上税あり)' + (d.delivered_today ? ' / 今日も納めました' : ''));
     } else lines.push('全部の飾りがそろいました。ありがとうございました');
     lines.push(xmasRewardLine(d));
     if (d.shops.length) lines.push('飾った店: ' + d.shops.join('、'));
