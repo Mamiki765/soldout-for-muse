@@ -235,11 +235,16 @@ export class Tavern {
     return { id: Number(r.json?.id ?? 0) };
   }
 
-  /** 自分の投書と返事 (Party の目安箱ぜんぶ。読むと返事の未読が消える) */
-  async mySuggestions(token: string): Promise<PartySuggestion[]> {
-    const r = await this.call('GET', '/api/suggestions', token);
+  /**
+   * 自分の投書と返事 (新しい順に limit 件)。読んだ印は返ってきた投書にだけ付く (表示しない分まで既読にしない)。
+   * unreadReplies は読んだあとに残る返事の未読 (Party が返さない古い版では undefined)
+   */
+  async mySuggestions(token: string, limit: number): Promise<{ list: PartySuggestion[]; unreadReplies?: number }> {
+    const r = await this.call('GET', '/api/suggestions?limit=' + limit, token);
     if (r.status !== 200) throw this.explain(r.status, r.json);
-    return (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
+    const list = (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
+    const n = r.json?.unread_replies;
+    return { list, unreadReplies: typeof n === 'number' ? n : undefined };
   }
 
   /** 店主の今の名前と、目安箱の返事の未読 (中の受け口。Party にいない owner_id は返らない) */
