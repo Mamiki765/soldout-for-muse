@@ -77,14 +77,25 @@ test('募集の一覧が空でも「空の一覧」のまま、無ければ無�
   const { file, done } = tempDb();
   try {
     const store = new Store(file);
-    const w = sampleWorld();
-    w.orders = [];
-    store.saveWorld(w, [], T0, 3600);
-    assert.deepEqual(new Store(file).loadWorld(T0).orders, []);
-    delete w.orders;
-    store.saveWorld(w, [], T0 + 1, 3600);
-    assert.equal(new Store(file).loadWorld(T0).orders, undefined);
-    store.close();
+    // 読み直しに開いた接続も、一時フォルダを消す前に閉じる (閉じないと Windows で消せず EPERM)
+    const reopened: Store[] = [];
+    const reopen = () => {
+      const s = new Store(file);
+      reopened.push(s);
+      return s;
+    };
+    try {
+      const w = sampleWorld();
+      w.orders = [];
+      store.saveWorld(w, [], T0, 3600);
+      assert.deepEqual(reopen().loadWorld(T0).orders, []);
+      delete w.orders;
+      store.saveWorld(w, [], T0 + 1, 3600);
+      assert.equal(reopen().loadWorld(T0).orders, undefined);
+    } finally {
+      for (const s of reopened) s.close();
+      store.close();
+    }
   } finally {
     done();
   }

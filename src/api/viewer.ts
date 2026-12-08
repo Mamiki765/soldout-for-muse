@@ -211,6 +211,10 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     const id = app.store.takeViewKey(key, now);
     if (id === undefined) return { status: 403, html: page('見学', '', '見学用リンクが正しくないか、期限が切れています (見学用リンクは発行から30分、合鍵は作り直すと前のリンクが使えなくなります)。Muse にもう一度発行してもらってください。') };
     const sid = randomBytes(18).toString('base64url');
+    // 期限の切れたセッションは、新しく入るときに片付ける (切れた cookie はブラウザが送らないので、前は残りつづけた。2.6.2)
+    for (const [k, v] of sessions) if (v.expires <= now) sessions.delete(k);
+    // 同じブラウザでリンクを開き直したら、前のセッションは要らない
+    if (shopCookie) sessions.delete(shopCookie);
     sessions.set(sid, { shopId: id, expires: now + SESSION_TTL });
     headers['set-cookie'] = `so_shop=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}`;
     shopId = id;
@@ -378,6 +382,8 @@ ${u.recipe_changes.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(materialText
 // (出し直した・止めた合言葉の cookie は、遅くとも10分で通らなくなる)。Party に聞けないあいだは、前に聞いた答えを使う
 
 const PARTY_VIEWER_RECHECK = 600;
+/** Party が止まっている間、入っている観戦の cookie を通しつづける長さ (最後に確かめられてから) */
+const PARTY_VIEWER_GRACE = 3600;
 const PARTY_VIEWER_CACHE_MAX = 32;
 const partyViewerCache = new Map<string, { ok: boolean; at: number }>();
 
@@ -424,7 +430,9 @@ async function partyViewerOk(app: App, keyHash: string, fresh: boolean): Promise
     }
     return ok;
   } catch {
-    if (c) return c.ok;
+    // Party に確かめられないとき (2.6.2、Codex 総点検): 新しく入れる (fresh) のは今回確かめられたときだけ。
+    // 入っている cookie は、最後に確かめられてから PARTY_VIEWER_GRACE 秒までは通す (前は古い成功記録でいつまでも通っていた)
+    if (!fresh && c && now - c.at < PARTY_VIEWER_GRACE) return c.ok;
     throw new Error('party');
   }
 }

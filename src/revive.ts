@@ -130,9 +130,15 @@ export function reviveShop(store: Store, town: TownService, config: GameConfig, 
   for (let next = periodAfter(g, t); next <= world.lasttime; next = periodAfter(g, t)) {
     dt.costtoday += (costPerDay(g, dt) * (next - t)) / 86400;
     const before = dt.money + dt.moneystock;
+    const treetax = world.treetax;
     settleShop(g, dt, next, g.shops.length + 1);
     if (dt.money < 0) throw new GameError(`${new Date(next * 1000).toISOString()} の決算を払えません (戻しても倒産します)`);
-    if (next <= closedAt) g.newTaxes.delete(dt.id);
+    if (next <= closedAt) {
+      g.newTaxes.delete(dt.id);
+      // ミューズの樹にも、もう育てた分は足さない (店主の累計と同じ期だけ外す。2.6.2、Codex 総点検)
+      if (treetax === undefined) delete world.treetax;
+      else world.treetax = treetax;
+    }
     settleJoblv(dt, next);
     settleMerchant(dt, next);
     paid += before - (dt.money + dt.moneystock);

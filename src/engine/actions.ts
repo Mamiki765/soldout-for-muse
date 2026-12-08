@@ -8,7 +8,7 @@ import { CATALOG, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { assertNotKept } from './keep.js';
 import { getWholeStore, marketStockCap } from './market.js';
-import { getResaleStore, takeResale } from './resale.js';
+import { getResaleStore, resaleStock, takeResale } from './resale.js';
 import { addItemSub } from './scripts.js';
 import { newShop, type Shop } from './types.js';
 import { escapeHtml, formatHms } from './use.js';
@@ -204,7 +204,8 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
   if (isWhole) {
     const wanted = Math.trunc(req.itemno);
     const bargains = getResaleStore(g);
-    bargain = req.bargain ?? (!(g.world.wholestore[wanted - 1] > 0) && bargains.some((c) => c.itemno === wanted));
+    // slot を付けたら、ふつうの在庫 (説明書どおり)。ふつうの在庫が空なら掘り出し物に切り替えず売り切れにする (2.6.2、Codex 総点検)
+    bargain = req.bargain ?? (req.slot === undefined && !(g.world.wholestore[wanted - 1] > 0) && bargains.some((c) => c.itemno === wanted));
     const cases = bargain ? bargains : getWholeStore(g);
     showcase = cases.map((c) => c.itemno);
     prices = cases.map((c) => c.price);
@@ -466,7 +467,8 @@ export function trash(g: Game, dt: Shop, itemno: number, countIn: number): strin
     if (limitcount < limit) limit = limitcount;
     w.wholestore[itemno - 1] = limitcount - limit;
   }
-  w.wholestore[itemno - 1] = Math.min(w.wholestore[itemno - 1], marketStockCap(g, itemno));
+  // 市場の在庫だけの天井は、掘り出し物と合わせて収める (ターンの checkResale と同じ数え方。2.6.2、Codex 総点検)
+  w.wholestore[itemno - 1] = Math.min(w.wholestore[itemno - 1], marketStockCap(g, itemno) - resaleStock(g, itemno));
   if (w.wholestore[itemno - 1] < 0) w.wholestore[itemno - 1] = 0;
   return ret;
 }
