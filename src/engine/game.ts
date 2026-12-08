@@ -212,6 +212,12 @@ export class Game {
     // 出したままの募集は、閉じたあと街に消える。写しには預かり金と届いていた品を戻しておく (戻すときに失わないように)
     returnOrders(copy, (this.world.orders ?? []).filter((o) => o.shop === id), this.items);
     this.closedShops.push(copy);
+    // 期の途中で閉じた店がそれまでに売った数も、街の値動きの記録 (決算で書く) に残す (改装中に入るときと同じ。2.6.2、Codex 総点検)。
+    // 決算の中の倒産は、その決算がもう数えたあとなので足さない
+    if (!this.periodMode && !dt.rest) {
+      const rs = (this.world.restsold ??= {});
+      for (const [k, v] of Object.entries(dt.itemtoday)) rs[Number(k)] = (rs[Number(k)] ?? 0) + v;
+    }
     dt.status = 0;
     dt.money = 0;
     dt.rank = 0;
@@ -239,7 +245,9 @@ export class Game {
     const stock = Math.max(0, this.now - dt.time);
     const want = this.couponFirst(dt) ? tm : tm - stock;
     const fromCoupon = Math.max(0, Math.min(coupon, want));
-    if (this.config.couponTime > 0) {
+    // クーポンから実際に払ったときだけ残りを書く。持ち時間だけで払ったときにも書くと、その週はそのときの上限が残りとして固まり、
+    // あとで鏡台などを強化して上限が増えても、クーポンを使っていないのに来週まで増えなかった (2.6.2)
+    if (this.config.couponTime > 0 && fromCoupon > 0) {
       dt.user[COUPON_WEEK] = String(this.couponWeekStart());
       dt.user[COUPON_LEFT] = String(coupon - fromCoupon);
     }

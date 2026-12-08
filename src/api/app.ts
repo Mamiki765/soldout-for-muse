@@ -269,6 +269,22 @@ export class App {
     sv.openSurveys(this.store, this.clock());
     this.town = new TownService(this.store, this.config.oneDayTime);
     this.initTown();
+    this.repairClosedOwners();
+  }
+
+  /**
+   * 2.6.2: 閉店の片付け (店主・住所・合鍵・Party のつながり) は街の保存のあとに別に書くので、そのすき間で止まると
+   * 店主の行に閉じた店の id が残る (Codex 総点検)。街に無く、閉店の写しがある店を指したままの店主は、起動時に片付けの続きをする
+   */
+  private repairClosedOwners(): void {
+    for (const ow of this.store.ownersSince(0)) {
+      const id = ow.shop_id;
+      if (id === null || id === undefined) continue;
+      if (this.world.shops.some((s) => s.id === id && s.status)) continue;
+      if (!this.store.closedShop(id)) continue;
+      console.warn(`閉店の片付けが残っていた店 (店id ${id}) を片付けます`);
+      this.onShopClosed(id);
+    }
   }
 
   /** 2.5.0: 研磨宝石・精鋼板の出来高を倍にしたので、持っている分も1回だけ倍にする (src/engine/material-double.ts) */
@@ -495,7 +511,8 @@ export class App {
     const shops = g.allShops.filter((s) => s.status);
     const totals = this.store.taxTotalsByShop();
     return {
-      period: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.taxyesterday })), myId),
+      // 改装中の店の taxyesterday は休み始めた期のまま残る。その期より後の決算が済んだら、前期の納税は 0 (2.6.2、Codex 総点検)
+      period: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.rest && g.nextPeriodTime() - this.config.oneDayTime > s.rest.min ? 0 : s.taxyesterday })), myId),
       total: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: totals.get(s.id) ?? 0 })), myId),
     };
   }
@@ -999,7 +1016,7 @@ export class App {
 
   /** 店のトークンで読む入口のうち、時間を進めず更新の知らせも書かないもの */
   private readonly shopEarlyRoutes: Route<ShopCtx, Reply>[] = [
-    { method: 'GET', path: '/peek', handle: ({ shopId, q }) => this.peek(shopId, q) },
+    { method: 'GET', path: '/peek', handle: ({ shopId, q, readonly }) => this.peek(shopId, q, readonly) },
   ];
 
   /** 店のトークンで読む入口 (経過時間ぶんを計算してから呼ぶ) */
@@ -1243,7 +1260,7 @@ export class App {
     {
       method: 'GET', path: '/surveys/*',
       handle: ({ g, dt }, [id]) => {
-        const s = findSurvey(decodeURIComponent(id));
+        const s = findSurvey(decodePathId(id));
         if (!s) throw new HttpError(404, 'そのアンケートはありません (一覧は GET /api/v1/surveys)');
         const d = sv.surveyDetailData(this.store, s, this.store.ownerByShop(dt.id)?.som ?? null, g.now);
         return { status: 200, text: sv.surveyDetailText(d), json: d };
@@ -1304,7 +1321,7 @@ export class App {
     { method: 'POST', path: '/mail', handle: ({ shopId, body }) => this.mailSend(shopId, body) },
     { method: 'POST', path: '/mail/block', handle: ({ shopId, body }) => this.mailBlock(shopId, body) },
     { method: 'POST', path: '/mail/:n', handle: ({ shopId, body }, [id]) => this.mailReply(shopId, Number(id), body) },
-    { method: 'POST', path: '/surveys/*', handle: ({ shopId, body }, [id]) => this.surveyAnswer(shopId, decodeURIComponent(id), body) },
+    { method: 'POST', path: '/surveys/*', handle: ({ shopId, body }, [id]) => this.surveyAnswer(shopId, decodePathId(id), body) },
   ];
 
   /** 表の全部 (照合する順)。テストが説明書と照らし合わせる用 */
@@ -1412,7 +1429,10 @@ export class App {
     const name = String(body.name ?? '') || who.ownerId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12);
     // 建て直しなら、前に閉じた店 (閉じる直前の写し) から引き継ぐ (2.0.2)
     const prevOwner = this.store.ownerByParty(who.ownerId);
-    const carryFrom = prevOwner && prevOwner.shop_id === null ? this.store.lastClosedShopOf(prevOwner.som) : undefined;
+    // 店主の行に閉じた店の id が残っていても (閉店の片付けの途中で止まったとき。2.6.2)、街にその店が無ければ閉じた店として引き継ぐ
+    const stale = prevOwner && prevOwner.shop_id !== null && !this.world.shops.some((s) => s.id === prevOwner.shop_id && s.status);
+    if (stale) this.onShopClosed(prevOwner.shop_id!);
+    const carryFrom = prevOwner && (prevOwner.shop_id === null || stale) ? this.store.lastClosedShopOf(prevOwner.som) : undefined;
     // 店と Party のつながりは1回の保存で一緒に確定させる (監査 A03)
     const shop = this.openAndSave(g, { name, shopname: String(body.shopname ?? '') }, (id) => {
       if (had !== undefined) this.store.unlinkPartyShop(had);
@@ -1468,6 +1488,7 @@ export class App {
     let start = 0;
     if (req?.rec) {
       results.push(...(req.rec.r as Result[]));
+
       start = req.rec.n;
       // 前の回が失敗で止まっていたら (stop_on_error)、続きもしない (前の回と同じ答えにする)
       if (req.rec.stopped) start = list.length;
@@ -1479,7 +1500,8 @@ export class App {
     };
     for (let i = start; i < list.length; i++) {
       const a = (list[i] ?? {}) as Record<string, unknown>;
-      const type = String(a.type ?? '');
+      // 文字か数でない type (オブジェクトなど) は知らない行動として1件ずつ NG にする (String で落ちて 500 にしない。2.6.2)
+      const type = typeof a.type === 'string' ? a.type : typeof a.type === 'number' ? String(a.type) : a.type == null ? '' : '(文字ではない type)';
       try {
         const msg = this.runAction(shopId, (g, dt) => {
           const before = dt.item.slice();
@@ -1573,8 +1595,11 @@ export class App {
     const now = this.clock();
     const list = readRequests(dt, now).filter((x) => x.id !== id);
     list.push({ id, h: hash, at: now, n, r: results.slice(), ...(stopped ? { stopped: true } : {}) });
-    // 新しいほうから REQUEST_KEEP 件、24時間まで
-    dt.user[REQUESTS] = JSON.stringify(list.slice(-REQUEST_KEEP));
+    // 24時間は「済んだ」を覚える (説明書どおり)。結果の控えまで持つのは新しいほうから REQUEST_KEEP 件だけで、
+    // それより古いものは id・中身のハッシュ・済んだ件数だけにして軽くする。前は21件目で記録ごと消え、24時間以内の送り直しが二重に実行されえた (2.6.2)
+    const kept = list.slice(-REQUEST_MAX);
+    const cut = kept.length - REQUEST_KEEP;
+    dt.user[REQUESTS] = JSON.stringify(kept.map((x, i) => (i < cut ? { ...x, r: x.r.map(slimResult) } : x)));
   }
 
   /** 失敗した行動のあと、記録だけを保存する */
@@ -1612,12 +1637,16 @@ export class App {
         if (d === undefined) throw new GameError(`${k} を指定してください`);
         return d;
       }
-      const y = Number(x);
+      // 数・文字・真偽値のほか (オブジェクトなど) は数として読まない (Number で落ちて 500 にしない。2.6.2)
+      const y = typeof x === 'number' || typeof x === 'string' || typeof x === 'boolean' ? Number(x) : NaN;
       if (!Number.isFinite(y)) throw new GameError(`${k} は数で指定してください`);
       return y;
     };
     const opt = (k: string): number | undefined => (a[k] === undefined || a[k] === null || a[k] === '' ? undefined : n(k));
-    const s = (k: string): string => String(a[k] ?? '');
+    const s = (k: string): string => {
+      const x = a[k];
+      return typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean' ? String(x) : x == null ? '' : JSON.stringify(x);
+    };
     /** 分 → 秒 (省略は省略のまま) */
     const minutes = (m: number | undefined): number | undefined => (m === undefined ? undefined : m * 60);
     /** 品番。商品名 ("薬草") でも書ける (0.3.0) */
@@ -1645,8 +1674,11 @@ export class App {
       case 'shelf':
       case 'showcase': {
         const slot = n('slot') - 1;
+        // 2.6.2: item は省略不可。前は省略を item:0 (棚を空に) と読んだので、値段だけ変えるつもりで item を書き忘れると陳列をやめていた
+        const iv = a.item;
+        if (iv === undefined || iv === null || iv === '') throw new GameError('item (並べる品の品番か品名) を指定してください。値段だけ変えるときも今の品を書きます。棚を空にするときは "item":0 です');
         const before = specialtyOf(g, dt);
-        const msg = [act.editShowcase(g, dt, { slot, itemno: item('item', 0), price: opt('price'), percent: opt('percent') })];
+        const msg = [act.editShowcase(g, dt, { slot, itemno: item('item'), price: opt('price'), percent: opt('percent') })];
         // 売値より高い買い取り募集があれば知らせる (1.7.0)
         const hint = ord.shelfOrderHint(g, dt, dt.showcase[slot] ?? 0, dt.price[slot] ?? 0);
         if (hint) msg.push(hint);
@@ -1848,7 +1880,7 @@ export class App {
   // ---------------------------------------------------------------------------
   // 見張り (peek)。番犬スクリプト向け。読むだけで、時間を進めない・保存しない
 
-  private peek(shopId: number, q: URLSearchParams): Reply {
+  private peek(shopId: number, q: URLSearchParams, readonly = false): Reply {
     const g = new Game(this.world, this.config, this.rng, this.clock());
     const dt = g.shopById(shopId);
     if (!dt) {
@@ -1872,7 +1904,8 @@ export class App {
       d.alerts.push({ type: 'mail', level: 'mid', key: `mail:${mu.mailLatest}`, msg: `未読の郵便${mu.newMail}通 (差出人: ${mu.mailFrom.join(', ')}) GET /api/v1/mail` });
     }
     // 管理者として許可した店 (ミュート・トパーズ) にだけ、管理の知らせを足す。ほかの店には出さない
-    if (this.adminShops().includes(dt.id) && watch.alertSetting(dt).mode !== 'off') d.alerts.push(...this.adminAlerts(g));
+    // 合鍵 (vk_) で読むときは出さない (管理の知らせは管理者本人のもの。2.6.2、Codex 総点検)
+    if (!readonly && this.adminShops().includes(dt.id) && watch.alertSetting(dt).mode !== 'off') d.alerts.push(...this.adminAlerts(g));
     const marks = d.alerts.map((a) => watch.alertMark(a.key));
     const cursor = marks.join('.');
     const seenParam = q.get('seen');
@@ -2714,6 +2747,15 @@ const ADMIN_SHOP_WORDS = ['が新装開店しました', 'が閉店しました'
 /** request_id の記録 (店の user に JSON で持つ。監査 A05) */
 const REQUESTS = '_requests';
 const REQUEST_KEEP = 20;
+/** 24時間の間に覚える request_id の数の天井 (結果の控えなし。保存が膨らみすぎないように) */
+const REQUEST_MAX = 200;
+const SLIM_NOTE = '(前に済んだ行動です。古い送信なので結果の文は残っていません。今の状態は digest で確かめてください)';
+/** 古い記録の結果を、成否と type だけにする */
+function slimResult(x: unknown): unknown {
+  const r = (x ?? {}) as { ok?: unknown; type?: unknown; msg?: unknown };
+  if (Array.isArray(r.msg) && r.msg.length === 1 && r.msg[0] === SLIM_NOTE) return x;
+  return { ok: r.ok === true, type: String(r.type ?? ''), msg: [SLIM_NOTE] };
+}
 const REQUEST_TTL = 86400;
 interface RequestRec {
   id: string;
@@ -2841,9 +2883,18 @@ function timeTail(r: { cost?: { time: number }; left?: { time: number; coupon: n
  * 同じ意味の名前 (from / shop など) のうち、書かれているものを1つ返す。どれも無ければ undefined。
  * 違う値で2つ以上書かれていたら、どちらのつもりか分からないので止める
  */
+/** パスの id を読む。壊れた %エンコードは 400 (URIError で 500 にしない。2.6.2) */
+function decodePathId(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw new HttpError(400, 'パスの書き方が壊れています (%エンコードを確かめてください)');
+  }
+}
+
 function pickKey(a: Record<string, unknown>, keys: string[], what: string): string | undefined {
   const given = keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== '');
-  if (given.length > 1 && new Set(given.map((k) => String(a[k]))).size > 1) {
+  if (given.length > 1 && new Set(given.map((k) => (typeof a[k] === 'object' && a[k] !== null ? JSON.stringify(a[k]) : String(a[k])))).size > 1) {
     throw new GameError(`${given.join(' と ')} に違う値が書かれています。${what} は1つだけ書いてください`);
   }
   return given[0];

@@ -29,7 +29,9 @@ cp kit/town/README.md kit/town/town-sample.html kit/town/pan-zoom.js kit/town/ti
 (cd "$WORK" && zip -qr "soldout-kit-$VERSION.zip" soldout-kit)
 
 # 配る場所: zip と、ばらの枠・スクリプト・フォント (スペースのブラウザから直接読めるように)
-cp "$WORK/soldout-kit-$VERSION.zip" "$OUT/"
+# 公開中の zip に直接書かない: 同じフォルダに一時名で写してから名前を変える (途中で止まっても前の zip が残る。2.6.2)
+cp "$WORK/soldout-kit-$VERSION.zip" "$OUT/.soldout-kit-$VERSION.zip.tmp"
+mv -f "$OUT/.soldout-kit-$VERSION.zip.tmp" "$OUT/soldout-kit-$VERSION.zip"
 cp kit/frames/* "$OUT/frames/"
 cp kit/README.md kit/UI-GUIDE.md kit/make_license.py kit/license.js "$WORK/soldout-kit/fonts/"* "$OUT/"   # 見本の HTML は zip の中だけ (assets から HTML は配らない)
 # 街の絵とスクリプトもばらで (スペースから直接読めるように。HTML は zip の中だけ)

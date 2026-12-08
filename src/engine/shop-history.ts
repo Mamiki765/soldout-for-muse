@@ -92,6 +92,10 @@ export function closePeriodShops(g: Game, at: number, openAtStart: readonly Shop
       g.newShopRows.push({ ...shopPeriodRow(dt, at, 'closed'), ...(copy && { money: copy.money, moneystock: copy.moneystock, pop: copy.rank }) });
       continue;
     }
-    g.newShopRows.push(shopPeriodRow(dt, at, dt.rest ? 'rest' : 'open'));
+    const row = shopPeriodRow(dt, at, dt.rest ? 'rest' : 'open');
+    // 改装中の店は店ごとの決算をしないので、前期の売上・税などは休み始めた期の値のまま残る。
+    // それを書くのは休み始めた期の決算 (rest.min) の1回だけ。そのあとの期は実績なしとして書く (2.6.2、Codex 総点検)
+    if (dt.rest && at > dt.rest.min) Object.assign(row, { sale: 0, pay: 0, cost: 0, tax: 0, sold: {} });
+    g.newShopRows.push(row);
   }
 }
