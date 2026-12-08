@@ -15273,6 +15273,72 @@
                      "proba" : 1000
                   }
                ]
+            },
+            {
+               "action" : "鍛える",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 20,
+               "exptime" : 4800,
+               "func" : "lostbook",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 20,
+                     "item_no" : 98,
+                     "proba" : 600
+                  }
+               ],
+               "info" : "ミスリル線を作成します",
+               "jobs" : [
+                  {
+                     "job" : "tool",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "ミスリル線を作成する",
+               "needexp" : null,
+               "ngmsg" : "鍛えるのに失敗しました…",
+               "no" : 14,
+               "okmsg" : "ミスリル線を作りました",
+               "params" : [
+                  "55",
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 7200,
+               "use" : [
+                  {
+                     "count" : 1,
+                     "item_no" : 18,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 1,
+                     "item_no" : 19,
+                     "proba" : 0
+                  },
+                  {
+                     "count" : 6,
+                     "item_no" : 89,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 4,
+                     "item_no" : 6,
+                     "proba" : 1000
+                  }
+               ]
             }
          ],
          "wslimit" : 2

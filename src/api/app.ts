@@ -2362,16 +2362,18 @@ export class App {
     return { status: 201, text: `OK 目安箱に入れました (#${id})。返事は GET /api/v1/suggest で見られます\n`, json: { ok: true, id } };
   }
 
-  /** GET /suggest: Party の目安箱の自分の投書と返事 (読むと返事の未読が消える) */
+  /** GET /suggest: Party の目安箱の自分の投書と返事 (表示した投書の返事だけが既読になる) */
   private async suggestList(dt: Shop, token: string, limit: number): Promise<Reply> {
     let list: PartySuggestion[];
+    let unreadReplies: number | undefined;
     try {
-      list = await this.tavern!.mySuggestions(token);
+      ({ list, unreadReplies } = await this.tavern!.mySuggestions(token, limit));
     } catch (e) {
       throw this.tavernHttp(e);
     }
     const ow = this.store.ownerByShop(dt.id);
-    if (ow?.party_owner_id) this.partyReplies.set(ow.party_owner_id, 0);
+    // 表示しなかった投書の返事は未読のまま (Party が残りの数を返す)
+    if (ow?.party_owner_id) this.partyReplies.set(ow.party_owner_id, unreadReplies ?? 0);
     const rows: Suggestion[] = list.slice(0, limit).map((x) => ({
       id: x.id,
       time: Math.floor(Date.parse(x.created_at) / 1000) || 0,
