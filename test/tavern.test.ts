@@ -247,7 +247,7 @@ test('2.0.1 目安箱: SOLD OUT から出しても本人のトークンで Party
       box.unshift({ id: box.length + 1, created_at: '2027-01-15T08:00:00Z', updated_at: '2027-01-15T08:00:00Z', category: c.body.category, text: c.body.text, status: 'open', reply: '', game: c.body.game ?? '' });
       return { status: 201, json: { id: box.length, category: c.body.category, status: 'open' } };
     }
-    if (c.path === '/api/suggestions') return { status: 200, json: { suggestions: box } };
+    if (c.path.startsWith('/api/suggestions?')) return { status: 200, json: { suggestions: box } };
     if (c.path === '/api/internal/owners') return { status: 200, json: { owners: Object.fromEntries(c.body.owner_ids.map((id: string) => [id, { name: id === 'owner-a' ? 'あい' : 'びい', suggestion_replies: unread }])) } };
     return { status: 200, json: { ok: true } };
   }, async ({ base, app, store, calls }) => {
@@ -274,8 +274,27 @@ test('2.0.1 目安箱: SOLD OUT から出しても本人のトークンで Party
     assert.match(await get('/api/v1/digest'), /目安箱の返事1/);
     const list = await get('/api/v1/suggest');
     assert.match(list, /\[要望\] 未読\n {2}ギルドがほしい\n {2}→ 考えます/);
-    assert.ok(calls.some((c) => c.path === '/api/suggestions' && c.method === 'GET' && c.auth === 'Bearer mct_a'));
+    assert.ok(calls.some((c) => c.path === '/api/suggestions?limit=10' && c.method === 'GET' && c.auth === 'Bearer mct_a'), '表示する件数を Party に渡す (表示しない分まで既読にしない)');
     assert.doesNotMatch(await get('/api/v1/digest'), /目安箱の返事/);
+  });
+});
+
+test('目安箱: GET /suggest で表示しなかった投書の返事は未読のまま (Party が返す残りの未読を使う)', async () => {
+  await withApp((c) => {
+    if (c.path.startsWith('/api/suggestions?')) {
+      const limit = Number(new URLSearchParams(c.path.split('?')[1]).get('limit'));
+      const box = Array.from({ length: limit }, (_, i) => ({ id: 20 - i, created_at: '2027-01-15T08:00:00Z', updated_at: '2027-01-15T08:00:00Z', category: 'request', text: '案' + i, status: 'open', reply: '', game: 'soldout' }));
+      return { status: 200, json: { suggestions: box, unread_replies: 1 } };
+    }
+    if (c.path === '/api/internal/owners') return { status: 200, json: { owners: { 'owner-a': { name: 'あい', suggestion_replies: 1 } } } };
+    return { status: 200, json: { ok: true } };
+  }, async ({ base, app }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    await app.syncOwnerNames();
+    const get = (path: string) => fetch(base + path, { headers: { authorization: 'Bearer mct_a' } }).then((x) => x.text());
+    assert.match(await get('/api/v1/digest'), /目安箱の返事1/);
+    await get('/api/v1/suggest?limit=3');
+    assert.match(await get('/api/v1/digest'), /目安箱の返事1/, '古い投書の返事はまだ読んでいない');
   });
 });
 
