@@ -1,4 +1,4 @@
-// 2.5.0 研磨宝石・精鋼板の決まり (リカさん 12/07)。
+// 2.5.0 研磨宝石・精鋼板、2.7.0 ミスリル線の決まり (リカさん 12/07・12/08)。
 // 作れる職が自分で作って使う品は、1つ作るのに要る「その素材を作る回数」が変わらない (出来高と必要数を同じ割合で動かす)。
 // ほかの職の作り方はその素材を前より多く求めない。所持上限いっぱいに持っても1日の維持費は前より重くならない。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
@@ -18,10 +18,11 @@ const added: Record<string, Use[]> = load('tools/v203-deco.json').add_uses;
 
 const noOf = (name: string) => now.find((x) => x.name === name)!.no;
 const byNo = (list: Item[], no: number) => list.find((x) => x.no === no)!;
-// maker: 2.4.0 までただ1つ作れた本。makers: 2.5.0 から作れる本 (精鋼板は盾の作り方・鎧の作り方にも足した。リカさん 12/07)
+// maker: 2.4.0 までただ1つ作れた本。makers: 今作れる本 (精鋼板は 2.5.0 で盾の作り方・鎧の作り方に、ミスリル線は 2.7.0 で装飾細工入門に足した。リカさん 12/07・12/08)
 const MATERIALS = [
   { name: '研磨宝石', maker: '装飾細工入門', makers: ['装飾細工入門'] },
   { name: '精鋼板', maker: '剣の鍛え方', makers: ['剣の鍛え方', '盾の作り方', '鎧の作り方'] },
+  { name: 'ミスリル線', maker: '剣の鍛え方', makers: ['剣の鍛え方', '装飾細工入門'] },
 ];
 
 for (const m of MATERIALS) {
@@ -124,3 +125,4 @@ test('2.5.0 の切り替えで、持っている研磨宝石・精鋼板は1回�
   assert.equal(doubleMaterials(g), -1, '2回目は何もしない');
   assert.equal(a.item[GEM - 1], 14);
 });
+

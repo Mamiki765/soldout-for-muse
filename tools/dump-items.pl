@@ -104,6 +104,8 @@ apply_diff('v240-sort.json');
 apply_diff('v250-materials.json');
 # 2.6.0: アンケートの飾り家具・第2弾24点 (カタログ1〜4の説明の家具の数)
 apply_diff('v260-furniture.json');
+# 2.7.0: 装飾細工入門でもミスリル線を作れる (材料・時間・出来高は剣の鍛え方と同じ)
+apply_diff('v270-mithril-wire.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
