@@ -37,10 +37,12 @@ for (const m of MATERIALS) {
     return u ? count(u.use) : undefined;
   };
 
-  test(`${m.name}を作れるのは決まった本だけで、1回の出来高は前より少なくない`, () => {
+  test(`${m.name}を作れるのは決まった本だけで、本職の1回の出来高は前より少なくなく、後から足した本は本職を超えない`, () => {
     const makers = now.flatMap((it) => (it.uses ?? []).filter((u) => count(u.get) > 0).map(() => it.no));
     assert.deepEqual([...new Set(makers)].sort((a, b) => a - b), [...MAKERS].sort((a, b) => a - b));
-    for (const book of MAKERS) assert.ok(yieldIn(now, book) >= yieldOf(base), m.makers[MAKERS.indexOf(book)]);
+    assert.ok(yieldOf(now) >= yieldOf(base), m.maker);
+    // 本職のほうが上手い (精鋼板の盾・鎧は32<36、ミスリル線の装飾は20<24。リカさん 12/07「本業超えない程度」・12/08「20〜22で」)
+    for (const book of MAKERS) if (book !== MAKER) assert.ok(yieldIn(now, book) < yieldOf(now), m.makers[MAKERS.indexOf(book)]);
   });
 
   test(`${m.maker}で${m.name}を使う品は、1つ作るのに要る${m.name}を作る回数が前と同じ`, () => {
