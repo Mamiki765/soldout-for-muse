@@ -121,7 +121,8 @@ test('v0.3.0: 開催中のイベントは新しい品の値を書き換える (�
 });
 
 test('v0.3.0: イベントの定義に参照切れ・常時発生・グループ型の崩れがない', () => {
-  const keys = new Set(['popular', 'price', 'point', 'plus']);
+  // wslimit は 2.8.0 から (聖夜の市の間だけ季節の素材の市場の上限を上げる、リカさん 12/10)
+  const keys = new Set(['popular', 'price', 'point', 'plus', 'wslimit']);
   for (const e of EVENTS.values()) {
     assert.equal(typeof e.group, 'string', e.code);
     if (e.auto_start) assert.ok(e.startproba > 0, `${e.code} は startproba 0 だと毎回始まる`);

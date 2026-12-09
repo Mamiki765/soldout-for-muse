@@ -18,6 +18,7 @@ import { giftDesigns } from '../src/home/furniture.js';
 import { topFloorFiles, xmasProgress } from '../src/api/viewer.js';
 import { existsSync } from 'node:fs';
 import { registerShop, startServer } from './helpers.js';
+import { addResale, resaleItems, resaleLine } from '../src/engine/resale.js';
 
 const JST = 9 * 3600;
 /** 日本時間の y年m月d日 h時 */
@@ -379,4 +380,29 @@ test('買い取り募集の一覧の一番上に、聖夜の市の間だけツ�
   const text = ordersText(d).split('\n');
   assert.ok(text[1].includes(d.xmas!.name), 'ルールの次、募集より上');
   assert.equal(ordersData(g, dt, { item: 1 }).xmas, undefined, '品で絞ったときは出さない');
+});
+
+test('聖夜の市の間は、ツリーの材料になる季節の品も客に売れた分が掘り出し物に戻れる (2.8.0、リカさん 12/10)。期間外は元の市場の上限', () => {
+  const shops = 3;
+  const { g, shops: list } = openFixture(shops);
+  const mats = XMAS_ITEMS.filter((no) => resaleItems(g).has(no));
+  assert.ok(mats.length > 0, 'ツリーの材料になる季節の品は掘り出し物の対象');
+  for (const no of mats) {
+    assert.ok(g.items[no].wslimit > BASE_ITEMS[no].wslimit, `${g.items[no].name}: 期間中は市場の上限が上がる`);
+    // 前の上限 (期間外の wslimit×店数) を各店の手持ちだけで埋めても、まだ戻る空きがある
+    const oldCap = Math.trunc(BASE_ITEMS[no].wslimit * shops + 0.99);
+    for (const dt of list) dt.item[no - 1] = oldCap;
+    g.world.wholestore[no - 1] = 0;
+    delete g.world.resale;
+    const put = addResale(g, no, 100);
+    assert.ok(put > 0, `${g.items[no].name}: 手持ちが多くても掘り出し物に戻る`);
+    assert.ok(put <= resaleLine(g, no), '線は超えない');
+  }
+  // 材料にならない完成品は、いつもの品と同じく掘り出し物にならない
+  for (const no of XMAS_ITEMS.filter((n) => !mats.includes(n))) {
+    assert.ok(!BASE_ITEMS.some((it) => it?.uses?.some((u) => u.use.some((l) => l.item_no === no && l.count > 0))), `${BASE_ITEMS[no].name} は材料にならない`);
+  }
+  // 期間外は元の数字 (持ち越しの在庫で市場を広げない)
+  const out = fixture(OUT);
+  for (const no of mats) assert.equal(out.g.items[no].wslimit, BASE_ITEMS[no].wslimit);
 });

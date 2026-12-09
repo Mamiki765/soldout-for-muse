@@ -39,6 +39,7 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 #   add_items : [ 品 ]                            品を足す。品番は連番 (今の最後の品番 + 1)
 #   add_uses  : { 品番: [ 使い方 ] }              本・道具の uses の後ろに使い方を足す。no は連番
 #   add_events: [ イベント ]                       イベントを足す。code は今あるものと重ねない (2.3.0)
+#   event_params: { code: [ 書き換え ] }            今あるイベントの params の後ろに書き換えを足す (2.8.0)
 sub apply_diff {
 	my ($file) = @_;
 	open(my $vf, '<:raw', "$FindBin::Bin/$file") or die "$file: $!";
@@ -81,6 +82,11 @@ sub apply_diff {
 		die "$file: イベント $e->{code} はもうあります" if grep { $_->{code} eq $e->{code} } @{ $data->{events} };
 		push @{ $data->{events} }, $e;
 	}
+	for my $code (sort keys %{ $v->{event_params} // {} }) {
+		my ($e) = grep { $_->{code} eq $code } @{ $data->{events} };
+		die "$file: イベント $code がありません" unless $e;
+		push @{ $e->{params} }, @{ $v->{event_params}{$code} };
+	}
 }
 
 # 2.0.2: 掘り出し物の還流率 50%、銘木・舶来の織物の売れにくさ
@@ -106,6 +112,8 @@ apply_diff('v250-materials.json');
 apply_diff('v260-furniture.json');
 # 2.7.0: 装飾細工入門でもミスリル線を作れる (材料・時間は剣の鍛え方と同じ、出来高は剣より少ない20本)
 apply_diff('v270-mithril-wire.json');
+# 2.8.0: 聖夜の市の間だけ、ツリーの材料4点の市場の上限を上げて掘り出し物に戻れるように
+apply_diff('v280-xmas-resale.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

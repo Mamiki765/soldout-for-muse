@@ -2717,6 +2717,30 @@
                "key" : "popular",
                "op" : "/",
                "value" : 2
+            },
+            {
+               "item_no" : 160,
+               "key" : "wslimit",
+               "op" : "=",
+               "value" : 20
+            },
+            {
+               "item_no" : 161,
+               "key" : "wslimit",
+               "op" : "=",
+               "value" : 20
+            },
+            {
+               "item_no" : 162,
+               "key" : "wslimit",
+               "op" : "=",
+               "value" : 20
+            },
+            {
+               "item_no" : 164,
+               "key" : "wslimit",
+               "op" : "=",
+               "value" : 20
             }
          ],
          "plustime" : 0,
