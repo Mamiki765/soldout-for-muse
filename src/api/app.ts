@@ -1753,7 +1753,9 @@ export class App {
         // make に作るつもりの品を書くと、その使い方で手に入る品と違えば止める (2.7.4)
         if (a.make !== undefined && a.make !== null && a.make !== '') {
           const found = loadUses(g, itemno).find((x) => x.no === useNo);
-          confirmItem('make', found ? found.result.create.map((c) => c.no) : [], `使い方${useNo}${found ? `「${found.name}」` : ''}で手に入る品`);
+          const made = found ? found.result.create.map((c) => c.no) : [];
+          // 搾乳など、品をスクリプトで渡す使い方は作り方の行に品が無い。決められないので確かめない (Codex 指摘)
+          if (!(found && !made.length && found.result.function)) confirmItem('make', made, `使い方${useNo}${found ? `「${found.name}」` : ''}で手に入る品`);
         }
         const u = useItemAction(g, dt, itemno, useNo, {
           count: n('count', 1),

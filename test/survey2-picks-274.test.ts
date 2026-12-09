@@ -112,6 +112,11 @@ test('buy の name・use の make に書いた品が違えば、時間も材料�
     const u = await act(a, { type: 'use', item: book, use: 0, make: BASE_ITEMS[other].name });
     assert.equal(u.ok, false);
     assert.equal(dt.item[herb - 1], before, '材料は減らない');
+    // 品をスクリプトで渡す使い方 (搾乳) は作り方の行に品が無いので、make では止めない
+    const cow = itemNoByName('ミノタウロス♀');
+    dt.item[cow - 1] = 1;
+    const m = await act(a, { type: 'use', item: cow, use: 0, make: 'ミノ牛乳' });
+    assert.doesNotMatch(JSON.stringify(m), /と違います/);
   } finally {
     t.server.close();
   }
