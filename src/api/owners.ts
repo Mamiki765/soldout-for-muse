@@ -680,7 +680,8 @@ export class OwnerHub {
       const data = await readFile(join(this.o.assetsDir, name)).catch(() => undefined);
       return data && { data, type: 'image/webp' };
     }
-    const m = /^kit\/((?:frames\/)?[\w.-]+\.(webp|json|zip|py|js|md|txt|ttf))$/.exec(name);
+    // town/ は街の地図の絵とスクリプト (build-kit.sh がばらで置く。前は置いても配っていなかった。2.7.1)
+    const m = /^kit\/((?:frames\/|town\/)?[\w.-]+\.(webp|png|json|zip|py|js|md|txt|ttf))$/.exec(name);
     if (!m || m[1].includes('..')) return undefined;
     let data = this.kitFiles.get(m[1]);
     if (!data) {
@@ -694,7 +695,7 @@ export class OwnerHub {
       if (!data) return undefined;
       if (data.length < 4 * 1024 * 1024) this.kitFiles.set(m[1], data);
     }
-    const type = { webp: 'image/webp', json: 'application/json; charset=utf-8', zip: 'application/zip', py: 'text/plain; charset=utf-8', js: 'text/javascript; charset=utf-8', md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8', ttf: 'font/ttf' }[m[2]]!;
+    const type = { webp: 'image/webp', png: 'image/png', json: 'application/json; charset=utf-8', zip: 'application/zip', py: 'text/plain; charset=utf-8', js: 'text/javascript; charset=utf-8', md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8', ttf: 'font/ttf' }[m[2]]!;
     return { data, type };
   }
 

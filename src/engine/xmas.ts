@@ -107,7 +107,8 @@ export function giveXmasEve(g: Game, at: number): void {
   const win = xmasWindow(at);
   const eve = Date.UTC(win.year, 11, XMAS_EVE_DAY) / 1000 - JST;
   if (at < eve) return;
-  const st = state(g);
+  // 状態はこの区切りの時刻の年のもの (止まっていて年明けに追いついたとき、翌年の状態を「配った」にしない。2.7.1)
+  const st = state(g, at);
   if (st.eve) return;
   st.eve = true;
   const recipients = g.allShops.filter((s) => s.status).map((s) => s.id);
@@ -131,8 +132,9 @@ function setTargets(g: Game, st: XmasState): void {
   for (const [no, per] of stage.items) st.target[no] = Math.max(1, Math.ceil(per * shops));
 }
 
-function state(g: Game): XmasState {
-  const year = xmasWindow(g.now).year;
+/** t (既定は今) の年の行事の状態。年が変わっていれば作り直す */
+function state(g: Game, t = g.now): XmasState {
+  const year = xmasWindow(t).year;
   if (g.world.xmas?.year !== year) g.world.xmas = newState(g, year);
   return g.world.xmas!;
 }

@@ -279,8 +279,12 @@ function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
   if (o.min > o.left) o.min = o.left;
   if (paid) {
     o.time = cost;
+    o.paidAt = t;
     delete o.coupon;
     delete o.couponWeek;
+  } else {
+    // 無料の再掲は前の回の時間を引き継ぐので、払った時刻も前の回のまま (取り下げで戻すとき、払った期から引く。2.7.1)
+    o.paidAt ??= o.created;
   }
   o.created = t;
   o.expires = t + spanOf(o);
@@ -336,7 +340,7 @@ function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: strin
   buyer.moneystock += toStock;
   // 取引時間は個数によらず1回ぶん。1個も買えなかったときだけ返す (棚で1回も買わなかったのと同じ)
   const timeBack = o.left === o.count ? o.time : 0;
-  if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0, o.created);
+  if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0, o.paidAt ?? o.created);
   const msg =
     `募集#${o.id} ${item.name}を${reason} (届いた${got}/${o.count}${item.scale}を倉庫へ` +
     (put < got ? `、所持上限を超えた${got - put}${item.scale}は破棄` : '') +
@@ -387,27 +391,34 @@ export function sweepOrders(g: Game, upTo: number = g.now): boolean {
   if (!list || !list.length) return false;
   let changed = false;
   for (const o of [...list]) {
-    const buyer = g.shopById(o.shop);
-    if (!buyer) {
-      // 閉店した店の資金は 0 になる (原作 CloseShop) ので、預り金も街に消える
-      list.splice(list.indexOf(o), 1);
-      changed = true;
-    } else {
-      // 期限が来たら、その時刻の順に 延長 / 再掲 / 締め。再掲は1回ごとに時間と募集の回数を使うので、回数は有限で止まる
-      let why = '';
-      // 1回のアクセスで張り直すのは最大 RENEW_LOOP 回まで (残りは次のアクセスで続ける。期限切れの募集には納品できない)
-      for (let loop = 0; o.expires <= upTo && loop < RENEW_LOOP; loop++) {
-        changed = true;
-        if (o.renew === 'extend' && extendOrder(g, o, upTo)) continue;
-        if (o.renew === 'repost' || o.renew === 'forever') {
-          const r = repostOrder(g, o, buyer);
-          if (r === true) continue;
-          why = r;
-        }
-        closeOrder(g, o, buyer, why ? `期限切れで終了 (${why})` : '期限切れで終了');
-        break;
-      }
+    if (g.shopById(o.shop)) continue;
+    // 閉店した店の資金は 0 になる (原作 CloseShop) ので、預り金も街に消える
+    list.splice(list.indexOf(o), 1);
+    changed = true;
+  }
+  // 期限が来たら 延長 / 再掲 / 締め。どの募集も合わせて、期限の早い順に1回ずつ進める (再掲・延長したら新しい期限で並び直す)。
+  // 募集の回数は期ごとに数えて前の期には戻れないので、1件ずつ先に区間の終わりまで進めると、あとの募集の前の期の再掲を
+  // 次の期の回数で数えてしまう (2.7.1、Codex 総点検)。再掲は1回ごとに時間と募集の回数を使うので、回数は有限で止まる
+  // 1回のアクセスで張り直すのは1件につき最大 RENEW_LOOP 回まで (残りは次のアクセスで続ける。期限切れの募集には納品できない)
+  const loops = new Map<BuyOrder, number>();
+  for (;;) {
+    let o: BuyOrder | undefined;
+    for (const x of list) {
+      if (x.expires > upTo || (loops.get(x) ?? 0) >= RENEW_LOOP) continue;
+      if (!o || x.expires < o.expires || (x.expires === o.expires && x.id < o.id)) o = x;
     }
+    if (!o) break;
+    changed = true;
+    loops.set(o, (loops.get(o) ?? 0) + 1);
+    const buyer = g.shopById(o.shop)!;
+    if (o.renew === 'extend' && extendOrder(g, o, upTo)) continue;
+    let why = '';
+    if (o.renew === 'repost' || o.renew === 'forever') {
+      const r = repostOrder(g, o, buyer);
+      if (r === true) continue;
+      why = r;
+    }
+    closeOrder(g, o, buyer, why ? `期限切れで終了 (${why})` : '期限切れで終了');
   }
   return changed;
 }
