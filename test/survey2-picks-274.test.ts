@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, registerShop } from './helpers.js';
-import { itemNoByName, BASE_ITEMS } from '../src/data/catalog.js';
+import { itemNoByName, BASE_ITEMS, CATALOG } from '../src/data/catalog.js';
+import { shelfTime } from '../src/home/fixed.js';
 import { ORDER_RULES } from '../src/engine/orders.js';
 
 const T0 = 1_800_000_000;
@@ -26,7 +27,7 @@ async function setup(now: () => number) {
   return { t, a, b, act, get, shop };
 }
 
-test('募集の単価は出したまま変えられる: 残りの分の預かりだけ差額を出し入れし、時間も募集の回数も使わない。範囲外・他店の募集は断る', async () => {
+test('募集の単価は出したまま変えられる: 残りの分の預かりだけ差額を出し入れし、時間は棚の付け替えと同じ、募集の回数は使わない。範囲外・他店の募集は断る', async () => {
   let now = T0;
   const { t, a, b, act, get, shop } = await setup(() => now);
   try {
@@ -48,7 +49,9 @@ test('募集の単価は出したまま変えられる: 残りの分の預かり
     assert.equal(o.price, p2);
     assert.equal(before.money - shop(a).money, (p2 - p1) * 5, '残り5枚の差額だけ預ける');
     assert.equal(o.escrow, p2 * o.left, '預かりは残りの数×新しい単価');
-    assert.equal(shop(a).time, before.time, '時間は使わない');
+    const shelfT = shelfTime(shop(a), CATALOG.timeEditShowcase);
+    assert.ok(shelfT > 0);
+    assert.equal(shop(a).time - before.time, shelfT, '時間は棚の値段の付け替えと同じ');
     assert.equal(JSON.stringify(t.app.world.orderStats?.posted ?? {}), before.posted, '募集の回数は使わない');
     // 下げると戻る。お金は負にならない
     const down = await act(a, { type: 'reprice_order', order: id, price: p1 });

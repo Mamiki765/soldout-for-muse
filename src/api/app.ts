@@ -1838,7 +1838,7 @@ export class App {
       case 'cancel_order':
         return [ord.cancelOrder(g, dt, n('order'))];
       case 'reprice_order':
-        // 出している募集の単価を変える (2.7.4)。時間はかからない
+        // 出している募集の単価を変える (2.7.4)。時間は棚の値段の付け替えと同じ
         return [ord.repriceOrder(g, dt, n('order'), n('price'))];
       case 'renew_order':
         // 期限切れのときの扱い (延長・再掲) を変える。時間はかからない
