@@ -17,7 +17,7 @@ import { maxDeposit } from '../engine/actions.js';
 import { shelfNoticeOn, tutorialDigest, tutorialDigestLines } from '../engine/tutorial.js';
 import { onShelf, onShelfLine } from '../engine/onshelf.js';
 import { inWarehouseLine, inWarehouses } from '../engine/surplus.js';
-import { discardPlan, lastPeriodLossLine, ORDER_CANCEL_RISK_MSG, periodEstimate, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
+import { discardPlan, lastPeriodLossLine, ORDER_CANCEL_RISK_MSG, periodEstimate, shelvesEmptyIn, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
 import { ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_LINE, orderStats, orderView, orders, renewLabel, thanksHint, wantedFor } from '../engine/orders.js';
 import type { BoardPost, StoredLog, Suggestion } from '../store.js';
 import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
@@ -57,7 +57,7 @@ export const pct = (rank: number) => Math.trunc(rank / 100);
 export const SALE_RATE_NOTE = '基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして2万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります';
 
 /** 耐久0%の品に添える一言 (2.6.0、アンケート2回目「壊れたのかまだ使えるのか分からない」) */
-export const DURABILITY_ZERO_NOTE = 'まだ使えます。0%のあとは、いつ壊れてもおかしくありません (壊れると1個減ります)';
+export const DURABILITY_ZERO_NOTE = 'まだ使えます。0%のあとの寿命は1個ごとにまちまちで、いつ壊れてもおかしくありません。この%は使っている1個のもので、壊れると1個減り、残り (予備) の次の1個は新品から使います';
 
 /** 棚の一覧。slot は 1 始まり (行動の shelf / buy の slot・peek と同じ番号。0.3.3 までの JSON は 0 始まりだった) */
 export function shelfData(g: Game, dt: Shop) {
@@ -147,7 +147,9 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
   const rankNo = g.shopIndex(dt.id) + 1;
   const stock = g.stockTime(dt);
   const full = g.config.maxStockTime - stock;
-  const shelves = shelfData(g, dt);
+  // 棚ごとの売り切れ見込み (秒、peek の empty_in と同じ。2.7.4、第2回アンケート)
+  const emptyIns = shelvesEmptyIn(g, dt, g.world.lasttime - (g.nextPeriodTime() - g.config.oneDayTime), g.world.lasttime);
+  const shelves = shelfData(g, dt).map((s, i) => ({ ...s, empty_in: emptyIns[i] ?? null }));
   const warnings: string[] = [];
   for (const s of shelves) {
     if (!s.item) warnings.push(`棚${s.slot}が空`);
@@ -257,6 +259,12 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     town: [] as string[],
     /** 受付中で、まだ答えていない店主アンケート (1.6.0) */
     surveys: [] as string[],
+    /** 聖夜の市の今の段 (開催中で、まだ段が残っているときだけ。2.7.4、第2回アンケート)。left は残りの数、have は自分の在庫 */
+    xmas: (() => {
+      if (!xmasOpen(g)) return undefined;
+      const x = xmasData(g, dt);
+      return x.stage ? { done: x.done, stages: x.stages, stage: x.stage.no, name: x.stage.name, items: x.stage.items.filter((i) => i.left > 0).map(({ item, name, left, have }) => ({ item, name, left, have: have ?? 0 })) } : undefined;
+    })(),
   };
 }
 
@@ -276,6 +284,9 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.time_used.today ? `(今期使用${dur(d.time_used.today)})` : ''}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
     `棚 ${shelves}`,
   ];
+  // 売り切れ見込み (今期の売れ行きから。0 と見込みなしは出さない。2.7.4)
+  const soon = d.shelves.filter((s) => s.item && s.stock > 0 && s.empty_in).map((s) => `棚${s.slot}約${dur(s.empty_in!)}`);
+  if (soon.length) lines.push(`売り切れ見込み ${soon.join(' ')} (今期の売れ行きから)`);
   const tail: string[] = [];
   if (news.length) tail.push('新着 ' + news.join(' '));
   // 原作と同じく、イベントは説明だけ出す (残り時間は原作でも見えない)
@@ -307,6 +318,10 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   const whLine = inWarehouseLine(d.in_warehouses);
   if (whLine) lines.push(whLine);
   lines.push(...d.town);
+  if (d.xmas) {
+    const x = d.xmas;
+    lines.push(`聖夜の市 ツリー${x.done}/${x.stages}段 今の段「${x.name}」の残り ` + x.items.map((i) => `${i.name}${i.left}${i.have ? `(在庫${i.have})` : ''}`).join(' ') + ' → 納め方は GET /api/v1/xmas');
+  }
   lines.push(...d.surveys);
   if (d.update) lines.push(d.update);
   return lines.join('\n') + '\n';
@@ -988,7 +1003,12 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
   const x = xmasOpen(g) && !opt.item && !opt.mine ? xmasData(g, dt) : undefined;
   return {
     xmas: x ? { ...x, reward_text: xmasRewardLine(x) } : undefined,
-    orders: list.map((o) => ({ ...orderView(g, o), have: dt ? dt.item[o.item - 1] : undefined })),
+    // delivered: 今期この買い手へもう納品した (同じ店へは1期1セット、決算で戻る)。断られて初めて分かったので一覧に出す (2.7.2、アンケート2回目)
+    orders: list.map((o) => ({
+      ...orderView(g, o),
+      have: dt ? dt.item[o.item - 1] : undefined,
+      ...(dt && o.shop !== dt.id && stats.pairs[`${dt.id}>${o.shop}`] ? { delivered: true } : {}),
+    })),
     today: dt
       ? {
           posted: stats.posted[dt.id] ?? 0,
@@ -1009,7 +1029,8 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
   const lines = d.orders.map(
     (o) =>
       `#${o.id} ${o.name}@${o.price}(${o.percent}%) 残${o.left}/${o.count}${o.min ? ` 最低${o.min}` : ''} ${o.shopname}(${o.shop_id}) 〆${jst(o.expires)}${o.renew !== 'none' ? ` ${renewLabel(o)}` : ''}` +
-      (o.have ? ` 在庫${o.have}` : ''),
+      (o.have ? ` 在庫${o.have}` : '') +
+      (o.delivered ? ' 今期納品済み(この店へは決算まで納品できません)' : ''),
   );
   if (!lines.length) lines.push('募集はありません');
   if (d.xmas) {

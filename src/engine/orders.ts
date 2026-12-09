@@ -8,7 +8,7 @@
 // 案: 店106「瑠璃のしおり堂」さんより (目安箱 #2, 2026-11)。取引条件はリカさん・ミュートさんより (2026-11)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { doorTime } from '../home/fixed.js';
+import { doorTime, shelfTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { assertNotKept, isKept } from './keep.js';
@@ -320,6 +320,39 @@ export function setOrderRenew(g: Game, dt: Shop, id: number, renew: string | und
   Object.assign(o, r);
   o.hours ??= spanOf(o) / 3600;
   return `募集#${o.id}の期限切れの扱いを${o.renew ? renewLabel(o) : 'なし (締める)'}にしました`;
+}
+
+/**
+ * 出している募集の単価を変える (2.7.4、第2回アンケート: 取り下げて出し直すと回数と時間を使っていた)。
+ * まだ届いていない残りの分だけ新しい単価になり、預かり金の差額を資金から足す・資金へ戻す。
+ * 時間は棚の値段の付け替えと同じだけ使う (原作の棚の付け替えに合わせる、12/10 リカさん)。募集の回数は使わない。
+ */
+export function repriceOrder(g: Game, dt: Shop, id: number, price: number): string {
+  const o = orders(g).find((x) => x.id === Math.trunc(id));
+  if (!o || o.shop !== dt.id) throw new GameError('その募集はありません');
+  const item = g.items[o.item];
+  const p = Math.trunc(price);
+  const [lo, hi] = priceRange(g, o.item);
+  if (!(p >= lo && p <= hi)) throw new GameError(`範囲外: 単価は標準価格の${ORDER_RULES.minPercent}〜${ORDER_RULES.maxPercent}%、${item.name}なら${lo}〜${hi}円です`);
+  if (p === o.price) return `募集#${o.id}は今も単価￥${p}です。変更なし`;
+  const diff = (p - o.price) * o.left;
+  if (diff > 0 && dt.money < diff) throw new GameError(`資金が足りません (残り${o.left}${item.scale}の差額￥${diff}を預けます)`);
+  const usetime = shelfTime(dt, CATALOG.timeEditShowcase);
+  g.useTime(usetime);
+  let back = -diff;
+  let toStock = 0;
+  if (back > 0 && dt.money + back > g.maxMoney) {
+    toStock = dt.money + back - g.maxMoney;
+    back -= toStock;
+  }
+  dt.money += back;
+  dt.moneystock += toStock;
+  o.escrow += diff;
+  const old = o.price;
+  o.price = p;
+  const msg = `募集#${o.id} ${item.name}の単価を￥${old}から￥${p}にしました (残り${o.left}${item.scale}、預かりを${diff > 0 ? `￥${diff}足しました` : `￥${-diff}戻しました`}。${Math.round(usetime / 60)}分、募集の回数は使っていません)`;
+  g.writeLog(0, dt.id, 0, msg);
+  return msg;
 }
 
 /** 預けた資金と時間のうち、使わなかった分を返して募集を消す */

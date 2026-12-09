@@ -94,7 +94,7 @@ test('1.1.0: 耐久は作った結果と me の倉庫 (durability%) に出る。
   const before = dt.item[BOOK - 1];
   const r2 = useItemAction(g, dt, BOOK, u.no, { count: 1 });
   assert.equal(dt.item[BOOK - 1], before);
-  assert.ok(useResultMessages(g, dt, r2).some((m) => m.startsWith('薬調合入門の耐久: 0% (いつ壊れてもおかしくない。同じ品を買い足しても耐久は戻りません)')));
+  assert.ok(useResultMessages(g, dt, r2).some((m) => m.startsWith('薬調合入門の耐久: 0% (いつ壊れてもおかしくない。この%は使っている1個のもので、買い足した分は予備として壊れたあと新品から使います)')));
   dt.item[BOOK - 1] = 0;
   assert.equal(meData(g, dt).stock.find((s) => s.item === BOOK)?.durability, 0);
   // 使ったことのない本には durability を出さない

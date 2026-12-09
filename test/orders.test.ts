@@ -131,6 +131,14 @@ test('制限: 単価・期限・同時件数・同じ相手1期1セット (逆�
   assert.equal(world.orders!.find((o) => o.id === o2.id), undefined, '集め終わった募集は消える');
   // 同じ相手へ2セット目は不可
   assert.throws(() => act(world, seller, T0 + 3, (g) => deliver(g, g.shopById(seller.id)!, buyer.id, [{ order: o1.id, count: 5 }])), /1期1セット/);
+  // 断られる前に分かるよう、一覧でも今期納品済みの印が付く (納品していない店には付かない。2.7.2)
+  {
+    const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T0 + 3);
+    const mine = ordersData(g, g.shopById(seller.id)!, {}).orders.find((o) => o.id === o1.id)!;
+    assert.equal(mine.delivered, true);
+    assert.match(ordersText(ordersData(g, g.shopById(seller.id)!, {})), /今期納品済み/);
+    assert.equal(ordersData(g, g.shopById(other.id)!, {}).orders.find((o) => o.id === o1.id)!.delivered, undefined);
+  }
   // 別の店からは納品できる
   act(world, other, T0 + 4, (g) => deliver(g, g.shopById(other.id)!, buyer.id, [{ order: o1.id, count: 5 }]));
   // 逆向き (買い手→売り手) は別に1セット
