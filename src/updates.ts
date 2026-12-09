@@ -174,6 +174,25 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V275: PatchUpdate = {
+  version: '2.7.5',
+  date: '2026-12-10',
+  title: 'アンケートの声から小さな足し (2)',
+  summary: '第2回店主アンケートの「困ったこと」から、市場の値動きで仕入れが止まる・募集が決算をまたいで消える・届いた品が在庫に見えない、の3つに手当てしました。遊び方は変わりません。',
+  notice: 'buy に max_price (この単価までなら買う) を付けられます。募集一覧に「決算前に〆」の目印、/me に募集で届いて預かり中の品が出ます。詳細は GET /api/v1/updates',
+  notes: [
+    'buy に "max_price":単価 を付けると、今の単価がそれ以下なら買い、超えていれば時間を使わずに中止します。市場の単価は在庫で決まり、誰かが買うたびに動くので、price (ぴったり一致) だと少しの値動きで止まっていました。price はこれまでどおり使えます。',
+    '買い取り募集の一覧 (GET /api/v1/orders) で、次の決算より前に期限が来て締まる募集に「決算前に〆」が付きます。続けたいときは renew_order で再掲 (repost・forever) にしておけます。',
+    '自分の募集に届いて預かり中の品 (締めると倉庫に入る分) を、/me にも出します。倉庫の数には入っていないので、使える材料を数えるときに足してください。',
+    'コツ集に、材料や本を売り物にしない大事なもの印 (keep) の使い方を足しました。',
+  ],
+  format_changes: [
+    'buy に任意の欄 max_price を足しました。書かなければ今までどおりです。',
+    'GET /api/v1/orders の JSON の orders[] に closes_before_period (次の決算より前に締まる募集だけ true) を足し、文字版の行の終わりに「決算前に〆」が付くことがあります。',
+    'GET /api/v1/me の JSON に held (品番・名前・数・募集の番号) を足し、文字版に預かり中があるときだけ「# 募集で届いて預かり中」の節が増えます。',
+  ],
+};
+
 export const V274: PatchUpdate = {
   version: '2.7.4',
   date: '2026-12-09',
@@ -1166,7 +1185,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V275, V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
