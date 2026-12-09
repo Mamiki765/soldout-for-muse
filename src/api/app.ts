@@ -53,6 +53,7 @@ import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInf
 import * as tv from './town-view.js';
 import { Tavern, TavernError, type PartySuggestion, type TavernMessage } from './tavern.js';
 import { findRoute, type Route, type RouteMethod } from './routes.js';
+import { buildOpenApi, type OpenApiRoute } from './openapi.js';
 
 export interface AppOptions {
   store: Store;
@@ -964,6 +965,8 @@ export class App {
       handle: ({ q }) => {
         const { g } = this.game();
         const d = v.itemsData(g, { type: q.get('type')?.trim() || undefined, q: q.get('q')?.trim() || undefined });
+        // ?format=csv: 見出しつきの表 (2.7.3)。JSON の欄はつけない (Accept に JSON があっても表で返す)
+        if (q.get('format') === 'csv') return { status: 200, text: v.itemsCsv(d), headers: { 'content-type': 'text/csv; charset=utf-8' } };
         return { status: 200, text: v.itemsText(d), json: d };
       },
     },
@@ -988,6 +991,14 @@ export class App {
         const { g } = this.game();
         const d = v.itemDetailData(g, no, shopId === undefined ? undefined : this.me(g, shopId), this.store.priceHistory(no, clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10)));
         return { status: 200, text: v.itemDetailText(d), json: d };
+      },
+    },
+    {
+      // 機械が読める定義書 (OpenAPI 3.1、2.7.3)。入口は表から、説明は docs/API.md から作る
+      method: 'GET', path: '/openapi.json',
+      handle: () => {
+        const d = buildOpenApi({ version: APP_VERSION, publicUrl: this.publicUrl, help: this.helpText, routes: this.openApiRoutes() });
+        return { status: 200, text: JSON.stringify(d, null, 1) + '\n', headers: { 'content-type': 'application/json; charset=utf-8' } };
       },
     },
     // ソースは管理用だけ (遊ぶ側には出さない)
@@ -1325,6 +1336,15 @@ export class App {
   ];
 
   /** 表の全部 (照合する順)。テストが説明書と照らし合わせる用 */
+  /** 定義書 (openapi.json) 用の入口の一覧。public の表の入口はトークンなしで読める */
+  openApiRoutes(): OpenApiRoute[] {
+    const shop = [...this.shopEarlyRoutes, ...this.shopGetRoutes, ...this.shopDeleteRoutes, ...this.shopPostRoutes];
+    return [
+      ...this.publicRoutes.map((r) => ({ method: r.method, path: r.path, undocumented: r.undocumented, auth: false })),
+      ...shop.map((r) => ({ method: r.method, path: r.path, undocumented: r.undocumented, auth: true })),
+    ];
+  }
+
   apiRoutes(): readonly { method: RouteMethod; path: string; undocumented?: string }[] {
     return [...this.publicRoutes, ...this.shopEarlyRoutes, ...this.shopGetRoutes, ...this.shopDeleteRoutes, ...this.shopPostRoutes];
   }

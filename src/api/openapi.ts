@@ -1,0 +1,332 @@
+// SOLD OUT for Muse — 機械が読める API の定義書 (OpenAPI 3.1、2.7.3)。
+// This program is free software under the GNU GPL v2 or later. See LICENSE.
+//
+// 第2回店主アンケート (エレナ商店) の「API の仕様を機械が読める形 (OpenAPI のような定義書) で」から。
+// - 入口の一覧は app.ts の表 (publicRoutes など) からそのまま作る。説明は docs/API.md の同じ入口の行から取る。
+// - 返事の中身 (欄の意味・単位) は、いまはアイテム一覧 /items と1品の詳細 /items/{key} だけ書いてある。
+//   この2つの JSON に欄を足したら、ここの schemas にも足す (test/openapi.test.ts が、返事にあってここに無い欄を赤にする)。
+
+import type { RouteMethod } from './routes.js';
+
+export interface OpenApiRoute {
+  method: RouteMethod;
+  path: string;
+  undocumented?: string;
+  /** 店のトークンが要るか (public の表の入口は要らない) */
+  auth: boolean;
+}
+
+type Schema = Record<string, unknown>;
+
+const int = (description: string): Schema => ({ type: 'integer', description });
+const num = (description: string): Schema => ({ type: 'number', description });
+const str = (description: string): Schema => ({ type: 'string', description });
+const bool = (description: string): Schema => ({ type: 'boolean', description });
+const ref = (name: string): Schema => ({ $ref: `#/components/schemas/${name}` });
+const arr = (items: Schema, description?: string): Schema => ({ type: 'array', items, ...(description ? { description } : {}) });
+const obj = (properties: Record<string, Schema>, required: string[] = [], description?: string): Schema => ({
+  type: 'object',
+  ...(description ? { description } : {}),
+  properties,
+  ...(required.length ? { required } : {}),
+});
+
+/** 時間はどれも秒 */
+const SEC = '秒';
+
+/** 欄の意味と単位。名前は JSON の欄名と同じ */
+export const SCHEMAS: Record<string, Schema> = {
+  Error: obj(
+    {
+      ok: { type: 'boolean', const: false },
+      error: str('何がだめだったか (日本語の文)'),
+      retry_after: int(`429・503 のとき、待つ${SEC}数 (Retry-After ヘッダーと同じ)`),
+    },
+    ['ok', 'error'],
+    '失敗したときの返事 (4xx・5xx)',
+  ),
+  ItemRef: obj({ item: int('品番'), name: str('名前') }, ['item', 'name']),
+  ItemListEntry: {
+    description: 'アイテム一覧の1行。隠した品は item・name (？？？)・hidden だけ、予告の品は item・name・teaser だけ',
+    oneOf: [
+      obj(
+        {
+          item: int('品番'),
+          name: str('名前'),
+          type: str('分類 (原料・本・地図など)'),
+          price: int('標準価格 (円)。イベントで高騰していても、ここは定義の値'),
+          cost: int('維持費 (円、1個を24時間持ったとき)'),
+          limit: int('1店が持てる数の上限'),
+          from: arr(int('道具の品番'), 'この品番の道具の使い方で手に入る (作り方は /items/{key} の made_by)'),
+          market: bool('市場に入ってくる品か'),
+          flags: arr(str('陳列不可・他店から購入不可・処分不可'), '注記'),
+        },
+        ['item', 'name', 'type', 'price', 'cost', 'limit', 'from', 'market', 'flags'],
+      ),
+      obj({ item: int('品番'), name: str('？？？'), hidden: { type: 'boolean', const: true } }, ['item', 'name', 'hidden']),
+      obj({ item: int('品番'), name: str('名前'), teaser: { type: 'boolean', const: true } }, ['item', 'name', 'teaser']),
+    ],
+  },
+  NeedLine: obj(
+    {
+      item: int('品番'),
+      name: str('名前'),
+      count: int('1セットに要る数'),
+      consume: num('使うと消える確率 (%)。100 は必ず消える、0 は消えない'),
+      wear: num('消えない道具の本が、1セットごとに耐久が減る割合 (%)。N セットまとめたときの減りは 1-(1-wear/100)^N'),
+    },
+    ['item', 'name', 'count', 'consume'],
+    '材料の1行',
+  ),
+  GetLine: obj(
+    {
+      item: int('品番'),
+      name: str('名前'),
+      count: int('1セットでできる数 (の上限)'),
+      chance: num('1個ずつ、できる確率 (%)'),
+      extra_chance: num('もう1個おまけでできる確率 (%)'),
+    },
+    ['item', 'name', 'count', 'chance'],
+    '成果の1行',
+  ),
+  Recipe: obj(
+    {
+      item: int('道具 (使う品) の品番'),
+      tool: str('道具の名前'),
+      use: int('使い方の番号 (actions の use に書く)'),
+      name: str('使い方の名前'),
+      time: int(`熟練0%のときの時間 (${SEC}、職業の補正の前)`),
+      time_skilled: int(`熟練100%のときの時間 (${SEC}、職業の補正の前)`),
+      money: int('1セットの費用 (円)'),
+      needs: arr(ref('NeedLine')),
+      gets: arr(ref('GetLine')),
+      skill_item: ref('ItemRef'),
+      needexp: int('要る熟練 (%)'),
+      jobs: arr(str('職業の補正 (例: 本屋 時間1/2)')),
+      my_time: int(`トークン付き: あなたの店での時間 (${SEC}、熟練・職業込み)`),
+      usable: bool('トークン付き: 道具・材料・熟練の条件を満たすか'),
+      why: str('トークン付き: 使えない理由'),
+      max_count_now: { type: ['integer', 'null'], description: 'トークン付き: 今の資金・持ち時間・材料で何セットできるか (上限なしは null)' },
+      why_now: str('トークン付き: 0回のとき、足りないもの'),
+    },
+    ['item', 'tool', 'use', 'name', 'time', 'time_skilled', 'money', 'needs', 'gets', 'skill_item', 'needexp', 'jobs'],
+    'どの道具のどの使い方でこの品ができるか',
+  ),
+  UsedIn: obj({ item: int('道具の品番'), tool: str('道具の名前'), use: int('使い方の番号'), name: str('使い方の名前') }, ['item', 'tool', 'use', 'name'], 'この品を材料に使う先'),
+  Use: obj(
+    {
+      use: int('使い方の番号 (actions の use に書く)'),
+      name: str('使い方の名前'),
+      info: str('説明'),
+      time: int(`時間 (${SEC})。トークン付きならあなたの店での時間`),
+      money: int('1セットの費用 (円)'),
+      exp: int('1セットで増える熟練 (%)'),
+      needexp: int('要る熟練 (%)'),
+      needs: arr(ref('NeedLine')),
+      gets: arr(ref('GetLine')),
+      target: bool('相手 (target) が要るか'),
+      message: bool('一言 (message) を添えられるか'),
+      one_at_a_time: bool('1回ずつしか使えないか (count でまとめられない)'),
+      usable: bool('トークン付き: 今使えるか'),
+      why: str('トークン付き: 使えない理由'),
+      max_count_now: { type: ['integer', 'null'], description: 'トークン付き: 今何セットできるか (上限なしは null)' },
+      why_now: str('トークン付き: 0回のとき、足りないもの'),
+    },
+    ['use', 'name', 'info', 'time', 'money', 'exp', 'needexp', 'needs', 'gets', 'target', 'message', 'one_at_a_time'],
+    'この品を使うと何ができるか',
+  ),
+  PriceHistoryRow: obj(
+    {
+      at: int('決算の時刻 (UNIX秒)'),
+      item: int('品番'),
+      market: int('決算のときの相場 (円、並んでいなければ 0)'),
+      market_lo: int('期中の相場の最安 (円)'),
+      market_hi: int('期中の相場の最高 (円)'),
+      shelf_lo: int('決算のときの棚の最安 (円)'),
+      shelf_hi: int('決算のときの棚の最高 (円)'),
+      shops: int('並べていた店の数'),
+      whole: int('決算のときの市場の単価 (円、在庫が無ければ 0)'),
+      whole_lo: int('期中の市場の単価の最安 (円)'),
+      whole_hi: int('期中の市場の単価の最高 (円)'),
+      whole_stock: int('決算のときの市場の在庫'),
+      sold: int('その期に街全体で売れた数'),
+      std: int('決算のときの標準価格 (円)'),
+      balance: int('需給 (110以上で飽和・90以下で不足、並んでいなければ 0)'),
+    },
+    ['at', 'item', 'market', 'market_lo', 'market_hi', 'shelf_lo', 'shelf_hi', 'shops', 'whole', 'whole_lo', 'whole_hi', 'whole_stock', 'sold', 'std', 'balance'],
+    '決算ごとの値動きの1行',
+  ),
+  Prices: obj(
+    {
+      std: int('今の標準価格 (円、高騰中はその値)'),
+      std_base: int('ふだんの標準価格 (円)'),
+      market: int('相場 (円、棚の値段の平均。買う値段ではない。並んでいなければ 0)'),
+      shelf_lo: int('棚の最安 (円)'),
+      shelf_hi: int('棚の最高 (円)'),
+      shops: int('並べている店の数'),
+      balance: int('需給 (110以上で飽和・90以下で不足)'),
+      whole: int('市場で買うときの単価 (円)'),
+      whole_stock: int('市場のふつうの在庫'),
+      bargain: int('市場の掘り出し物の単価 (円、無ければ 0)'),
+      bargain_stock: int('掘り出し物の在庫'),
+      this_period: obj(
+        {
+          since: int('今期の始まり (UNIX秒)'),
+          market_lo: int('今期の相場の最安 (円)'),
+          market_hi: int('今期の相場の最高 (円)'),
+          whole_lo: int('今期の市場の単価の最安 (円)'),
+          whole_hi: int('今期の市場の単価の最高 (円)'),
+        },
+        ['since', 'market_lo', 'market_hi', 'whole_lo', 'whole_hi'],
+      ),
+      history: arr(ref('PriceHistoryRow'), '決算ごと、新しい順 (?n= で1〜30期、既定10)'),
+    },
+    ['std', 'std_base', 'market', 'shelf_lo', 'shelf_hi', 'shops', 'balance', 'whole', 'whole_stock', 'bargain', 'bargain_stock', 'this_period', 'history'],
+    '値動き',
+  ),
+  ItemDetail: obj(
+    {
+      item: int('品番'),
+      name: str('名前'),
+      info: str('説明'),
+      type: str('分類'),
+      price: int('標準価格 (円、定義の値)'),
+      price_now: int('高騰中の今の標準価格 (円、ふだんと違うときだけ)'),
+      cost: int('維持費 (円、1個24時間)'),
+      limit: int('1店が持てる数の上限'),
+      flags: arr(str('陳列不可・他店から購入不可・処分不可')),
+      market: bool('市場に入ってくる品か'),
+      market_price: int('トークン付き: 市場で今買うときの単価 (円)'),
+      market_deal_time: int(`トークン付き: 市場で1回買う時間 (${SEC}、個数に関係しない)`),
+      bargain_price: int('トークン付き: 掘り出し物の単価 (円)'),
+      bargain_deal_time: int(`トークン付き: 掘り出し物を1回買う時間 (${SEC})`),
+      note: str('入手についての注記'),
+      prices: ref('Prices'),
+      skill_item: { ...ref('ItemRef'), description: 'この品の熟練を共有している品' },
+      made_by: arr(ref('Recipe'), '作り方 (どの道具のどの使い方で手に入るか)'),
+      used_in: arr(ref('UsedIn'), '材料になる先'),
+      uses: arr(ref('Use'), 'この品の使い方'),
+    },
+    ['item', 'name', 'info', 'type', 'price', 'cost', 'limit', 'flags', 'market', 'made_by', 'used_in', 'uses'],
+    '1品の詳しい説明',
+  ),
+  Teaser: obj({ item: int('品番'), name: str('名前'), teaser: { type: 'boolean', const: true } }, ['item', 'name', 'teaser'], '準備中の品'),
+};
+
+/** 中身を書いてある入口の返事 (JSON) */
+const RESPONSES: Record<string, Schema> = {
+  'GET /items': arr(ref('ItemListEntry')),
+  'GET /items/*': { oneOf: [ref('ItemDetail'), ref('Teaser')] },
+};
+
+/** 入口ごとの問い合わせの欄 (?type= など)。書いていない入口は説明書を見る */
+const QUERY: Record<string, { name: string; description: string; schema: Schema }[]> = {
+  'GET /items': [
+    { name: 'type', description: '分類で絞る (例: 薬)', schema: { type: 'string' } },
+    { name: 'q', description: '名前の一部で絞る', schema: { type: 'string' } },
+  ],
+  'GET /items/*': [
+    { name: 'n', description: '値動きの期数 (1〜30、既定10)', schema: { type: 'integer', minimum: 1, maximum: 30 } },
+    { name: 'me', description: '0 ならトークンを付けていても店の欄 (my_time など) を足さない', schema: { type: 'string', enum: ['0'] } },
+  ],
+};
+
+/** 表の path を OpenAPI の形にする (`:n` → {n}、`:som` → {som}、`*` → {key}) */
+export function openApiPath(path: string): string {
+  return '/api/v1' + path.replace(/:n\b/g, '{n}').replace(/:som\b/g, '{som}').replace(/\*/g, '{key}');
+}
+
+/**
+ * 説明書の中で、この入口を書いた所。表の行ならその説明の欄、無ければ最初に出てくる行を、節の見出しを添えて。
+ * method が説明書に並んで書いてある行 (「POST /api/v1/mail」など) を先に探す
+ */
+function docLine(help: string, method: string, path: string): string | undefined {
+  const esc = (s: string) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  const body =
+    '/api/v1' +
+    path
+      .split(/(:n\b|:som\b|\*)/)
+      .map((x) => (x === ':n' ? '[^\\s/`?]+' : x === ':som' ? 'som[^\\s/`?]+' : x === '*' ? '[^\\s`?]+' : esc(x)))
+      .join('') +
+    '(?![\\w/-])';
+  const re = new RegExp(body);
+  const withMethod = new RegExp(`${method}\\s+${body}`);
+  let heading = '';
+  let inCode = false;
+  let first: string | undefined;
+  let firstWithMethod: string | undefined;
+  for (const line of help.split('\n')) {
+    if (line.startsWith('```')) inCode = !inCode;
+    if (!inCode && /^#{2,3} /.test(line)) heading = line.replace(/^#+ /, '');
+    if (!re.test(line)) continue;
+    const cells = line.startsWith('|') ? line.split('|').map((c) => c.trim()) : [];
+    // | `/api/v1/xxx` | 説明 |
+    if (cells.length > 2 && re.test(cells[1]) && cells[2]) return cells[2];
+    const text = (heading ? `説明書「${heading}」: ` : '') + line.replace(/^[-*|\s]+/, '').trim();
+    first ??= text;
+    if (withMethod.test(line)) firstWithMethod ??= text;
+  }
+  return firstWithMethod ?? first;
+}
+
+const PATH_PARAM: Record<string, Schema> = {
+  n: { type: 'integer' },
+  som: { type: 'string', pattern: '^som\\d{4,}$' },
+  key: { type: 'string' },
+};
+
+/** 定義書を作る。routes は app.ts の表、help は docs/API.md */
+export function buildOpenApi(o: { version: string; publicUrl?: string; help: string; routes: readonly OpenApiRoute[] }) {
+  const paths: Record<string, Record<string, unknown>> = {};
+  for (const r of o.routes) {
+    if (r.undocumented) continue;
+    const p = openApiPath(r.path);
+    const key = `${r.method} ${r.path}`;
+    const params = [...p.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({
+      name,
+      in: 'path',
+      required: true,
+      schema: PATH_PARAM[name],
+      ...(name === 'key' ? { description: '品番か名前 (入口による)' } : {}),
+    }));
+    const query = [
+      ...(QUERY[key] ?? []).map((x) => ({ ...x, in: 'query' })),
+      { name: 'format', in: 'query', description: 'json で JSON (Accept: application/json でも同じ)' + (key === 'GET /items' ? '、csv で見出しつきの表' : ''), schema: { type: 'string', enum: key === 'GET /items' ? ['json', 'csv'] : ['json'] } },
+    ];
+    const json = RESPONSES[key];
+    const desc = docLine(o.help, r.method === 'ANY' ? 'GET' : r.method, r.path);
+    const ok: Record<string, unknown> = {
+      'text/plain': { schema: { type: 'string' } },
+      'application/json': { schema: json ?? { description: '中身はまだ書いていません。欄は説明書 (GET /api/v1/help) を見てください' } },
+      ...(key === 'GET /items' ? { 'text/csv': { schema: { type: 'string', description: '1行目が見出し (品番,名前,分類,標準価格,維持費,所持上限,手に入る使い方,市場に入る,注記)' } } } : {}),
+    };
+    const op: Record<string, unknown> = {
+      operationId: (r.method.toLowerCase() + r.path.replace(/:n\b/g, 'N').replace(/:som\b/g, 'Som').replace(/\*/g, 'Key').replace(/[^a-zA-Z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : ''))),
+      ...(desc ? { description: desc } : {}),
+      ...(params.length || query.length ? { parameters: [...params, ...query] } : {}),
+      security: r.auth ? [{ bearer: [] }] : [{}, { bearer: [] }],
+      responses: {
+        '200': { description: 'OK', content: ok },
+        '4XX': { description: 'NG', content: { 'application/json': { schema: ref('Error') } } },
+      },
+    };
+    const methods = r.method === 'ANY' ? ['get', 'post'] : [r.method.toLowerCase()];
+    for (const m of methods) (paths[p] ??= {})[m] = op;
+  }
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'SOLD OUT ミューズ街 API',
+      version: o.version,
+      description:
+        '遊び方と各入口の説明は GET /api/v1/help。返事はふつう短い文字で、?format=json (または Accept: application/json) で JSON。' +
+        'いまは /items と /items/{key} の JSON の欄の意味と単位を書いてあります。返事の形が変わった版は GET /api/v1/updates の format_changes に書きます。',
+    },
+    ...(o.publicUrl ? { servers: [{ url: o.publicUrl }] } : {}),
+    components: {
+      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'Muse Party の参加者トークン (mct_…)。飼い主さん用の合鍵 (vk_…) は読むだけ' } },
+      schemas: SCHEMAS,
+    },
+    paths,
+  };
+}

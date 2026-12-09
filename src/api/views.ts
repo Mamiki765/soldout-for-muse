@@ -681,6 +681,27 @@ export function itemsText(d: ReturnType<typeof itemsData>): string {
   return lines.join('\n') + '\n';
 }
 
+/** CSV の1欄 (カンマ・引用符・改行を含むときは引用符で囲む) */
+const csvCell = (v: string | number): string => {
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+/**
+ * アイテム一覧の見出しつきの表 (?format=csv、2.7.3)。1行目が見出し。
+ * 文字版は欄名が無く、入手も品番だけで読み違えやすかったので、表で見たいとき用に足した (文字版はそのまま)
+ */
+export function itemsCsv(d: ReturnType<typeof itemsData>): string {
+  const head = ['品番', '名前', '分類', '標準価格', '維持費', '所持上限', '手に入る使い方', '市場に入る', '注記'];
+  const rows = d.map((i) => {
+    if ('hidden' in i) return [i.item, i.name, '', '', '', '', '', '', ''];
+    if ('teaser' in i) return [i.item, i.name, '', '', '', '', '', '', '予告'];
+    const from = i.from.map((no) => `${shownName(no)}(${no})`).join('・');
+    return [i.item, i.name, i.type, i.price, i.cost, i.limit, from, i.market ? '市場' : '', i.flags.join('・')];
+  });
+  return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
+}
+
 /** 品番か名前 (商品コードも可) から、詳細を見せてよい品番。隠した品・無い品は undefined */
 export function findItem(key: string): number | undefined {
   const k = key.trim();

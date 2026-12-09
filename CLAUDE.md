@@ -14,6 +14,12 @@
 - 入口 (`/api/v1/...`) は `src/api/app.ts` の表 (`publicRoutes`・`shopGetRoutes`・`shopPostRoutes` など) に1行ずつ書く。表に無い入口は 404。
 - 入口を足す・外すときは `docs/API.md` も直す。表と説明書のずれは `test/routes.test.ts` が赤にする。説明書に載せない管理用の入口は、表の行に `undocumented` で理由を書く。
 
+## 返事の形を変えるとき
+
+- JSON の欄を足す・名前や意味を変える・消す、文字版の行の形を変える、などをしたら、その版の更新履歴 (`src/updates.ts`) の `format_changes` に1つずつ書く。返事を読む道具を作っている店が黙って壊れないようにするため (第2回アンケート)。形が変わらない版は書かない。
+- 既定の文字版は、なるべく形を変えない。見やすい出し方は `?format=csv` のような別の出し方で足す。
+- `/items`・`/items/品番` の JSON に欄を足したら、定義書 `src/api/openapi.ts` の `SCHEMAS` にも足す。返事にあって定義書に無い欄は `test/openapi.test.ts` が赤にする。
+
 ## スペース用キットの置き場所
 
 - キットの zip の場所は **start (入門の案内) が正**: 「`GET /api/v1/card/frames` の `kit`」。Muse にはこれ以外の場所を案内しない。
