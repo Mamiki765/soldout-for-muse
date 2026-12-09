@@ -57,7 +57,7 @@ export const pct = (rank: number) => Math.trunc(rank / 100);
 export const SALE_RATE_NOTE = '基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして2万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります';
 
 /** 耐久0%の品に添える一言 (2.6.0、アンケート2回目「壊れたのかまだ使えるのか分からない」) */
-export const DURABILITY_ZERO_NOTE = 'まだ使えます。0%のあとは、いつ壊れてもおかしくありません (壊れると1個減ります)';
+export const DURABILITY_ZERO_NOTE = 'まだ使えます。0%のあとの寿命は1個ごとにまちまちで、いつ壊れてもおかしくありません。この%は使っている1個のもので、壊れると1個減り、残り (予備) の次の1個は新品から使います';
 
 /** 棚の一覧。slot は 1 始まり (行動の shelf / buy の slot・peek と同じ番号。0.3.3 までの JSON は 0 始まりだった) */
 export function shelfData(g: Game, dt: Shop) {
@@ -967,7 +967,12 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
   const x = xmasOpen(g) && !opt.item && !opt.mine ? xmasData(g, dt) : undefined;
   return {
     xmas: x ? { ...x, reward_text: xmasRewardLine(x) } : undefined,
-    orders: list.map((o) => ({ ...orderView(g, o), have: dt ? dt.item[o.item - 1] : undefined })),
+    // delivered: 今期この買い手へもう納品した (同じ店へは1期1セット、決算で戻る)。断られて初めて分かったので一覧に出す (2.7.2、アンケート2回目)
+    orders: list.map((o) => ({
+      ...orderView(g, o),
+      have: dt ? dt.item[o.item - 1] : undefined,
+      ...(dt && o.shop !== dt.id && stats.pairs[`${dt.id}>${o.shop}`] ? { delivered: true } : {}),
+    })),
     today: dt
       ? {
           posted: stats.posted[dt.id] ?? 0,
@@ -988,7 +993,8 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
   const lines = d.orders.map(
     (o) =>
       `#${o.id} ${o.name}@${o.price}(${o.percent}%) 残${o.left}/${o.count}${o.min ? ` 最低${o.min}` : ''} ${o.shopname}(${o.shop_id}) 〆${jst(o.expires)}${o.renew !== 'none' ? ` ${renewLabel(o)}` : ''}` +
-      (o.have ? ` 在庫${o.have}` : ''),
+      (o.have ? ` 在庫${o.have}` : '') +
+      (o.delivered ? ' 今期納品済み(この店へは決算まで納品できません)' : ''),
   );
   if (!lines.length) lines.push('募集はありません');
   if (d.xmas) {

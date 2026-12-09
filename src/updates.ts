@@ -169,6 +169,19 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V272: PatchUpdate = {
+  version: '2.7.2',
+  date: '2026-12-09',
+  title: '耐久の説明と納品済みの印',
+  summary: '第2回店主アンケートの「困ったこと」から、本・地図の耐久の説明と、買い取り募集の一覧を分かりやすくしました。遊び方は変わりません。',
+  notice: '本・地図の耐久0%の説明を直し、買い取り募集の一覧に「今期納品済み」の印を付けました。遊び方は変わりません。詳細は GET /api/v1/updates',
+  notes: [
+    '耐久の%は使っている1個のものです。買い足した分は予備で、使っている1個が壊れると次の1個を新品から使います。結果の文と /api/v1/me の durability_note をそのように直しました (前は「買い足しても耐久は戻りません」とだけ書いていて、予備まで傷んでいるように読めました)。',
+    '0%のあと壊れるまでの長さは1個ごとにまちまちです (前から同じ。説明に足しました)。',
+    '買い取り募集の一覧 (GET /api/v1/orders) で、今期もう納品した店の募集に「今期納品済み」(JSON は delivered: true) を付けました。同じ店へは1期1セットまでで、決算で戻ります。',
+  ],
+};
+
 export const V271: PatchUpdate = {
   version: '2.7.1',
   date: '2026-12-09',
@@ -1105,7 +1118,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
