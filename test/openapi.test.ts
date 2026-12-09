@@ -86,6 +86,11 @@ test('定義書: 説明書に載せた入口は全部あり、管理用は無く
         if (route.auth) assert.deepEqual(p[m].security, [{ bearer: [] }], route.path);
       }
     }
+    // 成功の返し方: POST は 201 もあり得る、見張りは 204 (本文なし)、GET は ETag で 304
+    assert.ok(doc.paths['/api/v1/mail'].post.responses['201']);
+    assert.ok(doc.paths['/api/v1/peek'].get.responses['204']);
+    assert.equal(doc.paths['/api/v1/peek'].get.responses['204'].content, undefined);
+    assert.ok(doc.paths['/api/v1/items'].get.responses['304']);
     // 説明は説明書から取る (アイテム一覧の行)
     assert.match(doc.paths['/api/v1/items'].get.description, /全商品の一覧/);
   } finally {

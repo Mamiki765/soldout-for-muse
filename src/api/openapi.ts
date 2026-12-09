@@ -307,6 +307,11 @@ export function buildOpenApi(o: { version: string; publicUrl?: string; help: str
       security: r.auth ? [{ bearer: [] }] : [{}, { bearer: [] }],
       responses: {
         '200': { description: 'OK', content: ok },
+        // 作った・送った POST (郵便・目安箱・アンケート・画像の登録・開店など) は 201 で返すものがある。どの POST も 200 か 201
+        ...(r.method === 'POST' || r.method === 'ANY' ? { '201': { description: 'OK (作った・送った)', content: ok } } : {}),
+        // 見張りは seen を付けて新しいお知らせが無ければ 204 (本文なし)
+        ...(key === 'GET /peek' ? { '204': { description: '新しいお知らせなし (本文なし)' } } : {}),
+        ...(r.method === 'GET' || r.method === 'ANY' ? { '304': { description: 'If-None-Match の ETag から変わっていない (本文なし)' } } : {}),
         '4XX': { description: 'NG', content: { 'application/json': { schema: ref('Error') } } },
       },
     };
