@@ -1783,8 +1783,8 @@ export class App {
           return { item: no, count };
         });
         const r = xmas.deliverXmas(g, dt, lines);
-        // 全段そろった: 営業中の全店の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
-        if (r.gift) g.homeGifts.push({ design: xmas.XMAS_GIFT, shops: g.shops.map((s) => s.id) });
+        // 全段そろった: 営業中の全店 (と納めたあと改装中の店) の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
+        if (r.gift) g.homeGifts.push({ design: xmas.XMAS_GIFT, shops: r.giftShops });
         return r.msgs;
       }
       case 'wish':
