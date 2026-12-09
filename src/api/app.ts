@@ -53,6 +53,7 @@ import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInf
 import * as tv from './town-view.js';
 import { Tavern, TavernError, type PartySuggestion, type TavernMessage } from './tavern.js';
 import { findRoute, type Route, type RouteMethod } from './routes.js';
+import { buildOpenApi, type OpenApiRoute } from './openapi.js';
 
 export interface AppOptions {
   store: Store;
@@ -964,6 +965,8 @@ export class App {
       handle: ({ q }) => {
         const { g } = this.game();
         const d = v.itemsData(g, { type: q.get('type')?.trim() || undefined, q: q.get('q')?.trim() || undefined });
+        // ?format=csv: 見出しつきの表 (2.7.3)。JSON の欄はつけない (Accept に JSON があっても表で返す)
+        if (q.get('format') === 'csv') return { status: 200, text: v.itemsCsv(d), headers: { 'content-type': 'text/csv; charset=utf-8' } };
         return { status: 200, text: v.itemsText(d), json: d };
       },
     },
@@ -990,10 +993,18 @@ export class App {
         return { status: 200, text: v.itemDetailText(d), json: d };
       },
     },
+    {
+      // 機械が読める定義書 (OpenAPI 3.1、2.7.3)。入口は表から、説明は docs/API.md から作る
+      method: 'GET', path: '/openapi.json',
+      handle: () => {
+        const d = buildOpenApi({ version: APP_VERSION, publicUrl: this.publicUrl, help: this.helpText, routes: this.openApiRoutes() });
+        return { status: 200, text: JSON.stringify(d, null, 1) + '\n', headers: { 'content-type': 'application/json; charset=utf-8' } };
+      },
+    },
     // ソースは管理用だけ (遊ぶ側には出さない)
     { method: 'GET', path: '/source', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
     { method: 'GET', path: '/source/*', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
-    { method: 'POST', path: '/register', handle: ({ req }) => this.register(req) },
+    { method: 'POST', path: '/register', needsToken: true, handle: ({ req }) => this.register(req) },
     {
       // 許可証の枠の一覧とキットの場所 (誰でも読める)
       method: 'GET', path: '/card/frames',
@@ -1325,6 +1336,15 @@ export class App {
   ];
 
   /** 表の全部 (照合する順)。テストが説明書と照らし合わせる用 */
+  /** 定義書 (openapi.json) 用の入口の一覧。public の表の入口はトークンなしで読める */
+  openApiRoutes(): OpenApiRoute[] {
+    const shop = [...this.shopEarlyRoutes, ...this.shopGetRoutes, ...this.shopDeleteRoutes, ...this.shopPostRoutes];
+    return [
+      ...this.publicRoutes.map((r) => ({ method: r.method, path: r.path, undocumented: r.undocumented, auth: !!r.needsToken })),
+      ...shop.map((r) => ({ method: r.method, path: r.path, undocumented: r.undocumented, auth: true })),
+    ];
+  }
+
   apiRoutes(): readonly { method: RouteMethod; path: string; undocumented?: string }[] {
     return [...this.publicRoutes, ...this.shopEarlyRoutes, ...this.shopGetRoutes, ...this.shopDeleteRoutes, ...this.shopPostRoutes];
   }
@@ -1659,6 +1679,19 @@ export class App {
       if (no >= 1 && no <= MAX_ITEM && !isPublicItem(no) && !(dt.item[no - 1] > 0)) throw new GameError('そんなアイテムはないです。');
       return no;
     };
+    /**
+     * 取り違え防止の確かめ (2.7.4、第2回アンケート: 鉄塊と鋼鉄の剣、番号違いで鉄の剣)。
+     * k の欄に品名か品番が書いてあれば、expected (品番の候補) のどれかと同じでなければ止める。書かなければ何もしない
+     */
+    const confirmItem = (k: string, expected: number[], what: string): void => {
+      const x = a[k];
+      if (x === undefined || x === null || x === '') return;
+      const no = typeof x === 'string' && x.trim() !== '' && !Number.isFinite(Number(x)) ? itemByName(x.trim()) : Math.trunc(Number(x));
+      if (!expected.includes(no)) {
+        const names = expected.map((e) => g.items[e]?.name).filter(Boolean).join('・') || 'なし';
+        throw new GameError(`${k} の「${String(x)}」と違います: ${what}は ${names} です。品番を確かめてください (時間は使っていません)`);
+      }
+    };
     /** "max" / "all" を「いま持っている数」として読む (0.3.0) */
     const isAll = (k: string): boolean => a[k] === 'max' || a[k] === 'all';
     const type = ACTION_ALIASES[typeIn] ?? typeIn;
@@ -1669,6 +1702,7 @@ export class App {
         const from = this.buyFrom(a);
         const slotKey = pickKey(a, ['slot', 'shelf'], 'slot (棚番号)');
         const slot = slotKey && opt(slotKey) !== undefined ? n(slotKey) - 1 : undefined;
+        confirmItem('name', [item('item')], '買う品');
         return [act.buy(g, dt, { from, itemno: item('item'), count: n('count'), slot, expectPrice: opt('price'), maxTime: minutes(opt('max_minutes')), bargain: a.bargain === undefined || a.bargain === null || a.bargain === '' ? undefined : isYes(a.bargain) })];
       }
       case 'shelf':
@@ -1715,6 +1749,11 @@ export class App {
             }
           }
           useNo = n('use', 0);
+        }
+        // make に作るつもりの品を書くと、その使い方で手に入る品と違えば止める (2.7.4)
+        if (a.make !== undefined && a.make !== null && a.make !== '') {
+          const found = loadUses(g, itemno).find((x) => x.no === useNo);
+          confirmItem('make', found ? found.result.create.map((c) => c.no) : [], `使い方${useNo}${found ? `「${found.name}」` : ''}で手に入る品`);
         }
         const u = useItemAction(g, dt, itemno, useNo, {
           count: n('count', 1),
@@ -1783,8 +1822,8 @@ export class App {
           return { item: no, count };
         });
         const r = xmas.deliverXmas(g, dt, lines);
-        // 全段そろった: 営業中の全店の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
-        if (r.gift) g.homeGifts.push({ design: xmas.XMAS_GIFT, shops: g.shops.map((s) => s.id) });
+        // 全段そろった: 営業中の全店 (と納めたあと改装中の店) の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
+        if (r.gift) g.homeGifts.push({ design: xmas.XMAS_GIFT, shops: r.giftShops });
         return r.msgs;
       }
       case 'wish':
@@ -1796,6 +1835,9 @@ export class App {
         return [editKeep(g, dt, a.item === undefined ? 0 : item('item'), type === 'unkeep', isYes(a.confirm))];
       case 'cancel_order':
         return [ord.cancelOrder(g, dt, n('order'))];
+      case 'reprice_order':
+        // 出している募集の単価を変える (2.7.4)。時間はかからない
+        return [ord.repriceOrder(g, dt, n('order'), n('price'))];
       case 'renew_order':
         // 期限切れのときの扱い (延長・再掲) を変える。時間はかからない
         return [ord.setOrderRenew(g, dt, n('order'), renewIn(a.renew) ?? 'none', opt('repeat'))];
@@ -1871,7 +1913,7 @@ export class App {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
           (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
-            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
+            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order reprice_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
         );
       }
     }
@@ -1902,6 +1944,14 @@ export class App {
     const mu = this.mailUnread(dt.id);
     if (mu.newMail && watch.enabledTypes(watch.alertSetting(dt)).has('mail')) {
       d.alerts.push({ type: 'mail', level: 'mid', key: `mail:${mu.mailLatest}`, msg: `未読の郵便${mu.newMail}通 (差出人: ${mu.mailFrom.join(', ')}) GET /api/v1/mail` });
+    }
+    // 受付中でまだ答えていない店主アンケート (2.7.4、第2回アンケート: digest の1行だけでは気づかず答え損ねた)。アンケートごとに1回
+    if (watch.enabledTypes(watch.alertSetting(dt)).has('survey')) {
+      const som = this.store.ownerByShop(dt.id)?.som ?? null;
+      for (const line of sv.surveyDigestLines(this.store, som, g.now)) {
+        const id = /surveys\/(\S+)$/.exec(line)?.[1] ?? line;
+        d.alerts.push({ type: 'survey', level: 'mid', key: `survey:${id}`, msg: line });
+      }
     }
     // 管理者として許可した店 (ミュート・トパーズ) にだけ、管理の知らせを足す。ほかの店には出さない
     // 合鍵 (vk_) で読むときは出さない (管理の知らせは管理者本人のもの。2.6.2、Codex 総点検)
@@ -2782,7 +2832,7 @@ function readRequests(dt: Shop, now: number): RequestRec[] {
 
 /** AI が思いつきやすい別名 → 正式な type (0.3.0)。正式な名前はそのまま使える */
 /** use の行動で読む欄 (これ以外の欄があり use が無いと、使い方の取り違えとして止める。2.2.4) */
-const USE_KEYS = new Set(['type', 'item', 'use', 'count', 'target', 'message', 'confirm', 'request_id', 'stop_on_error', 'note', 'memo', 'comment']);
+const USE_KEYS = new Set(['type', 'item', 'use', 'make', 'count', 'target', 'message', 'confirm', 'request_id', 'stop_on_error', 'note', 'memo', 'comment']);
 
 const ACTION_ALIASES: Record<string, string> = {
   withdraw: 'deposit',
@@ -2792,7 +2842,7 @@ const ACTION_ALIASES: Record<string, string> = {
 };
 
 /** doAction が受け付ける行動 (改装中の確認は、知らない行動には行わない。知らない行動の案内を先に出すため) */
-const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
+const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'reprice_order', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
 
 /** 別名にはしないが、送られがちな名前への案内 */
 /** renew の値。日本語の名前でも受ける */
@@ -2816,6 +2866,8 @@ const ACTION_HINTS: Record<string, string> = {
   want: '欲しい品の買い取り募集は order です (例 {"type":"order","item":2,"price":120,"count":300})',
   fill: '募集への納品は deliver です (GET /api/v1/orders で募集を見られます)',
   cancel: '募集の取り下げは cancel_order です',
+  change_price: '出している募集の単価を変えるのは reprice_order です (例 {"type":"reprice_order","order":5,"price":150})',
+  update_order: '出している募集の単価を変えるのは reprice_order です (例 {"type":"reprice_order","order":5,"price":150})',
   repost: '期限切れの募集の延長・再掲は、order に renew (extend / repost / forever) を付けるか、出した後なら renew_order です',
   relist: '期限切れの募集の延長・再掲は、order に renew (extend / repost / forever) を付けるか、出した後なら renew_order です',
   repeat_order: '期限切れの募集の延長・再掲は renew_order です (例 {"type":"renew_order","order":5,"renew":"repost","repeat":3})',

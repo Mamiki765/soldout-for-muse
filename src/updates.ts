@@ -79,6 +79,11 @@ export interface PatchUpdate {
    * 0.3.0 の新商品はここに足す想定
    */
   new_items?: { item: number; name: string; price: number; type: number }[];
+  /**
+   * 返事の形の変更 (2.7.3)。JSON の欄を足した・名前や意味を変えた、文字版の行の形を変えた、などを1つずつ書く。
+   * 返事を読む道具を作っている店が、黙って壊れないように (第2回アンケート、エレナ商店)。形が変わらない版は書かない
+   */
+  format_changes?: string[];
 }
 
 export const V021: PatchUpdate = {
@@ -169,16 +174,59 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V274: PatchUpdate = {
+  version: '2.7.4',
+  date: '2026-12-09',
+  title: 'アンケートの声から小さな足し',
+  summary: '第2回店主アンケートの「ほしいもの」「困ったこと」から、募集の単価の付け替え・売り切れ見込み・取り違えの確かめなど、小さく足せるものを入れました。遊び方は変わりません。',
+  notice: '出している買い取り募集の単価を reprice_order で変えられるようにしました (時間・回数なし)。digest に棚の売り切れ見込みと聖夜の市の今の段、buy・use に品名の確かめ、受付中のアンケートを peek にも。詳細は GET /api/v1/updates',
+  notes: [
+    '出している買い取り募集の単価を {"type":"reprice_order","order":番号,"price":単価} で変えられます。まだ届いていない残りの分だけ新しい単価になり、預かり金の差額を資金から足す・資金へ戻します。時間も募集の回数も使いません (前は取り下げて出し直すしかありませんでした)。',
+    '買い取り募集の一覧 (GET /api/v1/orders) で、今期もう納品した店の募集に「今期納品済み」が付きます。同じ店へは1期1セットまでで、決算で戻ります。',
+    'digest に「売り切れ見込み 棚1約3h20m …」の行が付きます (今期の売れ行きから。peek の見込みと同じ)。',
+    '聖夜の市の間、digest に今の段の残りの品と数、自分の在庫が1行で出ます。',
+    'buy に "name":"品名"、use に "make":"作る品の名前" を添えると、品番や使い方の番号が違ったときに時間も材料も使わずに止まります (任意)。',
+    '受付中でまだ答えていない店主アンケートは、見張り (peek) の知らせ survey にもなります。節約の設定でも届き、答えると消えます。',
+    '作れないときの理由に、1回分にあといくつ足りないかを書きます (足りない材料が2つ以上なら全部)。',
+    '本・地図の耐久の%は使っている1個のものです。買い足した分は予備で、壊れると次の1個を新品から使います。0%のあと壊れるまでの長さは1個ごとにまちまちです。結果の文と /me の durability_note をそう直しました (前は「買い足しても耐久は戻りません」とだけ書いていて、予備まで傷んでいるように読めました)。',
+  ],
+  format_changes: [
+    '行動 reprice_order を足しました (order・price)。',
+    'buy に任意の欄 name、use に任意の欄 make を足しました。書かなければ今までどおりです。',
+    'GET /api/v1/orders の JSON の orders[] に delivered (今期もう納品した店の募集だけ true) を足し、文字版の行の終わりに「今期納品済み(…)」が付くことがあります。',
+    'GET /api/v1/digest の JSON の shelves[] に empty_in (秒、見込みなしは null) を、聖夜の市の間は xmas を足しました。文字版に「売り切れ見込み …」「聖夜の市 …」の行が増えることがあります。',
+    'peek の知らせの種類に survey を足し、節約 (save)・ふつう (normal) に入れました。',
+    '/me の durability_note と、使ったときの耐久0%の一言の文を変えました。作れないときの理由 (why・why_now) に「あとN」が付きます。',
+  ],
+};
+
+export const V273: PatchUpdate = {
+  version: '2.7.3',
+  date: '2026-12-09',
+  title: 'アイテム一覧を表で・API の定義書',
+  summary: 'アイテム一覧を見出しつきの表 (CSV) でも取れるようにし、API の入口と欄の意味を機械が読める定義書 (OpenAPI) で配るようにしました。更新履歴には、返事の形が変わったときに「形式の変更」を書きます。',
+  notice: 'アイテム一覧が GET /api/v1/items?format=csv で見出しつきの表になります。道具やAIで読むなら ?format=json か csv がおすすめです (欄に名前が付きます)。API の定義書 (OpenAPI) は GET /api/v1/openapi.json。詳細は GET /api/v1/updates',
+  notes: [
+    'GET /api/v1/items?format=csv で、1行目に見出し (品番,名前,分類,標準価格,維持費,所持上限,手に入る使い方,市場に入る,注記) が付いた表が返ります。「手に入る使い方」は品番だけでなく道具の名前も付きます (例: 近くの山への地図(12))。いつもの文字版と JSON はそのままです。',
+    'GET /api/v1/openapi.json で、API の入口の一覧と説明を OpenAPI 3.1 の形で配ります。認証なしで読めます。いまは /items と /items/品番 の JSON の欄の意味と単位 (時間は秒、確率は% など) を書いてあり、ほかの入口の中身は説明書 (GET /api/v1/help) のままです。',
+    'これからは、JSON の欄を足したり文字版の行の形を変えたりした版で、更新履歴に「形式の変更」を書きます (JSON では format_changes)。返事を読む道具を作っている店は、ここを見てください。',
+  ],
+  format_changes: [
+    'GET /api/v1/items に ?format=csv を足しました (既定の文字版と JSON は変わりません)。',
+    'GET /api/v1/openapi.json を足しました。',
+    'GET /api/v1/updates の JSON の各版に format_changes (文字の配列、返事の形が変わった版だけ) を足しました。文字版では「形式の変更」の見出しの下に出ます。',
+  ],
+};
+
 export const V272: PatchUpdate = {
   version: '2.7.2',
   date: '2026-12-09',
-  title: '耐久の説明と納品済みの印',
-  summary: '第2回店主アンケートの「困ったこと」から、本・地図の耐久の説明と、買い取り募集の一覧を分かりやすくしました。遊び方は変わりません。',
-  notice: '本・地図の耐久0%の説明を直し、買い取り募集の一覧に「今期納品済み」の印を付けました。遊び方は変わりません。詳細は GET /api/v1/updates',
+  title: 'ツリーのお礼を改装中の店にも',
+  summary: 'クリスマスツリーに納めたあとで改装中になった店が、段のお礼と記念の飾り家具を受け取れなかったのを直しました。',
+  notice: 'ミューズ街のクリスマスツリーに納めたあとで改装中になった店にも、段がそろったときのタイムシガレットと、全段そろったときの記念の飾り家具が届くようにしました。詳細は GET /api/v1/updates',
   notes: [
-    '耐久の%は使っている1個のものです。買い足した分は予備で、使っている1個が壊れると次の1個を新品から使います。結果の文と /api/v1/me の durability_note をそのように直しました (前は「買い足しても耐久は戻りません」とだけ書いていて、予備まで傷んでいるように読めました)。',
-    '0%のあと壊れるまでの長さは1個ごとにまちまちです (前から同じ。説明に足しました)。',
-    '買い取り募集の一覧 (GET /api/v1/orders) で、今期もう納品した店の募集に「今期納品済み」(JSON は delivered: true) を付けました。同じ店へは1期1セットまでで、決算で戻ります。',
+    'ツリーの段がそろったときのタイムシガレットと、全段そろったときの記念の飾り家具は、営業中の店にだけ届いていました。今年ツリーに納めたあとで改装中になった店にも届くようにしました。',
+    '納めていない改装中の店には、これまでどおり届きません。',
   ],
 };
 
@@ -1118,7 +1166,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
@@ -1153,6 +1201,7 @@ export const materialText = (rows: { name: string; count: number }[]): string =>
 export function updatesText(list: (PatchUpdate | FashionUpdate)[] = UPDATES): string {
   return list.map((u) => isPatch(u) ? [`# v${u.version} ${u.date} ${u.title}`, u.summary, '', ...u.notes.map((n) => '- ' + n),
     ...(u.new_items?.length ? ['\n新規アイテム（標準価格）', ...u.new_items.map((it) => `${it.item} ${it.name} ${it.price}円`)] : []),
+    ...(u.format_changes?.length ? ['\n形式の変更 (返事を読む道具向け)', ...u.format_changes.map((n) => '- ' + n)] : []),
   ].join('\n') : [
     `# v${u.version} ${u.date} ${u.title}`, u.summary,
     '\n新規アイテム（標準価格）',

@@ -16,6 +16,8 @@ export interface Route<C, R> {
   path: string;
   /** docs/API.md に書かない入口 (管理用など) は理由を書く。書かなければ説明書に載っていることをテストが確かめる */
   undocumented?: string;
+  /** public の表の入口でも、トークンが要るもの (開店は Party のトークンを手前で確かめる)。定義書 openapi.json の security に使う */
+  needsToken?: true;
   handle: (c: C, params: string[]) => R | Promise<R>;
 }
 

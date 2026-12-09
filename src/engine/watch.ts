@@ -47,6 +47,7 @@ export const ALERT_TYPES = [
   'on_shelf',
   'update',
   'mail',
+  'survey',
   'material_low',
   'tool_worn',
 ] as const;
@@ -58,8 +59,9 @@ export type AlertType = (typeof ALERT_TYPES)[number];
  */
 export const ALERT_MODES: Record<'save' | 'normal' | 'power' | 'off', readonly AlertType[]> = {
   // mail (郵便の未読、1.0.0) は返事を待っている相手がいるので、節約でも届ける
-  save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail'],
-  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail'],
+  // survey (受付中で未回答の店主アンケート、2.7.4) は答え損ねないよう、節約でも届ける。答えると消える
+  save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey'],
+  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey'],
   power: ALERT_TYPES,
   off: [],
 };
@@ -229,6 +231,28 @@ export interface PeekLog {
   msg: string;
 }
 
+/**
+ * 棚ごとの売り切れ見込み (秒、分単位に丸め)。null は空棚や売れ行きの記録がなく見込みなし、0 は売り切れ。
+ * peek の facts.shelves[].empty_in と digest の shelves[].empty_in で同じ値 (2.7.4 から digest にも)。
+ * elapsed: 今期が始まってからの秒、asOf: 街の時間を最後に進めた時刻
+ */
+export function shelvesEmptyIn(g: Game, dt: Shop, elapsed: number, asOf: number): (number | null)[] {
+  const out: (number | null)[] = [];
+  for (let i = 0; i < dt.showcasecount; i++) {
+    const no = dt.showcase[i] ?? 0;
+    const stock = no ? dt.item[no - 1] : 0;
+    let emptyIn: number | null = null;
+    if (no && stock > 0) {
+      // 今期の売れ行き。始まって1時間たっていなければ前期の売れ行きで見る
+      const rate = elapsed >= 3600 ? (dt.itemtoday[no] ?? 0) / elapsed : (dt.itemyesterday[no] ?? 0) / g.config.oneDayTime;
+      // 見込みなので分単位に丸める
+      if (rate > 0) emptyIn = Math.max(0, Math.round((stock / rate - (g.now - asOf)) / 60) * 60);
+    } else if (no) emptyIn = 0;
+    out.push(emptyIn);
+  }
+  return out;
+}
+
 /** 見張りの結果 (事実＋アラート) */
 export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   const w = g.world;
@@ -248,17 +272,11 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   const periodStart = est.next_period - g.config.oneDayTime;
   const elapsed = asOf - periodStart;
   const shelves: PeekShelf[] = [];
+  const emptyIns = shelvesEmptyIn(g, dt, elapsed, asOf);
   for (let i = 0; i < dt.showcasecount; i++) {
     const no = dt.showcase[i] ?? 0;
     const stock = no ? dt.item[no - 1] : 0;
-    let emptyIn: number | null = null;
-    if (no && stock > 0) {
-      // 今期の売れ行き。始まって1時間たっていなければ前期の売れ行きで見る
-      const rate = elapsed >= 3600 ? (dt.itemtoday[no] ?? 0) / elapsed : (dt.itemyesterday[no] ?? 0) / g.config.oneDayTime;
-      // 見込みなので分単位に丸める
-      if (rate > 0) emptyIn = Math.max(0, Math.round((stock / rate - (now - asOf)) / 60) * 60);
-    } else if (no) emptyIn = 0;
-    shelves.push({ slot: i + 1, item: no, name: no ? g.items[no].name : '', price: no ? dt.price[i] : 0, stock, empty_in: emptyIn });
+    shelves.push({ slot: i + 1, item: no, name: no ? g.items[no].name : '', price: no ? dt.price[i] : 0, stock, empty_in: emptyIns[i] });
   }
   const stockTime = g.stockTime(dt);
   const timeFullIn = Math.max(0, g.config.maxStockTime - stockTime);

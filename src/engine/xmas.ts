@@ -6,7 +6,7 @@
 // - 季節の品 (160〜168) は維持費0で、終わっても持っていられる。採る・作るは期間中だけ (使い方の前処理 xmas_season)。
 // - 共同納品「ミューズ街のクリスマスツリー」: 街が買い手。段ごとに決まった品を、営業中の店の数に比例した数だけ集める。
 //   納めた店は標準価格で代金を受け取る (普段の売上税はかかる)。1セットごとに運ぶ手間がかかり、回数の上限はない (2.6.1、前は1店1日1セット)。店の買い取り募集の枠・回数は使わない。
-//   段がそろうと営業中の全店にタイムシガレット、全段そろうと記念の飾り家具。順位は出さない。届かなくても罰はない。
+//   段がそろうと営業中の全店 (と納めたあと改装中の店) にタイムシガレット、全段そろうと記念の飾り家具。順位は出さない。届かなくても罰はない。
 // - 季節の品を棚に並べると、期間中だけ人気が少し上がる (何種類・何個並べても1つ分)。
 
 import xmasRaw from '../data/xmas.json' with { type: 'json' };
@@ -149,6 +149,17 @@ export interface XmasDeliverResult {
   msgs: string[];
   /** この納品で全段そろった */
   gift: boolean;
+  /** 全段そろったとき、記念の飾り家具を届ける店 (xmasRecipients)。そろっていなければ空 */
+  giftShops: number[];
+}
+
+/**
+ * 段のお礼 (シガレット) と記念の飾り家具を受け取る店: 営業中の全店と、今年ツリーに納めたあとで改装中になった店 (2.7.2)。
+ * 前は営業中の店だけで、納めてから休んだ店が、自分も手伝った段のお礼や記念家具を取りこぼしていた。
+ * 納めていない改装中の店には配らない (休業中は納められないので、手伝っていない)
+ */
+export function xmasRecipients(g: Game, st: XmasState): Shop[] {
+  return g.allShops.filter((s) => s.status && (!s.rest || st.by.includes(s.id)));
 }
 
 /** ツリーへ納める (何回でも。2.6.1 リカさん 12/07)。lines は同じ段の品 */
@@ -205,18 +216,20 @@ export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverRe
   g.writeLog(0, dt.id, 0, msg);
 
   let gift = false;
+  let giftShops: number[] = [];
   if (Object.keys(st.target).every((k) => (st.got[Number(k)] ?? 0) >= st.target[Number(k)])) {
     msgs.push(...finishStage(g, st));
     gift = st.stage >= XMAS_STAGES.length;
+    if (gift) giftShops = xmasRecipients(g, st).map((s) => s.id);
   }
-  return { msgs, gift };
+  return { msgs, gift, giftShops };
 }
 
-/** 段がそろった: 営業中の全店にタイムシガレット、次の段へ */
+/** 段がそろった: 営業中の全店 (と納めたあと改装中の店) にタイムシガレット、次の段へ */
 function finishStage(g: Game, st: XmasState): string[] {
   const done = XMAS_STAGES[st.stage];
   const cig = DATA.cigarette_item;
-  for (const s of g.shops) {
+  for (const s of xmasRecipients(g, st)) {
     const n = addItemSub(g, s, cig, DATA.cigarettes);
     g.writeLog(0, s.id, 0, n > 0
       ? `${XMAS_TREE_NAME}の「${done.name}」がそろいました。お礼に${g.items[cig].name}を${n}本受け取りました`
@@ -266,7 +279,7 @@ export function xmasData(g: Game, dt?: Shop) {
 
 /** 納めると何がもらえるか (店主向けの一言、2.4.1 のあと) */
 export function xmasRewardLine(d: ReturnType<typeof xmasData>): string {
-  return `納めた店: 標準価格の代金が入金庫に (売上税あり)。段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本 (納めていない店にも)、全段そろうと全店に記念の飾り家具。買い取り募集の納品のお礼 (ハッカ) の対象外`;
+  return `納めた店: 標準価格の代金が入金庫に (売上税あり)。段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本 (納めていない店にも。納めたあと改装中の店にも)、全段そろうと同じ店に記念の飾り家具。買い取り募集の納品のお礼 (ハッカ) の対象外`;
 }
 
 export function xmasText(d: ReturnType<typeof xmasData>): string {

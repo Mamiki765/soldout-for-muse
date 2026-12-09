@@ -176,7 +176,7 @@ function useNgReason(g: Game, dt: Shop, u: RtUse): string {
   if (u.def.func_before === 'xmas_season' && !xmasOpen(g)) return '聖夜の市の期間 (毎年12/1〜12/25) だけ使えます';
   const exp = dt.exp[u.expno] ?? 0;
   if (exp < u.needexp) return `熟練が足りません (${isPublicItem(u.expno) ? g.items[u.expno].name : HIDDEN_NAME}の熟練が要${u.needexp / 10}%、今${exp / 10}%)`;
-  const short = u.use.filter((l) => dt.item[l.no - 1] < l.count).map((l) => `${isPublicItem(l.no) ? g.items[l.no].name : HIDDEN_NAME}x${l.count}${l.proba === 0 ? '(道具)' : ''}`);
+  const short = u.use.filter((l) => dt.item[l.no - 1] < l.count).map((l) => `${isPublicItem(l.no) ? g.items[l.no].name : HIDDEN_NAME}x${l.count}${l.proba === 0 ? '(道具)' : ''}(あと${l.count - dt.item[l.no - 1]})`);
   if (short.length) return '足りない: ' + short.join(',');
   return '今は条件に合いません';
 }
@@ -276,12 +276,18 @@ export function runLimit(g: Game, dt: Shop, u: RtUse): { max: number; why: strin
   if (usetime > 0) cap(avail / usetime, `持ち時間が足りません (1回${formatHms(usetime)}、使える${formatHms(avail)})`);
   // 時間が増える使い方 (タイムシガレット) は、持ち時間の上限 (48時間) を超えない本数まで
   if (usetime < 0) cap((g.config.maxStockTime - (g.now - dt.time)) / -usetime, '持ち時間がいっぱいです (上限' + Math.trunc(g.config.maxStockTime / 3600) + '時間)');
+  // 1回分に足りない材料は、あといくつ要るかをまとめて1つの理由に (2.7.4、第2回アンケート: 何個足りないか知りたい)
+  const lacks = u.use
+    .filter((line) => line.count > 0 && dt.item[line.no - 1] < line.count)
+    .map((line) => `${isPublicItem(line.no) ? g.items[line.no].name : HIDDEN_NAME} あと${line.count - dt.item[line.no - 1]}`);
+  const lackWhy = lacks.length > 1 ? ` (1回分に足りない材料: ${lacks.join('、')})` : '';
   for (const line of u.use) {
     const have = dt.item[line.no - 1];
     const name = isPublicItem(line.no) ? g.items[line.no].name : HIDDEN_NAME;
+    const more = have < line.count ? `、あと${line.count - have}` : '';
     // 道具 (proba 0) は何回使っても line.count 個あればよい
-    if (line.proba === 0) cap(have >= line.count ? Infinity : 0, `${name}が足りません (道具${line.count}、持っている${have})`);
-    else cap(line.count > 0 ? have / line.count : Infinity, `${name}が足りません (1回${line.count}、持っている${have})`);
+    if (line.proba === 0) cap(have >= line.count ? Infinity : 0, `${name}が足りません (道具${line.count}、持っている${have}${more})${lackWhy}`);
+    else cap(line.count > 0 ? have / line.count : Infinity, `${name}が足りません (1回${line.count}、持っている${have}${more})${lackWhy}`);
   }
   return { max, why };
 }

@@ -195,6 +195,36 @@ test('段がそろうと営業中の全店にタイムシガレット、次の�
   assert.ok(giftDesigns().some((f) => f.id === XMAS_GIFT), '記念の飾り家具がある');
 });
 
+test('納めたあとで改装中になった店にも段のお礼と記念家具が届き、納めていない改装中の店には届かない (2.7.2)', () => {
+  const { g, shops } = openFixture(3);
+  const cig = 144;
+  const [helper, restAfter, restOnly] = shops;
+  // restAfter は1段目に1つだけ納めてから休む。restOnly は納めずに休む
+  {
+    const items = xmasData(g, restAfter).stage!.items;
+    restAfter.item[items[0].item - 1] = Math.max(restAfter.item[items[0].item - 1], 1);
+    deliverXmas(g, restAfter, [{ item: items[0].item, count: 1 }]);
+  }
+  const far = IN + 60 * 86400;
+  for (const s of [restAfter, restOnly]) s.rest = { since: IN, min: far, until: far };
+  const before = shops.map((s) => s.item[cig - 1]);
+  let giftShops: number[] = [];
+  for (let stage = 0; stage < XMAS_STAGES.length; stage++) {
+    const day = new Game(g.world, g.config, { next: () => 0.2 }, IN + stage * 86400);
+    const dt = day.shopById(helper.id)!;
+    const items = xmasData(day, dt).stage!.items;
+    for (const x of items) dt.item[x.item - 1] = Math.max(dt.item[x.item - 1], x.left);
+    const r = deliverXmas(day, dt, items.map((x) => ({ item: x.item, count: x.left })));
+    if (r.gift) giftShops = r.giftShops;
+  }
+  const after = shops.map((s) => g.world.shops.find((x) => x.id === s.id)!.item[cig - 1]);
+  assert.ok(after[0] > before[0], '営業中の店に届く');
+  assert.ok(after[1] > before[1], '納めたあと改装中の店にも届く');
+  assert.equal(after[2], before[2], '納めていない改装中の店には届かない');
+  assert.ok(giftShops.includes(helper.id) && giftShops.includes(restAfter.id), '記念家具も届く');
+  assert.ok(!giftShops.includes(restOnly.id), '納めていない改装中の店には記念家具も届かない');
+});
+
 test('季節の品を棚に並べると期間中だけ人気が上がり、何種類並べても1つ分', () => {
   const run = (kinds: number, open: boolean) => {
     const f = open ? openFixture() : fixture(OUT);
