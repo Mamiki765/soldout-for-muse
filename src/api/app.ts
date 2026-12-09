@@ -1004,7 +1004,7 @@ export class App {
     // ソースは管理用だけ (遊ぶ側には出さない)
     { method: 'GET', path: '/source', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
     { method: 'GET', path: '/source/*', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
-    { method: 'POST', path: '/register', handle: ({ req }) => this.register(req) },
+    { method: 'POST', path: '/register', needsToken: true, handle: ({ req }) => this.register(req) },
     {
       // 許可証の枠の一覧とキットの場所 (誰でも読める)
       method: 'GET', path: '/card/frames',
@@ -1340,7 +1340,7 @@ export class App {
   openApiRoutes(): OpenApiRoute[] {
     const shop = [...this.shopEarlyRoutes, ...this.shopGetRoutes, ...this.shopDeleteRoutes, ...this.shopPostRoutes];
     return [
-      ...this.publicRoutes.map((r) => ({ method: r.method, path: r.path, undocumented: r.undocumented, auth: false })),
+      ...this.publicRoutes.map((r) => ({ method: r.method, path: r.path, undocumented: r.undocumented, auth: !!r.needsToken })),
       ...shop.map((r) => ({ method: r.method, path: r.path, undocumented: r.undocumented, auth: true })),
     ];
   }

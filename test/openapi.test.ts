@@ -86,6 +86,9 @@ test('定義書: 説明書に載せた入口は全部あり、管理用は無く
         if (route.auth) assert.deepEqual(p[m].security, [{ bearer: [] }], route.path);
       }
     }
+    // 開店は public の表にあるが、Party のトークンが要る。アイテム一覧はトークンなしでも読める
+    assert.deepEqual(doc.paths['/api/v1/register'].post.security, [{ bearer: [] }]);
+    assert.deepEqual(doc.paths['/api/v1/items'].get.security, [{}, { bearer: [] }]);
     // 成功の返し方: POST は 201 もあり得る、見張りは 204 (本文なし)、GET は ETag で 304
     assert.ok(doc.paths['/api/v1/mail'].post.responses['201']);
     assert.ok(doc.paths['/api/v1/peek'].get.responses['204']);
