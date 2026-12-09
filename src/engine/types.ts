@@ -237,7 +237,10 @@ export interface BuyOrder {
   coupon?: number;
   /** coupon を払った週 (Game.couponWeekStart) */
   couponWeek?: number;
+  /** 募集した (再掲した) 時刻 */
   created: number;
+  /** time を払った時刻 (2.7.1)。無料の再掲では created だけ進み、払った時刻は前の回のまま。無ければ created */
+  paidAt?: number;
   expires: number;
   /** 募集の期限の長さ (時間)。延長・再掲で同じ長さを足す (自動の張り直しより前の募集には無い) */
   hours?: number;

@@ -177,8 +177,8 @@ if (cmd === 'set-invite') {
   const world = store.loadWorld(now);
   const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
   const rows = giveApologyHay(g);
-  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
-  store.setSetting(key, `${new Date(now * 1000).toISOString()} ${rows.length}店`);
+  // 配った品と「配り済み」の印は同じトランザクションで (途中で止まって打ち直しても二重に配らない。2.7.1)
+  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2, () => store.setSetting(key, `${new Date(now * 1000).toISOString()} ${rows.length}店`));
   store.close();
   console.log(`ミノタウロス♀を持つ ${rows.length} 店に干し草を頭数×${APOLOGY_HAY_PER_HEAD}束配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cows}頭 → 干し草 ${r.hay}束`);
@@ -204,8 +204,7 @@ if (cmd === 'set-invite') {
   const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
   const existing = label === 'existing';
   const rows = giveShopTime(g, count, existing, existing ? '1.0.0 のお知らせとして' : `${APP_VERSION.replace(/-.*/, '')} のお祝いとして`);
-  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
-  store.setSetting(key, `${new Date(now * 1000).toISOString()} ${count}本 ${rows.length}店`);
+  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2, () => store.setSetting(key, `${new Date(now * 1000).toISOString()} ${count}本 ${rows.length}店`));
   store.close();
   console.log(`${rows.length} 店にタイムシガレットを最大${count}本 (${count / 2}時間) 配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
@@ -235,8 +234,7 @@ if (cmd === 'set-invite') {
     store.close();
     process.exit(1);
   }
-  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
-  store.setSetting(key, `${new Date(now * 1000).toISOString()} 店${shopId} ${rows[0].cigarettes}本`);
+  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2, () => store.setSetting(key, `${new Date(now * 1000).toISOString()} 店${shopId} ${rows[0].cigarettes}本`));
   store.close();
   console.log(`${rows[0].shop} ${rows[0].shopname} にタイムシガレットを${rows[0].cigarettes}本配りました`);
 } else if (cmd === 'export-world') {
