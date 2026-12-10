@@ -9,7 +9,7 @@ export interface Supplies {
   ether: Stock;
   food: Stock;
 }
-export type GearRef = { kind: 'shop'; itemNo: number; dur: number }
+export type GearRef = { kind: 'shop'; itemNo: number; dur: number; lootId: number }
   | { kind: 'loot'; lootId: number };
 
 export interface AdvChar {
@@ -32,6 +32,7 @@ export interface AdvChar {
 export interface LootItem {
   id: number;
   ownerShop: number;
+  origin: 'shop' | 'dungeon';
   baseItemNo: number;
   rarity: Rarity;
   affixes: { key: string; value: number }[];
