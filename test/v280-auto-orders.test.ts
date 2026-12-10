@@ -704,3 +704,15 @@ test('2.8.0 の更新告知に予備時間の注意があり、1000バイト以�
   assert.match(V280.notice, /予備時間は自動取引専用で、引き出せません。よく考えて入れてください/);
   assert.ok(Buffer.byteLength(V280.notice, 'utf8') <= 1000);
 });
+
+test('休んでいる自動募集 (残り0) は街の募集一覧に出さず、自分の募集には出す (2.8.1)', () => {
+  const { world, buyer, seller } = setup();
+  reserve(world, buyer);
+  shop(world, buyer.id).item[LEATHER - 1] = 10;
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 10 }));
+  const g = new Game(world, CFG, seededRng(1), T0 + 10);
+  assert.equal(world.orders!.find((x) => x.id === order.id)!.left, 0, '足りているので休む');
+  assert.ok(!ordersData(g, g.shopById(seller.id), {}).orders.some((x) => x.id === order.id), '街の一覧には出ない');
+  assert.ok(!ordersData(g, undefined, { item: LEATHER }).orders.some((x) => x.id === order.id), '品で絞っても出ない');
+  assert.ok(ordersData(g, g.shopById(buyer.id), { mine: true }).orders.some((x) => x.id === order.id), '自分の募集には出る');
+});

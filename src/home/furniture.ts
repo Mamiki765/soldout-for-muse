@@ -207,6 +207,8 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
   return {pay: () => {
     shop.moneystock -= split.stock;
     shop.money -= split.money;
+    // 工賃は経費として今期の支払いに入れる (2.8.1、リカさん 12/10)。基本の売上税率を決める利益から引かれる
+    shop.paytoday += f.fee;
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
     store.putHomeFixed(som,f.id,f.rank+1,0,'{}');

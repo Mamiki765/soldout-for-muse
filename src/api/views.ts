@@ -1120,6 +1120,8 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
   let list = orders(g).filter((o) => g.shopById(o.shop));
   if (opt.item) list = list.filter((o) => o.item === opt.item);
   if (opt.mine && dt) list = list.filter((o) => o.shop === dt.id);
+  // 休んでいる自動募集 (残り0・全0) は納められないので、街の一覧には出さない。自分の募集 (mine) では見せる (2.8.1、リカさん)
+  else list = list.filter((o) => o.left > 0);
   list = [...list].sort((a, b) => a.item - b.item || b.price - a.price || a.id - b.id);
   const stats = orderStats(g);
   // 聖夜の市の間は、街が買い手のツリーへの納品も募集の一番上に添える (品で絞ったとき・自分の募集だけのときは出さない)
