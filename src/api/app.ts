@@ -3,6 +3,9 @@
 // Node は 1 スレッドなので、リクエストは 1 件ずつ順番に処理される (原作の Lock の代わり)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { AdventureStore } from '../adventure/store.js';
+import { departure } from '../adventure/schedule.js';
+import { runDue } from '../adventure/runner.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -205,6 +208,7 @@ export class App {
   readonly owners: OwnerHub;
   /** 店主の郵便箱 (1.0.0) */
   readonly mail: MailBox;
+  readonly adventure: AdventureStore;
   /** 街の地図と住所 (1.2.0) */
   readonly town: TownService;
   /** 商店街の酒場 (1.8.0) */
@@ -219,6 +223,7 @@ export class App {
 
   constructor(o: AppOptions) {
     this.store = o.store;
+    this.adventure = new AdventureStore(this.store.db);
     this.config = { ...DEFAULT_CONFIG, ...(o.config ?? {}) };
     this.rng = o.rng ?? mathRandom;
     this.clock = o.clock ?? (() => Math.floor(Date.now() / 1000));
@@ -480,10 +485,10 @@ export class App {
    * 失敗した計算・行動の結果が、あとの別の保存で確定してしまわないように (監査 A01)。
    * extra は同じトランザクションで一緒に書くもの (開店のトークンなど。監査 A03)
    */
-  private persist(newLogs: LogEntry[], now: number, extra?: () => void): void {
+  private persist(newLogs: LogEntry[], now: number, extra?: () => void, beforeRows?: () => void): void {
     try {
       if (this.worldNeedsReload) throw new Error('保存済みの街を読み直せていません');
-      this.store.saveWorld(this.world, newLogs, now, this.config.logExpireTime * 2, extra);
+      this.store.saveWorld(this.world, newLogs, now, this.config.logExpireTime * 2, extra, beforeRows);
       // 保存できた出来事のうち大きいものを、街の噂として酒場へ (送るのは後でまとめて)
       this.tavern?.onLogs(newLogs);
     } catch (e) {
@@ -2821,7 +2826,10 @@ export class App {
    */
   tick(): void {
     try {
-      this.game();
+      const { g } = this.game();
+      if ((this.adventure.last('last_slot') ?? -Infinity) < departure(g.now).slot) {
+        this.persist(g.newLogs, g.now, undefined, () => runDue(this.adventure,g));
+      }
     } catch (e) {
       console.error(e);
     }

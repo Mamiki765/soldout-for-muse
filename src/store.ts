@@ -437,10 +437,11 @@ export class Store {
   }
 
   /** 街の状態と、このリクエストで増えた出来事をまとめて保存する */
-  saveWorld(w: World, newLogs: LogEntry[], now: number, logKeepSeconds: number, extra?: () => void): void {
+  saveWorld(w: World, newLogs: LogEntry[], now: number, logKeepSeconds: number, extra?: () => void, beforeRows?: () => void): void {
     let rows: Map<string, string>;
     this.db.exec('BEGIN');
     try {
+      beforeRows?.();
       const ins = this.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
       for (const l of newLogs) {
         const { lastInsertRowid } = ins.run(l.time, l.mode, l.from, l.to, l.msg);
