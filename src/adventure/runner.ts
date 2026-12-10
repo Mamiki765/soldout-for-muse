@@ -1,0 +1,66 @@
+import type { Game } from '../engine/game.js';
+import { seededRng } from '../engine/rng.js';
+import rules from '../data/adventure.json' with { type: 'json' };
+import { jobOf, jobs, lineOf } from './data.js';
+import { addExperience, dive } from './dive.js';
+import { formParties } from './party.js';
+import { power } from './power.js';
+import { departure } from './schedule.js';
+import { AdventureStore } from './store.js';
+import { packSupplies, returnStock, supplyKinds } from './supplies.js';
+import type { RunRecord } from './types.js';
+import { checkWholeStore } from '../engine/market.js';
+
+export function runDue(store: AdventureStore, g: Game): void {
+  const slot = departure(g.now).slot;
+  if (!store.advance('last_slot', slot)) return;
+  store.sweep(g.now);
+  const candidates = g.shops.map(dt => {
+    const c = store.char(dt.id);
+    const job = jobOf(dt);
+    const stats = power(job, c, new Map());
+    return { id: dt.id, name: dt.shopname, dt, c, job, power: stats.values, special: stats.special,
+      fameBonus: stats.fameBonus, solo: c.solo, fame: c.fame, retreat: c.retreat,
+      magic: lineOf(job,c) === 'magic', supplies: packSupplies(g,dt,c) };
+  });
+  for (const members of formParties(candidates, seededRng(slot))) {
+    const rng = seededRng(slot * 100003 + members[0].id);
+    const result = dive(members, rng);
+    const party = members.map(({id,name}) => ({ id, name }));
+    const lines: string[] = [];
+    if (party.length > 1) lines.push(rules.text.meeting.replace('{names}', () => party.map(m => m.name).join('、')));
+    for (const [i,m] of members.entries()) {
+      for (const other of members.slice(i+1)) {
+        if (m.c.metCount[other.id]) lines.push(rules.text.again.replace('{a}', () => m.name).replace('{b}', () => other.name));
+      }
+    }
+    lines.push(...result.lines);
+    const run: RunRecord = { slot, at: g.now, floor: result.floor, layer: result.layer, party, lines, rewards: [] };
+    for (const [i,m] of members.entries()) {
+      const { c, dt } = m;
+      const strength = m.power.reduce((a,b) => a+b, 0);
+      const mentor = members.some(n => n.id !== m.id && strength >= rules.fame.mentor_ratio * n.power.reduce((a,b) => a+b, 0)
+        && result.floor > n.c.deepest);
+      if (mentor || result.rescues.has(m.id)) {
+        lines.push(rules.text.rescue.replace('{who}', () => m.name));
+        c.fame += rules.fame.rescue + m.fameBonus;
+      }
+      for (const other of members) if (other.id !== m.id) c.metCount[other.id] = (c.metCount[other.id] ?? 0) + 1;
+      for (const k of supplyKinds) returnStock(g, dt, c, result.remaining[i][k]);
+      const exp = Math.floor(result.floor * rules.level.exp_per_floor * (jobs[m.job].exp_rate ?? 1));
+      addExperience(c, exp);
+      const coins = result.floor * rules.loot.coins_per_floor;
+      dt.money += coins;
+      run.rewards.push({ shopId: dt.id, exp, coins, loot: [], materials: {} });
+      c.dives++;
+      store.saveChar(c,g.now);
+    }
+    // 救援の判定では全員ぶん、出発前の最深を使う。
+    for (const m of members) {
+      m.c.deepest = Math.max(m.c.deepest,result.floor);
+      store.saveChar(m.c,g.now);
+    }
+    store.addRun(run);
+  }
+  if (candidates.length) checkWholeStore(g);
+}
