@@ -556,6 +556,35 @@ test('固定家具の工賃は入金庫から先に払い、足りない分を�
   }
 });
 
+test('固定家具の工賃は今期の支払い (経費) に入り、売上税率を決める利益から引かれる。家財を納めるだけ・強化できなかったときは入らない (2.8.1)', async () => {
+  const clock = { now: 1_800_000_000 };
+  const t = await setup(clock);
+  try {
+    const path = '/api/v1/home';
+    const edit = (body: object, rev: number) => t.call(t.a.auth,'POST',path,{...body,if_rev:rev});
+    let room = (await t.call(t.a.auth,'GET',path)).json;
+    const desk = room.fixed.find((f: {id:string}) => f.id === 'desk');
+    const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
+    const pay0 = dt.paytoday;
+    for (const n of desk.needs as {item:number;count:number}[]) {
+      dt.item[n.item-1] = n.count;
+      room = (await edit({action:'contribute',id:desk.id,item:n.item,count:n.count},room.rev)).json.room;
+    }
+    assert.equal(dt.paytoday,pay0,'家財を納めるだけでは支払いは増えない');
+    const upgrade = {action:'upgrade',id:desk.id,rank:1};
+    dt.moneystock = 0;
+    dt.money = desk.fee - 1;
+    assert.equal((await edit(upgrade,room.rev)).status,409);
+    assert.equal(dt.paytoday,pay0,'強化できなければ支払いは増えない');
+    dt.money = desk.fee;
+    assert.equal((await edit(upgrade,room.rev)).status,200);
+    const saved = t.store.loadWorld(clock.now).shops.find(s => s.id === dt.id)!;
+    assert.equal(saved.paytoday,pay0 + desk.fee,'払った工賃ちょうどが今期の支払いに入る');
+  } finally {
+    t.done();
+  }
+});
+
 test('入金庫の税: me の stock_tax_free を超えた分からかかり、税率は残高とともに下がらず上限を超えない', () => {
   const now = 1_800_000_000;
   const g = new Game(newWorld(now,MAX_ITEM),DEFAULT_CONFIG,{ next: () => 0.01 },now);
