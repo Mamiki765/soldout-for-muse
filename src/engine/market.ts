@@ -4,6 +4,7 @@
 
 import { isPublicItem } from '../data/catalog.js';
 import type { Game } from './game.js';
+import { GATHER_TOOLS } from './gather-tools.js';
 
 /** 原作 GetMarketStatus: 陳列在庫・相場・需要供給バランス(uppoint)を計算して @ITEM に書き込む */
 export function getMarketStatus(g: Game): void {
@@ -106,17 +107,56 @@ export function marketStockCap(g: Game, no: number): number {
   return Math.trunc(cap * (g.shops.length || 1) + 0.99);
 }
 
-/** 原作 CheckWholeStore: 市場在庫を上限 (wslimit×店舗数 − 各店の所持数) に収める */
+/**
+ * 2.10.0 仕事の道具: 持っているだけで何度も使い、傷んで壊れる品 (本・地図・牛・飼い葉桶・ツルハシ・オノ)。
+ * 本・地図は使い方に lostbook / lostbooktool がある品と、lostbooktool で一緒に傷む本 (params[1])。
+ * 牛 (25) と飼い葉桶 (131) は搾乳・干し草搾りで傷む (scripts.ts)。ツルハシ・オノは gather-tools.ts
+ */
+const workToolCache = new WeakMap<object, Set<number>>();
+export function workTools(g: Game): Set<number> {
+  let set = workToolCache.get(g.items);
+  if (set) return set;
+  set = new Set<number>([25, 131, ...GATHER_TOOLS.map((t) => t.tool)]);
+  for (const item of g.items) {
+    for (const u of item?.uses ?? []) {
+      if (u.func === 'lostbook' || u.func === 'lostbooktool') set.add(item.no);
+      if (u.func === 'lostbooktool' && Number(u.params[1]) > 0) set.add(Number(u.params[1]));
+    }
+  }
+  workToolCache.set(g.items, set);
+  return set;
+}
+
+/**
+ * 市場の天井 (wslimit) に数える「街の持ち分」: 各店の手持ち＋買い取り募集で預かり中の品。
+ * 2.10.0: 仕事の道具は、各店が仕事に使っている1つ (1冊・1頭) を数えない。予備として持つ2つ目からは数える
+ * (店が増えると、使っている1冊だけで天井が埋まり、市場に本が出なくなっていた。剣の鍛え方・薬調合入門など、2026-12-11 実測)
+ */
+export function heldInTown(g: Game, no: number): number {
+  const tool = workTools(g).has(no);
+  let held = 0;
+  for (const dt of g.shops) {
+    const c = dt.item[no - 1] ?? 0;
+    held += tool ? Math.max(0, c - 1) : c;
+  }
+  for (const o of g.world.orders ?? []) if (o.item === no) held += o.count - o.left;
+  return held;
+}
+
+/** 市場の天井の基準 (wslimit×店数、負なら固定の数) */
+export function wholeLimit(g: Game, no: number): number {
+  const item = g.items[no];
+  return item.wslimit < 0 ? -item.wslimit : Math.trunc(item.wslimit * (g.shops.length || 1) + 0.99);
+}
+
+/** 原作 CheckWholeStore: 市場在庫を上限 (wslimit×店舗数 − 各店の所持数) に収める。所持数の数え方は heldInTown (2.10.0) */
 export function checkWholeStore(g: Game): void {
-  const shopcount = g.shops.length || 1;
   for (let cnt = 1; cnt <= g.maxItem; cnt++) {
     const item = g.items[cnt];
     if (!item?.code) continue;
-    let limit = 0;
-    for (const dt of g.shops) limit += dt.item[cnt - 1];
     // 原作は郵便で送付中の商品も数える。この移植では郵便は未実装で、代わりに買い取り募集で預かり中の品を数える
-    for (const o of g.world.orders ?? []) if (o.item === cnt) limit += o.count - o.left;
-    const limitcount = item.wslimit < 0 ? -item.wslimit : Math.trunc(item.wslimit * shopcount + 0.99);
+    let limit = heldInTown(g, cnt);
+    const limitcount = wholeLimit(g, cnt);
     if (limit + g.world.wholestore[cnt - 1] > limitcount) {
       if (limitcount < limit) limit = limitcount;
       g.world.wholestore[cnt - 1] = limitcount - limit;
@@ -133,7 +173,6 @@ export function checkWholeStore(g: Game): void {
  */
 export function seedWholeStore(g: Game, itemNos: number[], hours: number) {
   const w = g.world;
-  const shopcount = g.shops.length || 1;
   return itemNos.map((no) => {
     const item = g.items[no];
     const before = w.wholestore[no - 1];
@@ -144,9 +183,8 @@ export function seedWholeStore(g: Game, itemNos: number[], hours: number) {
           (100000 / ((g.marketUsers() + (g.shops.length - 1) - 1) * 0.2 + 1)),
       );
     }
-    let held = 0;
-    for (const dt of g.shops) held += dt.item[no - 1];
-    const limitcount = item.wslimit < 0 ? -item.wslimit : Math.trunc(item.wslimit * shopcount + 0.99);
+    const held = heldInTown(g, no);
+    const limitcount = wholeLimit(g, no);
     const after = Math.max(before, Math.min(before + add, limitcount - held, marketStockCap(g, no)));
     w.wholestore[no - 1] = after;
     return { no, name: item.name, before, add: after - before, after };

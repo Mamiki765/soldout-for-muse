@@ -108,6 +108,8 @@ apply_diff('v260-furniture.json');
 apply_diff('v270-mithril-wire.json');
 # 2.8.2: 転職のススメ（無料版）。職のない店への配布と、新しい店に1つ (一覧には出さない)
 apply_diff('v282-free-job.json');
+# 2.10.0: 仕事の道具 (技の本・地図・ツルハシ・オノ) の所持上限を倍に
+apply_diff('v2100-work-tools.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
