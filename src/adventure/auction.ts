@@ -1,3 +1,5 @@
+import { periodEstimate } from '../engine/watch.js';
+import { periodCharge } from '../engine/period.js';
 import { GameError, type Game } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import rules from '../data/adventure.json' with { type: 'json' };
@@ -52,11 +54,26 @@ export function bid(store: AdventureStore, g: Game, dt: Shop, id: number, amount
   if (row.seller === dt.id || row.top_bidder === dt.id) throw new GameError('自分の品や自分が最高額の品には入札できません');
   const min = row.top_bidder === null ? row.min_price : row.top_bid+a.bid_step;
   if (!Number.isSafeInteger(amount) || amount < min || amount > dt.money) throw new GameError('最低入札額・刻み・資金を確かめてください');
+  const estimate = periodEstimate(g,dt);
+  const charge = dt.rest ? 0 : periodCharge(g,dt) + estimate.cost_projected - estimate.cost_so_far;
+  const maxBid = Math.max(0, Math.min(dt.money, dt.money + dt.moneystock - charge));
+  if (amount > maxBid) throw new GameError(`決算の支払い見込み${charge}円を残すため、今の入札上限は${maxBid}円です`);
   if (store.bagSpace(dt.id) <= 0) throw new GameError('落札品を受け取る空きがありません');
   refund(store,g,row,[]);
   dt.money -= amount;
   store.db.prepare('INSERT INTO auction_holds(shop_id,loot_id,amount) VALUES(?,?,?)').run(dt.id,id,amount);
   store.db.prepare('UPDATE auctions SET top_bid=?,top_bidder=? WHERE loot_id=?').run(amount,dt.id,id);
+}
+export function releaseBidsForCharge(store: AdventureStore,g: Game,dt: Shop,charge: number,at: number): void {
+  const rows = store.db.prepare("SELECT * FROM auctions WHERE state='open' AND top_bidder=? ORDER BY top_bid DESC,loot_id")
+    .all(dt.id) as unknown as Listing[];
+  for (const row of rows) {
+    if (dt.money + dt.moneystock >= charge) break;
+    refund(store,g,row,[]);
+    const message = `決算の支払いのため、入札 #${row.loot_id} を取り消し、${row.top_bid}円を資金に戻しました`;
+    g.writeLog(0,dt.id,0,message,false,true);
+    store.event(dt.id,at,'bid_returned',message);
+  }
 }
 function returnToBag(store: AdventureStore, row: Listing, at: number): void {
   const item = store.item(row.loot_id)!;

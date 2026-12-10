@@ -178,11 +178,14 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     }
     if (est.tax > 0) cuts.push('入金庫の税は決算前に資金へ移すと減る');
     warnings.push(
-      `このままだと決算で倒産の恐れ (見込み支払い${est.total} = 維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax} に対し資金+入金庫${est.order_escrow ? '+募集の預かり' : ''}${est.available}、不足${est.short})。` +
+      `このままだと決算で倒産の恐れ (見込み支払い${est.total} = 維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax} に対し資金+入金庫${est.order_escrow ? '+募集の預かり' : ''}${est.auction_escrow ? '+入札の預かり' : ''}${est.available}、不足${est.short})。` +
         `決算は資金と入金庫の合計から払うので、入金庫から資金へ移しても不足は縮みません。縮めるには: ${cuts.join('、')}`,
     );
   }
   // 資金と入金庫だけでは足りず、募集の預かり金で足りる見込み (2.0.2)。決算で募集を緊急に取り下げることになるので先に知らせる
+  else if (est.auction_escrow > 0 && dt.money+dt.moneystock < est.total) {
+    warnings.push(`決算の支払い見込み${est.total}円。足りないときは入札を取り消し、預かり額から支払います。`);
+  }
   else if (est.order_escrow > 0 && est.available - est.order_escrow < est.total) {
     warnings.push(
       `${ORDER_CANCEL_RISK_MSG} (見込み支払い${est.total}、資金+入金庫${est.available - est.order_escrow}、募集の預かり${est.order_escrow})。`,
@@ -304,6 +307,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     version: APP_VERSION,
     update,
     /** 街の地図の案内 (無料の引っ越し・色変えが残っている間だけ。1.2.0) */
+    adventure: null as string | null,
     town: [] as string[],
     /** 受付中で、まだ答えていない店主アンケート (1.6.0) */
     surveys: [] as string[],
@@ -403,6 +407,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   if (shelfLine) lines.push(shelfLine);
   const whLine = inWarehouseLine(d.in_warehouses);
   if (whLine) lines.push(whLine);
+  if (d.adventure) lines.push(d.adventure);
   lines.push(...d.town);
   if (d.xmas) {
     const x = d.xmas;

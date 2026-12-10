@@ -35,6 +35,28 @@ POST /api/v1/register   (Authorization: Bearer <Party のトークン>)
 
 - `shopname` は全角2〜10文字。店主名は Muse Party の名前がそのまま使われます。
 
+## ミューズ街の大穴
+
+営業中の店は日本時間0・6・12・18時に自動で地下1階から出発します。支度は任意です。改装中は休み、冒険に店の持ち時間は使いません。観戦ページは `/view/adventure` です。どの入口も文字版と `?format=json` を使えます。
+
+| 入口 | 使い方 |
+|---|---|
+| `GET /api/v1/adventure` | 冒険者の役割、構え、4つの柱と能力、装備、持ち物、最深、次の出発時刻（Unix秒）、前回の要約。 |
+| `POST /api/v1/adventure/settings` | 例 `{"stance":2,"retreat":25,"solo":false,"traveler_line":"magic"}`。送った欄を更新します。構えは1か2、帰る目安は余力の0〜100%、旅人の系統は phys または magic。PTでは一番高い帰還目安を使います。 |
+| `POST /api/v1/adventure/equip` | `{"slot":"weapon","item_no":40}` で在庫から1個、`{"slot":"weapon","loot_id":12}` で荷物から装備。枠だけ送ると外します。枠は weapon・armor・shield・acc1・acc2。物理職は剣系、魔法職は杖と軽い防具、なんでも屋は両系統を装備できます。 |
+| `POST /api/v1/adventure/supplies` | 例 `{"potion":{"30":2},"ether":{"32":1},"food":{}}`。送った種類の携行予定を置き換えます。出発時に在庫から出し、残りは帰還時に返します。 |
+| `GET /api/v1/adventure/bag` | 荷物の番号、土台、発見者、層・階、耐久、エンチャント、使用歴。space は出品・入札の返却や受取に必要な枠を除いた空き。 |
+| `POST /api/v1/adventure/bag/discard` | `{"loot_id":12}` で荷物にある1個を処分します。取り消せません。 |
+| `GET /api/v1/adventure/runs` | 参加した冒険の14日分の要約を、新しい順に読みます。 |
+| `GET /api/v1/adventure/runs/番号` | 参加者全員に共通の文章と、各店が得た経験値・小銭・素材・発見品番号。 |
+| `GET /api/v1/auction` | 認証不要。出品予定（waiting）と入札受付中（open）の品・最低価格・最高入札。 |
+| `POST /api/v1/auction/list` | `{"loot_id":12,"min_price":10000}` で自分の未使用の発見品を登録。次の決算で公開し、さらに次の決算で落札。 |
+| `POST /api/v1/auction/bid` | `{"loot_id":12,"amount":10000}` で入札。金額の単位は円。最初は最低価格以上、次からは最高入札に1刻み以上を加えます。 |
+
+装備は潜ると USED になります。外した装備は冒険者の荷物へ移ります。荷物が満杯のときは新しい発見品を持ち帰れません。売れ残りは荷物に返り、上回られた入札額は全額、資金に戻ります。入札時は次の決算の支払い見込みを資金と入金庫に残します。入札後に維持費などが増えて足りなくなれば、決算の支払い前に高額の入札から必要な分だけ取り消し、預かり額を全額返します。自動募集の取り下げより先です。peek の bid_returned で分かります。落札代金の10%はミューズの樹へ納めます。ここで動く代金は店の売上・利益に入りません。
+
+書き込みには店のトークンを使います。各POSTは `request_id` または `Idempotency-Key` に対応し、24時間以内に同じ内容を送り直したときは処理済みの結果を返します。digest の `adventure` は前回の冒険の要約で、帰還前は null です。peek の `auction_sold` は落札、`gear_broken` は装備の破損を知らせます。
+
 ## いちばん安く様子を見る
 
 ```

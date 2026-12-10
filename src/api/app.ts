@@ -3,7 +3,8 @@
 // Node は 1 スレッドなので、リクエストは 1 件ずつ順番に処理される (原作の Lock の代わり)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { cancelClosed, settleAuction } from '../adventure/auction.js';
+import { cancelClosed, releaseBidsForCharge, settleAuction } from '../adventure/auction.js';
+import * as adventureApi from './adventure-api.js';
 import { AdventureStore } from '../adventure/store.js';
 import { departure } from '../adventure/schedule.js';
 import { runDue } from '../adventure/runner.js';
@@ -249,7 +250,7 @@ export class App {
     this.world = this.store.loadWorld(this.clock());
     this.plantTreeIfMissing(this.world);
     // 点数 (point) は保存しないので、読み込んだら並べ直して計算しておく
-    new Game(this.world, this.config, this.rng, this.clock()).sortShops();
+    this.currentGame(this.clock()).sortShops();
     this.owners = new OwnerHub(this.store, {
       assetsDir: o.assetsDir,
       assetsBaseUrl: (o.assetsBaseUrl ?? this.publicUrl + '/assets').replace(/\/+$/, ''),
@@ -298,7 +299,7 @@ export class App {
   /** 2.5.0: 研磨宝石・精鋼板の出来高を倍にしたので、持っている分も1回だけ倍にする (src/engine/material-double.ts) */
   private doubleMaterials(): void {
     const now = this.clock();
-    const g = new Game(this.world, this.config, this.rng, now);
+    const g = this.currentGame(now);
     if (doubleMaterials(g) < 0) return;
     this.persist(g.newLogs, now);
   }
@@ -310,7 +311,7 @@ export class App {
    */
   private recountFixed(som?: string): void {
     const now = this.clock();
-    const g = new Game(this.world, this.config, this.rng, now);
+    const g = this.currentGame(now);
     const shopOf = (s: string) => {
       const id = this.store.ownerBySom(s)?.shop_id;
       return id ? this.world.shops.find((x) => x.id === id && x.status) : undefined;
@@ -380,7 +381,7 @@ export class App {
       if (e instanceof HttpError) return null;
       throw e;
     }
-    const g = new Game(this.world, this.config, this.rng, this.clock());
+    const g = this.currentGame(this.clock());
     const dt = g.shopById(shopId);
     if (!dt) return null;
     const read = dt.user[READ_VERSION];
@@ -402,7 +403,7 @@ export class App {
       if (e instanceof HttpError) return;
       throw e;
     }
-    const g = new Game(this.world, this.config, this.rng, this.clock());
+    const g = this.currentGame(this.clock());
     const dt = g.shopById(shopId);
     if (dt && tut.onTutorialRead(dt, 'tips')) this.save(g);
   }
@@ -411,10 +412,16 @@ export class App {
   // 状態の読み書き
 
   /** 経過時間ぶんの計算をした Game を返す (原作の Turn → DataRead) */
+  private currentGame(now: number): Game {
+    const g = new Game(this.world,this.config,this.rng,now);
+    g.auctionHeld = id => this.adventure.held(id);
+    return g;
+  }
+
   private game(): { g: Game; turned: boolean } {
     if (this.worldNeedsReload) this.loadSavedWorld();
     const now = this.clock();
-    const g = new Game(this.world, this.config, this.rng, now);
+    const g = this.currentGame(now);
     const before = this.world.shops.map((s) => s.id);
     // この計算で決算をまたぐなら、計算の前の街 (保存してある DB) を写しておく (2.0.2)。失敗してもゲームは止めない
     const periodAt = g.nextPeriodTime();
@@ -430,6 +437,7 @@ export class App {
     const settlement = periodAt <= now && !!g.world.lasttime;
     if (settlement) {
       this.store.db.exec('SAVEPOINT auction_period');
+      g.releaseBidsForCharge = (dt,charge,at) => releaseBidsForCharge(this.adventure,g,dt,charge,at);
       g.afterPeriod = at => settleAuction(this.adventure,g,at);
     }
     try {
@@ -449,7 +457,7 @@ export class App {
       // 不在閉店・倒産した店のトークン・合鍵・Party のつながり・管理の許可を、保存と同じときに片付ける (監査 A04)
       for (const id of before) if (!g.shopById(id)) this.onShopClosed(id);
     }
-    return { g: turned ? new Game(this.world, this.config, this.rng, now) : g, turned };
+    return { g: turned ? this.currentGame(now) : g, turned };
   }
 
   private save(g: Game): void {
@@ -556,7 +564,7 @@ export class App {
    */
   private runAction<T>(shopId: number, fn: (g: Game, dt: Shop) => T): T {
     const snapshot = structuredClone(this.world);
-    const g = new Game(this.world, this.config, this.rng, this.clock());
+    const g = this.currentGame(this.clock());
     const dt = g.shopById(shopId);
     if (!dt) throw new HttpError(401, '店が見つかりません (閉店した可能性があります)');
     act.enterShop(g, dt, true);
@@ -578,7 +586,7 @@ export class App {
   private runAdmin(fn: (g: Game) => void): void {
     this.game();
     const snapshot = structuredClone(this.world);
-    const g = new Game(this.world, this.config, this.rng, this.clock());
+    const g = this.currentGame(this.clock());
     try {
       fn(g);
       g.sortShops();
@@ -828,7 +836,7 @@ export class App {
 
   /** 店ごとに一度だけ、自分の「最近の出来事」に更新通知を残す。再起動しても重複しない。 */
   notifyUpdate(shopId: number): void {
-    const g = new Game(this.world, this.config, this.rng, this.clock());
+    const g = this.currentGame(this.clock());
     const dt = g.shopById(shopId);
     if (!dt || dt.user[SEEN_VERSION] === APP_VERSION) return;
     const seen = dt.user[SEEN_VERSION];
@@ -951,6 +959,7 @@ export class App {
 
   /** 認証なしで読める入口と、管理用 (管理トークンは各入口で確かめる) */
   private readonly publicRoutes: Route<PublicCtx, Reply>[] = [
+    { method: 'GET', path: '/auction', handle: () => adventureApi.auctionView(this.adventure,this.game().g) },
     { method: 'GET', path: '/help', handle: () => ({ status: 200, text: this.helpText, json: { help: this.helpText } }) },
     {
       method: 'GET', path: '/tips',
@@ -1046,6 +1055,10 @@ export class App {
 
   /** 店のトークンで読む入口 (経過時間ぶんを計算してから呼ぶ) */
   private readonly shopGetRoutes: ShopGetRoute[] = [
+    { method: 'GET', path: '/adventure', handle: ({g,dt}) => adventureApi.profile(this.adventure,g,dt) },
+    { method: 'GET', path: '/adventure/bag', handle: ({g,dt}) => adventureApi.bagView(this.adventure,g,dt) },
+    { method: 'GET', path: '/adventure/runs', handle: ({g,dt}) => adventureApi.runView(this.adventure,g,dt) },
+    { method: 'GET', path: '/adventure/runs/:n', handle: ({g,dt},[id]) => adventureApi.runView(this.adventure,g,dt,Number(id)) },
     {
       method: 'GET', path: '/digest',
       handle: ({ g, dt, readonly }) => {
@@ -1056,6 +1069,7 @@ export class App {
         const n = this.unreadCounts(dt);
         const ow = this.store.ownerByShop(dt.id);
         const d = v.digestData(g, dt, n, this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
+        d.adventure = adventureApi.lastSummary(this.adventure,dt.id,g.now);
         d.fairy_backfilled = backfilled;
         // 許可証に描いた店主名・店名・職業が今と違えば、描き直しを勧める (0.5.0)
         const card = ow && this.owners.cardData(g, ow);
@@ -1322,6 +1336,12 @@ export class App {
 
   /** 店のトークンで書く入口。本文の上限 bodyLimit (既定 64KB)。turn: false 以外は経過時間ぶんを計算してから呼ぶ */
   private readonly shopPostRoutes: ShopPostRoute[] = [
+    { method: 'POST', path: '/adventure/settings', handle: c => this.adventurePost(c,'settings') },
+    { method: 'POST', path: '/adventure/equip', handle: c => this.adventurePost(c,'equip') },
+    { method: 'POST', path: '/adventure/supplies', handle: c => this.adventurePost(c,'supplies') },
+    { method: 'POST', path: '/adventure/bag/discard', handle: c => this.adventurePost(c,'discard') },
+    { method: 'POST', path: '/auction/list', handle: c => this.adventurePost(c,'list') },
+    { method: 'POST', path: '/auction/bid', handle: c => this.adventurePost(c,'bid') },
     // 店主名・アイコン・許可証・ドット絵・相棒・妖精 (中は profilePost)
     { method: 'POST', path: '/profile', bodyLimit: 64 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
     { method: 'POST', path: '/profile/icon', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
@@ -1384,6 +1404,22 @@ export class App {
   private profileRemove(shopId: number, remove: (ow: ReturnType<OwnerHub['ownerOf']>, now: number) => void): Reply {
     remove(this.owners.ownerOf(shopId), this.clock());
     return { status: 200, text: 'OK 外しました\n', json: { ok: true } };
+  }
+
+  private adventurePost(ctx: PostCtx, op: adventureApi.Operation): Reply {
+    const { body, shopId } = ctx;
+    const g = this.currentGame(this.clock());
+    const dt = this.me(g,shopId);
+    const key = ctx.req.headers['idempotency-key'];
+    const req = this.requestRecord(shopId,{ path: ctx.p, body: Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'request_id')), request_id: body.request_id },typeof key === 'string' ? key : undefined);
+    if (!req?.rec) {
+      this.persist(g.newLogs,g.now,undefined,() => {
+        adventureApi.change(this.adventure,g,dt,op,body);
+        if (req) this.writeRequestRecord(dt,req.id,req.hash,1,[{ ok:true,type:op }],false);
+      });
+    }
+    return { status:200, text:'OK '+(req?.rec ? '処理済み' : '受け付けました')+'\n',
+      json:{ok:true,...(req ? {request_id:req.id,replayed:!!req.rec} : {})} };
   }
 
   private homePost(shopId: number, body: Record<string, unknown>): Reply {
@@ -1584,6 +1620,7 @@ export class App {
         act.enterShop(g, dt, false);
         const ow = this.store.ownerByShop(dt.id);
         const d = v.digestData(g, dt, this.unreadCounts(dt), this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
+        d.adventure = adventureApi.lastSummary(this.adventure,dt.id,g.now);
         digest = d;
         tail = v.digestText(d);
       }
@@ -1973,7 +2010,7 @@ export class App {
   // 見張り (peek)。番犬スクリプト向け。読むだけで、時間を進めない・保存しない
 
   private peek(shopId: number, q: URLSearchParams, readonly = false): Reply {
-    const g = new Game(this.world, this.config, this.rng, this.clock());
+    const g = this.currentGame(this.clock());
     const dt = g.shopById(shopId);
     if (!dt) {
       this.onShopClosed(shopId);
@@ -2010,6 +2047,11 @@ export class App {
     // 管理者として許可した店 (ミュート・トパーズ) にだけ、管理の知らせを足す。ほかの店には出さない
     // 合鍵 (vk_) で読むときは出さない (管理の知らせは管理者本人のもの。2.6.2、Codex 総点検)
     if (!readonly && this.adminShops().includes(dt.id) && watch.alertSetting(dt).mode !== 'off') d.alerts.push(...this.adminAlerts(g));
+    const enabled = watch.enabledTypes(watch.alertSetting(dt));
+    for (const e of this.adventure.events(dt.id,g.now)) {
+      const type = e.kind === 'auction' ? 'auction_sold' : e.kind === 'gear' ? 'gear_broken' : 'bid_returned';
+      if (enabled.has(type)) d.alerts.push({type,level:'mid',key:type+':'+e.id,msg:String(e.message)});
+    }
     const marks = d.alerts.map((a) => watch.alertMark(a.key));
     const cursor = marks.join('.');
     const seenParam = q.get('seen');

@@ -36,6 +36,29 @@ const SEC = '秒';
 
 /** 欄の意味と単位。名前は JSON の欄名と同じ */
 export const SCHEMAS: Record<string, Schema> = {
+  AdvWrite: obj({ ok: bool('成功'), request_id: str('再送用の番号'), replayed: bool('処理済み') },['ok']),
+  AdvStock: { type:'object', additionalProperties:int('個数') },
+  AdvSupplies: obj({potion:ref('AdvStock'),ether:ref('AdvStock'),food:ref('AdvStock')}),
+  AdvItem: obj({ id:int('荷物番号'), ownerShop:int('持ち主の店番号'), origin:str('shop または dungeon'),
+    baseItemNo:int('土台の品番'), name:str('表示名'), rarity:str('レア度コード'), rarity_name:str('レア度'),
+    affixes:arr(obj({key:str('効果コード'),value:num('倍率の増分')})), legendKey:str('秘宝の固有効果コード'),
+    dur:num('残り耐久'), used:bool('使用済み'), finder:str('発見した店主'), foundAt:int('発見日時（Unix秒）'),
+    floor:int('発見階'), layer:str('層コード'), state:str('保管状態') }),
+  AdvParty: arr(obj({id:int('店番号'),name:str('店名・二つ名')})),
+  AdvRunSummary: obj({ id:int('記録番号'),at:int('Unix秒'),floor:int('到達階'),party:ref('AdvParty'),summary:str('この店の要約') }),
+  AdvRun: obj({id:int('記録番号'),slot:int('区切り番号'),at:int('Unix秒'),floor:int('到達階'),layer:str('層コード'),
+    party:ref('AdvParty'),lines:arr(str('記録')),rewards:arr(obj({shopId:int('店番号'),coins:int('小銭'),exp:int('経験値'),loot:arr(int('荷物番号')),materials:ref('AdvStock')}))}),
+  Adventure: obj({shopId:int('店番号'),lv:int('冒険Lv'),exp:int('次のLvまでの現在の経験値'),stance:int('構え'),
+    travelerLine:str('旅人の系統'),solo:bool('ソロ'),retreat:int('帰還する余力の割合（%）'),
+    gear:{type:'object',additionalProperties:ref('AdvItem')},supplies:ref('AdvSupplies'),carried:ref('AdvStock'),
+    deepest:int('最深'),fame:int('名声'),dives:int('出発回数'),metCount:{type:'object',additionalProperties:int('同行回数')},
+    job:str('職コード'),role:str('役割名'),stance_name:str('構えの名前'),title:str('二つ名'),
+    pillars:{type:'object',additionalProperties:num('柱')},abilities:{type:'object',additionalProperties:num('能力')},
+    next_departure:int('次の出発（Unix秒）'),last_run:{type:['string','null']}}),
+  AdvBag: obj({items:arr(ref('AdvItem')),carried:ref('AdvStock'),space:int('空き枠')}),
+  AdvListing: obj({loot_id:int('荷物番号'),seller:int('出品者の店番号'),min_price:int('最低価格（円）'),
+    registered_period:int('登録した決算区切り'),opened_period:{type:['integer','null']},state:str('waiting または open'),
+    top_bid:int('最高入札額（円、未入札なら0）'),item:ref('AdvItem')}),
   Error: obj(
     {
       ok: { type: 'boolean', const: false },
@@ -215,8 +238,28 @@ export const SCHEMAS: Record<string, Schema> = {
 
 /** 中身を書いてある入口の返事 (JSON) */
 const RESPONSES: Record<string, Schema> = {
+  'GET /adventure': ref('Adventure'),
+  'GET /adventure/bag': ref('AdvBag'),
+  'GET /adventure/runs': obj({runs:arr(ref('AdvRunSummary'))}),
+  'GET /adventure/runs/:n': ref('AdvRun'),
+  'GET /auction': obj({listings:arr(ref('AdvListing'))}),
+  'POST /adventure/settings': ref('AdvWrite'),
+  'POST /adventure/equip': ref('AdvWrite'),
+  'POST /adventure/supplies': ref('AdvWrite'),
+  'POST /adventure/bag/discard': ref('AdvWrite'),
+  'POST /auction/list': ref('AdvWrite'),
+  'POST /auction/bid': ref('AdvWrite'),
   'GET /items': arr(ref('ItemListEntry')),
   'GET /items/*': { oneOf: [ref('ItemDetail'), ref('Teaser')] },
+};
+
+const adventureBodies: Record<string, Schema> = {
+  '/adventure/settings': obj({ stance:{enum:[1,2]},solo:bool('単独で出発'),retreat:{type:'integer',minimum:0,maximum:100},traveler_line:{enum:['phys','magic']} }),
+  '/adventure/equip': obj({slot:{enum:['weapon','armor','shield','acc1','acc2']},item_no:int('店の品番'),loot_id:int('荷物番号')},['slot']),
+  '/adventure/supplies': ref('AdvSupplies'),
+  '/adventure/bag/discard': obj({loot_id:int('荷物番号')},['loot_id']),
+  '/auction/list': obj({loot_id:int('荷物番号'),min_price:int('最低価格')},['loot_id','min_price']),
+  '/auction/bid': obj({loot_id:int('荷物番号'),amount:int('入札額')},['loot_id','amount']),
 };
 
 /** 入口ごとの問い合わせの欄 (?type= など)。書いていない入口は説明書を見る */
@@ -304,6 +347,9 @@ export function buildOpenApi(o: { version: string; publicUrl?: string; help: str
       operationId: (r.method.toLowerCase() + r.path.replace(/:n\b/g, 'N').replace(/:som\b/g, 'Som').replace(/\*/g, 'Key').replace(/[^a-zA-Z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : ''))),
       ...(desc ? { description: desc } : {}),
       ...(params.length || query.length ? { parameters: [...params, ...query] } : {}),
+      ...(r.method === 'POST' && adventureBodies[r.path] ? {requestBody:{required:true,content:{'application/json':{
+        schema:{allOf:[adventureBodies[r.path],obj({request_id:str('24時間の再送用番号')})]}
+      }}}} : {}),
       security: r.auth ? [{ bearer: [] }] : [{}, { bearer: [] }],
       responses: {
         '200': { description: 'OK', content: ok },

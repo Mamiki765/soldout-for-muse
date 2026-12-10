@@ -1,6 +1,7 @@
 import type { Game } from '../engine/game.js';
 import { seededRng } from '../engine/rng.js';
 import rules from '../data/adventure.json' with { type: 'json' };
+import { titleOf } from './text.js';
 import { jobOf, jobs, lineOf } from './data.js';
 import { addExperience, dive } from './dive.js';
 import { formParties } from './party.js';
@@ -29,7 +30,7 @@ export function runDue(store: AdventureStore, g: Game): void {
   for (const members of formParties(candidates, seededRng(slot))) {
     const rng = seededRng(slot * 100003 + members[0].id);
     const result = dive(members, rng);
-    const party = members.map(({id,name}) => ({ id, name }));
+    const party = members.map(({id,name,c}) => ({ id, name: [titleOf(c),name].filter(Boolean).join(' ') }));
     const lines = members.flatMap(m => m.notes);
     if (party.length > 1) lines.push(rules.text.meeting.replace('{names}', () => party.map(m => m.name).join('、')));
     for (const [i,m] of members.entries()) {
@@ -46,6 +47,7 @@ export function runDue(store: AdventureStore, g: Game): void {
         && result.floor > n.c.deepest);
       if (mentor || result.rescues.has(m.id)) {
         lines.push(rules.text.rescue.replace('{who}', () => m.name));
+        store.db.prepare('INSERT INTO adv_rescues(shop_id,at) VALUES(?,?)').run(m.id,g.now);
         c.fame += rules.fame.rescue + m.fameBonus;
       }
       for (const other of members) if (other.id !== m.id) c.metCount[other.id] = (c.metCount[other.id] ?? 0) + 1;

@@ -15,6 +15,7 @@ test('次の決算で公開し、その次で落札。預かり金・樹の税�
   const adv=app.adventure, item=adv.insert(generateLoot(seller,1,g.now,'normal',seededRng(1)));
   const min=rules.auction.bid_step, final=min*2;
   first.money=second.money=final*2;
+  first.moneystock=second.moneystock=100000;
   const original=[first.money,second.money,seller.money,seller.rank,g.getPoint(seller),g.world.treetax??0];
   listItem(adv,g,seller,item.id,min);
   assert.throws(() => equip(adv,g,seller,adv.char(seller.id),'weapon',undefined,item.id));
@@ -60,6 +61,7 @@ test('財布は富豪・庶民それぞれ決算限り、人気の上限は出�
   const next=g.periodAfter(g.now);
   settleAuction(adv,g,next);
   buyer.money=rules.auction.bid_step;
+  buyer.moneystock=100000;
   bid(adv,g,buyer,heldItem.id,buyer.money);
   g.closeShop(buyer.id,'倒産');
   cancelClosed(adv,g,g.closedShops);
@@ -73,4 +75,35 @@ test('財布は富豪・庶民それぞれ決算限り、人気の上限は出�
   assert.ok(seller.rank>before && seller.rank-before<=rules.auction.pop.cap_per_period);
   assert.equal(adv.item(heldItem.id)!.state,'bag');
   assert.equal(adv.last('last_auction_period'),auctionPeriod(g,g.periodAfter(next)));
+});
+test('入札で決算資金を使い切れず、後から費用が増えたときも落札前に必要な入札だけ取り消す', async t => {
+  let now=Date.parse('2026-12-10T12:00:00+09:00')/1000;
+  const {app,store,base,server}=await startServer({clock:() => now});
+  t.after(() => {server.close();store.db.close();});
+  const seller=await registerShop(base,'品の店','seller'), buyer=await registerShop(base,'応札の店','buyer');
+  let g=app.viewerGame();
+  const ids=[0,1].map(seed => {
+    const s=g.shopById(seller.shopId)!;
+    const item=app.adventure.insert(generateLoot(s,1,now,'normal',seededRng(seed)));
+    listItem(app.adventure,g,s,item.id,1);
+    return item.id;
+  });
+  now=g.nextPeriodTime();
+  g=app.viewerGame();
+  const shop=g.shopById(buyer.shopId)!;
+  shop.item.fill(0); shop.moneystock=0; shop.money=100000; shop.costtoday=10000;
+  const big=Math.floor(shop.money/2), small=Math.floor(big/5);
+  assert.throws(() => bid(app.adventure,g,shop,ids[0],shop.money),/入札上限/);
+  assert.equal(app.adventure.held(shop.id),0);
+  bid(app.adventure,g,shop,ids[0],big);
+  bid(app.adventure,g,shop,ids[1],small);
+  shop.costtoday=shop.money+Math.floor(big/2);
+  store.saveWorld(app.world,[],now,100);
+  now=g.nextPeriodTime();
+  g=app.viewerGame();
+  assert.ok(g.shopById(shop.id),'取り消した入札額で決算を払えて店が残る');
+  assert.equal(app.adventure.item(ids[0])!.ownerShop,seller.shopId);
+  assert.equal(app.adventure.item(ids[1])!.ownerShop,buyer.shopId);
+  assert.equal(app.adventure.held(shop.id),0);
+  assert.equal(app.adventure.events(shop.id,now).filter(e => e.kind==='bid_returned').length,1);
 });

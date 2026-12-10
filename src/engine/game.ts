@@ -83,6 +83,8 @@ export class Game {
   readonly homeGifts: { design: string; shops: number[] }[] = [];
   /** この計算で閉じた店の、閉じる直前の写し (2.0.2)。保存と同じトランザクションで closed_shops 表に残す */
   readonly closedShops: Shop[] = [];
+  releaseBidsForCharge?: (shop: Shop, charge: number, at: number) => void;
+  auctionHeld?: (shopId: number) => number;
   afterPeriod?: (at: number) => void;
 
   constructor(world: World, config: GameConfig, rng: Rng, now: number) {
