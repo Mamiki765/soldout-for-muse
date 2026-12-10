@@ -15,6 +15,8 @@ export class AdventureStore {
       CREATE TABLE IF NOT EXISTS auction_holds (
         shop_id INTEGER NOT NULL, loot_id INTEGER NOT NULL UNIQUE, amount INTEGER NOT NULL, PRIMARY KEY(shop_id,loot_id)
       );
+      CREATE TABLE IF NOT EXISTS adv_rescues (shop_id INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS adv_rescues_at ON adv_rescues(at);
       CREATE TABLE IF NOT EXISTS adv_events (id INTEGER PRIMARY KEY AUTOINCREMENT,shop_id INTEGER NOT NULL,at INTEGER NOT NULL,kind TEXT NOT NULL,message TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS adv_events_shop ON adv_events(shop_id,at);
       CREATE TABLE IF NOT EXISTS adv_loot (
@@ -33,7 +35,11 @@ export class AdventureStore {
       CREATE TABLE IF NOT EXISTS adv_state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
     `);
   }
-  event(shopId: number, at: number, kind: 'auction' | 'gear', message: string): void {
+  held(shopId: number): number {
+    const row = this.db.prepare('SELECT coalesce(sum(amount),0) AS total FROM auction_holds WHERE shop_id=?').get(shopId)!;
+    return Number(row.total);
+  }
+  event(shopId: number, at: number, kind: 'auction' | 'gear' | 'bid_returned', message: string): void {
     this.db.prepare('INSERT INTO adv_events(shop_id,at,kind,message) VALUES(?,?,?,?)').run(shopId,at,kind,message);
   }
   events(shopId: number, now: number) {
@@ -86,14 +92,15 @@ export class AdventureStore {
     return Number(this.db.prepare('INSERT INTO adv_runs(slot,at,members,json) VALUES(?,?,?,?)')
       .run(run.slot, run.at, members, JSON.stringify(run)).lastInsertRowid);
   }
-  runs(shopId: number, now: number, id?: number): (RunRecord & { id: number })[] {
+  runs(shopId: number, now: number, id?: number, latest = false): (RunRecord & { id: number })[] {
     const args = [`%,${shopId},%`, now - rules.schedule.keep_days * 86400];
     if (id !== undefined) args.push(id);
     return this.db.prepare(`SELECT id,json FROM adv_runs WHERE members LIKE ? AND at >= ?
-      ${id === undefined ? '' : 'AND id=?'} ORDER BY at DESC, id DESC`).all(...args)
+      ${id === undefined ? '' : 'AND id=?'} ORDER BY at DESC, id DESC ${latest ? 'LIMIT 1' : ''}`).all(...args)
       .map(row => ({ ...JSON.parse(String(row.json)), id: Number(row.id) }));
   }
   sweep(now: number): void {
+    this.db.prepare('DELETE FROM adv_rescues WHERE at < ?').run(now - rules.schedule.keep_days * 86400);
     this.db.prepare('DELETE FROM adv_events WHERE at < ?').run(now - rules.schedule.keep_days * 86400);
     this.db.prepare('DELETE FROM adv_runs WHERE at < ?').run(now - rules.schedule.keep_days * 86400);
   }
