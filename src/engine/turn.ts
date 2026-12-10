@@ -10,6 +10,7 @@ import { addItemCost, startTracking } from './costs.js';
 import { checkWholeStore, getMarketStatus } from './market.js';
 import { addResale, checkResale, closeResalePeriod } from './resale.js';
 import { sweepOrders } from './orders.js';
+import { autoOrdersTick } from './autoorders.js';
 import { closePeriodPrices, observePrices } from './prices.js';
 import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
@@ -224,6 +225,8 @@ export function turnProc(g: Game): void {
 
     // 買い取り募集の期限切れ (この区間の終わりまでに期限が来たもの)。決算より先に返金・受け渡しをする
     sweepOrders(g, temptimenow + timespan);
+    // 自動募集を手持ちに合わせ、毎時00分をまたいだら自動納品・自動買取 (2.8.0)。決算より先 (預かり金の出入りを決算に間に合わせる)
+    autoOrdersTick(g, temptimenow, temptimenow + timespan);
 
     // 決算処理
     // 全店が改装中 (休業) でも、街の決算 (値動きの記録など) は行う。店ごとの決算と賞は営業中の店だけ (1.1.0)

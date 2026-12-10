@@ -41,6 +41,48 @@ export const ORDER_RULES = {
   maxRepeat: 2_147_483_647,
 };
 
+/**
+ * 自動募集と自動買取 (陳列から回収) の決まり (2.8.0、リカさん 2026-12-10)。
+ * 目的は時間の得ではなく、Museが動けない間も店が回ること。手で集めるMuseが不利にならない程度の不便さ (待ち・同じ時間) は残す
+ */
+export const AUTO_RULES = {
+  /**
+   * 自動買取・自動納品は毎時00分にだけ動き、相手にするのは、出て (自動募集は開いて) から00分をこの回数またいだ募集だけ (新鮮でない募集)。
+   * 2回 = 1〜2時間は掲示板に残るので、手で納めたいMuseに先に機会が残る。棚に並べた直後に買われない・5分ごとに見比べない
+   * (リカさん 2026-12-10。回数はミュートの「2回推し」: 自動買取は埋まらない募集の救済で、掲示板の代わりではない)
+   */
+  staleHours: 2,
+  /** 予備時間 (店に1つ) の上限 (秒)。持ち時間の上限と同じ48時間。引き出せない (リカさん 2026-12-10) */
+  reserveMax: 48 * 3600,
+  /** 自動募集の枠は「棚の数、ただし最低これだけ」。手動の募集とは別枠 */
+  minSlots: 4,
+  /** 1回の時間の進み (turn の1区間) で自動買取・自動納品する回数の上限 (サーバーの負荷を抑える。残りは次の時間の進みで) */
+  collectsPerTick: 200,
+};
+
+/** 時刻 created に出た (開いた) 募集が、自動買取・自動納品の相手になる最初の毎時00分 (00分を AUTO_RULES.staleHours 回またいだ時刻) */
+export function staleAt(created: number): number {
+  return (Math.floor(created / 3600) + AUTO_RULES.staleHours) * 3600;
+}
+
+/** 自動募集の期限 (期限では締めないので、ずっと先の時刻を入れておく。2100-01-01) */
+export const AUTO_EXPIRES = 4102444800;
+
+/** 自動募集の枠: 棚4までは4、棚5以上は棚の数 */
+export function autoSlots(dt: Shop): number {
+  return Math.max(AUTO_RULES.minSlots, dt.showcasecount);
+}
+
+/** 自動募集の決まりの一文 (一覧・ヘルプ・start で同じ文) */
+export const AUTO_RULES_LINE =
+  `自動募集 (order に restock_below): 品ごとに補充ライン (下回ったら募集) を決めると、手持ち (預かり中も数える) が下回ったとき足りない分だけ募集が開き、届けば縮み、足りれば休む。` +
+  `届いた品はすぐ倉庫へ。手動の募集とは別枠で、棚4までは${AUTO_RULES.minSlots}件・棚5以上は棚の数まで。開くときの取引時間は予備時間から、資金か予備時間が足りなければ開かない。改装中は休む。` +
+  `自動買取 (埋まらない募集の救済で、掲示板の代わりではない。毎時00分にだけ動く): 出てから (自動募集は開いてから) 00分を${AUTO_RULES.staleHours}回またいでも埋まらない募集 (手動も自動も) は、ほかの店の棚に募集の単価以下で並ぶ同じ品を棚の値段で買えるだけ買う (棚の最後の1個は残す・最低納品数を守る・差額は資金へ)。` +
+  `数量重視 (既定、在庫の多い棚から) か値段重視 (安い棚から)、市場・掘り出し物も含めるかは店ごとに選ぶ。1回ごとに手で棚から買うのと同じ取引時間を予備時間から払う (1個も届いていない募集が1回で埋まるときだけ、募集のときに払った分で0分)。` +
+  `自動納品 (autodeliver に sell_above): 品ごとに放出ライン (超えた分を納品) と最低単価を決めると、超えた分を、00分を${AUTO_RULES.staleHours}回またいだ募集のうち単価の高いものへ納める (自分の棚に並べている品は最後の1個を残す。放出ライン0なら作った分を全部回せる)。` +
+  `1回が標準価格の合計${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円以上のときだけ、同じ店へ1期1セットの制限なし、お礼のハッカ味あり (1期${ORDER_RULES.thanksPerPeriod}回まで)、1回ごとに陳列1回ぶんの時間を予備時間から。` +
+  `予備時間は店に1つ、{"type":"reserve","minutes":60} で持ち時間から入れる (上限${AUTO_RULES.reserveMax / 3600}時間、引き出せない)。自動買取・自動納品のオン・オフは {"type":"auto","buy":true,"deliver":false} など。`;
+
 /** 決まりの一文。ヘルプ・告知・一覧の先頭に同じ文を置く (Museが迷わないように。リカさん 2026-11-14) */
 export const ORDER_RULES_LINE =
   `買い取り募集のきまり: 単価は標準価格の${ORDER_RULES.minPercent}〜${ORDER_RULES.maxPercent}%、期限は${ORDER_RULES.minHours}〜${ORDER_RULES.maxHours}時間、` +
@@ -175,8 +217,9 @@ export function createOrder(g: Game, dt: Shop, req: OrderRequest): BuyOrder {
   if (min < 0 || min > count) throw new GameError('最低納品数は 0〜数量 で指定してください');
   const renew = checkRenew(req.renew, req.repeat);
 
-  const mine = orders(g).filter((o) => o.shop === dt.id).length;
-  if (mine >= dt.showcasecount) throw new GameError(`上限: 同時に出せる募集 ${mine}/${dt.showcasecount}件 (棚の数まで)。あと0件です。取り下げるか、締まると出せます`);
+  // 自動募集 (2.8.0) は別枠なので数えない
+  const mine = orders(g).filter((o) => o.shop === dt.id && !o.keep).length;
+  if (mine >= dt.showcasecount) throw new GameError(`上限: 同時に出せる募集 ${mine}/${dt.showcasecount}件 (棚の数まで)。あと0件です。取り下げるか、締まると出せます (自動募集 keep は別枠です)`);
   const stats = orderStats(g);
   const maxPosts = dt.showcasecount * ORDER_RULES.postsPerShelf;
   if ((stats.posted[dt.id] ?? 0) >= maxPosts) throw new GameError(`上限: 今期出した募集 ${stats.posted[dt.id] ?? 0}/${maxPosts}回 (棚の数×${ORDER_RULES.postsPerShelf})。あと0回です。取り下げても戻らず、決算で戻ります`);
@@ -212,6 +255,7 @@ export function createOrder(g: Game, dt: Shop, req: OrderRequest): BuyOrder {
 
 /** 預かっていた品をまとめて渡す。締めるまでに棚などで買い足して上限を超えた分は、原作の郵便と同じく破棄 */
 function handOver(g: Game, o: BuyOrder, buyer: Shop): { got: number; put: number } {
+  // 自動募集は届くたびに倉庫へ入れているので、預かり中は無い (count === left)
   const got = o.count - o.left;
   const put = Math.max(0, Math.min(got, g.items[o.item].limit - buyer.item[o.item - 1]));
   buyer.item[o.item - 1] += put;
@@ -314,6 +358,7 @@ function fmt(g: Game, t: number): string {
 export function setOrderRenew(g: Game, dt: Shop, id: number, renew: string | undefined, repeat: number | undefined): string {
   const o = orders(g).find((x) => x.id === Math.trunc(id));
   if (!o || o.shop !== dt.id) throw new GameError('その募集はありません');
+  if (o.keep) throw new GameError(`募集#${o.id}は自動募集なので期限がありません (延長・再掲は要りません)。補充ラインを変えるのは {"type":"set_order","order":${o.id},"restock_below":数} です`);
   const r = checkRenew(renew ?? 'none', repeat);
   delete o.renew;
   delete o.repeat;
@@ -355,13 +400,39 @@ export function repriceOrder(g: Game, dt: Shop, id: number, price: number): stri
   return msg;
 }
 
+/** 預かり金を資金へ戻す (資金の上限を超える分は入金庫へ)。入金庫へ回した額を返す */
+export function refundMoney(g: Game, buyer: Shop, yen: number): number {
+  let back = yen;
+  let toStock = 0;
+  if (buyer.money + back > g.maxMoney) {
+    toStock = buyer.money + back - g.maxMoney;
+    back -= toStock;
+  }
+  buyer.money += back;
+  buyer.moneystock += toStock;
+  return toStock;
+}
+
 /** 預けた資金と時間のうち、使わなかった分を返して募集を消す */
-function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: string): string {
+export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: string): string {
   const list = orders(g);
   const i = list.indexOf(o);
   if (i >= 0) list.splice(i, 1);
   if (!buyer) return '';
   const item = g.items[o.item];
+  if (o.keep) {
+    // 自動募集 (2.8.0): 品はもう倉庫にある。開いた回に1個も届いていなければ、開いたときの取引時間を予備時間へ戻す
+    const toStock = refundMoney(g, buyer, o.escrow);
+    const timeBack = o.left > 0 && !o.recv ? o.time : 0;
+    if (timeBack) buyer.reserve = Math.min(AUTO_RULES.reserveMax, (buyer.reserve ?? 0) + timeBack);
+    const msg =
+      `自動募集#${o.id} ${item.name}を${reason} (返金￥${o.escrow}` +
+      (toStock ? ` うち￥${toStock}は資金の上限を超えたので入金庫へ` : '') +
+      (timeBack ? `、開いたときの取引時間${Math.round(timeBack / 60)}分を予備時間へ戻しました` : '') +
+      ')';
+    g.writeLog(0, buyer.id, 0, msg);
+    return msg;
+  }
   const { got, put } = handOver(g, o, buyer);
   let back = o.escrow;
   let toStock = 0;
@@ -399,14 +470,35 @@ export function cancelOrder(g: Game, dt: Shop, id: number): string {
  * charge: これから払う額。取り下げた件数を返す
  */
 export function cancelOrdersToPay(g: Game, dt: Shop, charge: number): number {
-  const mine = orders(g).filter((o) => o.shop === dt.id).sort((a, b) => b.escrow - a.escrow || a.id - b.id);
+  const mine = orders(g).filter((o) => o.shop === dt.id && o.escrow > 0).sort((a, b) => b.escrow - a.escrow || a.id - b.id);
   let n = 0;
   for (const o of mine) {
     if (dt.money + dt.moneystock >= charge) break;
-    closeOrder(g, o, dt, '決算の支払いが足りず倒産しそうなので、緊急で取り下げました');
+    // 自動募集は設定を残して休ませる (預かり金だけ戻す。2.8.0)
+    if (o.keep) pauseAutoOrder(g, o, dt, '決算の支払いが足りず倒産しそうなので、緊急で休ませました (資金がそろえばまた開きます)', 'money');
+    else closeOrder(g, o, dt, '決算の支払いが足りず倒産しそうなので、緊急で取り下げました');
     n++;
   }
   return n;
+}
+
+/**
+ * 自動募集を休ませる (残りを0にして預かり金を戻す。2.8.0)。開いた回に1個も届いていなければ、開いたときの取引時間を予備時間へ戻す。
+ * 改装に入るとき・決算の支払いが足りないとき。stop を渡すと止まった印も付ける (知らせに出す)
+ */
+export function pauseAutoOrder(g: Game, o: BuyOrder, buyer: Shop, reason: string, stop?: 'money' | 'reserve'): void {
+  if (o.left > 0) {
+    refundMoney(g, buyer, o.escrow);
+    if (!o.recv) buyer.reserve = Math.min(AUTO_RULES.reserveMax, (buyer.reserve ?? 0) + o.time);
+  }
+  o.escrow = 0;
+  o.count = o.left = 0;
+  o.time = 0;
+  if (stop && o.stopped !== stop) {
+    o.stopped = stop;
+    o.stoppedAt = g.now;
+  }
+  g.writeLog(0, buyer.id, 0, `自動募集#${o.id} ${g.items[o.item].name}を${reason}`);
 }
 
 /** 自分の募集に預けているお金の合計 (決算で足りなければ取り下げて充てる分) */
@@ -604,46 +696,78 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
 
     // 売り手: 陳列1回ぶんの手間と、棚で売れたのと同じ売却税
     g.useTime(doorTime(dt, CATALOG.timeEditShowcase));
-    const amount = num * o.price;
     stdValue += num * item.price;
-    const [, tax] = g.saleTax(o.item, num, amount, g.userTaxRate(dt));
-    dt.item[o.item - 1] -= num;
-    dt.itemtoday[o.item] = (dt.itemtoday[o.item] ?? 0) + num;
-    dt.moneystock += amount - tax;
-    dt.saletoday += amount;
-    g.recordSaleTax(dt, tax, amount);
-    // 棚の「売り切れで人気が下がる」は掛けない (意図的)。納品は棚を使わないので売り切れ放置が起きない。
-    // 人気・点数への効き過ぎは、1期に応じられる件数 (fillsPerDay) で抑える (リカさん判断 2026-11-14)
-    // 買い手: 預り金から払う (時間は募集のときに払い済み)。品は締めるまで募集の中で預かる
-    buyer.paytoday += amount;
-    addMerchantYen(buyer, amount);
-    o.escrow -= amount;
-    o.left -= num;
     bump(stats.filled, dt.id);
-
-    const msg = `${buyer.shopname}の募集#${id}に${item.name}を${num}${item.scale}@￥${o.price}(計￥${amount}、税￥${tax})で納品しました`;
-    msgs.push(msg);
-    g.writeLog(0, dt.id, 0, msg);
-    g.writeLog(0, buyer.id, 0, `${dt.shopname}から募集#${id}の${item.name}が${num}${item.scale}届きました (￥${amount}、残り${o.left}${item.scale}。締めたときにまとめて倉庫へ)`);
-    if (!o.left) closeOrder(g, o, buyer, '集め終わりました');
+    msgs.push(fillOrder(g, dt, buyer, o, num, ''));
   }
   stats.pairs[pair] = 1;
-  // 納品のお礼 (1.7.0): 1セットが標準価格の合計で thanksMinStd 円以上なら、1期 thanksPerPeriod 回までタイムシガレット（ハッカ味）1本。
-  // 1本だけ投げてお礼をもらう遊び方にならないよう、額は買い手が決める単価ではなく標準価格で数える
-  if (stdValue >= ORDER_RULES.thanksMinStd) {
-    const thanked = (stats.thanked ??= {});
-    if ((thanked[dt.id] ?? 0) < ORDER_RULES.thanksPerPeriod) {
-      const got = addItemSub(g, dt, THANKS_ITEM, 1);
-      if (got > 0) {
-        bump(thanked, dt.id);
-        const left = ORDER_RULES.thanksPerPeriod - thanked[dt.id];
-        const msg = `納品のお礼に${g.items[THANKS_ITEM].name}を1本受け取りました (今期あと${left}回)`;
-        msgs.push(msg);
-        g.writeLog(0, dt.id, 0, msg);
-      }
-    }
-  }
+  const thanks = giveThanks(g, dt, stdValue);
+  if (thanks) msgs.push(thanks);
   return msgs;
+}
+
+/**
+ * 1件の募集に num 個を納める中身 (手の deliver と自動納品で共通、2.8.0)。時間・回数の制限は呼び手が確かめる。
+ * 売り手: 棚で売れたのと同じ売却税・売上 (売り切れの人気減は掛けない)。買い手: 預かり金から払う。
+ * 自動募集なら品はすぐ倉庫へ、手動の募集は締めるまで預かり、全部届いたら締める。tag は記録に添える言葉 (自動納品など)
+ */
+export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: number, tag: string): string {
+  const item = g.items[o.item];
+  const amount = num * o.price;
+  const [, tax] = g.saleTax(o.item, num, amount, g.userTaxRate(dt));
+  dt.item[o.item - 1] -= num;
+  dt.itemtoday[o.item] = (dt.itemtoday[o.item] ?? 0) + num;
+  dt.moneystock += amount - tax;
+  dt.saletoday += amount;
+  g.recordSaleTax(dt, tax, amount);
+  // 棚の「売り切れで人気が下がる」は掛けない (意図的)。納品は棚を使わないので売り切れ放置が起きない。
+  // 人気・点数への効き過ぎは、1期に応じられる件数 (fillsPerDay) で抑える (リカさん判断 2026-11-14)
+  // 買い手: 預り金から払う (時間は募集のときに払い済み)
+  buyer.paytoday += amount;
+  addMerchantYen(buyer, amount);
+  o.escrow -= amount;
+  o.left -= num;
+  const msg = `${buyer.shopname}の${o.keep ? '自動' : ''}募集#${o.id}に${item.name}を${num}${item.scale}@￥${o.price}(計￥${amount}、税￥${tax})で納品しました${tag}`;
+  g.writeLog(0, dt.id, 0, msg);
+  if (o.keep) {
+    // 自動募集 (2.8.0): 届いた品はすぐ倉庫へ。締めずに、次の時間の進みで補充ラインに合わせて縮む・休む
+    buyer.item[o.item - 1] += num;
+    o.count -= num;
+    o.recv = (o.recv ?? 0) + num;
+    g.writeLog(0, buyer.id, 0, `${dt.shopname}から自動募集#${o.id}の${item.name}が${num}${item.scale}届きました${tag} (￥${amount}、倉庫へ入れました。残り${o.left}${item.scale})`);
+    return msg;
+  }
+  g.writeLog(0, buyer.id, 0, `${dt.shopname}から募集#${o.id}の${item.name}が${num}${item.scale}届きました${tag} (￥${amount}、残り${o.left}${item.scale}。締めたときにまとめて倉庫へ)`);
+  if (!o.left) closeOrder(g, o, buyer, '集め終わりました');
+  return msg;
+}
+
+/**
+ * 納品のお礼 (1.7.0): 1セットが標準価格の合計で thanksMinStd 円以上なら、1期 thanksPerPeriod 回までタイムシガレット（ハッカ味）1本。
+ * 1本だけ投げてお礼をもらう遊び方にならないよう、額は買い手が決める単価ではなく標準価格で数える。自動納品 (2.8.0) も同じ回数の中。
+ * もらえたら結果の文、もらえなければ null
+ */
+export function giveThanks(g: Game, dt: Shop, stdValue: number): string | null {
+  if (stdValue < ORDER_RULES.thanksMinStd) return null;
+  const stats = orderStats(g);
+  const thanked = (stats.thanked ??= {});
+  if ((thanked[dt.id] ?? 0) >= ORDER_RULES.thanksPerPeriod) return null;
+  const got = addItemSub(g, dt, THANKS_ITEM, 1);
+  if (!(got > 0)) return null;
+  bump(thanked, dt.id);
+  const left = ORDER_RULES.thanksPerPeriod - thanked[dt.id];
+  const msg = `納品のお礼に${g.items[THANKS_ITEM].name}を1本受け取りました (今期あと${left}回)`;
+  g.writeLog(0, dt.id, 0, msg);
+  return msg;
+}
+
+/**
+ * 自動買取 (ほかの店の棚から買う) が始まる時刻。買い手の店が自動買取をオンにしていない・残りが無い募集は null (2.8.0)。
+ * 待ちは募集が出た (自動募集は開いた、再掲した) 時刻から数える
+ */
+export function collectFrom(o: BuyOrder, buyer: Shop | undefined): number | null {
+  if (!(o.left > 0) || o.noAuto || !buyer?.auto?.buy) return null;
+  return staleAt(o.created);
 }
 
 /** 一覧用 */
@@ -671,5 +795,14 @@ export function orderView(g: Game, o: BuyOrder) {
     repeat: o.renew === 'repost' ? (o.repeat ?? 0) : null,
     /** 期限の長さ (時間) */
     hours: spanOf(o) / 3600,
+    /** 自動募集 (2.8.0) なら補充ライン (手持ちがこれを下回ったら募集)、手動の募集は null。自動募集の expires は使わない (ずっと先の時刻) */
+    restock_below: o.keep ?? null,
+    /** 今の回に届いた数 (手動は got と同じ、自動募集は開いた回に届いて倉庫へ入れた数) と、その回の総数 (2.8.0) */
+    received: o.keep ? (o.recv ?? 0) : o.count - o.left,
+    total: o.keep ? (o.recv ?? 0) + o.left : o.count,
+    /** 自動買取 (ほかの店の棚から買う) が始まる時刻 (2.8.0)。買い手が自動買取をオンにしていない・休んでいる自動募集は null */
+    collect_from: collectFrom(o, buyer),
+    /** 自動募集が止まっている理由 (reserve=予備時間・money=資金)。動いていれば null (2.8.0) */
+    stopped: o.stopped ?? null,
   };
 }

@@ -55,6 +55,9 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .goods .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .goods .pr { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--sub); }
 .ii { width: 16px; height: 16px; flex: none; image-rendering: pixelated; }
+.tag { display: inline-block; padding: 0 .4em; border: 1px solid currentColor; border-radius: 3px; font-size: .8em; white-space: nowrap; }
+.stat small { display: block; }
+td .ii { vertical-align: middle; margin-right: 4px; }
 .shop:hover { border-color: var(--accent); }
 .av.m { width: 48px; height: 48px; font-size: 18px; }
 .shop .rank { font-size: 12px; color: var(--sub); }
@@ -294,13 +297,27 @@ const views = {
     return homeView(await api('/home'));
   },
   async room() {
-    const [me, dg, items] = await Promise.all([api('/me'), api('/digest'), api('/items')]);
+    const [me, dg, items, od] = await Promise.all([api('/me'), api('/digest'), api('/items'), api('/orders?mine=1').catch(() => null)]);
     base = base || cfg.server.replace(/\/+$/, '') + '/assets/';
     $('#me-av').innerHTML = avatar(me.icon, me.som, me.owner_name, 's');
     $('#title').innerHTML = `${esc(me.shop)} <small>${esc(me.owner_name)} · ${esc(me.som ?? '')}</small>`;
     const shelves = me.shelves.map((s) => `<tr><td>${s.slot}</td><td>${s.item ? esc(s.name) : '<span class="muted">空き</span>'}</td><td class="n">${s.item ? yen(s.price) : ''}</td><td class="n">${s.item ? s.stock : ''}</td></tr>`).join('');
     const stock = me.stock.filter((x) => x.count).map((x) => `<tr><td>${x.keep ? '★' : ''}${esc(x.name)}</td><td class="n">${x.count}/${x.limit}</td><td class="n">${x.std ? yen(x.std) : ''}</td><td class="n muted">${x.cost ? `${yen(x.cost)}<br>計${yen(Math.round(x.cost * x.count / (x.shelves?.length ? 10 : 1)))}` : ''}</td><td class="n">${x.today}</td><td class="n">${x.exp ? pct(x.exp) : ''}</td><td class="n">${x.durability === undefined ? '' : x.durability === 0 ? '<span class="warn" title="いつ壊れてもおかしくない">0%</span>' : pct(x.durability)}</td></tr>`).join('');
     const itemNames = new Map(items.map((x) => [Number(x.item), x.name]));
+    // 自分の買い取り募集と自動納品 (2.8.0)。倉庫の下に並べる。募集も自動納品もなければ出さない
+    const odt = od?.today;
+    const sellAbove = new Map((odt?.autodeliver || []).map((r) => [r.item, r]));
+    const line = (r) => r ? `${r.sell_above}<br><small class="muted">${yen(r.min_price)}以上へ</small>` : '';
+    const orderRows = (od?.orders || []).map((o) => {
+      const r = sellAbove.get(o.item); sellAbove.delete(o.item);
+      const auto = !!o.restock_below;
+      const state = o.stopped === 'reserve' ? '<span class="warn">止まっています (予備時間切れ)</span>' : o.stopped === 'money' ? '<span class="warn">止まっています (資金不足)</span>' : auto ? (o.left > 0 ? '募集中' : '<span class="muted">休み (足りている)</span>') : '〆' + when(o.expires);
+      return `<tr><td>${itemImg(o.item)}${esc(o.name)}</td><td><span class="tag">${auto ? '自動' : '手動'}</span></td><td class="n">${yen(o.price)}</td><td class="n">${o.received}/${o.total}</td><td class="n">${auto ? o.restock_below : ''}</td><td class="n">${line(r)}</td><td class="n">${o.have ?? 0}</td><td>${state}${o.collect_from ? `<br><small class="muted">自動買取 ${when(o.collect_from)}から</small>` : ''}</td></tr>`;
+    });
+    for (const r of sellAbove.values()) orderRows.push(`<tr><td>${itemImg(r.item)}${esc(r.name)}</td><td><span class="tag">自動納品</span></td><td></td><td></td><td></td><td class="n">${line(r)}</td><td class="n">${me.stock.find((x) => Number(x.item) === r.item)?.count ?? 0}</td><td></td></tr>`);
+    const ordersPanel = orderRows.length ? `<div class="panel scroll"><h2>買い取り募集 <small class="muted">掲示中 ${odt.open}/${odt.open_max}件 (今期 ${odt.posted}/${odt.posts_max}回) · 自動 ${odt.auto}/${odt.auto_max}件</small></h2>
+      <table><tr><th>品</th><th>種類</th><th class="n">単価</th><th class="n">届いた/総数</th><th class="n" title="手持ちがこれを下回ったら募集 (買う)">補充ライン</th><th class="n" title="手持ちがこれを超えた分を納品 (売る)">放出ライン</th><th class="n">手持ち</th><th>締め・状態</th></tr>${orderRows.join('')}</table>
+      <p class="muted">補充ライン = 下回ったら募集 (買う) / 放出ライン = 超えた分を納品 (売る)</p></div>` : '';
     const merchant = me.merchant || { lv: 0, point: 0, next: null };
     const fairy = me.fairy;
     const untilNext = (progress) => progress.next === null || progress.next === undefined
@@ -331,6 +348,7 @@ const views = {
         <div class="stat"><span>順位</span><b>${me.rank}位</b></div>
         <div class="stat"><span>資金</span><b>${yen(me.money)}</b></div>
         <div class="stat"><span>持ち時間</span><b>${hm(me.time)}</b></div>
+        ${odt && (odt.reserve > 0 || odt.auto_buy || odt.auto_deliver) ? `<div class="stat" title="自動募集・自動買取・自動納品の取引時間だけに使う (引き出せない)"><span>取引予備時間</span><b>${hm(odt.reserve)}</b><small class="muted">自動買取${odt.auto_buy ? 'オン' : 'オフ'}・自動納品${odt.auto_deliver ? 'オン' : 'オフ'}</small></div>` : ''}
         <div class="stat"><span>人気</span><b>${pct(me.popularity)}</b>${gauge(me.popularity)}</div>
         <div class="stat"><span>今日の売上</span><b>${yen(me.sale.today)}</b></div>
         <div class="stat"><span>職業</span><b>${esc(me.job || '不定')}</b></div>
@@ -339,7 +357,8 @@ const views = {
       </div>${dg.tutorial?.step ? `<p class="muted">手引き ${dg.tutorial.step.no}/${dg.tutorial.step.total}: ${esc(dg.tutorial.step.title)}</p>` : ''}</div>
       ${fairySection}
       <div class="two"><div class="panel scroll"><h2>陳列棚</h2><table><tr><th>#</th><th>品</th><th class="n">値段</th><th class="n">在庫</th></tr>${shelves}</table></div>
-      <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n" title="1個24時間の維持費と、倉庫の数ぶんの合計 (棚に並べている品は1/10)">維持費/日</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="7" class="muted">空</td></tr>'}</table></div></div>`;
+      <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n" title="1個24時間の維持費と、倉庫の数ぶんの合計 (棚に並べている品は1/10)">維持費/日</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="7" class="muted">空</td></tr>'}</table></div></div>
+      ${ordersPanel}`;
   },
   async town() {
     // 街で見たいのは「どの店が何を売っているか」。棚の品・値段・在庫をカードの主役にし、アイコンと店主は見出しに

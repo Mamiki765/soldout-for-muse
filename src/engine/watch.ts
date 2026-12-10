@@ -50,6 +50,11 @@ export const ALERT_TYPES = [
   'survey',
   'material_low',
   'tool_worn',
+  'auto_stopped',
+  'reserve_low',
+  'auto_delivered',
+  'shelf_auto_sold',
+  'auto_slots_full',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 
@@ -60,8 +65,9 @@ export type AlertType = (typeof ALERT_TYPES)[number];
 export const ALERT_MODES: Record<'save' | 'normal' | 'power' | 'off', readonly AlertType[]> = {
   // mail (郵便の未読、1.0.0) は返事を待っている相手がいるので、節約でも届ける
   // survey (受付中で未回答の店主アンケート、2.7.4) は答え損ねないよう、節約でも届ける。答えると消える
-  save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey'],
-  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey'],
+  // auto_stopped (自動募集・自動買取が予備時間・資金切れで止まった、2.8.0) は、動けない間も店を回すための仕組みが止まった知らせなので節約でも届ける
+  save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey', 'auto_stopped'],
+  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey', 'auto_stopped', 'reserve_low', 'auto_delivered', 'shelf_auto_sold', 'auto_slots_full'],
   power: ALERT_TYPES,
   off: [],
 };
@@ -96,6 +102,8 @@ export const WATCH_RULES = {
   timeFull: 3 * 3600,
   /** 他店の募集が標準価格のこの%以上なら wanted */
   wantedPercent: 120,
+  /** 予備時間の残りがこれを下回ったら reserve_low (自動を使っている店だけ、2.8.0) */
+  reserveLow: 3600,
   /** 自分の募集が締まった知らせを出し続ける時間 */
   orderClosedFor: 24 * 3600,
   /** 材料がこの回数ぶんを割ったら material_low (2.3.0) */
@@ -205,6 +213,9 @@ export function lastPeriodLossLine(g: Game, dt: Shop, next: number): string {
   if (upkeep <= dt.saleyesterday) return '';
   return `前期は売上￥${dt.saleyesterday}に対し、棚￥${r.showcase}+品物の維持費￥${r.items}で維持費が上回りました (明細 GET /api/v1/costs)`;
 }
+
+/** peek の auto_delivered・shelf_auto_sold に出す記録 (2.8.0。DB から先に絞るための言葉) */
+export const AUTO_EVENT_WORDS = ['で納品しました (自動納品', 'で売れました (自動買取)'];
 
 /** peek の order_closed に出す募集の記録 (DB から先に絞るための言葉。下の正規表現と合わせる) */
 export const ORDER_CLOSED_WORDS = ['を集め終わりました', 'を期限切れで終了'];
@@ -346,13 +357,38 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   for (const l of myLogs) {
     if (now - l.time > WATCH_RULES.orderClosedFor) continue;
     if (/^募集#\d+ .*を(集め終わりました|期限切れで終了)/.test(l.msg)) add({ type: 'order_closed', level: 'mid', key: `order:${l.id}`, msg: l.msg });
+    // 自動で在庫が動いた (2.8.0。ふつうに買えた報告は digest だけ。起こすのは在庫が勝手に動いたときと止まったとき)
+    if (l.msg.includes(AUTO_EVENT_WORDS[0])) add({ type: 'auto_delivered', level: 'mid', key: `autodel:${l.id}`, msg: l.msg });
+    if (l.msg.includes(AUTO_EVENT_WORDS[1])) add({ type: 'shelf_auto_sold', level: 'mid', key: `autosold:${l.id}`, msg: l.msg });
   }
+  // 予備時間の残りが少ない (自動募集・自動納品を使っている店だけ、2.8.0)
+  {
+    const mine = orders(g).filter((o) => o.shop === dt.id);
+    const autos = mine.filter((o) => o.keep);
+    const uses = autos.length > 0 || (!!dt.auto?.deliver && !!dt.autodeliver && Object.keys(dt.autodeliver).length > 0) || (!!dt.auto?.buy && mine.length > 0);
+    const left = Math.max(0, dt.reserve ?? 0);
+    if (uses && left < WATCH_RULES.reserveLow) add({ type: 'reserve_low', level: 'mid', key: `reservelow:${Math.floor(left / 600)}`, msg: `予備時間の残りが${Math.round(left / 60)}分です (自動で動く取引時間はここから。{"type":"reserve","minutes":60} で入れられます)` });
+    const max = Math.max(4, dt.showcasecount);
+    if (autos.length >= max) add({ type: 'auto_slots_full', level: 'low', key: `autoslots:${autos.length}/${max}`, msg: `自動募集の枠が埋まっています (${autos.length}/${max}件。手動の募集の枠とは別です)` });
+  }
+  // 自動納品が予備時間切れで止まった (2.8.0)
+  if (dt.autoStopAt) add({ type: 'auto_stopped', level: 'high', key: `autostop:deliver:${dt.autoStopAt}`, msg: '自動納品が止まっています: 予備時間が足りません ({"type":"reserve","minutes":60} で持ち時間から入れられます)' });
   let wantedCount = 0;
   const discards = discardPlan(g, dt);
   for (const o of orders(g)) {
     if (o.expires <= now) continue;
     const it = g.items[o.item];
     if (o.shop === dt.id) {
+      // 自動募集・自動買取が止まった (2.8.0)。数は出さず、止まったときだけ
+      if (o.stopped) {
+        add({
+          type: 'auto_stopped',
+          level: 'high',
+          key: `autostop:${o.id}:${o.stopped}:${o.stoppedAt ?? 0}`,
+          msg: `${o.keep ? '自動募集' : '募集'}#${o.id}の${it.name}が止まっています: ` +
+            (o.stopped === 'reserve' ? '予備時間が足りません ({"type":"reserve","minutes":60} で持ち時間から入れられます)' : '資金が足りず開けません (代金は開くときに全額預けます)'),
+        });
+      }
       const over = discards.get(o.id) ?? 0;
       if (over > 0) add({ type: 'order_discard', level: 'mid', key: `discard:${o.id}`, msg: `募集#${o.id}の${it.name}は所持上限で${over}${it.scale}破棄の見込み (同じ品の募集を締める順で変わります)` });
       continue;

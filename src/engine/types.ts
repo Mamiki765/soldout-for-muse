@@ -109,6 +109,19 @@ export interface Shop {
   wish?: number[];
   /** 「大事なもの」印を付けた品番 (品番順) */
   keep?: number[];
+  /** 予備時間 (秒、2.8.0)。自動募集・自動買取・自動納品の取引時間を払う、店に1つの先払いの時間。引き出せない (engine/autoorders.ts) */
+  reserve?: number;
+  /**
+   * 自動の設定 (2.8.0)。予備時間を初めて入れたときに buy・deliver をオンで作る (それまでは無い = 自動買取・自動納品はしない)。
+   * buy: 自動買取 (募集がほかの店の棚から買う) / deliver: 自動納品 / market: 自動買取で市場・掘り出し物からも買う / mode: count=数量重視 (既定)・price=値段重視
+   */
+  auto?: { buy: boolean; deliver: boolean; market?: boolean; mode?: 'count' | 'price' };
+  /** 自動納品の決まり (2.8.0)。品番 → 放出ライン (手持ちがこれを超えた分を納品、欄名 sell_above) と、この単価以上の募集にだけ納める */
+  autodeliver?: Record<string, { keep: number; min: number }>;
+  /** 今期の自動の記録 (2.8.0、digest 用)。period が今の期でなければ0から */
+  autolog?: { period: number; bought: number; boughtYen: number; sold: number; soldYen: number; delivered: number; deliveredYen: number; time: number };
+  /** 自動納品が予備時間切れで止まった時刻 (知らせの鍵。動き出したら消す) */
+  autoStopAt?: number;
   /** これまで改装中だった秒数の合計。不在閉店の延長 (営業日数ぶん) の計算から引く */
   resttotal?: number;
   /** 点数 (保存しない。SortDT で再計算) */
@@ -188,6 +201,8 @@ export interface World {
   mobsaleSince?: number;
   /** 最後に付けた募集の番号 */
   orderSeq?: number;
+  /** 自動買取・自動納品を最後に行った毎時00分の時刻 (2.8.0) */
+  autoHour?: number;
   /** 募集・納品の今日の回数 (決算で空になる) */
   orderStats?: OrderStats;
   /** 今期に改装中 (休業) へ入った店の、入る前の今期の売れ数 (品番 → 個数)。決算の値動きの記録に足して空にする (1.1.0) */
@@ -253,6 +268,19 @@ export interface BuyOrder {
   repeat?: number;
   /** これまでに延長・再掲した回数 (表示用) */
   renewed?: number;
+  /**
+   * 自動募集 (2.8.0)。手持ち (預かり中も数える) をこの数に保つ。下回ったら足りない分だけ開き、届けば縮み、足りれば休む (left=0)。
+   * 届いた品は締めを待たずにすぐ倉庫へ入れるので、自動募集はいつも count === left (預かり中なし)。期限・renew は使わない
+   */
+  keep?: number;
+  /** 自動募集の、今の開いている回に届いた数 (表示用。開き直すと0から) */
+  recv?: number;
+  /** この募集では自動買取をしない (2.8.0、set_order の collect:false。店の自動買取がオンでも) */
+  noAuto?: boolean;
+  /** 自動募集が止まっている理由 (2.8.0)。reserve=予備時間が足りない / money=資金が足りない。動き出したら消す */
+  stopped?: 'reserve' | 'money';
+  /** stopped になった時刻 (知らせの鍵) */
+  stoppedAt?: number;
 }
 
 export interface OrderStats {

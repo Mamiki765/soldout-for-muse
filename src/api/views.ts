@@ -18,7 +18,8 @@ import { shelfNoticeOn, tutorialDigest, tutorialDigestLines } from '../engine/tu
 import { onShelf, onShelfLine } from '../engine/onshelf.js';
 import { inWarehouseLine, inWarehouses } from '../engine/surplus.js';
 import { discardPlan, lastPeriodLossLine, ORDER_CANCEL_RISK_MSG, periodEstimate, shelvesEmptyIn, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
-import { ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_LINE, orderStats, orderView, orders, renewLabel, thanksHint, wantedFor } from '../engine/orders.js';
+import { AUTO_RULES_LINE, autoSlots, ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_LINE, orderStats, orderView, orders, renewLabel, thanksHint, wantedFor } from '../engine/orders.js';
+import { autoBothOff, autoLogNow, reserveOf } from '../engine/autoorders.js';
 import type { BoardPost, StoredLog, Suggestion } from '../store.js';
 import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
 import { JOB_CHILDREN } from '../engine/jobs.js';
@@ -194,8 +195,25 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
       const it = g.items[o.item];
       const over = discards.get(o.id) ?? 0;
       if (over > 0) warnings.push(`募集#${o.id}の${it.name}は所持上限で${over}${it.scale}破棄の見込み (同じ品の募集を締める順で変わります)`);
-      myOrders.push(`#${o.id}${g.items[o.item].name}残${o.left}` + (o.count > o.left ? `(預かり中${o.count - o.left})` : '') + (o.renew ? `(${renewLabel(o)})` : ''));
+      // 2.8.0: 今の「残N(預かり中M)」は残したまま、後ろに「届いた数/総数届いた」を足す。自動募集は頭に「自動」(休んでいれば「自動休み」)
+      const head = o.keep ? (o.left > 0 ? `自動(補充${o.keep})` : `自動休み(補充${o.keep})`) : '';
+      const recv = o.keep ? (o.recv ?? 0) : o.count - o.left;
+      const total = o.keep ? recv + o.left : o.count;
+      myOrders.push(
+        `#${o.id}${head}${g.items[o.item].name}残${o.left}` + (o.count > o.left ? `(預かり中${o.count - o.left})` : '') + (o.renew ? `(${renewLabel(o)})` : '') +
+          (total > 0 ? ` ${recv}/${total}届いた` : '') +
+          (o.stopped ? (o.stopped === 'reserve' ? ' 予備時間切れで停止' : ' 資金不足で停止') : ''),
+      );
     }
+  }
+  // 自動 (2.8.0): 止まった募集・自動納品、どちらもオフ。今期の自動の記録
+  {
+    const stopped = orders(g).filter((o) => o.shop === dt.id && o.stopped);
+    const short = stopped.filter((o) => o.stopped === 'reserve').map((o) => `#${o.id}${g.items[o.item].name}`);
+    const poor = stopped.filter((o) => o.stopped === 'money').map((o) => `#${o.id}${g.items[o.item].name}`);
+    if (short.length || dt.autoStopAt) warnings.push(`⚠ 予備時間が足りず止まっています (${[...short, ...(dt.autoStopAt ? ['自動納品'] : [])].join(' ')})。{"type":"reserve","minutes":60} で入れられます`);
+    if (poor.length) warnings.push(`⚠ 資金が足りず自動募集が開けません (${poor.join(' ')})`);
+    if (autoBothOff(dt) && (reserveOf(dt) > 0 || orders(g).some((o) => o.shop === dt.id && o.keep))) warnings.push('⚠ 自動買取・自動納品がどちらもオフです (予備時間は自動募集を開くときだけ使われます。{"type":"auto","buy":true,"deliver":true} でオン)');
   }
   // 改装中 (休業) の店は売れず決算もしないので、棚・倒産などの注意は出さず、休みの案内だけにする (1.1.0)
   const ri = restInfo(dt);
@@ -239,6 +257,13 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     /** wanted に添える納品のお礼の一言 (今期まだもらえるときだけ。1.7.0 試験運用) */
     wanted_bonus: thanksHint(g, dt).trim(),
     my_orders: myOrders,
+    /** 募集の枠 (2.8.0): 手動の掲示中/上限・今期出した回数/上限・自動募集/上限・予備時間 (秒) */
+    orders_slots: ordersSlots(g, dt),
+    /** 今期の自動の記録 (2.8.0): 自動買取で買った回数・額、棚から自動買取で売れた回数・額、自動納品の回数・額、予備時間から使った秒。無ければ null */
+    auto_today: (() => {
+      const l = autoLogNow(g, dt);
+      return l && (l.bought || l.sold || l.delivered || l.time) ? { bought: l.bought, bought_yen: l.boughtYen, sold: l.sold, sold_yen: l.soldYen, delivered: l.delivered, delivered_yen: l.deliveredYen, time: l.time } : null;
+    })(),
     /** 欲しい品 (自分の募集の品・材料だけ足りない作り方の材料) がほかの店の棚にある (engine/onshelf.ts)。{"type":"tutorial","shelf":false} で出さない */
     on_shelves: shelfNoticeOn(dt) ? onShelf(g, dt, g.now) : [],
     /** 足りない材料が棚にも市場にも無いが、ほかの店の倉庫にはある (品と店数。1.8.2、engine/surplus.ts)。on_shelves と同じスイッチ */
@@ -296,7 +321,18 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   if (d.keep.length) lines.push('大事なもの ' + d.keep.map(({ name }) => '★' + name).join(' / '));
   const ords: string[] = [];
   if (d.wanted.length) ords.push('あなたの在庫が募集中 ' + d.wanted.map((w) => `${w.name}@${w.price}${w.orders > 1 ? `(${w.orders}件)` : ''}`).join(' ') + ' → deliver' + (d.wanted_bonus ? ' ' + d.wanted_bonus : ''));
-  if (d.my_orders.length) ords.push('自分の募集 ' + d.my_orders.join(' '));
+  // 枠の空きは、募集を使っている店 (出している・今期出した・予備時間がある) には0件のときも出す (空きに気づけるように。2.8.0)。
+  // 開店したての店の digest は短く保つ
+  if (d.my_orders.length || d.orders_slots.posted > 0 || d.orders_slots.reserve > 0) {
+    const sl = d.orders_slots;
+    const head = `募集 掲示中${sl.open}/${sl.open_max}件(今期${sl.posted}/${sl.posts_max}回) 自動${sl.auto}/${sl.auto_max}件` + (sl.reserve > 0 || sl.auto > 0 ? ` 予備時間${hm(sl.reserve)}` : '');
+    ords.push(d.my_orders.length ? `${head} 自分の募集 ${d.my_orders.join(' ')}` : head);
+  }
+  if (d.auto_today) {
+    const a = d.auto_today;
+    const parts = [a.bought && `自動買取${a.bought}回￥${a.bought_yen}`, a.sold && `棚から自動買取で売れた${a.sold}回￥${a.sold_yen}`, a.delivered && `自動納品${a.delivered}回￥${a.delivered_yen}`, `予備時間${hm(a.time)}使用`].filter(Boolean);
+    ords.push(`今期の自動 ${parts.join(' ')}`);
+  }
   if (ords.length) lines.push(ords.join(' | '));
   if (d.price_moves.length) {
     const mv = d.price_moves.map((m) => [m.name, m.market_change !== null && `相場${pctWord(m.market_change)}`, m.price_change !== null && `単価${pctWord(m.price_change)}`].filter(Boolean).join(' '));
@@ -993,6 +1029,27 @@ export function suggestionsText(list: Suggestion[], admin = false): string {
 // ---------------------------------------------------------------------------
 // orders: 買い取り募集の一覧
 
+/** 募集の枠の数 (digest・orders 共通、2.8.0) */
+export function ordersSlots(g: Game, dt: Shop) {
+  const stats = orderStats(g);
+  const mine = orders(g).filter((o) => o.shop === dt.id);
+  return {
+    open: mine.filter((o) => !o.keep).length,
+    open_max: dt.showcasecount,
+    posted: stats.posted[dt.id] ?? 0,
+    posts_max: dt.showcasecount * ORDER_RULES.postsPerShelf,
+    auto: mine.filter((o) => o.keep).length,
+    auto_max: autoSlots(dt),
+    /** 予備時間の残り (秒) */
+    reserve: reserveOf(dt),
+  };
+}
+
+function hm(sec: number): string {
+  const m = Math.round(sec / 60);
+  return `${Math.floor(m / 60)}時間${String(m % 60).padStart(2, '0')}分`;
+}
+
 export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; mine?: boolean }) {
   let list = orders(g).filter((o) => g.shopById(o.shop));
   if (opt.item) list = list.filter((o) => o.item === opt.item);
@@ -1013,8 +1070,18 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
       ? {
           posted: stats.posted[dt.id] ?? 0,
           posts_max: dt.showcasecount * ORDER_RULES.postsPerShelf,
-          open: orders(g).filter((o) => o.shop === dt.id).length,
+          open: orders(g).filter((o) => o.shop === dt.id && !o.keep).length,
           open_max: dt.showcasecount,
+          /** 自動募集の数と上限・予備時間 (秒、2.8.0) */
+          auto: orders(g).filter((o) => o.shop === dt.id && o.keep).length,
+          auto_max: autoSlots(dt),
+          reserve: reserveOf(dt),
+          /** 自動買取・自動納品のオン・オフと、自動納品の決まり (品ごとの放出ライン・最低単価。2.8.0、店長室の表示用) */
+          auto_buy: !!dt.auto?.buy,
+          auto_deliver: !!dt.auto?.deliver,
+          autodeliver: Object.entries(dt.autodeliver ?? {})
+            .map(([k, r]) => ({ item: Number(k), name: g.items[Number(k)]?.name ?? '', sell_above: r.keep, min_price: r.min }))
+            .sort((a, b) => a.item - b.item),
           filled: stats.filled[dt.id] ?? 0,
           fills_max: ORDER_RULES.fillsPerDay,
           delivered_to: Object.keys(stats.pairs)
@@ -1028,7 +1095,9 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
 export function ordersText(d: ReturnType<typeof ordersData>): string {
   const lines = d.orders.map(
     (o) =>
-      `#${o.id} ${o.name}@${o.price}(${o.percent}%) 残${o.left}/${o.count}${o.min ? ` 最低${o.min}` : ''} ${o.shopname}(${o.shop_id}) 〆${jst(o.expires)}${o.renew !== 'none' ? ` ${renewLabel(o)}` : ''}` +
+      `#${o.id} ${o.name}@${o.price}(${o.percent}%) 残${o.left}/${o.count}${o.min ? ` 最低${o.min}` : ''} ${o.shopname}(${o.shop_id}) ` +
+      (o.restock_below ? `自動(手持ち${o.restock_below}を下回ったら募集)` : `〆${jst(o.expires)}${o.renew !== 'none' ? ` ${renewLabel(o)}` : ''}`) +
+      (o.collect_from ? ` 自動買取${jst(o.collect_from)}から` : '') +
       (o.have ? ` 在庫${o.have}` : '') +
       (o.delivered ? ' 今期納品済み(この店へは決算まで納品できません)' : ''),
   );
@@ -1042,11 +1111,11 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
       : '全部の飾りがそろいました';
     lines.unshift(head, body, x.reward_text);
   }
-  lines.unshift(ORDER_RULES_LINE + ORDER_RENEW_LINE);
+  lines.unshift(ORDER_RULES_LINE + ORDER_RENEW_LINE + AUTO_RULES_LINE);
   if (d.today) {
     const t = d.today;
     lines.push(
-      `今期 募集${t.posted}/${t.posts_max}回 掲示中${t.open}/${t.open_max}件 応じた${t.filled}/${t.fills_max}種類` +
+      `今期 募集${t.posted}/${t.posts_max}回 掲示中${t.open}/${t.open_max}件 自動${t.auto}/${t.auto_max}件 予備時間${hm(t.reserve)} 応じた${t.filled}/${t.fills_max}種類` +
         (t.delivered_to.length ? ` 納品済みの相手 ${t.delivered_to.join(',')}` : ''),
     );
   }

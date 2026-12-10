@@ -1,0 +1,436 @@
+// 2.8.0 自動募集・自動買取 (陳列から回収)・自動納品・予備時間 のテスト。数字は AUTO_RULES・ORDER_RULES・品のデータから取り、決まりを確かめる
+// This program is free software under the GNU GPL v2 or later. See LICENSE.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
+import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
+import { enterShop, openShop } from '../src/engine/actions.js';
+import { Game, GameError } from '../src/engine/game.js';
+import { AUTO_RULES, ORDER_RULES, autoSlots, cancelOrder, createOrder, deliver, orders, staleAt } from '../src/engine/orders.js';
+import { addReserveAction, autoOrdersTick, autoSetting, createAutoOrder, editAutoDeliver, setOrder } from '../src/engine/autoorders.js';
+import { startRest } from '../src/engine/rest.js';
+import { seededRng } from '../src/engine/rng.js';
+import { newWorld, type Shop, type World } from '../src/engine/types.js';
+import { digestData, digestText, ordersData, ordersText } from '../src/api/views.js';
+
+const CFG = { ...BASE_CONFIG, couponTime: 0 };
+/** 00分ちょうど */
+const T0 = Math.floor(1_800_000_000 / 3600) * 3600;
+/** T0 に出た募集が自動買取・自動納品の相手になる時刻 (00分を決まりの回数またいだ時) */
+const STALE = staleAt(T0);
+const HOUR = 3600;
+const LEATHER = itemNoByName('獣の革');
+const STD = BASE_ITEMS[LEATHER].price;
+const THANKS = itemNoByName('タイムシガレット（ハッカ味）');
+/** 自動納品の1回の最低数 (標準価格の合計が決まりの額以上) */
+const MIN_DELIVER = Math.ceil(ORDER_RULES.thanksMinStd / STD);
+
+function setup() {
+  const world = newWorld(T0, MAX_ITEM);
+  const g0 = new Game(world, CFG, seededRng(1), T0);
+  const buyer = openShop(g0, { name: 'ruri', shopname: '瑠璃のしおり堂' });
+  const seller = openShop(g0, { name: 'yama', shopname: '山師の店' });
+  const other = openShop(g0, { name: 'kawa', shopname: '革屋' });
+  for (const s of [buyer, seller, other]) {
+    s.time = T0 - 48 * 3600;
+    s.money = 1_000_000;
+    s.showcasecount = 4;
+  }
+  return { world, buyer, seller, other };
+}
+
+function shop(world: World, id: number): Shop {
+  return world.shops.find((s) => s.id === id)!;
+}
+
+/** 店 dt として 1 行動する */
+function act<T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T, cfg = CFG): T {
+  const g = new Game(world, cfg, seededRng(2), now);
+  const me = g.shopById(dt.id)!;
+  enterShop(g, me, true);
+  return fn(g, me);
+}
+
+/** from から t までの時間の進み (自動募集の見直し・00分をまたげば自動買取と自動納品) */
+function tick(world: World, t: number, from = t - 60, cfg = CFG): void {
+  autoOrdersTick(new Game(world, cfg, seededRng(3), t), from, t);
+}
+
+function reserve(world: World, dt: Shop, mins: number | 'max' = 600, now = T0): string[] {
+  return act(world, dt, now, (g, me) => addReserveAction(g, me, mins));
+}
+
+/** 棚に並べる (時間は気にしない) */
+function putOnShelf(s: Shop, itemno: number, count: number, price: number, slot = 0): void {
+  s.item[itemno - 1] = count;
+  s.showcase[slot] = itemno;
+  s.price[slot] = price;
+}
+
+function buyTimeOf(world: World, dt: Shop, now: number, price: number): number {
+  const g = new Game(world, CFG, seededRng(1), now);
+  enterShop(g, g.shopById(dt.id)!, false);
+  return g.buyTime(LEATHER, price, false);
+}
+
+test('予備時間: 持ち時間から入れ、上限を超えては入れられず、引き出せない。初めて入れると自動買取・自動納品がオン', () => {
+  const { world, buyer } = setup();
+  const t0 = shop(world, buyer.id).time;
+  assert.equal(shop(world, buyer.id).auto, undefined);
+  reserve(world, buyer, 120);
+  assert.equal(shop(world, buyer.id).reserve, 120 * 60);
+  assert.equal(shop(world, buyer.id).time, t0 + 120 * 60, '入れた分だけ持ち時間が減る');
+  assert.deepEqual({ ...shop(world, buyer.id).auto }, { buy: true, deliver: true });
+  assert.throws(() => reserve(world, buyer, AUTO_RULES.reserveMax / 60), GameError, '上限を超えては入れられない');
+  assert.throws(() => reserve(world, buyer, -30), GameError, '引き出せない');
+  assert.equal(shop(world, buyer.id).reserve, 120 * 60);
+  reserve(world, buyer, 'max');
+  assert.ok(shop(world, buyer.id).reserve! <= AUTO_RULES.reserveMax, 'max でも上限まで');
+  assert.ok(shop(world, buyer.id).time <= T0, '持ち時間は負にならない');
+});
+
+test('自動募集: 手持ちが下回った分だけ開き、届けば縮み、足りれば休み、使って減ればまた開く', () => {
+  const { world, buyer, seller } = setup();
+  const keep = 30;
+  shop(world, buyer.id).item[LEATHER - 1] = keep - 10;
+  shop(world, seller.id).item[LEATHER - 1] = 100;
+  reserve(world, buyer);
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep }));
+  const o = () => world.orders!.find((x) => x.id === order.id)!;
+  assert.equal(o().left, 10, '足りない分だけ開く');
+  assert.equal(shop(world, buyer.id).money, 1_000_000 - 10 * STD, '代金は開くときに預ける');
+  assert.ok(shop(world, buyer.id).reserve! < 600 * 60, '開くときの取引時間は予備時間から');
+
+  act(world, seller, T0 + 60, (g, me) => deliver(g, me, buyer.id, [{ order: order.id, count: 4 }]));
+  assert.equal(shop(world, buyer.id).item[LEATHER - 1], keep - 6, '自動募集の品は届くたび倉庫へ');
+  assert.equal(o().left, 6);
+  assert.equal(o().count, o().left, '自動募集に預かり中は無い');
+
+  shop(world, buyer.id).item[LEATHER - 1] = keep;
+  tick(world, T0 + 120);
+  assert.equal(o().left, 0);
+  assert.equal(o().escrow, 0);
+  assert.equal(shop(world, buyer.id).money, 1_000_000 - 4 * STD, '休むと預かり金は全部戻る (払ったのは届いた分だけ)');
+
+  shop(world, buyer.id).item[LEATHER - 1] = keep - 3;
+  tick(world, T0 + 180);
+  assert.equal(o().left, 3);
+  assert.equal(o().created, T0 + 180, '開いた時刻から新鮮さを数える');
+});
+
+test('自動募集の枠は手動とは別で、棚4までは最低数・棚5以上は棚の数', () => {
+  const { world, buyer } = setup();
+  const b = shop(world, buyer.id);
+  b.showcasecount = 2;
+  assert.equal(autoSlots(b), AUTO_RULES.minSlots);
+  b.showcasecount = AUTO_RULES.minSlots + 2;
+  assert.equal(autoSlots(b), AUTO_RULES.minSlots + 2);
+  b.showcasecount = 1;
+  act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD, count: 1, hours: 24 }));
+  assert.throws(() => act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD, count: 1, hours: 24 })), GameError);
+  const items = BASE_ITEMS.map((it, no) => (it && it.price && no !== LEATHER && !it.flag?.includes('nobuy') && !it.flag?.includes('nosend') ? no : 0)).filter((x) => x > 0);
+  for (let i = 0; i < AUTO_RULES.minSlots; i++) act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: items[i], price: BASE_ITEMS[items[i]].price, keep: 1 }));
+  assert.throws(() => act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: items[AUTO_RULES.minSlots], price: BASE_ITEMS[items[AUTO_RULES.minSlots]].price, keep: 1 })), /上限/);
+  assert.equal(orders(new Game(world, CFG, seededRng(1), T0)).filter((o) => o.shop === buyer.id && !o.keep).length, 1, '手動の枠は自動募集で減らない');
+});
+
+test('予備時間・資金が足りなければ開かず、止まった印が付き、足りれば動き出す', () => {
+  const { world, buyer } = setup();
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 10 }));
+  const o = () => world.orders!.find((x) => x.id === order.id)!;
+  assert.equal(o().left, 0);
+  assert.equal(o().stopped, 'reserve');
+  reserve(world, buyer, 60);
+  tick(world, T0 + 60);
+  assert.equal(o().left, 10);
+  assert.equal(o().stopped, undefined);
+
+  const { world: w2, buyer: b2 } = setup();
+  shop(w2, b2.id).money = STD - 1;
+  reserve(w2, b2, 60);
+  const r = act(w2, b2, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 1 }));
+  assert.equal(w2.orders!.find((x) => x.id === r.order.id)!.stopped, 'money');
+  assert.equal(shop(w2, b2.id).money, STD - 1, '資金は負にならない');
+});
+
+test('自動買取: 00分を決まりの回数またぐまでは買わず、00分にだけ動き、単価以下の棚から棚の値段で買う。最後の1個・高い棚・自分の棚は残す', () => {
+  const { world, buyer, seller, other } = setup();
+  const price = Math.round(STD * 1.2);
+  const cheap = STD;
+  const dear = price + 1;
+  putOnShelf(shop(world, seller.id), LEATHER, 5, cheap);
+  putOnShelf(shop(world, other.id), LEATHER, 50, dear);
+  putOnShelf(shop(world, buyer.id), LEATHER, 0, cheap, 1);
+  reserve(world, buyer);
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price, keep: 20 }));
+  const o = () => world.orders!.find((x) => x.id === order.id)!;
+  const sellerStock0 = shop(world, seller.id).moneystock;
+
+  assert.ok(STALE > T0 + HOUR, '1回またいだだけでは新鮮');
+  tick(world, T0 + HOUR);
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 5, '新鮮なうちは買わない');
+  tick(world, STALE - 60, STALE - 120);
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 5, '00分をまたがない進みでは動かない');
+
+  const money0 = shop(world, buyer.id).money;
+  const escrow0 = o().escrow;
+  const thanks0 = shop(world, seller.id).item[THANKS - 1];
+  tick(world, STALE);
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 1, '棚の最後の1個は残す');
+  assert.equal(shop(world, other.id).item[LEATHER - 1], 50, '単価より高い棚からは買わない');
+  assert.equal(shop(world, buyer.id).item[LEATHER - 1], 4, '買った分はすぐ倉庫へ');
+  assert.equal(o().left, 16);
+  assert.equal(escrow0 - o().escrow, 4 * price);
+  assert.equal(shop(world, buyer.id).money - money0, 4 * (price - cheap), '差額は資金へ');
+  const got = shop(world, seller.id).moneystock - sellerStock0;
+  assert.ok(got > 0 && got <= 4 * cheap, '売り手には棚の値段 (税を引く)');
+  assert.equal(shop(world, seller.id).saletoday, 4 * cheap, '売上に入る');
+  assert.equal(shop(world, seller.id).item[THANKS - 1], thanks0, '自動買取ではお礼は出ない');
+
+  shop(world, seller.id).item[LEATHER - 1] = 5;
+  tick(world, STALE + 120, STALE);
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 5, '同じ00分では2度動かない');
+});
+
+test('自動買取の時間: 1個も届いていない募集が1回で埋まるときだけ0分、ほかは1回ごとに手で棚から買うのと同じ時間。足りなければ止まる', () => {
+  {
+    const { world, buyer, seller } = setup();
+    putOnShelf(shop(world, seller.id), LEATHER, 11, STD);
+    reserve(world, buyer);
+    const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 10 }));
+    const r0 = shop(world, buyer.id).reserve!;
+    tick(world, STALE);
+    assert.equal(world.orders!.find((x) => x.id === order.id)!.recv, 10);
+    assert.equal(shop(world, buyer.id).reserve, r0, '募集のときに払った分で0分');
+  }
+  {
+    const { world, buyer, seller, other } = setup();
+    putOnShelf(shop(world, seller.id), LEATHER, 3, STD);
+    putOnShelf(shop(world, other.id), LEATHER, 3, STD);
+    reserve(world, buyer);
+    const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 10 }));
+    const r0 = shop(world, buyer.id).reserve!;
+    tick(world, STALE);
+    const byHand = buyTimeOf(world, buyer, STALE, STD);
+    assert.ok(byHand > 0);
+    assert.equal(r0 - shop(world, buyer.id).reserve!, 2 * byHand, '2店から = 手で棚から2回買うのと同じ');
+    assert.equal(world.orders!.find((x) => x.id === order.id)!.left, 6);
+  }
+  {
+    const { world, buyer, seller } = setup();
+    putOnShelf(shop(world, seller.id), LEATHER, 3, STD);
+    const g = new Game(world, CFG, seededRng(1), T0);
+    enterShop(g, g.shopById(buyer.id)!, false);
+    shop(world, buyer.id).reserve = g.timeDeal(10 * STD, LEATHER, 10, shop(world, buyer.id)); // 開くぶんだけ
+    shop(world, buyer.id).auto = { buy: true, deliver: false };
+    const { order } = act(world, buyer, T0, (gg, me) => createAutoOrder(gg, me, { itemno: LEATHER, price: STD, keep: 10 }));
+    tick(world, STALE);
+    const ox = world.orders!.find((x) => x.id === order.id)!;
+    assert.equal(ox.left, 10, '払えないので買わない');
+    assert.equal(ox.stopped, 'reserve');
+    assert.equal(shop(world, seller.id).item[LEATHER - 1], 3);
+    assert.ok((shop(world, buyer.id).reserve ?? 0) >= 0, '予備時間は負にならない');
+  }
+});
+
+test('数量重視 (既定) は在庫の多い棚から、値段重視は安い棚から', () => {
+  const run = (mode?: string) => {
+    const { world, buyer, seller, other } = setup();
+    putOnShelf(shop(world, seller.id), LEATHER, 3, Math.round(STD * 0.8));
+    putOnShelf(shop(world, other.id), LEATHER, 20, STD);
+    reserve(world, buyer);
+    if (mode) act(world, buyer, T0, (g, me) => autoSetting(g, me, { mode }));
+    act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 5 }));
+    tick(world, STALE);
+    return [shop(world, seller.id).item[LEATHER - 1], shop(world, other.id).item[LEATHER - 1]];
+  };
+  assert.deepEqual(run(), [3, 15], '数量重視: 多い棚だけで埋まる');
+  assert.deepEqual(run('price'), [1, 17], '値段重視: 安い棚 (最後の1個を残す) から、足りない分を次へ');
+  assert.throws(() => {
+    const { world, buyer } = setup();
+    act(world, buyer, T0, (g, me) => autoSetting(g, me, { mode: 'fast' }));
+  }, GameError);
+});
+
+test('手動の募集も自動買取の相手になり、collect:false の募集と自動買取オフの店は買わない。届いた品は預かり中で締めると倉庫へ', () => {
+  const manual = (prep: (world: World, buyer: Shop, id: number) => void) => {
+    const { world, buyer, seller } = setup();
+    putOnShelf(shop(world, seller.id), LEATHER, 10, STD);
+    reserve(world, buyer);
+    const o = act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD, count: 5, hours: 24 }));
+    prep(world, buyer, o.id);
+    tick(world, STALE);
+    return { world, buyer, seller, id: o.id };
+  };
+  const a = manual(() => {});
+  assert.equal(shop(a.world, a.seller.id).item[LEATHER - 1], 5);
+  assert.equal(a.world.orders!.some((x) => x.id === a.id), false, '集め終わって締めた');
+  assert.equal(shop(a.world, a.buyer.id).item[LEATHER - 1], 5);
+
+  const b = manual((world, buyer, id) => act(world, buyer, T0, (g, me) => setOrder(g, me, id, { collect: false })));
+  assert.equal(shop(b.world, b.seller.id).item[LEATHER - 1], 10, 'collect:false の募集は買わない');
+
+  const c = manual((world, buyer) => act(world, buyer, T0, (g, me) => autoSetting(g, me, { buy: false })));
+  assert.equal(shop(c.world, c.seller.id).item[LEATHER - 1], 10, '自動買取オフの店は買わない');
+});
+
+test('自動買取は最低納品数を守り、品とお金の合計を増やさない', () => {
+  const { world, buyer, seller } = setup();
+  putOnShelf(shop(world, seller.id), LEATHER, 4, STD);
+  reserve(world, buyer);
+  const total = () => world.shops.reduce((a, s) => a + s.money + s.moneystock, 0) + (world.orders ?? []).reduce((a, o) => a + o.escrow, 0);
+  const items = () => world.shops.reduce((a, s) => a + s.item[LEATHER - 1], 0);
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 20, min: 5 }));
+  const m0 = total();
+  tick(world, STALE);
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 4, '最低数 (5) に届かない棚からは買わない');
+  shop(world, seller.id).item[LEATHER - 1] = 10;
+  const i1 = items();
+  tick(world, STALE + HOUR);
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 1);
+  assert.equal(items(), i1, '品は店から店へ動くだけ');
+  assert.ok(total() <= m0, 'お金の合計は増えない (税の分だけ減る)');
+  assert.equal(world.orders!.find((x) => x.id === order.id)!.left, 11);
+});
+
+test('自動納品: 放出ラインを超えた分を、新鮮でない募集の単価の高い順に、最低単価以上へ。決まりの額に届かない数では納めない', () => {
+  const { world, buyer, seller, other } = setup();
+  const m = MIN_DELIVER;
+  const hi = act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: Math.round(STD * 1.2), count: 2 * m, hours: 48 }));
+  const mid = act(world, other, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: Math.round(STD * 1.1), count: 2 * m, hours: 48 }));
+  const low = act(world, other, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: Math.ceil((STD * ORDER_RULES.minPercent) / 100), count: m, hours: 48 }));
+  const s = shop(world, seller.id);
+  s.item[LEATHER - 1] = 3 * m + 10;
+  reserve(world, seller);
+  act(world, seller, T0, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 10, minPrice: STD }));
+  const r0 = s.reserve!;
+  tick(world, T0 + HOUR);
+  assert.equal(s.item[LEATHER - 1], 3 * m + 10, '新鮮なうちは納めない');
+
+  tick(world, STALE);
+  const left = (id: number) => world.orders!.find((x) => x.id === id)?.left ?? 0;
+  assert.equal(left(hi.id), 0, '高い募集から埋める');
+  assert.equal(left(mid.id), m);
+  assert.equal(left(low.id), m, '最低単価より安い募集には納めない');
+  assert.equal(s.item[LEATHER - 1], 10, '放出ラインは残す');
+  assert.ok(s.reserve! < r0, '納品の時間は予備時間から');
+  const thanks = s.item[THANKS - 1];
+  assert.equal(thanks, Math.min(2, ORDER_RULES.thanksPerPeriod), 'お礼は1回ごと (1期の上限まで)');
+
+  // 同じ店へ同じ期にもう一度 (1期1セットの制限なし)。お礼は上限で止まる
+  s.item[LEATHER - 1] = 10 + m;
+  tick(world, STALE + HOUR);
+  assert.equal(left(mid.id), 0, '同じ店へ続けて納められる');
+  assert.equal(s.item[THANKS - 1], thanks, 'お礼は1期の上限まで');
+
+  // 決まりの額に届かない数では納めない
+  s.item[LEATHER - 1] = 10 + m - 1;
+  const more = act(world, buyer, STALE + HOUR, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD * 2, count: m, hours: 48 }));
+  tick(world, staleAt(STALE + HOUR));
+  assert.equal(left(more.id), m);
+});
+
+test('自動納品は自分の棚に並べている品の最後の1個を残す (放出ライン0でも棚は空にしない)', () => {
+  const { world, buyer, seller } = setup();
+  const m = MIN_DELIVER;
+  const o = act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD, count: 3 * m, hours: 48 }));
+  const s = shop(world, seller.id);
+  putOnShelf(s, LEATHER, m + 1, STD * 2);
+  reserve(world, seller);
+  act(world, seller, T0, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 0, minPrice: 1 }));
+  tick(world, STALE);
+  assert.equal(s.item[LEATHER - 1], 1);
+  assert.equal(world.orders!.find((x) => x.id === o.id)!.left, 2 * m);
+});
+
+test('同じ品の補充ラインは放出ラインより上にできない (自分で買って自分で納める往復を防ぐ)', () => {
+  const { world, buyer } = setup();
+  act(world, buyer, T0, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 10, minPrice: 1 }));
+  assert.throws(() => act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 11 })), GameError);
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 10 }));
+  assert.throws(() => act(world, buyer, T0, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 9, minPrice: 1 })), GameError);
+  assert.throws(() => act(world, buyer, T0, (g, me) => setOrder(g, me, order.id, { keep: 11 })), GameError);
+});
+
+test('街全体で止めている (autoTrade: false) ときは、自動買取・自動納品をしない', () => {
+  const off = { ...CFG, autoTrade: false };
+  const { world, buyer, seller } = setup();
+  putOnShelf(shop(world, seller.id), LEATHER, 10, STD);
+  reserve(world, buyer);
+  act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 5 }), off);
+  tick(world, STALE, STALE - 60, off);
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 10);
+});
+
+test('改装に入ると自動募集は取り下げずに休み、改装中は開かない。取り下げると開いた時間は予備時間へ戻る', () => {
+  const { world, buyer, seller } = setup();
+  putOnShelf(shop(world, seller.id), LEATHER, 10, STD);
+  reserve(world, buyer);
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 5 }));
+  const o = () => world.orders!.find((x) => x.id === order.id);
+  const reserveOpen = shop(world, buyer.id).reserve!;
+  act(world, buyer, T0 + 60, (g, me) => startRest(g, me, 1, '', true));
+  assert.ok(o(), '設定は残る');
+  assert.equal(o()!.left, 0);
+  assert.ok(shop(world, buyer.id).reserve! > reserveOpen, '1個も届かずに休んだので、開いた時間は予備時間へ戻る');
+  const r1 = shop(world, buyer.id).reserve!;
+  tick(world, STALE);
+  assert.equal(o()!.left, 0, '改装中は開かない');
+  assert.equal(shop(world, seller.id).item[LEATHER - 1], 10, '改装中は買わない');
+  assert.equal(shop(world, buyer.id).reserve, r1);
+
+  const { world: w2, buyer: b2 } = setup();
+  reserve(w2, b2);
+  const r = act(w2, b2, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 5 }));
+  act(w2, b2, T0 + 60, (g, me) => cancelOrder(g, me, r.order.id));
+  assert.equal(shop(w2, b2.id).reserve, 600 * 60, '1個も届かずに取り下げたら、開いた時間は予備時間へ');
+  assert.equal(shop(w2, b2.id).money, 1_000_000);
+});
+
+test('一覧・digest に枠・届いた数・予備時間・自動の設定が出て (今までの欄は残す)、止まった・両方オフは ⚠', () => {
+  const { world, buyer, seller } = setup();
+  reserve(world, buyer, 120);
+  act(world, buyer, T0, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 50, minPrice: STD }));
+  const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 10 }));
+  act(world, seller, T0, (g, me) => {
+    me.item[LEATHER - 1] = 3;
+    return deliver(g, me, buyer.id, [{ order: order.id, count: 3 }]);
+  });
+  const g = new Game(world, CFG, seededRng(1), T0 + 10);
+  const b = g.shopById(buyer.id)!;
+  const d = ordersData(g, b, { mine: true });
+  const row = d.orders.find((x) => x.id === order.id)!;
+  assert.equal(row.restock_below, 10);
+  assert.equal(row.received, 3);
+  assert.equal(row.total, 10);
+  assert.equal(row.got, 0, '自動募集は預かり中なし (前からの欄)');
+  assert.equal(row.collect_from, STALE);
+  assert.equal(d.today!.auto, 1);
+  assert.equal(d.today!.auto_max, autoSlots(b));
+  assert.equal(d.today!.auto_buy, true);
+  assert.deepEqual(d.today!.autodeliver.map((x) => [x.item, x.sell_above, x.min_price]), [[LEATHER, 50, STD]]);
+  assert.match(ordersText(d), /自動\(手持ち10を下回ったら募集\)/);
+  const news = { newMine: 0, newTown: 0, newChat: 0, newBbs: 0, newReplies: 0 };
+  const dg = digestData(g, b, news);
+  assert.equal(dg.orders_slots.auto, 1);
+  const text = digestText(dg);
+  assert.match(text, /募集 掲示中0\/\d+件\(今期0\/\d+回\) 自動1\/\d+件/);
+  assert.match(text, /自動\(補充10\)/);
+  assert.match(text, /3\/10届いた/);
+  assert.match(text, /予備時間/);
+  assert.ok(!dg.warnings.some((w) => w.includes('⚠') && w.includes('自動')), '動いている間は ⚠ なし');
+
+  act(world, buyer, T0 + 10, (gg, me) => autoSetting(gg, me, { buy: false, deliver: false }));
+  assert.ok(digestData(g, b, news).warnings.some((w) => w.includes('⚠')), '両方オフは ⚠');
+
+  // 足りて休んだあと、予備時間が無いまま減ると開けずに止まる (伸びるだけなら時間はかからない)
+  act(world, buyer, T0 + 10, (gg, me) => autoSetting(gg, me, { buy: true }));
+  b.item[LEATHER - 1] = 10;
+  tick(world, T0 + 20);
+  b.reserve = 0;
+  b.item[LEATHER - 1] = 0;
+  tick(world, T0 + 30);
+  assert.equal(world.orders!.find((x) => x.id === order.id)!.stopped, 'reserve');
+  assert.ok(digestData(g, b, news).warnings.some((w) => w.includes('⚠') && w.includes('予備時間')), '予備時間切れは ⚠');
+});

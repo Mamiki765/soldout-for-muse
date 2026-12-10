@@ -28,6 +28,7 @@ import { averageJoblvYield } from '../engine/joblv.js';
 import { applyFairyBackfill, planFairyBackfill, type FairyBackfillSnapshot } from '../engine/fairy-backfill.js';
 import { loadUses, useItemAction, useResultMessages, type RtUse } from '../engine/use.js';
 import * as ord from '../engine/orders.js';
+import * as auto from '../engine/autoorders.js';
 import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
 import { plantTree, taxRanking, taxRankingText, treeData, treeText } from '../engine/tree.js';
@@ -1786,6 +1787,15 @@ export class App {
       }
       case 'order': {
         this.requireParty(dt);
+        // 自動募集 (2.8.0): restock_below (補充ライン、下回ったら募集) を付けると、count・hours・renew の代わりにラインで開いたり休んだりする
+        if (a.restock_below !== undefined && a.restock_below !== null && a.restock_below !== '') {
+          for (const k of ['count', 'hours', 'renew', 'repeat']) {
+            if (a[k] !== undefined && a[k] !== null && a[k] !== '') throw new GameError(`自動募集 (restock_below) には ${k} を付けません (数は補充ラインに合わせて開き、期限はありません)`);
+          }
+          const r = auto.createAutoOrder(g, dt, { itemno: item('item'), price: n('price'), keep: n('restock_below'), min: opt('min') });
+          const warn = ord.orderPriceWarning(g, r.order.item, r.order.price);
+          return [...r.msgs, ...(warn ? [warn] : []), auto.reserveLine(dt)];
+        }
         const o = ord.createOrder(g, dt, { itemno: item('item'), price: n('price'), count: n('count'), hours: n('hours', 24), min: opt('min'), renew: renewIn(a.renew), repeat: opt('repeat') });
         const warn = ord.orderPriceWarning(g, o.item, o.price);
         // 預けたお金で、次の決算を資金と入金庫だけでは払えなくなったら知らせる (2.0.2。足りない分は決算で募集を取り下げて充てる)
@@ -1793,7 +1803,10 @@ export class App {
         const pay = est.available - est.order_escrow < est.total
           ? `注意: ${watch.ORDER_CANCEL_RISK_MSG} (見込み支払い${est.total}、資金+入金庫${est.available - est.order_escrow})`
           : null;
-        return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(warn ? [warn] : []), ...(pay ? [pay] : [])];
+        // 自動買取がオンなら、いつから棚から買うか (2.8.0)
+        const from = ord.collectFrom(o, dt);
+        const col = from ? `自動買取オン: ${v.jst(from)} までに埋まらなければ、ほかの店の棚から買い取ります (取引時間は予備時間から。残り${Math.round(auto.reserveOf(dt) / 60)}分)` : null;
+        return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(col ? [col] : []), ...(warn ? [warn] : []), ...(pay ? [pay] : [])];
       }
       case 'deliver': {
         this.requireParty(dt);
@@ -1843,6 +1856,25 @@ export class App {
       case 'renew_order':
         // 期限切れのときの扱い (延長・再掲) を変える。時間はかからない
         return [ord.setOrderRenew(g, dt, n('order'), renewIn(a.renew) ?? 'none', opt('repeat'))];
+      case 'set_order':
+        // 自動募集の補充ライン (keep)・募集ごとの自動買取 (collect) を変える (2.8.0)。時間はかからない
+        return [auto.setOrder(g, dt, n('order'), { keep: opt('restock_below'), collect: a.collect === undefined || a.collect === null || a.collect === '' ? undefined : isYes(a.collect) })];
+      case 'reserve':
+        // 予備時間を持ち時間から入れる (2.8.0)。引き出しはできない
+        return auto.addReserveAction(g, dt, isAll('minutes') ? 'max' : opt('minutes'));
+      case 'auto': {
+        // 自動買取・自動納品のオン・オフ、市場を含めるか、数量重視か値段重視か (2.8.0)。時間はかからない
+        const yes = (k: string) => (a[k] === undefined || a[k] === null || a[k] === '' ? undefined : isYes(a[k]));
+        return auto.autoSetting(g, dt, { buy: yes('buy'), deliver: yes('deliver'), market: yes('market'), mode: a.mode === undefined || a.mode === null || a.mode === '' ? undefined : String(a.mode) });
+      }
+      case 'autodeliver':
+        // 自動納品の決まり (放出ライン・最低単価) を足す・変える・外す (2.8.0)。時間はかからない
+        return auto.editAutoDeliver(g, dt, {
+          item: a.item === undefined || a.item === null || a.item === '' ? undefined : item('item'),
+          keep: opt('sell_above'),
+          minPrice: opt('min_price'),
+          remove: isYes(a.remove),
+        });
       case 'comment':
         return [act.setComment(g, dt, s('text'))];
       case 'coupon': {
@@ -1915,7 +1947,7 @@ export class App {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
           (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
-            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order reprice_order wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
+            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order reprice_order set_order reserve auto autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
         );
       }
     }
@@ -1936,6 +1968,10 @@ export class App {
     const logs = this.store
       .readLogs(dt.id, { scope: 'me', mode: 0, limit: 200, prefix: '募集#', fromTime: g.now - watch.WATCH_RULES.orderClosedFor, contains: watch.ORDER_CLOSED_WORDS })
       .map((l) => ({ id: l.id, time: l.time, msg: l.msg }));
+    // 自動納品・棚から自動買取で売れた記録 (2.8.0)。自分の記録で、知らせる期間の中から
+    for (const l of this.store.readLogs(dt.id, { scope: 'me', mode: 0, limit: 100, fromTime: g.now - watch.WATCH_RULES.orderClosedFor, contains: watch.AUTO_EVENT_WORDS })) {
+      logs.push({ id: l.id, time: l.time, msg: l.msg });
+    }
     const d = watch.peekData(g, dt, logs);
     // 読んでいない更新 (digest の「未読更新」と同じ)。版ごとに1回だけ新着になる。peek だけ見る Muse にも届くように (0.6.1)
     const notice = this.digestNotice(dt);
@@ -2844,7 +2880,7 @@ const ACTION_ALIASES: Record<string, string> = {
 };
 
 /** doAction が受け付ける行動 (改装中の確認は、知らない行動には行わない。知らない行動の案内を先に出すため) */
-const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'reprice_order', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
+const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'reprice_order', 'set_order', 'reserve', 'auto', 'autodeliver', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
 
 /** 別名にはしないが、送られがちな名前への案内 */
 /** renew の値。日本語の名前でも受ける */
@@ -2874,6 +2910,10 @@ const ACTION_HINTS: Record<string, string> = {
   relist: '期限切れの募集の延長・再掲は、order に renew (extend / repost / forever) を付けるか、出した後なら renew_order です',
   repeat_order: '期限切れの募集の延長・再掲は renew_order です (例 {"type":"renew_order","order":5,"renew":"repost","repeat":3})',
   extend_order: '期限切れの募集の延長・再掲は renew_order です (例 {"type":"renew_order","order":5,"renew":"extend"})',
+  auto_order: '自動募集は order に restock_below (補充ライン: 手持ちがこれを下回ったら募集) を付けます (例 {"type":"order","item":2,"price":120,"restock_below":30})。取引時間は予備時間 reserve から',
+  autobuy: '自動買取のオン・オフは auto です (例 {"type":"auto","buy":true})。取引時間は予備時間 reserve から (例 {"type":"reserve","minutes":120})',
+  auto_deliver: '自動納品の決まりは autodeliver です (例 {"type":"autodeliver","item":2,"sell_above":100,"min_price":120})',
+  reserve_time: '予備時間を入れるのは reserve です (例 {"type":"reserve","minutes":120}。引き出しはできません)',
   vacation: 'しばらく休むのは rest です (例 {"type":"rest","days":30})。再開は reopen',
   pause: 'しばらく休むのは rest です (例 {"type":"rest","days":30})。再開は reopen',
   sleep: 'しばらく休むのは rest です (例 {"type":"rest","days":30})。再開は reopen',
