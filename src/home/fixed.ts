@@ -23,7 +23,7 @@ export const FIXED = [
 export type FixedId = typeof FIXED[number]['id'];
 export type Ranks = Partial<Record<FixedId, number>>;
 
-/** 家財は「指定の品を指定数」納める (リカさん 12/01)。少しずつ納めてよい。[品番, 数]。'catalog' は家具カタログ1〜4のどれでも1冊
+/** 家財は「指定の品を指定数」納める (リカさん 12/01)。少しずつ納めてよい。[品番, 数]。'catalog' は家具カタログ1〜5のどれでも1冊
  * 合計は標準価格でおよそ RANK_COST。上のランクほど良い品か多い数。その家具の職の品を使う (2.0.0 でランク5まで決定) */
 export type RankItem = readonly [number | 'catalog', number];
 export const RANK_ITEMS: Record<FixedId, readonly (readonly RankItem[])[]> = {

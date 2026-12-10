@@ -1,0 +1,112 @@
+{
+ "note": "2.9.0 第2回アンケートの飾り家具・第3弾17点 (絵は #203、名前は仮)：家具カタログ5「仕事場」(170、名前は仮) と執筆の作り方、カタログ2・3の説明の家具の数。家具の行は src/home/layout.json",
+ "items": {
+  "148": {
+   "info": "相棒に書斎の飾り家具21種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。"
+  },
+  "149": {
+   "info": "相棒にくつろぎの飾り家具27種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。"
+  }
+ },
+ "add_items": [
+  {
+   "code": "furniture-catalog-5",
+   "cost": 1000,
+   "flag": "",
+   "func": null,
+   "funcbuy": null,
+   "funcsale": null,
+   "functurn": null,
+   "info": "相棒に仕事場の飾り家具6種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。",
+   "limit": 5,
+   "local_func": null,
+   "local_funcbuy": null,
+   "local_funcsale": null,
+   "local_functurn": null,
+   "name": "家具カタログ5「仕事場」",
+   "no": 170,
+   "param": null,
+   "plus": 0,
+   "point": 1000,
+   "popular": 259200,
+   "price": 80000,
+   "pricebase": 0,
+   "pricehalf": 0,
+   "scale": "冊",
+   "sort": 0,
+   "type": 2,
+   "wslimit": 0.2,
+   "uses": []
+  }
+ ],
+ "add_uses": {
+  "10": [
+   {
+    "action": "書く",
+    "arg": null,
+    "argmessage": null,
+    "argselect": null,
+    "exp": 30,
+    "exptime": 9720,
+    "func": null,
+    "func_before": null,
+    "func_info": null,
+    "get": [
+     {
+      "count": 1,
+      "item_no": 170,
+      "proba": 1000
+     }
+    ],
+    "info": "家具カタログ5「仕事場」を1冊書く。",
+    "jobs": [
+     {
+      "job": "book",
+      "key": "times",
+      "op": "/",
+      "value": 2
+     }
+    ],
+    "local_func": null,
+    "local_func_before": null,
+    "local_func_info": null,
+    "money": 0,
+    "name": "『家具カタログ5「仕事場」』を執筆する",
+    "needexp": null,
+    "ngmsg": "作成に失敗しました…",
+    "no": 16,
+    "okmsg": "『家具カタログ5「仕事場」』を執筆する",
+    "params": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "scale": "冊",
+    "time": 21600,
+    "use": [
+     {
+      "count": 2,
+      "item_no": 10,
+      "proba": 1000
+     },
+     {
+      "count": 10,
+      "item_no": 99,
+      "proba": 1000
+     },
+     {
+      "count": 5,
+      "item_no": 5,
+      "proba": 1000
+     },
+     {
+      "count": 5,
+      "item_no": 101,
+      "proba": 1000
+     }
+    ]
+   }
+  ]
+ }
+}
