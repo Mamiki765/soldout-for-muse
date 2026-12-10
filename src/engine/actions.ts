@@ -474,7 +474,7 @@ export function trash(g: Game, dt: Shop, itemno: number, countIn: number): strin
   g.writeLog(0, 0, 0, dt.shopname + 'が' + item.name + 'を処分したようです');
   const w = g.world;
   w.wholestore[itemno - 1] += count;
-  // 天井の数え方はターンの checkWholeStore と同じ (2.10.0 でそろえた。前は切り上げ・募集の預かり・仕事の道具の1つ目の扱いが違った)
+  // 天井の数え方はターンの checkWholeStore と同じ (2.9.0 でそろえた。前は切り上げ・募集の預かり・仕事の道具の1つ目の扱いが違った)
   let limit = heldInTown(g, itemno);
   const limitcount = wholeLimit(g, itemno);
   if (limit + w.wholestore[itemno - 1] > limitcount) {

@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — 2.10.0 市場の天井と仕事の道具の決まり
+// SOLD OUT for Muse — 2.9.0 市場の天井と仕事の道具の決まり
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 // 天井 (wslimit) の数字は品データにだけ置き、ここでは「店が仕事に使う1つは市場の邪魔をしない」「予備と道具でない品は今までどおり数える」を確かめる。
 

@@ -108,7 +108,7 @@ export function marketStockCap(g: Game, no: number): number {
 }
 
 /**
- * 2.10.0 仕事の道具: 持っているだけで何度も使い、傷んで壊れる品 (本・地図・牛・飼い葉桶・ツルハシ・オノ)。
+ * 2.9.0 仕事の道具: 持っているだけで何度も使い、傷んで壊れる品 (本・地図・牛・飼い葉桶・ツルハシ・オノ)。
  * 本・地図は使い方に lostbook / lostbooktool がある品と、lostbooktool で一緒に傷む本 (params[1])。
  * 牛 (25) と飼い葉桶 (131) は搾乳・干し草搾りで傷む (scripts.ts)。ツルハシ・オノは gather-tools.ts
  */
@@ -129,7 +129,7 @@ export function workTools(g: Game): Set<number> {
 
 /**
  * 市場の天井 (wslimit) に数える「街の持ち分」: 各店の手持ち＋買い取り募集で預かり中の品。
- * 2.10.0: 仕事の道具は、各店が仕事に使っている1つ (1冊・1頭) を数えない。予備として持つ2つ目からは数える
+ * 2.9.0: 仕事の道具は、各店が仕事に使っている1つ (1冊・1頭) を数えない。予備として持つ2つ目からは数える
  * (店が増えると、使っている1冊だけで天井が埋まり、市場に本が出なくなっていた。剣の鍛え方・薬調合入門など、2026-12-11 実測)
  */
 export function heldInTown(g: Game, no: number): number {
@@ -149,7 +149,7 @@ export function wholeLimit(g: Game, no: number): number {
   return item.wslimit < 0 ? -item.wslimit : Math.trunc(item.wslimit * (g.shops.length || 1) + 0.99);
 }
 
-/** 原作 CheckWholeStore: 市場在庫を上限 (wslimit×店舗数 − 各店の所持数) に収める。所持数の数え方は heldInTown (2.10.0) */
+/** 原作 CheckWholeStore: 市場在庫を上限 (wslimit×店舗数 − 各店の所持数) に収める。所持数の数え方は heldInTown (2.9.0) */
 export function checkWholeStore(g: Game): void {
   for (let cnt = 1; cnt <= g.maxItem; cnt++) {
     const item = g.items[cnt];
