@@ -10,7 +10,7 @@
 import { CATALOG, isPublicItem } from '../data/catalog.js';
 import type { Game } from './game.js';
 import type { ResaleCount, ResaleState } from './types.js';
-import { marketStockCap, type WholeStoreCase } from './market.js';
+import { heldInTown, marketStockCap, wholeLimit, type WholeStoreCase } from './market.js';
 
 /** 地図の品の分類 (item.type)。地図で採れる品は素材でなくても掘り出し物になる (石炭など) */
 const MAP_TYPE = 9;
@@ -56,12 +56,8 @@ export function resaleLine(g: Game, no: number): number {
 
 /** 市場の上限のうち、店の手持ち・募集の預かり・ふつうの在庫・掘り出し物を除いた空き */
 function room(g: Game, no: number): number {
-  const item = g.items[no];
-  let held = 0;
-  for (const dt of g.shops) held += dt.item[no - 1];
-  for (const o of g.world.orders ?? []) if (o.item === no) held += o.count - o.left;
-  const shopcount = g.shops.length || 1;
-  const limitcount = item.wslimit < 0 ? -item.wslimit : Math.trunc(item.wslimit * shopcount + 0.99);
+  const held = heldInTown(g, no);
+  const limitcount = wholeLimit(g, no);
   const inMarket = (g.world.wholestore[no - 1] ?? 0) + resaleStock(g, no);
   // 1.11.0 市場の在庫だけの天井 (wsmarket) にも、ふつうの在庫と掘り出し物を合わせて収める
   return Math.min(limitcount - held, marketStockCap(g, no)) - inMarket;

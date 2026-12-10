@@ -7,7 +7,7 @@ import { shelfTime } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { assertNotKept } from './keep.js';
-import { getWholeStore, marketStockCap } from './market.js';
+import { getWholeStore, heldInTown, marketStockCap, wholeLimit } from './market.js';
 import { getResaleStore, resaleStock, takeResale } from './resale.js';
 import { addItemSub } from './scripts.js';
 import { FREE_JOB_ITEM, FREE_JOB_KEY, freeJobNotice } from './campaign.js';
@@ -474,9 +474,9 @@ export function trash(g: Game, dt: Shop, itemno: number, countIn: number): strin
   g.writeLog(0, 0, 0, dt.shopname + 'が' + item.name + 'を処分したようです');
   const w = g.world;
   w.wholestore[itemno - 1] += count;
-  let limit = 0;
-  for (const s of g.shops) limit += s.item[itemno - 1];
-  const limitcount = item.wslimit < 0 ? -item.wslimit : Math.trunc(item.wslimit * g.shops.length);
+  // 天井の数え方はターンの checkWholeStore と同じ (2.9.0 でそろえた。前は切り上げ・募集の預かり・仕事の道具の1つ目の扱いが違った)
+  let limit = heldInTown(g, itemno);
+  const limitcount = wholeLimit(g, itemno);
   if (limit + w.wholestore[itemno - 1] > limitcount) {
     if (limitcount < limit) limit = limitcount;
     w.wholestore[itemno - 1] = limitcount - limit;
