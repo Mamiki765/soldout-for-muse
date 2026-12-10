@@ -94,9 +94,9 @@ small{font-size:11px}
 .floors label{cursor:pointer;padding:2px 12px;border:1px solid #c9b48a;border-bottom:none;border-radius:6px 6px 0 0;background:#efe6d2;color:#6b5a3a;font-size:13px}
 .floors .hero{margin:0;display:none}
 .floors .f-event{aspect-ratio:2/1}
-#fl-event:checked~.tabs label[for=fl-event],#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2]{background:#fff;color:#333;font-weight:bold}
-#fl-event:checked~.f-event,#fl1:checked~.f1,#fl2:checked~.f2{display:block}
-#fl-event:focus-visible~.tabs label[for=fl-event],#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2]{outline:2px solid #6b5a3a}
+#fl-event:checked~.tabs label[for=fl-event],#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2],#fl3:checked~.tabs label[for=fl3]{background:#fff;color:#333;font-weight:bold}
+#fl-event:checked~.f-event,#fl1:checked~.f1,#fl2:checked~.f2,#fl3:checked~.f3{display:block}
+#fl-event:focus-visible~.tabs label[for=fl-event],#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2],#fl3:focus-visible~.tabs label[for=fl3]{outline:2px solid #6b5a3a}
 .top .main{flex:1;min-width:0}
 .top .side{width:300px;position:sticky;top:8px}
 @media (max-width:960px){.top{display:block}.top .side{width:auto;position:static}}
@@ -546,10 +546,10 @@ function homeLine(app: App, town: Town, som: string): string {
 }
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
-/** 酒場の1F・2F (2.0.0)。店が増えて1枚に収まらないので階に分け、札で切り替える (JS なし)。2F は開いたときに読む */
-const TOP_FLOORS = ['top-2.6.0-1f.jpg', 'top-2.6.0-2f.jpg'];
-/** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 (2.4.0) */
-const TOP_FLOORS_XMAS = ['top-2.6.0-christmas-1f.jpg', 'top-2.6.0-christmas-2f.jpg'];
+/** 酒場の1F〜3F。札で切り替え、非表示の階の画像は開くときに読む (JS なし) */
+const TOP_FLOORS = ['top-2.8.0-1f.jpg', 'top-2.8.0-2f.jpg', 'top-2.8.0-3f.jpg'];
+/** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 */
+const TOP_FLOORS_XMAS = ['top-2.8.0-christmas-1f.jpg', 'top-2.8.0-christmas-2f.jpg', 'top-2.8.0-christmas-3f.jpg'];
 
 export function topFloorFiles(g: Game): string[] {
   return xmasOpen(g) ? TOP_FLOORS_XMAS : TOP_FLOORS;
