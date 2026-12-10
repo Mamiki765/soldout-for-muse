@@ -240,6 +240,7 @@ export function turnProc(g: Game): void {
     if (dateupdate && g.allShops.some((s) => s.status)) {
       turnPeriod(g, temptimenow + timespan);
       closeResalePeriod(g);
+      g.afterPeriod?.(end);
     }
 
     // 市場商品数のUP/DOWN処理

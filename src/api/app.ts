@@ -3,6 +3,7 @@
 // Node は 1 スレッドなので、リクエストは 1 件ずつ順番に処理される (原作の Lock の代わり)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { cancelClosed, settleAuction } from '../adventure/auction.js';
 import { AdventureStore } from '../adventure/store.js';
 import { departure } from '../adventure/schedule.js';
 import { runDue } from '../adventure/runner.js';
@@ -426,18 +427,25 @@ export class App {
     }
     // 期限切れの募集の返金は、時間の計算と同じくアクセスのたびに行う
     let turned: boolean;
+    const settlement = periodAt <= now && !!g.world.lasttime;
+    if (settlement) {
+      this.store.db.exec('SAVEPOINT auction_period');
+      g.afterPeriod = at => settleAuction(this.adventure,g,at);
+    }
     try {
       const turnedTime = turn(g);
       turned = ord.sweepOrders(g) || turnedTime;
       // 旧版の未処理区間を通常どおり消化してから記録を始める。区間を分割して売れ行き等を変えない。
       if (turnedTime) this.world.taxTrackingStartedAt ??= this.world.lasttime;
+      if (turned) this.save(g);
+      if (settlement) this.store.db.exec('RELEASE auction_period');
     } catch (e) {
+      if (settlement) this.store.db.exec('ROLLBACK TO auction_period; RELEASE auction_period');
       // 計算の途中で落ちたら、メモリの街は中途半端。保存してある街に戻す (監査 A01)
       this.reloadWorld();
       throw e;
     }
     if (turned) {
-      this.save(g);
       // 不在閉店・倒産した店のトークン・合鍵・Party のつながり・管理の許可を、保存と同じときに片付ける (監査 A04)
       for (const id of before) if (!g.shopById(id)) this.onShopClosed(id);
     }
@@ -467,7 +475,7 @@ export class App {
       if (g.newTaxes.size) this.store.addTaxTotals(g.newTaxes);
       for (const w of writes) w();
       for (const s of closed) this.store.archiveShop(s, this.store.ownerByShop(s.id)?.som ?? null);
-    } : undefined);
+    } : undefined, closed.length ? () => cancelClosed(this.adventure,g,closed) : undefined);
     if (rows.length) this.prevPrices = undefined;
     rows.length = 0;
     g.newTaxes.clear();

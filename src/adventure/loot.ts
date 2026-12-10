@@ -59,7 +59,9 @@ export function wear(store: AdventureStore, g: Game, c: AdvChar, floor: number, 
     if (item.dur <= 0) {
       item.state = 'gone';
       delete c.gear[slot as Slot];
-      lines.push(rules.text.break.replace('{item}',g.items[item.baseItemNo].name));
+      const message = rules.text.break.replace('{item}',lootName(item,g));
+      lines.push(message);
+      store.event(c.shopId,g.now,'gear',message);
     } else if (ref.kind === 'shop') ref.dur = item.dur;
     store.saveItem(item);
   }

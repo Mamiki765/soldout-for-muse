@@ -5,6 +5,18 @@ import rules from '../data/adventure.json' with { type: 'json' };
 export class AdventureStore {
   constructor(readonly db: DatabaseSync) {
     db.exec(`
+      CREATE TABLE IF NOT EXISTS auctions (
+        loot_id INTEGER PRIMARY KEY, seller INTEGER NOT NULL, min_price INTEGER NOT NULL,
+        registered_period INTEGER NOT NULL, opened_period INTEGER, state TEXT NOT NULL,
+        top_bid INTEGER NOT NULL DEFAULT 0, top_bidder INTEGER, valuation INTEGER NOT NULL,
+        sold_price INTEGER, buyer TEXT, settled_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS auctions_state ON auctions(state,opened_period);
+      CREATE TABLE IF NOT EXISTS auction_holds (
+        shop_id INTEGER NOT NULL, loot_id INTEGER NOT NULL UNIQUE, amount INTEGER NOT NULL, PRIMARY KEY(shop_id,loot_id)
+      );
+      CREATE TABLE IF NOT EXISTS adv_events (id INTEGER PRIMARY KEY AUTOINCREMENT,shop_id INTEGER NOT NULL,at INTEGER NOT NULL,kind TEXT NOT NULL,message TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS adv_events_shop ON adv_events(shop_id,at);
       CREATE TABLE IF NOT EXISTS adv_loot (
         id INTEGER PRIMARY KEY AUTOINCREMENT, owner_shop INTEGER NOT NULL, state TEXT NOT NULL,
         found_at INTEGER NOT NULL, json TEXT NOT NULL
@@ -20,6 +32,13 @@ export class AdventureStore {
       CREATE INDEX IF NOT EXISTS adv_runs_at ON adv_runs(at);
       CREATE TABLE IF NOT EXISTS adv_state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
     `);
+  }
+  event(shopId: number, at: number, kind: 'auction' | 'gear', message: string): void {
+    this.db.prepare('INSERT INTO adv_events(shop_id,at,kind,message) VALUES(?,?,?,?)').run(shopId,at,kind,message);
+  }
+  events(shopId: number, now: number) {
+    return this.db.prepare('SELECT id,kind,message FROM adv_events WHERE shop_id=? AND at>=? ORDER BY id DESC')
+      .all(shopId, now - rules.schedule.keep_days * 86400);
   }
   item(id: number): LootItem | undefined {
     const row = this.db.prepare('SELECT id,json FROM adv_loot WHERE id=?').get(id);
@@ -40,7 +59,8 @@ export class AdventureStore {
   }
   bagSpace(shopId: number): number {
     const used = this.db.prepare("SELECT count(*) AS n FROM adv_loot WHERE owner_shop=? AND state IN ('bag','listed')").get(shopId)!;
-    return rules.gear.bag_max - Number(used.n);
+    const reserved = this.db.prepare('SELECT count(*) AS n FROM auction_holds WHERE shop_id=?').get(shopId)!;
+    return rules.gear.bag_max - Number(used.n) - Number(reserved.n);
   }
   char(shopId: number): AdvChar {
     const row = this.db.prepare('SELECT json FROM adv_chars WHERE shop_id=?').get(shopId);
@@ -74,6 +94,7 @@ export class AdventureStore {
       .map(row => ({ ...JSON.parse(String(row.json)), id: Number(row.id) }));
   }
   sweep(now: number): void {
+    this.db.prepare('DELETE FROM adv_events WHERE at < ?').run(now - rules.schedule.keep_days * 86400);
     this.db.prepare('DELETE FROM adv_runs WHERE at < ?').run(now - rules.schedule.keep_days * 86400);
   }
 }
