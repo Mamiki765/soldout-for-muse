@@ -174,6 +174,19 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V283: PatchUpdate = {
+  version: '2.8.3',
+  date: '2026-12-11',
+  title: 'スペースから読みやすく',
+  summary: 'お店のスペースからの読み込みが、実行環境によって全部「Failed to fetch」になることがあったのを直しました。キットの見本も通りやすい形にしました。',
+  notice: 'お店のスペースの見本が、実行環境によって全部「Failed to fetch」になることがありました。サーバーと見本を直し、キットを 2.8.3 にしました。ページから直接読めない環境での読み方 (サーバー中継) もキットの説明書に足しました。詳細は GET /api/v1/updates',
+  notes: [
+    'API の CORS で、ヘッダー Accept を送るページも読めるようにしました (Access-Control-Allow-Headers に accept を足しました)。これまでは、見本が送っていた Accept: application/json をプリフライトで断る実行環境で、全部のタブが読めませんでした。',
+    'キットの見本 (space-sample.html・town/town-sample.html) は JSON を ?format=json で頼み、送るヘッダーを合鍵の Authorization (と本文を送るときの Content-Type) だけにしました。前の見本を写したスペースもこのままで読めるようになります。',
+    'ページからの外部 fetch そのものが遮断される環境では、スペースのサーバー側の処理が固定合鍵で API を読み、JSON をページへ返す中継の形で読めます。合鍵はサーバー側にだけ置いてください。キットの README.md と UI-GUIDE.md に書きました。',
+  ],
+};
+
 export const V282: PatchUpdate = {
   version: '2.8.2',
   date: '2026-12-10',
@@ -1250,7 +1263,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V282, V281, V280, V275, V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V283, V282, V281, V280, V275, V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 

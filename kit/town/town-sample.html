@@ -126,8 +126,9 @@ async function api(path) {
   const key = $('key').value.trim();
   if (!/^https?:\/\//.test(base)) throw new Error('サーバーの URL を入力してください');
   if (!key) throw new Error('合鍵を入力してください');
-  const res = await fetch(base + '/api/v1' + path, {
-    headers: { authorization: 'Bearer ' + key, accept: 'application/json' },
+  // JSON は ?format=json で頼み、送るヘッダーは合鍵だけにする (2.8.3)
+  const res = await fetch(base + '/api/v1' + path + (path.includes('?') ? '&' : '?') + 'format=json', {
+    headers: { authorization: 'Bearer ' + key },
   });
   if (!res.ok) throw new Error(res.status + ' ' + (await res.text()).slice(0, 100));
   return res.json();
