@@ -1,10 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { newChar, type AdvChar, type RunRecord } from './types.js';
+import { newChar, type AdvChar, type LootItem, type RunRecord } from './types.js';
 import rules from '../data/adventure.json' with { type: 'json' };
 
 export class AdventureStore {
   constructor(readonly db: DatabaseSync) {
     db.exec(`
+      CREATE TABLE IF NOT EXISTS adv_loot (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, owner_shop INTEGER NOT NULL, state TEXT NOT NULL,
+        found_at INTEGER NOT NULL, json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS adv_loot_owner ON adv_loot(owner_shop, state);
       CREATE TABLE IF NOT EXISTS adv_chars (
         shop_id INTEGER PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL
       );
@@ -15,6 +20,27 @@ export class AdventureStore {
       CREATE INDEX IF NOT EXISTS adv_runs_at ON adv_runs(at);
       CREATE TABLE IF NOT EXISTS adv_state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
     `);
+  }
+  item(id: number): LootItem | undefined {
+    const row = this.db.prepare('SELECT id,json FROM adv_loot WHERE id=?').get(id);
+    return row && { ...JSON.parse(String(row.json)), id: Number(row.id) };
+  }
+  items(shopId: number): LootItem[] {
+    return this.db.prepare("SELECT id,json FROM adv_loot WHERE owner_shop=? AND state IN ('bag','equipped','listed') ORDER BY id")
+      .all(shopId).map(row => ({ ...JSON.parse(String(row.json)), id: Number(row.id) }));
+  }
+  insert(item: Omit<LootItem,'id'>): LootItem {
+    const result = this.db.prepare('INSERT INTO adv_loot(owner_shop,state,found_at,json) VALUES(?,?,?,?)')
+      .run(item.ownerShop,item.state,item.foundAt,JSON.stringify(item));
+    return { ...item, id: Number(result.lastInsertRowid) };
+  }
+  saveItem(item: LootItem): void {
+    this.db.prepare('UPDATE adv_loot SET owner_shop=?,state=?,json=? WHERE id=?')
+      .run(item.ownerShop,item.state,JSON.stringify(item),item.id);
+  }
+  bagSpace(shopId: number): number {
+    const used = this.db.prepare("SELECT count(*) AS n FROM adv_loot WHERE owner_shop=? AND state IN ('bag','listed')").get(shopId)!;
+    return rules.gear.bag_max - Number(used.n);
   }
   char(shopId: number): AdvChar {
     const row = this.db.prepare('SELECT json FROM adv_chars WHERE shop_id=?').get(shopId);

@@ -34,7 +34,7 @@ export function power(job: string, c: AdvChar, loot: ReadonlyMap<number,LootItem
     if (tag) special[tag] = (1 + (special[tag] ?? 0)) * (1 + value) - 1;
   }
   for (const [slot,ref] of Object.entries(c.gear)) {
-    if (ref.kind === 'shop') {
+    if (ref.kind === 'shop' || loot.get(ref.lootId)?.origin === 'shop') {
       for (const [pillar, value] of Object.entries(gearAt(slot as Slot)?.bonus ?? {})) apply(pillar, undefined, value);
       continue;
     }

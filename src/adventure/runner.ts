@@ -4,6 +4,7 @@ import rules from '../data/adventure.json' with { type: 'json' };
 import { jobOf, jobs, lineOf } from './data.js';
 import { addExperience, dive } from './dive.js';
 import { formParties } from './party.js';
+import { collectLoot, prepareGear, wear } from './loot.js';
 import { power } from './power.js';
 import { departure } from './schedule.js';
 import { AdventureStore } from './store.js';
@@ -18,8 +19,10 @@ export function runDue(store: AdventureStore, g: Game): void {
   const candidates = g.shops.map(dt => {
     const c = store.char(dt.id);
     const job = jobOf(dt);
-    const stats = power(job, c, new Map());
-    return { id: dt.id, name: dt.shopname, dt, c, job, power: stats.values, special: stats.special,
+    const notes: string[] = [];
+    const gear = prepareGear(store,g,dt,c,notes);
+    const stats = power(job, c, gear);
+    return { notes, id: dt.id, name: dt.shopname, dt, c, job, power: stats.values, special: stats.special,
       fameBonus: stats.fameBonus, solo: c.solo, fame: c.fame, retreat: c.retreat,
       magic: lineOf(job,c) === 'magic', supplies: packSupplies(g,dt,c) };
   });
@@ -27,7 +30,7 @@ export function runDue(store: AdventureStore, g: Game): void {
     const rng = seededRng(slot * 100003 + members[0].id);
     const result = dive(members, rng);
     const party = members.map(({id,name}) => ({ id, name }));
-    const lines: string[] = [];
+    const lines = members.flatMap(m => m.notes);
     if (party.length > 1) lines.push(rules.text.meeting.replace('{names}', () => party.map(m => m.name).join('、')));
     for (const [i,m] of members.entries()) {
       for (const other of members.slice(i+1)) {
@@ -51,9 +54,10 @@ export function runDue(store: AdventureStore, g: Game): void {
       addExperience(c, exp);
       const coins = result.floor * rules.loot.coins_per_floor;
       dt.money += coins;
-      run.rewards.push({ shopId: dt.id, exp, coins, loot: [], materials: {} });
+      wear(store,g,c,result.floor,lines);
+      const found = collectLoot(store,g,dt,result.floor,rng,lines);
+      run.rewards.push({ shopId: dt.id, exp, coins, ...found });
       c.dives++;
-      store.saveChar(c,g.now);
     }
     // 救援の判定では全員ぶん、出発前の最深を使う。
     for (const m of members) {

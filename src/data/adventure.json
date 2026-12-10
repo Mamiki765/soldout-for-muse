@@ -758,7 +758,6 @@
         105
       ]
     },
-    "bag_rolls_per_dive": 1,
     "bases": {
       "mine": [
         {
@@ -1090,7 +1089,8 @@
           "weight": 4
         }
       ]
-    }
+    },
+    "normal_gear_chance": 0.03
   },
   "auction": {
     "fee": 0.1,
