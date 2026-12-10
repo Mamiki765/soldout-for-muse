@@ -391,6 +391,12 @@ export function autoDeliverLine(g: Game, dt: Shop): string {
 // ---------------------------------------------------------------------------
 // 時間の進み
 
+/** この区間で自動納品・自動買取を行う最後の00分。実施済みか、停止中なら null */
+export function autoTradeHour(g: Game, from: number, t: number): number | null {
+  const h = Math.floor(t / 3600) * 3600;
+  return g.config.autoTrade && h > from && h > (g.world.autoHour ?? 0) ? h : null;
+}
+
 /**
  * 時間の進み (turn) の1区間 (from, t] で行う。
  * 1. 自動募集を手持ちに合わせる (いつも)
@@ -409,10 +415,8 @@ export function autoOrdersTick(g: Game, from: number, t: number): boolean {
     adjustAutoOrder(g, dt, o, t);
     if (`${o.left}/${o.stopped ?? ''}` !== before) changed = true;
   }
-  // 街全体で止めているとき (お試し機能、AUTO_TRADE=off) は、自動買取・自動納品をしない
-  if (!g.config.autoTrade) return changed;
-  const h = Math.floor(t / 3600) * 3600;
-  if (h <= from || h <= (g.world.autoHour ?? 0)) return changed;
+  const h = autoTradeHour(g, from, t);
+  if (h === null) return changed;
   g.world.autoHour = h;
   if (!list?.length) return changed;
   // 相手にできる募集: 残りがあり、期限内で、出て (開いて) から00分を決まりの回数またいだ (新鮮でない) もの

@@ -10,6 +10,7 @@ import { Game, GameError } from '../src/engine/game.js';
 import { AUTO_RULES, ORDER_RULES, autoSlots, cancelOrder, createOrder, deliver, orderStats, orders, staleAt } from '../src/engine/orders.js';
 import { addReserveAction, autoOrdersTick, autoSetting, createAutoOrder, editAutoDeliver, setOrder } from '../src/engine/autoorders.js';
 import { startRest } from '../src/engine/rest.js';
+import { turn } from '../src/engine/turn.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld, type Shop, type World } from '../src/engine/types.js';
 import { digestData, digestText, ordersData, ordersText } from '../src/api/views.js';
@@ -419,6 +420,54 @@ test('同じ品の補充ラインは放出ラインより上にできない (自
   const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 10 }));
   assert.throws(() => act(world, buyer, T0, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 9, minPrice: 1 })), GameError);
   assert.throws(() => act(world, buyer, T0, (g, me) => setOrder(g, me, order.id, { keep: 11 })), GameError);
+});
+
+test('00分の自動買取・自動納品は、その後の期限切れより先に済ませる', () => {
+  const minute = HOUR / 60;
+  for (const kind of ['collect', 'deliver'] as const) {
+    for (const offset of [0, minute]) {
+      const { world, buyer, seller } = setup();
+      const created = T0 + offset;
+      const hour = staleAt(created);
+      const count = MIN_DELIVER;
+      const order = act(world, buyer, created, (g, me) => createOrder(g, me, {
+        itemno: LEATHER, price: STD, count, hours: AUTO_RULES.staleHours,
+      }));
+      if (kind === 'collect') {
+        reserve(world, buyer, 'max', created);
+        putOnShelf(shop(world, seller.id), LEATHER, count + 1, STD);
+      } else {
+        reserve(world, seller, 'max', created);
+        shop(world, seller.id).item[LEATHER - 1] = count;
+        act(world, seller, created, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 0, minPrice: STD }));
+      }
+
+      assert.equal(order.expires, hour + offset);
+      world.lasttime = hour - CFG.updateTime;
+      const now = order.expires + minute;
+      assert.equal(turn(new Game(world, CFG, seededRng(1), now)), true);
+      assert.equal(shop(world, buyer.id).item[LEATHER - 1], offset ? count : 0, `${kind}: 00分にまだ有効な募集にだけ取引できる`);
+      assert.ok(!world.orders!.includes(order), '区間末までに締まっている');
+    }
+  }
+});
+
+test('通常の更新間隔より短くても、00分のあとに締まる募集には自動買取の機会がある', () => {
+  const { world, buyer, seller } = setup();
+  const minute = HOUR / 60;
+  const created = T0 + minute;
+  const hour = staleAt(created);
+  const count = MIN_DELIVER;
+  reserve(world, buyer, 'max', created);
+  putOnShelf(shop(world, seller.id), LEATHER, count + 1, STD);
+  const order = act(world, buyer, created, (g, me) => createOrder(g, me, {
+    itemno: LEATHER, price: STD, count, hours: AUTO_RULES.staleHours,
+  }));
+  world.lasttime = hour - minute;
+  assert.ok(order.expires - world.lasttime < CFG.updateTime);
+  assert.equal(turn(new Game(world, CFG, seededRng(1), order.expires)), true);
+  assert.equal(shop(world, buyer.id).item[LEATHER - 1], count);
+  assert.ok(!world.orders!.includes(order));
 });
 
 test('街全体で止めている (autoTrade: false) ときは、自動買取・自動納品をしない', () => {
