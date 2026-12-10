@@ -747,9 +747,10 @@ export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: numb
  * 1本だけ投げてお礼をもらう遊び方にならないよう、額は買い手が決める単価ではなく標準価格で数える。自動納品 (2.8.0) も同じ回数の中。
  * もらえたら結果の文、もらえなければ null
  */
-export function giveThanks(g: Game, dt: Shop, stdValue: number): string | null {
+export function giveThanks(g: Game, dt: Shop, stdValue: number, at?: number): string | null {
   if (stdValue < ORDER_RULES.thanksMinStd) return null;
-  const stats = orderStats(g);
+  // 自動納品は、時間の進みを追いかけている時刻 at の期で数える (決算をまたいで追いかけたとき、前の期の分が今期の回数を使わないように)
+  const stats = at === undefined ? orderStats(g) : statsAt(g, periodAt(g, at));
   const thanked = (stats.thanked ??= {});
   if ((thanked[dt.id] ?? 0) >= ORDER_RULES.thanksPerPeriod) return null;
   const got = addItemSub(g, dt, THANKS_ITEM, 1);

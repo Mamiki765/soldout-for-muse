@@ -487,7 +487,7 @@ function autoDeliverFor(g: Game, s: Shop, h: number, stale: BuyOrder[], active: 
       lg.deliveredYen += num * o.price;
       lg.time += cost;
       fillOrder(g, s, buyer, o, num, ` (自動納品、予備時間から${minutes(cost)})`);
-      giveThanks(g, s, num * item.price);
+      giveThanks(g, s, num * item.price, h);
       n++;
     }
   }

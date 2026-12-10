@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
-import { AUTO_RULES, ORDER_RULES, autoSlots, cancelOrder, createOrder, deliver, orders, staleAt } from '../src/engine/orders.js';
+import { AUTO_RULES, ORDER_RULES, autoSlots, cancelOrder, createOrder, deliver, orderStats, orders, staleAt } from '../src/engine/orders.js';
 import { addReserveAction, autoOrdersTick, autoSetting, createAutoOrder, editAutoDeliver, setOrder } from '../src/engine/autoorders.js';
 import { startRest } from '../src/engine/rest.js';
 import { seededRng } from '../src/engine/rng.js';
@@ -329,6 +329,23 @@ test('自動納品: 放出ラインを超えた分を、新鮮でない募集の
   const more = act(world, buyer, STALE + HOUR, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD * 2, count: m, hours: 48 }));
   tick(world, staleAt(STALE + HOUR));
   assert.equal(left(more.id), m);
+});
+
+test('決算をまたいで追いかけたときの自動納品のお礼は、納めた時刻の期で数える (今期の回数を使わない)', () => {
+  const { world, buyer, seller } = setup();
+  const m = MIN_DELIVER;
+  act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD, count: 2 * m, hours: 48 }));
+  act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD + 1, count: m, hours: 48 }));
+  const s = shop(world, seller.id);
+  s.item[LEATHER - 1] = 3 * m;
+  reserve(world, seller);
+  act(world, seller, T0, (g, me) => editAutoDeliver(g, me, { item: LEATHER, keep: 0, minPrice: 1 }));
+  // 決算を1回またいだ後のアクセスで、前の期の STALE を追いかける
+  const later = STALE + CFG.oneDayTime;
+  autoOrdersTick(new Game(world, CFG, seededRng(3), later), STALE - 60, STALE);
+  assert.ok(s.item[THANKS - 1] > 0, '前の期の分のお礼は出る');
+  const now = new Game(world, CFG, seededRng(3), later);
+  assert.equal(orderStats(now).thanked?.[seller.id] ?? 0, 0, '今期のお礼の回数は使っていない');
 });
 
 test('自動納品は自分の棚に並べている品の最後の1個を残す (放出ライン0でも棚は空にしない)', () => {
