@@ -15,7 +15,7 @@ interface Listing {
 export function auctionPeriod(g: Game, at: number): number {
   return Math.floor((at + g.config.tzOffset - g.config.dateReviseTime) / g.config.oneDayTime);
 }
-function valuation(item: LootItem): number {
+export function valuation(item: Pick<LootItem,'rarity'|'affixes'|'floor'>): number {
   if (item.rarity === 'normal') return 0;
   const [lo,hi] = a.value[item.rarity];
   const enchants = item.affixes.map(affix => {

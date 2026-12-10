@@ -601,21 +601,21 @@
     "by_floor": [
       {
         "from": 1,
-        "magic": 300,
-        "rare": 10,
+        "magic": 130,
+        "rare": 3,
         "legend": 0
       },
       {
         "from": 11,
-        "magic": 300,
-        "rare": 50,
-        "legend": 3
+        "magic": 120,
+        "rare": 12,
+        "legend": 0.3
       },
       {
         "from": 26,
-        "magic": 250,
-        "rare": 100,
-        "legend": 8
+        "magic": 100,
+        "rare": 25,
+        "legend": 1
       }
     ],
     "coins_per_floor": 50,
@@ -1156,7 +1156,7 @@
   "party": {
     "max": 4,
     "rest_weight": 0.5,
-    "near_weight_k": 2,
+    "near_weight_k": 32,
     "mentor_rate": 0.015,
     "mentor_cap": 0.35
   },
@@ -1208,7 +1208,7 @@
     "max": 50,
     "per_level": 0.02,
     "exp_per_floor": 10,
-    "curve": 1.15,
+    "curve": 1.1,
     "first_exp": 200
   },
   "supplies": {
