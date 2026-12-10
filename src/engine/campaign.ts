@@ -77,3 +77,42 @@ export function giveShopTime(g: Game, count = EXISTING_SHOP_CIGARETTES, markJobG
   }
   return rows;
 }
+
+// ---------------------------------------------------------------------------
+// 2.8.2 転職のススメ（無料版）(リカさん 2026-12-10)。職に就いていない店へ1つ配る。新しく開いた店には開店の品 (NewShopItem) で1つ。
+// 1店1回 (FREE_JOB_KEY に配った日時)。使って職に就いた店・捨てた店に、もう一度は配らない
+
+/** 転職のススメ（無料版）の品番 */
+export const FREE_JOB_ITEM = 169;
+/** 配った印 (店の user に配った日時の ISO 文字列) */
+export const FREE_JOB_KEY = '_free_job';
+
+/** 届いたときの店の記録 (使い方と、なんでも屋という選び方もあることを一言で) */
+export function freeJobNotice(g: Game, note: string): string {
+  return `${note}『まおーさま』から${g.items[FREE_JOB_ITEM].name}が1つ届きました。転職のススメと同じ使い方で職に就けて、維持費はかかりません ` +
+    `(どの職でもかまいません。使い方は GET /api/v1/items/${FREE_JOB_ITEM}。1つの職に縛られたくないなら「なんでも屋」もあります)`;
+}
+
+export interface FreeJobRow {
+  shop: number;
+  shopname: string;
+}
+
+/** 配る相手: 営業中 (改装中も含む)・職なし・まだ配っていない・持っていない店 */
+export function freeJobTargets(g: Game): Shop[] {
+  return g.allShops.filter((dt) => dt.status && !dt.job && !dt.user[FREE_JOB_KEY] && !(dt.item[FREE_JOB_ITEM - 1] > 0));
+}
+
+/** 職のない店へ転職のススメ（無料版）を1つずつ配る。dryRun なら相手だけ返して何も変えない */
+export function giveFreeJobChange(g: Game, dryRun = false): FreeJobRow[] {
+  const rows: FreeJobRow[] = [];
+  for (const dt of freeJobTargets(g)) {
+    if (!dryRun) {
+      if (!(addItemSub(g, dt, FREE_JOB_ITEM, 1) > 0)) continue;
+      dt.user[FREE_JOB_KEY] = new Date(g.now * 1000).toISOString();
+      g.writeLog(1, dt.id, 0, freeJobNotice(g, 'まだ職に就いていないお店へ、'));
+    }
+    rows.push({ shop: dt.id, shopname: dt.shopname });
+  }
+  return rows;
+}

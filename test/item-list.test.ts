@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, MAX_ITEM, overrideItemVisibility } from '../src/data/catalog.js';
+import { isUnlistedItem, BASE_ITEMS, MAX_ITEM, overrideItemVisibility } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { getWholeStore } from '../src/engine/market.js';
@@ -41,7 +41,9 @@ test('一覧: 入手の列・定義の価格・絞り込み。認証なしで読
     assert.match(text, re(22, '本', '←10,79 市場'));
     assert.match(text, /^27 七面鳥の丸焼き .* 他/m);
     const json = (await (await fetch(base + '/api/v1/items?format=json')).json()) as { item: number; price: number }[];
-    assert.equal(json.length, MAX_ITEM);
+    // 配布専用の品 (item-ref.json の unlisted、2.8.2) を除いて、全部の品番が1行ずつ
+    assert.equal(json.length, MAX_ITEM - [...Array(MAX_ITEM).keys()].filter((i) => isUnlistedItem(i + 1)).length);
+    assert.ok(json.every((i) => !isUnlistedItem(i.item)));
     for (const i of json) assert.equal(i.price, BASE_ITEMS[i.item].price);
     const pudding = await getText(base + '/api/v1/items?q=' + encodeURIComponent('プリン'));
     assert.equal(pudding.text.trim().split('\n').length, 2);

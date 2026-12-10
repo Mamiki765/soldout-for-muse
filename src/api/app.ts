@@ -19,6 +19,7 @@ import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
 import * as sv from './survey-views.js';
 import { addItemSub } from '../engine/scripts.js';
+import { FREE_JOB_ITEM, giveFreeJobChange, type FreeJobRow } from '../engine/campaign.js';
 import { mathRandom, type Rng } from '../engine/rng.js';
 import { turn } from '../engine/turn.js';
 import { observePrices, PRICE_HISTORY_KEEP } from '../engine/prices.js';
@@ -2677,6 +2678,21 @@ export class App {
       if (!dry) for (const o of targets) this.store.putHomeItem(o.som, design.id, null, 0);
       const list = targets.map((o) => o.som);
       return { status: 200, text: `${dry ? '配る予定' : '配りました'} ${design.name} ${list.length}店: ${list.join(' ')}\n`, json: { ok: true, dry_run: dry, id: design.id, name: design.name, soms: list } };
+    }
+    // 2.8.2 職に就いていない店へ転職のススメ（無料版）を1つずつ配る。{"dry_run":true} で相手だけ見る。
+    // 1店1回 (配った店・持っている店は飛ばす) なので、何度送っても二重にはならない。新しく開いた店には開店のときに1つ入る
+    if (method === 'POST' && p === '/free-job-change') {
+      const body = await this.body(req);
+      const dry = body.dry_run === true || body.dry_run === 'true';
+      let rows: FreeJobRow[] = [];
+      if (dry) rows = giveFreeJobChange(this.game().g, true);
+      else this.runAdmin((g) => { rows = giveFreeJobChange(g); });
+      const list = rows.map((r) => `${r.shop} ${r.shopname}`);
+      return {
+        status: 200,
+        text: `${dry ? '配る予定' : '配りました'} 転職のススメ（無料版） ${rows.length}店${list.length ? '\n' + list.join('\n') : ''}\n`,
+        json: { ok: true, dry_run: dry, item: FREE_JOB_ITEM, shops: rows },
+      };
     }
     // 店主アンケートの集計 (1.6.0)。?csv=1 で1店1行の CSV
     if (method === 'GET' && p === '/surveys') {

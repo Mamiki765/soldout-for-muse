@@ -1,0 +1,570 @@
+{
+ "note": "2.8.2 転職のススメ（無料版）(リカさん 2026-12-10「いい加減なんでも屋でもいいから就職して」)。職に就いていない店へ管理人が配る (POST /api/v1/admin/free-job-change) のと、新しく開いた店に1つ (NewShopItem)。効果は転職のススメ (78) と同じ使い方から「看板を下ろしたい」(職なし) を除いたもの。維持費0・標準価格0・市場に入らない (plus 0)・陳列不可 (s)・郵便で送れない (m)・他店から買えない (b)。アイテム一覧 (GET /api/v1/items) には出さない (item-ref.json の unlisted)。品番の詳細 (GET /api/v1/items/169) は読める",
+ "define": {
+  "NewShopItem": "陳列棚増築取壊キット:1:転職のススメ（無料版）:1"
+ },
+ "add_items": [
+  {
+   "code": "port-exp-free",
+   "cost": 0,
+   "flag": "smb",
+   "func": null,
+   "funcbuy": null,
+   "funcsale": null,
+   "functurn": null,
+   "info": "まだ職に就いていないお店へ、管理人からの贈り物です。使い方は転職のススメと同じで、維持費はかかりません。どの職を選んでもかまいません。1つの職に縛られたくないなら、熟練はそのままで全ての仕事を少しずつ速くこなせる「なんでも屋」もあります",
+   "limit": 1,
+   "local_func": null,
+   "local_funcbuy": null,
+   "local_funcsale": null,
+   "local_functurn": null,
+   "name": "転職のススメ（無料版）",
+   "no": 169,
+   "param": null,
+   "plus": 0,
+   "point": 0,
+   "popular": 86400,
+   "price": 0,
+   "pricebase": 0,
+   "pricehalf": 0,
+   "scale": "セット",
+   "sort": 0,
+   "type": 2,
+   "uses": [
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、薬を扱う技術を習得します。薬調合入門以外の職の本・地図の熟練は0%になり、薬調合入門も含めた合計の半分が薬調合入門の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": "my  $ret=\"\";\nif($USE->{param1})\n{\nmy  $exp1=$DT->{exp}{$USE->{param1}};\nmy  $exp2=0;\nforeach  my  $exps  (split(/:/,$USE->{param2}))\n{\nmy  $exp=$DT->{exp}{$exps};\nnext  if  !$exp  ||  $exps==$exp1;\n$exp2+=$exp;\ndelete($DT->{exp}{$exps});\nmy  $msg=$ITEM[$exps]->{name}.\"の熟練度  \".int($exp/10).\"%  が  0%  になりました\";\n$ret.=$msg.\"<br>\";\nWriteLog(0,$DT->{id},$msg);\n}\n$exp2=int($exp2*$USE->{param3});\n$exp1+=$exp2;\n$exp1=1000  if  $exp1>1000;\nmy  $msg=$ITEM[$USE->{param1}]->{name}.\"の熟練度  \".int($DT->{exp}{$USE->{param1}}/10).\"%  が  \".int($exp1/10).\"%  になりました\";\n$ret.=$msg.\"<br>\";\nWriteLog(0,$DT->{id},$msg);\n$DT->{exp}{$USE->{param1}}=$exp1;\n}\n$DT->{job}=$USE->{param4},$ret.='職業が「'.$main::JOBTYPE{$USE->{param4}}.'」になりました'  if  $USE->{param4}  &&  $USE->{param4}  ne  '_default_';\n$DT->{job}='',$ret.='職業が「不定」になりました'  if  $USE->{param4}  eq  '_default_';\nreturn  $ret;\n",
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "薬屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 0,
+     "okmsg": "薬屋になれた気がします",
+     "params": [
+      "15",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "drug"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、革細工の技術を習得します。革細工入門以外の職の本・地図の熟練は0%になり、革細工入門も含めた合計の半分が革細工入門の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "革細工屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 1,
+     "okmsg": "革細工屋になれた気がします",
+     "params": [
+      "16",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "leather"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、木工細工の技術を習得します。木工細工入門以外の職の本・地図の熟練は0%になり、木工細工入門も含めた合計の半分が木工細工入門の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "木工細工屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 2,
+     "okmsg": "木工細工屋になれた気がします",
+     "params": [
+      "17",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "woodwork"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、装飾細工の技術を習得します。装飾細工入門以外の職の本・地図の熟練は0%になり、装飾細工入門も含めた合計の半分が装飾細工入門の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "装飾細工屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 3,
+     "okmsg": "装飾細工屋になれた気がします",
+     "params": [
+      "66",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "deco"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、剣屋に必要な技術を習得します。剣の鍛え方以外の職の本・地図の熟練は0%になり、剣の鍛え方も含めた合計の半分が剣の鍛え方の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "剣屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 4,
+     "okmsg": "剣屋になれた気がします",
+     "params": [
+      "20",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "sword"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、盾屋に必要な技術を習得します。盾の作り方以外の職の本・地図の熟練は0%になり、盾の作り方も含めた合計の半分が盾の作り方の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "盾屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 5,
+     "okmsg": "盾屋になれた気がします",
+     "params": [
+      "21",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "shield"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、鎧屋に必要な技術を習得します。鎧の作り方以外の職の本・地図の熟練は0%になり、鎧の作り方も含めた合計の半分が鎧の作り方の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "鎧屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 6,
+     "okmsg": "鎧屋になれた気がします",
+     "params": [
+      "22",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "mail"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、杖屋に必要な技術を習得します。杖の作り方以外の職の本・地図の熟練は0%になり、杖の作り方も含めた合計の半分が杖の作り方の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "杖屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 7,
+     "okmsg": "杖屋になれた気がします",
+     "params": [
+      "23",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "staff"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、探鉱夫に必要な技術を習得します。近くの鉱山への地図以外の職の本・地図の熟練は0%になり、近くの鉱山への地図も含めた合計の半分が近くの鉱山への地図の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "探鉱夫へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 8,
+     "okmsg": "探鉱夫になれた気がします",
+     "params": [
+      "9",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "mine"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、木こりに必要な技術を習得します。近くの山への地図以外の職の本・地図の熟練は0%になり、近くの山への地図も含めた合計の半分が近くの山への地図の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "木こりへ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 9,
+     "okmsg": "木こりになれた気がします",
+     "params": [
+      "12",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "wood"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、本屋に必要な技術を習得します。本執筆キット以外の職の本・地図の熟練は0%になり、本執筆キットも含めた合計の半分が本執筆キットの熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "本屋へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 10,
+     "okmsg": "本屋になれた気がします",
+     "params": [
+      "10",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "book"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、酪農家に必要な技術を習得します。ミノタウロス♀以外の職の本・地図の熟練は0%になり、ミノタウロス♀も含めた合計の半分がミノタウロス♀の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "酪農家へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 11,
+     "okmsg": "酪農家になれた気がします",
+     "params": [
+      "25",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "cow"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "他の職業の技術経験を全て捨て、行商人に必要な技術を習得します。剣市への地図以外の職の本・地図の熟練は0%になり、剣市への地図も含めた合計の半分が剣市への地図の熟練に足されます (上限100%)。職レベルは減りません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "行商人へ転職したい",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 12,
+     "okmsg": "行商人になれた気がします",
+     "params": [
+      "14",
+      "9:10:12:14:15:16:17:66:20:21:22:23:25",
+      "0.5",
+      "peddle"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "転職修行開始",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 21600,
+     "func": "_local_1",
+     "func_before": null,
+     "func_info": null,
+     "get": [],
+     "info": "専門を持たない特殊な職になります。熟練はそのまま残り、職ボーナスのある作業がどれも少し速くなります。得意な職には及びません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "なんでも屋になりたい（熟練はそのまま）",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 13,
+     "okmsg": null,
+     "params": [
+      "0",
+      "",
+      "0",
+      "handy"
+     ],
+     "scale": "セット",
+     "time": 21600,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 169,
+       "proba": 1000
+      }
+     ]
+    }
+   ],
+   "wslimit": 1
+  }
+ ]
+}
