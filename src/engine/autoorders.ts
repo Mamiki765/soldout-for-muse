@@ -27,6 +27,8 @@ import {
   orders,
   pauseAutoOrder,
   priceRange,
+  recordAutoUnread,
+  refundAutoReserve,
   refundMoney,
   staleAt,
 } from './orders.js';
@@ -64,11 +66,6 @@ export function autoOrdersOf(g: Game, dt: Shop): BuyOrder[] {
 /** 予備時間の残り (秒) */
 export function reserveOf(dt: Shop): number {
   return Math.max(0, dt.reserve ?? 0);
-}
-
-/** 予備時間へ戻す (上限を超えた分は消える) */
-function addReserve(dt: Shop, sec: number): void {
-  dt.reserve = Math.min(AUTO_RULES.reserveMax, reserveOf(dt) + sec);
 }
 
 /** 今期の自動の記録 (digest 用)。t の期でなければ0から */
@@ -213,6 +210,7 @@ export function adjustAutoOrder(g: Game, dt: Shop, o: BuyOrder, t: number): void
     o.created = t;
     clearStop(o);
     g.writeLog(0, dt.id, 0, `自動募集#${o.id} ${item.name}: 手持ち${have}/${o.keep}${item.scale}なので${need}${item.scale}を募集しました (預り￥${total}、予備時間から${minutes(cost)})`);
+    if (cost > 0) recordAutoUnread(dt, t, g.newLogs.at(-1)!, cost);
     return;
   }
   if (need > o.left) {
@@ -234,11 +232,12 @@ export function adjustAutoOrder(g: Game, dt: Shop, o: BuyOrder, t: number): void
   o.left -= d;
   if (o.left === 0) {
     // 開いた回に1個も届かないまま足りた (自分で買った・作ったなど) ときは、開いたときの時間を予備時間へ戻す
-    if (!o.recv) addReserve(dt, o.time);
+    const returned = o.recv ? 0 : refundAutoReserve(dt, o.time);
     o.time = 0;
     o.escrow = 0;
     clearStop(o);
     g.writeLog(0, dt.id, 0, `自動募集#${o.id} ${item.name}: 手持ちが補充ライン${o.keep}${item.scale}に届いたので休みます`);
+    if (returned) recordAutoUnread(dt, t, g.newLogs.at(-1)!, -returned);
   }
 }
 
@@ -310,24 +309,30 @@ export interface AutoSettingRequest {
   deliver?: boolean;
   market?: boolean;
   mode?: string;
+  ack?: boolean;
 }
 
-/** 自動買取・自動納品のオン・オフ、市場を含めるか、数量重視か値段重視か (時間はかからない) */
+/** 自動設定を変えるか、未確認の報告を確認する (時間はかからない) */
 export function autoSetting(g: Game, dt: Shop, req: AutoSettingRequest): string[] {
-  if (req.buy === undefined && req.deliver === undefined && req.market === undefined && req.mode === undefined) return [reserveLine(dt)];
-  const a = (dt.auto ??= { buy: false, deliver: false });
-  if (req.buy !== undefined) a.buy = req.buy;
-  if (req.deliver !== undefined) a.deliver = req.deliver;
-  if (req.market !== undefined) {
-    if (req.market) a.market = true;
-    else delete a.market;
+  if (req.buy !== undefined || req.deliver !== undefined || req.market !== undefined || req.mode !== undefined) {
+    const a = (dt.auto ??= { buy: false, deliver: false });
+    if (req.buy !== undefined) a.buy = req.buy;
+    if (req.deliver !== undefined) a.deliver = req.deliver;
+    if (req.market !== undefined) {
+      if (req.market) a.market = true;
+      else delete a.market;
+    }
+    if (req.mode !== undefined) {
+      const m = String(req.mode).trim().toLowerCase();
+      const mode = m === 'count' || m === '数量' || m === '数量重視' ? 'count' : m === 'price' || m === '値段' || m === '値段重視' ? 'price' : null;
+      if (!mode) throw new GameError('mode は count (数量重視、在庫の多い棚から) か price (値段重視、安い棚から) です');
+      if (mode === 'price') a.mode = 'price';
+      else delete a.mode;
+    }
   }
-  if (req.mode !== undefined) {
-    const m = String(req.mode).trim().toLowerCase();
-    const mode = m === 'count' || m === '数量' || m === '数量重視' ? 'count' : m === 'price' || m === '値段' || m === '値段重視' ? 'price' : null;
-    if (!mode) throw new GameError('mode は count (数量重視、在庫の多い棚から) か price (値段重視、安い棚から) です');
-    if (mode === 'price') a.mode = 'price';
-    else delete a.mode;
+  if (req.ack) {
+    delete dt.autounread;
+    return ['未確認の自動取引を確認しました', reserveLine(dt)];
   }
   return [reserveLine(dt)];
 }
@@ -482,11 +487,14 @@ function autoDeliverFor(g: Game, s: Shop, h: number, stale: BuyOrder[], active: 
       }
       s.reserve = reserveOf(s) - cost;
       delete s.autoStopAt;
+      const amount = num * o.price;
       const lg = autoLog(g, s, h);
       lg.delivered++;
-      lg.deliveredYen += num * o.price;
+      lg.deliveredYen += amount;
       lg.time += cost;
+      const logIndex = g.newLogs.length;
       fillOrder(g, s, buyer, o, num, ` (自動納品、予備時間から${minutes(cost)})`);
+      recordAutoUnread(s, h, g.newLogs[logIndex], cost, { kind: 'delivered', item: itemno, count: num, yen: amount });
       giveThanks(g, s, num * item.price, h);
       n++;
     }
@@ -525,6 +533,7 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
   if (buyer.auto?.mode === 'price') sources.sort((a, b) => a.price - b.price || b.avail - a.avail || a.tie - b.tie);
   else sources.sort((a, b) => b.avail - a.avail || a.price - b.price || a.tie - b.tie);
   let n = 0;
+  let shortOnTime: number | undefined;
   for (const src of sources) {
     if (n >= budget || !(o.left > 0)) break;
     // 所持上限: 倉庫 + 同じ品の募集の預かり中 (この募集のぶんも)
@@ -534,13 +543,14 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
     if (room < need) break;
     const num = Math.min(src.avail, o.left, room);
     if (num < need) continue;
-    // 時間: 手で棚から買うのと同じ時間を予備時間から。1個も届いていない募集が、この1回で埋まるときだけ、募集のときに払った分で0分 (リカさん)
+    // 未納品の募集が1回で埋まるときは、実際の購入時間に募集時の先払いを充てる
     const untouched = o.keep ? !o.recv : o.count === o.left;
-    const credit = untouched && num === o.left;
-    const cost = credit ? 0 : asShop(g, buyer, () => g.buyTime(o.item, src.price, src.market));
+    const prepaid = untouched && num === o.left ? o.time : 0;
+    const buyTime = asShop(g, buyer, () => g.buyTime(o.item, src.price, src.market));
+    const cost = Math.max(0, buyTime - prepaid);
     if (cost > reserveOf(buyer)) {
-      stop(g, buyer, o, 'reserve', t, `買取1回に${minutes(cost)}、残り${minutes(reserveOf(buyer))}`);
-      break;
+      shortOnTime = Math.min(shortOnTime ?? cost, cost);
+      continue;
     }
     buyer.reserve = reserveOf(buyer) - cost;
     if (o.stopped === 'reserve') clearStop(o);
@@ -563,6 +573,7 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
       ls.soldYen += amount;
       // 棚の最後の1個は残すので、売り切れで人気が下がることはない
       g.writeLog(0, s.id, 0, `${buyer.shopname}の${o.keep ? '自動' : ''}募集#${o.id}に、棚の${item.name}が${num}${item.scale}@￥${src.price}(計￥${amount}、税￥${tax})で売れました (自動買取)`);
+      recordAutoUnread(s, t, g.newLogs.at(-1)!, 0, { kind: 'sold', item: o.item, count: num, yen: amount });
       from = `${s.shopname}の棚`;
     } else if (src.bargain) {
       takeResale(g, o.item, num);
@@ -590,12 +601,16 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
       buyer.id,
       0,
       `${o.keep ? '自動' : ''}募集#${o.id} ${item.name}を${from}から${num}${item.scale}@￥${src.price}(計￥${amount})で自動買取しました (` +
-        (credit ? '1回で埋まったので、取引時間は募集のときの分を充てました' : `予備時間から${minutes(cost)}`) +
+        (prepaid ? `募集時の先払いを充当、追加の予備時間${minutes(cost)}` : `予備時間から${minutes(cost)}`) +
         (diff > 0 ? `、単価との差額￥${diff}は資金へ` : '') +
         (o.keep ? '、倉庫へ入れました' : '、締めたときに倉庫へ') +
         `。残り${o.left}${item.scale})`,
     );
+    recordAutoUnread(buyer, t, g.newLogs.at(-1)!, cost, { kind: 'bought', item: o.item, count: num, yen: amount });
     if (!o.keep && !o.left) closeOrder(g, o, buyer, '集め終わりました');
+  }
+  if (o.left > 0 && shortOnTime !== undefined) {
+    stop(g, buyer, o, 'reserve', t, `買取1回に少なくとも${minutes(shortOnTime)}、残り${minutes(reserveOf(buyer))}`);
   }
   return n;
 }

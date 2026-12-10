@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { MAX_ITEM } from './data/catalog.js';
 import { DEFAULT_CONFIG } from './config.js';
-import { newWorld, type LogEntry, type Shop, type World } from './engine/types.js';
+import { AUTO_UNREAD_LOG, newWorld, type LogEntry, type Shop, type World } from './engine/types.js';
 import type { PeriodPriceRow } from './engine/prices.js';
 import type { ShopPeriodRow } from './engine/shop-history.js';
 import { splitJob } from './engine/jobs.js';
@@ -441,10 +441,14 @@ export class Store {
     let rows: Map<string, string>;
     this.db.exec('BEGIN');
     try {
-      // 前に書いた中身と違う行 (変わった店・部品・募集) だけ書き、閉店した店・締めた募集の行は消す
-      rows = writeWorldRows(this.db, w, this.worldRows, now);
       const ins = this.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
-      for (const l of newLogs) ins.run(l.time, l.mode, l.from, l.to, l.msg);
+      for (const l of newLogs) {
+        const { lastInsertRowid } = ins.run(l.time, l.mode, l.from, l.to, l.msg);
+        const unread = l[AUTO_UNREAD_LOG];
+        if (unread) unread.lastLogId = Number(lastInsertRowid);
+      }
+      // 出来事の番号が確定してから、変わった店・部品・募集の行を書く
+      rows = writeWorldRows(this.db, w, this.worldRows, now);
       if (newLogs.length) {
         // 期限の来た出来事は、消す前に控え (logs_archive) へ移す。ゲームが読む logs は今までどおり (2.1.0、調べもの用)
         const cut = now - logKeepSeconds;

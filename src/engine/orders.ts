@@ -14,7 +14,7 @@ import { GameError, type Game } from './game.js';
 import { assertNotKept, isKept } from './keep.js';
 import { addMerchantYen } from './merchant.js';
 import { addItemSub } from './scripts.js';
-import type { BuyOrder, OrderRenew, OrderStats, Shop } from './types.js';
+import { AUTO_UNREAD_LOG, type BuyOrder, type LogEntry, type OrderRenew, type OrderStats, type Shop } from './types.js';
 
 /** 募集まわりの決まり。数値はリカさん決定 (2026-11-14) */
 export const ORDER_RULES = {
@@ -78,7 +78,7 @@ export const AUTO_RULES_LINE =
   `自動募集 (order に restock_below): 品ごとに補充ライン (下回ったら募集) を決めると、手持ち (預かり中も数える) が下回ったとき足りない分だけ募集が開き、届けば縮み、足りれば休む。` +
   `届いた品はすぐ倉庫へ。手動の募集とは別枠で、棚4までは${AUTO_RULES.minSlots}件・棚5以上は棚の数まで。開くときの取引時間は予備時間から、資金か予備時間が足りなければ開かない。改装中は休む。` +
   `自動買取 (埋まらない募集の救済で、掲示板の代わりではない。毎時00分にだけ動く): 出てから (自動募集は開いてから) 00分を${AUTO_RULES.staleHours}回またいでも埋まらない募集 (手動も自動も) は、ほかの店の棚に募集の単価以下で並ぶ同じ品を棚の値段で買えるだけ買う (棚の最後の1個は残す・最低納品数を守る・差額は資金へ)。` +
-  `数量重視 (既定、在庫の多い棚から) か値段重視 (安い棚から)、市場・掘り出し物も含めるかは店ごとに選ぶ。1回ごとに手で棚から買うのと同じ取引時間を予備時間から払う (1個も届いていない募集が1回で埋まるときだけ、募集のときに払った分で0分)。` +
+  `数量重視 (既定、在庫の多い棚から) か値段重視 (安い棚から)、市場・掘り出し物も含めるかは店ごとに選ぶ。1回ごとに実際の購入単価で取引時間を計算し、予備時間から払う。1個も届いていない募集が1回で埋まるときは募集時の先払いを充て、不足分だけ払う。予備時間が足りない仕入先は飛ばす。` +
   `自動納品 (autodeliver に sell_above): 品ごとに放出ライン (超えた分を納品) と最低単価を決めると、超えた分を、00分を${AUTO_RULES.staleHours}回またいだ募集のうち単価の高いものへ納める (自分の棚に並べている品は最後の1個を残す。放出ライン0なら作った分を全部回せる)。` +
   `1回が標準価格の合計${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円以上のときだけ、同じ店へ1期1セットの制限なし、お礼のハッカ味あり (1期${ORDER_RULES.thanksPerPeriod}回まで)、1回ごとに陳列1回ぶんの時間を予備時間から。` +
   `予備時間は店に1つ、{"type":"reserve","minutes":60} で持ち時間から入れる (上限${AUTO_RULES.reserveMax / 3600}時間、引き出せない)。自動買取・自動納品のオン・オフは {"type":"auto","buy":true,"deliver":false} など。`;
@@ -413,6 +413,36 @@ export function refundMoney(g: Game, buyer: Shop, yen: number): number {
   return toStock;
 }
 
+/** 未確認の報告に足し、対応する出来事を保存時にひも付ける */
+export function recordAutoUnread(
+  dt: Shop,
+  t: number,
+  log: LogEntry,
+  time: number,
+  trade?: { kind: 'bought' | 'delivered' | 'sold'; item: number; count: number; yen: number },
+): void {
+  const report = (dt.autounread ??= { since: t, last: log.time, bought: {}, boughtYen: 0, delivered: {}, deliveredYen: 0, sold: {}, soldYen: 0, time: 0, refunded: 0, count: 0 });
+  report.since = Math.min(report.since, t);
+  report.last = log.time;
+  report.time += time;
+  if (time < 0) report.refunded -= time;
+  if (trade) {
+    const { kind, item, count, yen } = trade;
+    report[kind][item] = (report[kind][item] ?? 0) + count;
+    report[`${kind}Yen`] += yen;
+    report.count++;
+  }
+  log[AUTO_UNREAD_LOG] = report;
+}
+
+/** 予備時間へ戻し、上限に収まって実際に戻った秒数を返す */
+export function refundAutoReserve(dt: Shop, seconds: number): number {
+  const reserve = dt.reserve ?? 0;
+  const returned = Math.max(0, Math.min(seconds, AUTO_RULES.reserveMax - reserve));
+  if (returned) dt.reserve = reserve + returned;
+  return returned;
+}
+
 /** 預けた資金と時間のうち、使わなかった分を返して募集を消す */
 export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: string): string {
   const list = orders(g);
@@ -423,14 +453,14 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
   if (o.keep) {
     // 自動募集 (2.8.0): 品はもう倉庫にある。開いた回に1個も届いていなければ、開いたときの取引時間を予備時間へ戻す
     const toStock = refundMoney(g, buyer, o.escrow);
-    const timeBack = o.left > 0 && !o.recv ? o.time : 0;
-    if (timeBack) buyer.reserve = Math.min(AUTO_RULES.reserveMax, (buyer.reserve ?? 0) + timeBack);
+    const timeBack = o.left > 0 && !o.recv ? refundAutoReserve(buyer, o.time) : 0;
     const msg =
       `自動募集#${o.id} ${item.name}を${reason} (返金￥${o.escrow}` +
       (toStock ? ` うち￥${toStock}は資金の上限を超えたので入金庫へ` : '') +
       (timeBack ? `、開いたときの取引時間${Math.round(timeBack / 60)}分を予備時間へ戻しました` : '') +
       ')';
     g.writeLog(0, buyer.id, 0, msg);
+    if (timeBack) recordAutoUnread(buyer, g.now, g.newLogs.at(-1)!, -timeBack);
     return msg;
   }
   const { got, put } = handOver(g, o, buyer);
@@ -487,10 +517,8 @@ export function cancelOrdersToPay(g: Game, dt: Shop, charge: number): number {
  * 改装に入るとき・決算の支払いが足りないとき。stop を渡すと止まった印も付ける (知らせに出す)
  */
 export function pauseAutoOrder(g: Game, o: BuyOrder, buyer: Shop, reason: string, stop?: 'money' | 'reserve'): void {
-  if (o.left > 0) {
-    refundMoney(g, buyer, o.escrow);
-    if (!o.recv) buyer.reserve = Math.min(AUTO_RULES.reserveMax, (buyer.reserve ?? 0) + o.time);
-  }
+  const timeBack = o.left > 0 && !o.recv ? refundAutoReserve(buyer, o.time) : 0;
+  if (o.left > 0) refundMoney(g, buyer, o.escrow);
   o.escrow = 0;
   o.count = o.left = 0;
   o.time = 0;
@@ -499,6 +527,7 @@ export function pauseAutoOrder(g: Game, o: BuyOrder, buyer: Shop, reason: string
     o.stoppedAt = g.now;
   }
   g.writeLog(0, buyer.id, 0, `自動募集#${o.id} ${g.items[o.item].name}を${reason}`);
+  if (timeBack) recordAutoUnread(buyer, g.now, g.newLogs.at(-1)!, -timeBack);
 }
 
 /** 自分の募集に預けているお金の合計 (決算で足りなければ取り下げて充てる分) */

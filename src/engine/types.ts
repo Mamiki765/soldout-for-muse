@@ -120,6 +120,24 @@ export interface Shop {
   autodeliver?: Record<string, { keep: number; min: number }>;
   /** 今期の自動の記録 (2.8.0、digest 用)。period が今の期でなければ0から */
   autolog?: { period: number; bought: number; boughtYen: number; sold: number; soldYen: number; delivered: number; deliveredYen: number; time: number };
+  /** 未確認の自動取引。決算では持ち越し、確認したら消す (2.8.0) */
+  autounread?: {
+    since: number;
+    /** 最後に積んだ時刻 (Unix 秒) */
+    last: number;
+    /** 最後に積んだ分の出来事の通し番号 (保存時に確定) */
+    lastLogId?: number;
+    bought: Record<string, number>;
+    boughtYen: number;
+    delivered: Record<string, number>;
+    deliveredYen: number;
+    sold: Record<string, number>;
+    soldYen: number;
+    /** 予備時間の消費から返却を引いた秒数 */
+    time: number;
+    refunded: number;
+    count: number;
+  };
   /** 自動納品が予備時間切れで止まった時刻 (知らせの鍵。動き出したら消す) */
   autoStopAt?: number;
   /** これまで改装中だった秒数の合計。不在閉店の延長 (営業日数ぶん) の計算から引く */
@@ -151,6 +169,9 @@ export interface CostReport {
   tax: number;
 }
 
+/** 未確認の自動取引を積んだ出来事に付ける印。保存時だけ使う */
+export const AUTO_UNREAD_LOG = Symbol('autoUnreadLog');
+
 /**
  * 最近の出来事 1 件。原作 log-s0/s1 の 1 行。
  * 原作は 1 日ごとにファイルを世代交代して 1〜2 日分を残していた。
@@ -166,6 +187,7 @@ export interface LogEntry {
   msg: string;
   /** 段 3 などでも「街の噂」として商店街の酒場に流す印 (保存はしない。1.8.0) */
   news?: true;
+  [AUTO_UNREAD_LOG]?: NonNullable<Shop['autounread']>;
 }
 
 /** 街全体の状態。原作 data.cgi のヘッダ部分。 */

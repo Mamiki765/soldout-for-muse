@@ -13,6 +13,8 @@ import { startRest } from '../src/engine/rest.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld, type Shop, type World } from '../src/engine/types.js';
 import { digestData, digestText, ordersData, ordersText } from '../src/api/views.js';
+import { V280 } from '../src/updates.js';
+import { registerShop, startServer } from './helpers.js';
 
 const CFG = { ...BASE_CONFIG, couponTime: 0 };
 /** 00分ちょうど */
@@ -99,6 +101,8 @@ test('自動募集: 手持ちが下回った分だけ開き、届けば縮み、
   const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep }));
   const o = () => world.orders!.find((x) => x.id === order.id)!;
   assert.equal(o().left, 10, '足りない分だけ開く');
+  assert.equal(shop(world, buyer.id).autounread?.count, 0);
+  assert.equal(shop(world, buyer.id).autounread?.time, o().time);
   assert.equal(shop(world, buyer.id).money, 1_000_000 - 10 * STD, '代金は開くときに預ける');
   assert.ok(shop(world, buyer.id).reserve! < 600 * 60, '開くときの取引時間は予備時間から');
 
@@ -186,6 +190,14 @@ test('自動買取: 00分を決まりの回数またぐまでは買わず、00�
   const got = shop(world, seller.id).moneystock - sellerStock0;
   assert.ok(got > 0 && got <= 4 * cheap, '売り手には棚の値段 (税を引く)');
   assert.equal(shop(world, seller.id).saletoday, 4 * cheap, '売上に入る');
+  const bought = shop(world, buyer.id).autounread!;
+  const sold = shop(world, seller.id).autounread!;
+  assert.equal(bought.count, 1);
+  assert.equal(bought.bought[LEATHER], shop(world, buyer.id).item[LEATHER - 1]);
+  assert.equal(bought.boughtYen, bought.bought[LEATHER] * cheap);
+  assert.equal(sold.count, 1);
+  assert.equal(sold.sold[LEATHER], bought.bought[LEATHER]);
+  assert.equal(sold.soldYen, shop(world, seller.id).saletoday, '売上は税引前');
   assert.equal(shop(world, seller.id).item[THANKS - 1], thanks0, '自動買取ではお礼は出ない');
 
   shop(world, seller.id).item[LEATHER - 1] = 5;
@@ -193,7 +205,7 @@ test('自動買取: 00分を決まりの回数またぐまでは買わず、00�
   assert.equal(shop(world, seller.id).item[LEATHER - 1], 5, '同じ00分では2度動かない');
 });
 
-test('自動買取の時間: 1個も届いていない募集が1回で埋まるときだけ0分、ほかは1回ごとに手で棚から買うのと同じ時間。足りなければ止まる', () => {
+test('自動買取の時間: 未納品の募集が1回で埋まるときは先払いを充て、ほかは実際の購入時間を全額払う', () => {
   {
     const { world, buyer, seller } = setup();
     putOnShelf(shop(world, seller.id), LEATHER, 11, STD);
@@ -203,6 +215,41 @@ test('自動買取の時間: 1個も届いていない募集が1回で埋まる�
     tick(world, STALE);
     assert.equal(world.orders!.find((x) => x.id === order.id)!.recv, 10);
     assert.equal(shop(world, buyer.id).reserve, r0, '募集のときに払った分で0分');
+  }
+  {
+    const { world, buyer, seller } = setup();
+    const count = MIN_DELIVER;
+    const cheap = Math.ceil(STD * ORDER_RULES.minPercent / 100);
+    putOnShelf(shop(world, seller.id), LEATHER, count + 1, cheap);
+    reserve(world, buyer);
+    const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: count }));
+    const paid = order.time;
+    const b = shop(world, buyer.id);
+    const r0 = b.reserve!;
+    const actual = buyTimeOf(world, buyer, STALE, cheap);
+    assert.ok(actual > paid, '安い棚は購入時間が長い');
+    tick(world, STALE);
+    assert.equal(b.item[LEATHER - 1], count);
+    assert.equal(r0 - b.reserve!, actual - paid, '安く買うときは先払いで足りない秒数を使う');
+    assert.equal(b.autounread!.time, actual);
+    assert.equal(b.autounread!.boughtYen, count * cheap, '払った金額は実際の購入単価');
+  }
+  {
+    const { world, buyer, seller, other } = setup();
+    const count = MIN_DELIVER;
+    const cheap = Math.ceil(STD * ORDER_RULES.minPercent / 100);
+    const cheapStock = count + 2;
+    putOnShelf(shop(world, seller.id), LEATHER, cheapStock, cheap);
+    putOnShelf(shop(world, other.id), LEATHER, count + 1, STD);
+    reserve(world, buyer);
+    const { order } = act(world, buyer, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: count }));
+    const b = shop(world, buyer.id);
+    b.reserve = 0;
+    assert.ok(buyTimeOf(world, buyer, STALE, cheap) > order.time);
+    tick(world, STALE);
+    assert.equal(shop(world, seller.id).item[LEATHER - 1], cheapStock, '優先先に払う時間がなければ飛ばす');
+    assert.equal(shop(world, other.id).item[LEATHER - 1], 1, '先払いだけで買える棚から買う');
+    assert.equal(order.stopped, undefined);
   }
   {
     const { world, buyer, seller, other } = setup();
@@ -314,6 +361,10 @@ test('自動納品: 放出ラインを超えた分を、新鮮でない募集の
   assert.equal(left(mid.id), m);
   assert.equal(left(low.id), m, '最低単価より安い募集には納めない');
   assert.equal(s.item[LEATHER - 1], 10, '放出ラインは残す');
+  assert.equal(s.autounread?.count, [hi, mid].length);
+  assert.equal(s.autounread?.delivered[LEATHER], 3 * m);
+  assert.equal(s.autounread?.deliveredYen, s.saletoday, '納品の売上は税引前');
+  assert.equal(s.autounread?.time, r0 - s.reserve!);
   assert.ok(s.reserve! < r0, '納品の時間は予備時間から');
   const thanks = s.item[THANKS - 1];
   assert.equal(thanks, Math.min(2, ORDER_RULES.thanksPerPeriod), 'お礼は1回ごと (1期の上限まで)');
@@ -391,6 +442,8 @@ test('改装に入ると自動募集は取り下げずに休み、改装中は�
   assert.ok(o(), '設定は残る');
   assert.equal(o()!.left, 0);
   assert.ok(shop(world, buyer.id).reserve! > reserveOpen, '1個も届かずに休んだので、開いた時間は予備時間へ戻る');
+  assert.equal(shop(world, buyer.id).autounread?.refunded, shop(world, buyer.id).reserve! - reserveOpen);
+  assert.equal(shop(world, buyer.id).autounread?.time, 0);
   const r1 = shop(world, buyer.id).reserve!;
   tick(world, STALE);
   assert.equal(o()!.left, 0, '改装中は開かない');
@@ -400,8 +453,15 @@ test('改装に入ると自動募集は取り下げずに休み、改装中は�
   const { world: w2, buyer: b2 } = setup();
   reserve(w2, b2);
   const r = act(w2, b2, T0, (g, me) => createAutoOrder(g, me, { itemno: LEATHER, price: STD, keep: 5 }));
+  const use = r.order.time;
+  const b = shop(w2, b2.id);
+  act(w2, b2, T0 + 60, (g, me) => autoSetting(g, me, { ack: true }));
+  const room = Math.floor(use / 2);
+  b.reserve = AUTO_RULES.reserveMax - room;
   act(w2, b2, T0 + 60, (g, me) => cancelOrder(g, me, r.order.id));
-  assert.equal(shop(w2, b2.id).reserve, 600 * 60, '1個も届かずに取り下げたら、開いた時間は予備時間へ');
+  assert.equal(b.reserve, AUTO_RULES.reserveMax, '1個も届かずに取り下げたら、上限まで予備時間へ');
+  assert.equal(b.autounread?.refunded, room, '実際に戻った分を数える');
+  assert.equal(b.autounread?.time, -room, 'すでに確認済みの消費は戻りだけが新しい報告に入る');
   assert.equal(shop(w2, b2.id).money, 1_000_000);
 });
 
@@ -450,4 +510,148 @@ test('一覧・digest に枠・届いた数・予備時間・自動の設定が�
   tick(world, T0 + 30);
   assert.equal(world.orders!.find((x) => x.id === order.id)!.stopped, 'reserve');
   assert.ok(digestData(g, b, news).warnings.some((w) => w.includes('⚠') && w.includes('予備時間')), '予備時間切れは ⚠');
+});
+
+test('未確認の文字版は入・出それぞれ上位10品。納品と棚の売上は合算し、入と出は差し引かない', () => {
+  const { world, buyer } = setup();
+  const g = new Game(world, CFG, seededRng(1), T0);
+  const dt = shop(world, buyer.id);
+  const limit = 10;
+  const items = Object.keys(BASE_ITEMS).map(Number).filter((no) => no > 0 && BASE_ITEMS[no]?.code).slice(0, limit + 2);
+  const quantities = Object.fromEntries(items.map((item, i) => [item, i + 1]));
+  const news = { newMine: 0, newTown: 0, newChat: 0, newBbs: 0 };
+  const before = digestData(g, dt, news);
+  assert.equal(before.auto_unread, null);
+  const first = items.at(-1)!;
+  const second = items.at(-2)!;
+  const sold = quantities[first] + quantities[second];
+  const boughtYen = quantities[first] * BASE_ITEMS[first].price;
+  const deliveredYen = quantities[first] * BASE_ITEMS[first].price;
+  const soldYen = sold * BASE_ITEMS[first].price;
+  dt.autounread = {
+    since: T0, last: T0, bought: quantities, boughtYen,
+    delivered: quantities, deliveredYen, sold: { [first]: sold }, soldYen,
+    time: 0, refunded: 0, count: items.length * 2 + 1,
+  };
+  const data = digestData(g, dt, news);
+  assert.equal(data.auto_unread!.bought.length, items.length);
+  assert.deepEqual(data.auto_unread!.bought[0], { item: first, name: g.items[first].name, count: quantities[first] });
+  assert.equal(data.auto_unread!.delivered_yen, deliveredYen);
+  assert.equal(data.auto_unread!.sold_yen, soldYen);
+  const lines = digestText(data).split('\n');
+  const line = lines.find((l) => l.startsWith('未確認の自動取引'))!;
+  assert.ok(line.includes(`入 ${g.items[first].name}+${quantities[first]}・${g.items[second].name}+${quantities[second]}`));
+  assert.ok(line.includes(`出 ${g.items[first].name}−${quantities[first] + sold}`));
+  assert.ok(line.includes(`−￥${boughtYen.toLocaleString('ja-JP')}`));
+  assert.ok(line.includes(`＋￥${(deliveredYen + soldYen).toLocaleString('ja-JP')}、税引前`));
+  assert.equal(line.split(`ほか${items.length - limit}品`).length - 1, 2, '入・出ともに同じ上限');
+  assert.equal(lines.filter((l) => l !== line).join('\n'), digestText(before));
+});
+
+test('未確認の自動取引は決算・ログ期限を越えて保存し、本人の未読ログと ack で確認できる', async () => {
+  let now = T0;
+  const { app, base, server, store } = await startServer({ clock: () => now, config: CFG });
+  type Digest = ReturnType<typeof digestData>;
+  type Log = { id: number; msg: string };
+  try {
+    const buyer = await registerShop(base, '募集の店', 'buyer');
+    const seller = await registerShop(base, '仕入先の店', 'seller');
+    const b = () => shop(app.world, buyer.shopId);
+    const s = () => shop(app.world, seller.shopId);
+    const keep = Math.min(MIN_DELIVER, BASE_ITEMS[LEATHER].limit - 1);
+    const logKeep = CFG.logExpireTime * 2;
+    async function request<T>(path: string, auth = buyer.auth, body?: object): Promise<T> {
+      const response = await fetch(base + '/api/v1' + path + (path.includes('?') ? '&' : '?') + 'format=json', {
+        method: body ? 'POST' : 'GET',
+        headers: auth,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      assert.equal(response.status, 200, await response.clone().text());
+      return await response.json() as T;
+    }
+    function flushTick(at: number) {
+      now = at;
+      const g = new Game(app.world, CFG, seededRng(3), now);
+      g.writeLog(0, buyer.shopId, 0, '同じ秒の直前の出来事');
+      autoOrdersTick(g, now - HOUR, now);
+      app.world.lasttime = now;
+      store.saveWorld(app.world, g.newLogs, now, logKeep);
+    }
+    b().item[LEATHER - 1] = 0;
+    b().reserve = AUTO_RULES.reserveMax;
+    b().auto = { buy: true, deliver: false };
+    putOnShelf(s(), LEATHER, keep + 1, STD);
+    const create = await request<{ results: { ok: boolean }[] }>('/actions', buyer.auth, { type: 'order', item: LEATHER, price: STD, restock_below: keep });
+    assert.equal(create.results[0].ok, true);
+    const opened = (await request<Digest>('/digest')).auto_unread!;
+    assert.equal(opened.count, 0, '予備時間だけ使ったら表示する');
+    assert.equal(opened.time, AUTO_RULES.reserveMax - b().reserve!);
+    await request('/log?scope=me');
+    assert.equal((await request<Digest>('/digest')).auto_unread, null);
+
+    flushTick(STALE);
+    const first = (await request<Digest>('/digest')).auto_unread!;
+    assert.equal(first.count, 1);
+    assert.equal(first.since, STALE, '確認後の取引は新しく積む');
+    assert.deepEqual(first.bought, [{ item: LEATHER, name: BASE_ITEMS[LEATHER].name, count: keep }]);
+    assert.equal(first.bought_yen, keep * STD);
+    const firstId = b().autounread!.lastLogId!;
+    assert.equal(shop(store.loadWorld(now), buyer.shopId).autounread?.lastLogId, firstId);
+
+    const { url } = await request<{ url: string }>('/view-link', buyer.auth, { fixed: true });
+    const viewAuth = { authorization: 'Bearer ' + new URL(url).searchParams.get('key') };
+    assert.ok((await request<Log[]>('/log?scope=me', viewAuth)).some((l) => l.id === firstId));
+    await request('/log?scope=town');
+    await request('/log?scope=me&all=1');
+    await request('/log?scope=me&since=0');
+    const early = await request<Log[]>('/log?scope=me&limit=1');
+    assert.equal(early[0].msg, '同じ秒の直前の出来事');
+    assert.deepEqual((await request<Digest>('/digest')).auto_unread, first, '合鍵や同じ秒の手前までの既読では消さない');
+
+    now = STALE + CFG.oneDayTime;
+    const afterPeriod = await request<Digest>('/digest');
+    assert.equal(afterPeriod.auto_today, null);
+    assert.deepEqual(afterPeriod.auto_unread, first);
+
+    // 1回目を確認しないまま、時刻を進めて2回目を買う
+    b().item[LEATHER - 1] = 0;
+    putOnShelf(s(), LEATHER, keep + 1, STD);
+    flushTick(now + HOUR);
+    flushTick(staleAt(now));
+    const second = (await request<Digest>('/digest')).auto_unread!;
+    assert.equal(second.count, first.count + 1);
+    assert.equal(second.bought[0].count, first.bought[0].count + keep);
+
+    now = STALE + logKeep + 1;
+    const expired = await request<Digest>('/digest');
+    assert.deepEqual(expired.auto_unread, second);
+    const live = await request<Log[]>('/log?scope=me&all=1');
+    assert.ok(live.every((l) => l.id !== firstId), '1回目の出来事は期限切れ');
+    assert.ok(live.some((l) => l.id === b().autounread!.lastLogId), '2回目の出来事はまだ読める');
+    await request('/log');
+    assert.equal((await request<Digest>('/digest')).auto_unread, null, '一部の出来事が期限切れでも、最後まで既読なら確認済み');
+
+    b().item[LEATHER - 1] = 0;
+    flushTick(now + HOUR);
+    assert.equal((await request<Digest>('/digest')).auto_unread?.count, 0);
+    now += logKeep + 1;
+    const expiry = await request<Digest>('/digest');
+    assert.ok(expiry.auto_unread && expiry.auto_unread.time > 0);
+    const latestId = b().autounread!.lastLogId;
+    assert.ok((await request<Log[]>('/log?scope=me&all=1')).every((l) => l.id !== latestId));
+    type ActionResult = { results: { ok: boolean; cost: { time: number } }[]; digest: Digest };
+    const noAck = await request<ActionResult>('/actions', buyer.auth, { type: 'auto', ack: false });
+    assert.ok(noAck.digest.auto_unread);
+    const ack = await request<ActionResult>('/actions', buyer.auth, { type: 'auto', ack: true });
+    assert.equal(ack.results[0].cost.time, 0);
+    assert.equal(ack.digest.auto_unread, null);
+    assert.equal(shop(store.loadWorld(now), buyer.shopId).autounread, undefined);
+  } finally {
+    server.close();
+  }
+});
+
+test('2.8.0 の更新告知に予備時間の注意があり、1000バイト以内に収まる', () => {
+  assert.match(V280.notice, /予備時間は自動取引専用で、引き出せません。よく考えて入れてください/);
+  assert.ok(Buffer.byteLength(V280.notice, 'utf8') <= 1000);
 });

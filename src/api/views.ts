@@ -144,6 +144,12 @@ export function priceMoves(g: Game, dt: Shop, prev: LastPrices) {
   return out.sort((a, b) => size(b) - size(a)).slice(0, PRICE_MOVE_MAX);
 }
 
+type AutoUnreadItem = { item: number; name: string; count: number };
+
+function byItemCount(a: AutoUnreadItem, b: AutoUnreadItem): number {
+  return b.count - a.count || a.item - b.item;
+}
+
 export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | null = null, prev: LastPrices = new Map(), fairyName?: string | null) {
   const rankNo = g.shopIndex(dt.id) + 1;
   const stock = g.stockTime(dt);
@@ -259,6 +265,23 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     my_orders: myOrders,
     /** 募集の枠 (2.8.0): 手動の掲示中/上限・今期出した回数/上限・自動募集/上限・予備時間 (秒) */
     orders_slots: ordersSlots(g, dt),
+    /** 未確認の自動取引 (2.8.0)。品ごとの合計と金額 (売上は税引前)、予備時間の正味と戻り (秒) */
+    auto_unread: (() => {
+      const a = dt.autounread;
+      if (!a) return null;
+      const namedItems = (items: Record<string, number>): AutoUnreadItem[] => Object.entries(items)
+        .map(([no, count]) => {
+          const item = Number(no);
+          return { item, name: g.items[item]?.name ?? `品番${item}`, count };
+        })
+        .sort(byItemCount);
+      return {
+        since: a.since, last: a.last, count: a.count, time: a.time, refunded: a.refunded,
+        bought: namedItems(a.bought), bought_yen: a.boughtYen,
+        delivered: namedItems(a.delivered), delivered_yen: a.deliveredYen,
+        sold: namedItems(a.sold), sold_yen: a.soldYen,
+      };
+    })(),
     /** 今期の自動の記録 (2.8.0): 自動買取で買った回数・額、棚から自動買取で売れた回数・額、自動納品の回数・額、予備時間から使った秒。無ければ null */
     auto_today: (() => {
       const l = autoLogNow(g, dt);
@@ -291,6 +314,32 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
       return x.stage ? { done: x.done, stages: x.stages, stage: x.stage.no, name: x.stage.name, items: x.stage.items.filter((i) => i.left > 0).map(({ item, name, left, have }) => ({ item, name, left, have: have ?? 0 })) } : undefined;
     })(),
   };
+}
+
+const AUTO_UNREAD_TEXT_ITEMS = 10;
+
+function autoUnreadText(a: NonNullable<ReturnType<typeof digestData>['auto_unread']>): string {
+  const outgoing = new Map<number, AutoUnreadItem>();
+  for (const item of [...a.delivered, ...a.sold]) {
+    outgoing.set(item.item, { ...item, count: item.count + (outgoing.get(item.item)?.count ?? 0) });
+  }
+  const itemsText = (items: AutoUnreadItem[], sign: string): string => {
+    const visible = items.slice(0, AUTO_UNREAD_TEXT_ITEMS).map(({ name, count }) => `${name}${sign}${count}`);
+    if (items.length > AUTO_UNREAD_TEXT_ITEMS) visible.push(`ほか${items.length - AUTO_UNREAD_TEXT_ITEMS}品`);
+    return visible.join('・');
+  };
+  const parts = [`未確認の自動取引 ${a.count}件 (${jst(a.since)}〜)`];
+  if (a.bought.length) parts.push(`入 ${itemsText(a.bought, '+')} (−￥${a.bought_yen.toLocaleString('ja-JP')})`);
+  if (outgoing.size) {
+    const yen = (a.delivered_yen + a.sold_yen).toLocaleString('ja-JP');
+    parts.push(`出 ${itemsText([...outgoing.values()].sort(byItemCount), '−')} (＋￥${yen}、税引前)`);
+  }
+  if (a.time || a.refunded) {
+    const refund = a.refunded ? ` (戻り${dur(a.refunded)})` : '';
+    parts.push(`予備時間 ${a.time < 0 ? '−' : ''}${dur(Math.abs(a.time))}${refund}`);
+  }
+  parts.push('確認: GET /api/v1/log または {"type":"auto","ack":true}');
+  return parts.join(' / ');
 }
 
 export function digestText(d: ReturnType<typeof digestData>): string {
@@ -328,6 +377,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     const head = `募集 掲示中${sl.open}/${sl.open_max}件(今期${sl.posted}/${sl.posts_max}回) 自動${sl.auto}/${sl.auto_max}件` + (sl.reserve > 0 || sl.auto > 0 ? ` 予備時間${hm(sl.reserve)}` : '');
     ords.push(d.my_orders.length ? `${head} 自分の募集 ${d.my_orders.join(' ')}` : head);
   }
+  if (d.auto_unread) lines.push(autoUnreadText(d.auto_unread));
   if (d.auto_today) {
     const a = d.auto_today;
     const parts = [a.bought && `自動買取${a.bought}回￥${a.bought_yen}`, a.sold && `棚から自動買取で売れた${a.sold}回￥${a.sold_yen}`, a.delivered && `自動納品${a.delivered}回￥${a.delivered_yen}`, `予備時間${hm(a.time)}使用`].filter(Boolean);

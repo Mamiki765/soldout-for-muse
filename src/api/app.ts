@@ -1128,7 +1128,7 @@ export class App {
         return { status: 200, text: tut.tutorialText(d), json: d };
       },
     },
-    { method: 'GET', path: '/log', viewKey: 'all', handle: ({ dt, q }) => this.readLog(dt, q) },
+    { method: 'GET', path: '/log', viewKey: 'all', handle: ({ dt, q, readonly }) => this.readLog(dt, q, readonly) },
     {
       // 店の一覧 (ランキングと他店を合体し、店主とアイコンを付けたもの。スペースの「店」画面用。0.5.0)
       // resting: 改装中 (休業) の店。順位の外 (1.1.0)
@@ -1863,9 +1863,12 @@ export class App {
         // 予備時間を持ち時間から入れる (2.8.0)。引き出しはできない
         return auto.addReserveAction(g, dt, isAll('minutes') ? 'max' : opt('minutes'));
       case 'auto': {
-        // 自動買取・自動納品のオン・オフ、市場を含めるか、数量重視か値段重視か (2.8.0)。時間はかからない
+        // 自動の設定・未確認の報告の確認 (2.8.0)。時間はかからない
         const yes = (k: string) => (a[k] === undefined || a[k] === null || a[k] === '' ? undefined : isYes(a[k]));
-        return auto.autoSetting(g, dt, { buy: yes('buy'), deliver: yes('deliver'), market: yes('market'), mode: a.mode === undefined || a.mode === null || a.mode === '' ? undefined : String(a.mode) });
+        return auto.autoSetting(g, dt, {
+          buy: yes('buy'), deliver: yes('deliver'), market: yes('market'), ack: yes('ack'),
+          mode: a.mode === undefined || a.mode === null || a.mode === '' ? undefined : String(a.mode),
+        });
       }
       case 'autodeliver':
         // 自動納品の決まり (放出ライン・最低単価) を足す・変える・外す (2.8.0)。時間はかからない
@@ -1947,7 +1950,7 @@ export class App {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
           (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
-            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order reprice_order set_order reserve auto autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
+            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order reprice_order set_order reserve auto (ack:true で未確認の自動取引を確認) autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
         );
       }
     }
@@ -2104,11 +2107,11 @@ export class App {
    * 未読が limit より多いときは古いほうから limit 件を返し、返したところまでだけ既読にする
    * (絞り込み・件数で返さなかった記録まで既読にしない。続きはもう一度 GET すれば読める。監査 A07)
    */
-  private readLog(dt: Shop, q: URLSearchParams): Reply {
+  private readLog(dt: Shop, q: URLSearchParams, readonly: boolean): Reply {
     const scope = (['me', 'town', 'all'].includes(q.get('scope') ?? '') ? q.get('scope') : 'all') as 'me' | 'town' | 'all';
     const all = q.get('all') === '1';
     const limit = clampNum(q.get('limit'), 1, 200, all ? 30 : 50);
-    if (q.get('since') !== null || all) {
+    if (readonly || q.get('since') !== null || all) {
       const since = q.get('since') !== null ? Number(q.get('since')) : 0;
       const logs = this.store.readLogs(dt.id, { since, limit, scope });
       return { status: 200, text: v.logText(logs), json: logs };
@@ -2119,6 +2122,9 @@ export class App {
     let changed = false;
     if (last && scope !== 'town' && last > seen.me) {
       dt.user[SEEN_LOG_ME] = String(last);
+      // 出来事は同じ秒に複数積まれるので、最後に積んだ分に既読が届いたかを通し番号で比べる
+      const autoLogId = dt.autounread?.lastLogId;
+      if (autoLogId !== undefined && last >= autoLogId) delete dt.autounread;
       changed = true;
     }
     if (last && scope !== 'me' && last > seen.town) {
