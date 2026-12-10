@@ -4,7 +4,7 @@
 
 import { shelfCost } from '../home/fixed.js';
 import { restInfo } from '../engine/rest.js';
-import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, itemNote, itemVisibility, itemVisibilityVersion, makesHiddenItem } from '../data/catalog.js';
+import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, isUnlistedItem, itemNote, itemVisibility, itemVisibilityVersion, makesHiddenItem } from '../data/catalog.js';
 import { APP_VERSION } from '../updates.js';
 import type { Game } from '../engine/game.js';
 import { isKept, keepList } from '../engine/keep.js';
@@ -745,6 +745,7 @@ function sourceOf(no: number) {
 export function itemsData(g: Game, filter: { type?: string; q?: string } = {}) {
   const out = [];
   for (let no = 1; no <= g.maxItem; no++) {
+    if (isUnlistedItem(no)) continue; // 配布専用の品 (転職のススメ（無料版）など) は一覧に出さない (2.8.2)
     const vis = itemVisibility(no);
     if (vis === 'hidden') {
       if (!filter.type && !filter.q) out.push({ item: no, name: HIDDEN_NAME, hidden: true as const });

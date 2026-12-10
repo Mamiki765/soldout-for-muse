@@ -106,6 +106,8 @@ apply_diff('v250-materials.json');
 apply_diff('v260-furniture.json');
 # 2.7.0: 装飾細工入門でもミスリル線を作れる (材料・時間は剣の鍛え方と同じ、出来高は剣より少ない20本)
 apply_diff('v270-mithril-wire.json');
+# 2.8.2: 転職のススメ（無料版）。職のない店への配布と、新しい店に1つ (一覧には出さない)
+apply_diff('v282-free-job.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

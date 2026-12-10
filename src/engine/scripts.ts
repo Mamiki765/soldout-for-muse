@@ -516,6 +516,10 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
   },
 };
 
+// 2.8.2 転職のススメ（無料版）: 中身は転職のススメと同じ (確認・熟練の移し替え・転職のお祝い)
+USE_FUNCS['port-exp-free:_local_1'] = USE_FUNCS['port-exp:_local_1'];
+USE_CANCEL_CHECKS['port-exp-free:_local_1'] = USE_CANCEL_CHECKS['port-exp:_local_1'];
+
 /** USE の functionbefore。0=通常 1=使えない 2=表示だけ */
 /**
  * 材料の数が店の状態で変わる使い方 (干し草を与えて搾る: 干し草が1回に頭数ぶん) の材料を、その店の数に直す。

@@ -211,6 +211,8 @@ export function itemNoByName(name: string): number {
 // 商品の公開範囲と、入手の補足 (item-ref.json)
 //   visibility: 品番 → "hidden" (一覧では「品番 ？？？」、ほかでは無い品と同じ) / "teaser" (名前だけ予告)。
 //               書いていない品はすべて公開。
+//   unlisted:   アイテム一覧 (GET /api/v1/items) に行ごと出さない品番 (2.8.2、配布専用の品)。
+//               ほかは公開の品と同じで、品番の詳細・所持品・使い方は見える。
 //   notes:      レシピの表から自動では逆引きできない入手方法 (from: [[道具の品番, 使い方の番号], ...]) と一言
 
 
@@ -218,6 +220,7 @@ export type ItemVisibility = 'public' | 'hidden' | 'teaser';
 
 interface ItemRefFile {
   visibility: Record<string, string>;
+  unlisted?: number[];
   notes: Record<string, { from?: [number, number][]; note?: string }>;
 }
 
@@ -240,6 +243,13 @@ export function overrideItemVisibility(no: number, v?: Exclude<ItemVisibility, '
 /** 公開範囲が変わるたびに増える (逆引きの索引を作り直すため) */
 export function itemVisibilityVersion(): number {
   return visibilityVersion;
+}
+
+const UNLISTED = new Set<number>(ref.unlisted ?? []);
+
+/** アイテム一覧に出さない配布専用の品か (2.8.2)。詳細や所持品では公開の品と同じに見える */
+export function isUnlistedItem(no: number): boolean {
+  return UNLISTED.has(no);
 }
 
 /** 隠した品の名前の代わり */

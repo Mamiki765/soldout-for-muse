@@ -79,7 +79,9 @@ test('期間に入ると街の計算で日付で開き (くじではない)、�
 
 test('季節の品は維持費0で、品番は連番の最後に並ぶ。季節の行き先・作り方は全部「期間中だけ」の前処理つき', () => {
   for (const no of XMAS_ITEMS) assert.equal(BASE_ITEMS[no].cost, 0, BASE_ITEMS[no].name);
-  assert.equal(Math.max(...XMAS_ITEMS), MAX_ITEM);
+  // 季節の品は続き番号で並ぶ (あとから足した品はその後ろに続く。2.8.2 の転職のススメ（無料版）など)
+  assert.equal(Math.max(...XMAS_ITEMS) - Math.min(...XMAS_ITEMS) + 1, XMAS_ITEMS.length);
+  assert.ok(Math.max(...XMAS_ITEMS) <= MAX_ITEM);
   let seasonal = 0;
   for (const it of BASE_ITEMS) {
     for (const u of it?.uses ?? []) {

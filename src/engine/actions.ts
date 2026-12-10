@@ -10,6 +10,7 @@ import { assertNotKept } from './keep.js';
 import { getWholeStore, marketStockCap } from './market.js';
 import { getResaleStore, resaleStock, takeResale } from './resale.js';
 import { addItemSub } from './scripts.js';
+import { FREE_JOB_ITEM, FREE_JOB_KEY, freeJobNotice } from './campaign.js';
 import { newShop, type Shop } from './types.js';
 import { escapeHtml, formatHms } from './use.js';
 import { addMerchantYen } from './merchant.js';
@@ -94,6 +95,11 @@ export function openShop(g: Game, req: OpenShopRequest): Shop {
       const no = itemNoByName(parts[i]);
       dt.item[no - 1] += Number(parts[i + 1]);
     }
+  }
+  // 2.8.2 開店の品に入っている転職のススメ（無料版）は、配った印を付けて店の記録で知らせる (あとの一斉配布で二重にしない)
+  if (dt.item[FREE_JOB_ITEM - 1] > 0) {
+    dt.user[FREE_JOB_KEY] = new Date(g.now * 1000).toISOString();
+    g.writeLog(1, dt.id, 0, freeJobNotice(g, '開店のお祝いに、'));
   }
   g.writeLog(1, 0, 0, sname + 'が新装開店しました');
   w.shops.push(dt);
