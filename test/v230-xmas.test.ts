@@ -327,6 +327,7 @@ test('観戦トップの酒場の絵は、聖夜の市の間だけクリスマ�
   const normal = topFloorFiles(out);
   const xmas = topFloorFiles(g);
   assert.notDeepEqual(xmas, normal);
+  assert.equal(normal.length, 3);
   assert.equal(xmas.length, normal.length, '階の数は同じ');
   for (const f of [...normal, ...xmas]) assert.ok(existsSync('public/images/' + f), f);
 });
@@ -342,7 +343,7 @@ test('観戦トップのイベントタブとバナーは聖夜の市の間だ�
     now = at(2026, 12, 1, 1);
     const inside = await (await fetch(s.base + '/soldout/')).text();
     assert.match(inside, /id="fl-event" checked/);
-    assert.ok(inside.includes('<label for="fl-event">イベント</label><label for="fl1">1F</label><label for="fl2">2F</label>'));
+    assert.ok(inside.includes('<label for="fl-event">イベント</label><label for="fl1">1F</label><label for="fl2">2F</label><label for="fl3">3F</label>'));
     const imagePath = '/soldout/images/xmas-banner-2.4.0.png';
     assert.ok(inside.includes('src="' + imagePath + '"'));
     const image = await fetch(s.base + imagePath);

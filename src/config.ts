@@ -35,6 +35,11 @@ export interface GameConfig {
    * 持ち時間の上限 maxStockTime とは別枠で、クーポンを使っている間も持ち時間はたまる。
    */
   couponTime: number;
+  /**
+   * 自動買取・自動納品を動かすか (2.8.0、お試し機能)。false で街全体の自動買取・自動納品を止める (自動募集は手で納める募集として残る)。
+   * 本番は環境変数 AUTO_TRADE=off で止める (リカさん 2026-12-10「手で買えなくて不評なら止める」)
+   */
+  autoTrade: boolean;
   /** クーポンが戻る曜日 (0=日 … 6=土) */
   couponWeekday: number;
   /** クーポンが戻る時刻 (時) */
@@ -76,6 +81,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   tzOffset: 60 * 60 * 9,
   maxStockTime: 48 * 60 * 60,
   couponTime: 48 * 60 * 60,
+  autoTrade: true,
   couponWeekday: 0,
   couponHour: 0,
   logExpireTime: 3600 * 24,

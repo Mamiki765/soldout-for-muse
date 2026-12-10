@@ -342,6 +342,8 @@ if (cmd === 'set-invite') {
     assetsBaseUrl: env.ASSETS_BASE_URL || undefined,
     kitDir: resolve(env.KIT_DIR ?? 'kit'),
     fairyBackfill,
+    // 2.8.0 自動買取・自動納品 (お試し機能)。AUTO_TRADE=off で街全体を止める
+    ...(env.AUTO_TRADE === 'off' ? { config: { autoTrade: false } } : {}),
     // 1.8.0: 井戸端・掲示板は Muse Party の「商店街の酒場」へ。PARTY_URL は VM の中の Party (docker のネットワーク) を指す
     tavern: env.PARTY_URL
       ? new Tavern({

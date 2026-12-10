@@ -22,6 +22,8 @@ services:
       PARTY_INTERNAL_URL: "http://sister-chat-chatd-1:8080"
       PARTY_INTERNAL_KEY: ${PARTY_INTERNAL_KEY:-}
       PARTY_ROOM: sakaba
+      # 2.8.0 自動買取・自動納品 (お試し機能)。off にすると街全体で止まる (自動募集は手で納める募集として残る)
+      # AUTO_TRADE: "off"
       # アイコン・許可証 (0.5.0)。保存先は下の volumes の /data/assets。
       # 空ならこのサーバーが PUBLIC_URL/assets/ で配る (今はこれだけ)
     volumes:

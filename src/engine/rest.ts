@@ -6,6 +6,7 @@
 
 import { GameError, type Game } from './game.js';
 import { cancelOrder, orders } from './orders.js';
+import { pauseAutoOrdersForRest } from './autoorders.js';
 import { periodCharge, settleShop } from './period.js';
 import type { Shop } from './types.js';
 
@@ -13,7 +14,7 @@ import type { Shop } from './types.js';
 export const REST_MAX_DAYS = 30;
 
 /** 改装中でもできる行動 (これ以外の行動は、再開できる時刻を過ぎていれば店を再開してから行う) */
-export const REST_ALLOWED_ACTIONS: ReadonlySet<string> = new Set(['rest', 'reopen', 'alerts', 'tutorial', 'coupon', 'comment', 'rename', 'keep', 'unkeep', 'close']);
+export const REST_ALLOWED_ACTIONS: ReadonlySet<string> = new Set(['rest', 'reopen', 'alerts', 'tutorial', 'coupon', 'comment', 'rename', 'keep', 'unkeep', 'close', 'reserve']);
 
 function fmt(g: Game, t: number): string {
   const d = new Date((t + g.config.tzOffset) * 1000);
@@ -33,19 +34,22 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
   if (charge > dt.money + dt.moneystock) {
     throw new GameError(`今期の維持費など ￥${charge} を払えないので、改装に入れません (資金と入金庫の合計 ￥${dt.money + dt.moneystock})`);
   }
-  const mine = orders(g).filter((x) => x.shop === dt.id);
+  // 自動募集 (2.8.0) は取り下げず休ませる (設定は残る)
+  const mine = orders(g).filter((x) => x.shop === dt.id && !x.keep);
   if (!confirm) {
     const min = g.nextPeriodTime();
     const until = Math.max(min, g.now + days * 86400);
     throw new GameError(
       `確認: 改装中 (休業) に入ると、今期の維持費など ￥${charge} をすぐ払い、${fmt(g, min)} (この期の決算) までは再開できません。` +
         `${fmt(g, until)} には自動で再開します。` +
+        (orders(g).some((x) => x.shop === dt.id && x.keep) ? '自動募集は取り下げずに休み、再開するとまた開きます。' : '') +
         (mine.length ? `出している買い取り募集${mine.length}件 (${mine.map((o) => '#' + o.id).join(' ')}) は取り下げて返金します。` : '') +
         '休んでいる間は売れず、ランキングと賞から外れます。よければ "confirm":true を付けて送り直してください',
     );
   }
   const msgs: string[] = [];
   for (const o of mine) msgs.push(cancelOrder(g, dt, o.id));
+  msgs.push(...pauseAutoOrdersForRest(g, dt));
   // 今期ここまでの売れ数は、街の値動きの記録 (決算で書く) に残す。settleShop で店の記録は前期へ移るため
   const rs = (g.world.restsold ??= {});
   for (const [k, v] of Object.entries(dt.itemtoday)) rs[Number(k)] = (rs[Number(k)] ?? 0) + v;
