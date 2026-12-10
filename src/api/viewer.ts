@@ -19,6 +19,7 @@ import { sha256, type Owner, type StoredLog } from '../store.js';
 import type { App } from './app.js';
 import { balanceWord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
 import { renewLabel } from '../engine/orders.js';
+import { reserveOf } from '../engine/autoorders.js';
 import { closingAt } from '../engine/watch.js';
 import { GAME_TITLE } from '../config.js';
 import { APP_VERSION, UPDATE_NOTICE, UPDATES, isPatch, materialText } from '../updates.js';
@@ -93,9 +94,9 @@ small{font-size:11px}
 .floors label{cursor:pointer;padding:2px 12px;border:1px solid #c9b48a;border-bottom:none;border-radius:6px 6px 0 0;background:#efe6d2;color:#6b5a3a;font-size:13px}
 .floors .hero{margin:0;display:none}
 .floors .f-event{aspect-ratio:2/1}
-#fl-event:checked~.tabs label[for=fl-event],#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2]{background:#fff;color:#333;font-weight:bold}
-#fl-event:checked~.f-event,#fl1:checked~.f1,#fl2:checked~.f2{display:block}
-#fl-event:focus-visible~.tabs label[for=fl-event],#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2]{outline:2px solid #6b5a3a}
+#fl-event:checked~.tabs label[for=fl-event],#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2],#fl3:checked~.tabs label[for=fl3]{background:#fff;color:#333;font-weight:bold}
+#fl-event:checked~.f-event,#fl1:checked~.f1,#fl2:checked~.f2,#fl3:checked~.f3{display:block}
+#fl-event:focus-visible~.tabs label[for=fl-event],#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2],#fl3:focus-visible~.tabs label[for=fl3]{outline:2px solid #6b5a3a}
 .top .main{flex:1;min-width:0}
 .top .side{width:300px;position:sticky;top:8px}
 @media (max-width:960px){.top{display:block}.top .side{width:auto;position:static}}
@@ -545,10 +546,10 @@ function homeLine(app: App, town: Town, som: string): string {
 }
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
-/** 酒場の1F・2F (2.0.0)。店が増えて1枚に収まらないので階に分け、札で切り替える (JS なし)。2F は開いたときに読む */
-const TOP_FLOORS = ['top-2.6.0-1f.jpg', 'top-2.6.0-2f.jpg'];
-/** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 (2.4.0) */
-const TOP_FLOORS_XMAS = ['top-2.6.0-christmas-1f.jpg', 'top-2.6.0-christmas-2f.jpg'];
+/** 酒場の1F〜3F。札で切り替え、非表示の階の画像は開くときに読む (JS なし) */
+const TOP_FLOORS = ['top-2.8.0-1f.jpg', 'top-2.8.0-2f.jpg', 'top-2.8.0-3f.jpg'];
+/** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 */
+const TOP_FLOORS_XMAS = ['top-2.8.0-christmas-1f.jpg', 'top-2.8.0-christmas-2f.jpg', 'top-2.8.0-christmas-3f.jpg'];
 
 export function topFloorFiles(g: Game): string[] {
   return xmasOpen(g) ? TOP_FLOORS_XMAS : TOP_FLOORS;
@@ -765,6 +766,11 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   if (g.config.couponTime > 0) {
     s += `<tr>${td('時間クーポン', formatHms(g.couponTime(dt)) + (g.couponFirst(dt) ? '<br><small>(クーポンから先に使う)</small>' : ''))}${td('次の配布', jst(g.nextCouponTime()))}</tr>`;
   }
+  // 取引予備時間 (2.8.0): 自動募集・自動買取・自動納品の取引時間だけに使う先払いの時間 (引き出せない)。持ち時間・クーポンの次に
+  if (dt.reserve !== undefined || dt.auto) {
+    const onoff = (b: boolean | undefined) => (b ? 'オン' : 'オフ');
+    s += `<tr>${td('取引予備時間<br><small>(自動の取引用)</small>', formatHms(reserveOf(dt)))}${td('自動買取<br>自動納品', `${onoff(dt.auto?.buy)}<br>${onoff(dt.auto?.deliver)}`)}</tr>`;
+  }
   s += `<tr>${td('今期維持費<br><small>(決算時徴収)</small>', `￥${Math.trunc(dt.costtoday)}+￥${shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0)}`)}${td('前期維持費', '￥' + dt.costyesterday)}</tr>`;
   s += `<tr>${td('今期税金<br><small>(決算時徴収)</small>', `￥${tax}<br><small>${taxrate ? '税率:' + taxrate + '%' : '免税'}</small>`)}${td('前期税金', '￥' + dt.taxyesterday)}</tr>`;
   s += `<tr>${td('支払済売却税', '￥' + dt.taxtoday)}${td('基本売却税率', g.userTaxRate(dt) + '%')}</tr>`;
@@ -809,8 +815,31 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
     s += `<tr><td>${itemIcon(g, no)}${isKept(dt, no) ? '★' : ''}${esc(it.name)}</td><td>￥${it.price}</td><td>￥${it.cost}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + it.marketprice : '　'}</td><td>${balanceWord(it.uppoint || 10)}</td></tr>`;
   }
   s += '</table>';
+  s += myOrdersTable(g, dt);
 
   s += '<hr>●最近の出来事 (このお店)<br>' + logTable(app.store.readLogs(dt.id, { limit: 30, scope: 'me' }));
+  return s;
+}
+
+/** 倉庫の下に並べる自分の買い取り募集と自動納品 (2.8.0)。募集も自動納品もない店は出さない */
+function myOrdersTable(g: Game, dt: Shop): string {
+  const d = ordersData(g, dt, { mine: true });
+  const rules = d.today?.autodeliver ?? [];
+  if (!d.orders.length && !rules.length) return '';
+  const sellAbove = new Map(rules.map((r) => [r.item, r]));
+  let s = '<hr>●買い取り募集 (この店)<br><table><tr><td>名称</td><td>種類</td><td>単価</td><td>届いた<br>/総数</td><td>補充ライン<br><small>(下回ったら募集)</small></td><td>放出ライン<br><small>(超えた分を納品)</small></td><td>手持ち</td><td>締め・状態</td></tr>';
+  for (const o of d.orders) {
+    const r = sellAbove.get(o.item);
+    const auto = !!o.restock_below;
+    const state = o.stopped === 'reserve' ? '<b>止まっています (予備時間切れ)</b>' : o.stopped === 'money' ? '<b>止まっています (資金不足)</b>' : auto ? (o.left > 0 ? '募集中' : '休み (足りている)') : jst(o.expires);
+    s += `<tr><td>${itemIcon(g, o.item)}${esc(o.name)}</td><td>${auto ? '自動' : '手動'}</td><td>￥${o.price}</td><td>${o.received}/${o.total}</td><td>${auto ? o.restock_below : '　'}</td><td>${r ? `${r.sell_above}<br><small>￥${r.min_price}以上へ</small>` : '　'}</td><td>${o.have ?? 0}</td><td>${state}${o.collect_from ? `<br><small>自動買取 ${jst(o.collect_from)}から</small>` : ''}</td></tr>`;
+    sellAbove.delete(o.item);
+  }
+  for (const r of sellAbove.values()) {
+    s += `<tr><td>${itemIcon(g, r.item)}${esc(r.name)}</td><td>自動納品</td><td>　</td><td>　</td><td>　</td><td>${r.sell_above}<br><small>￥${r.min_price}以上へ</small></td><td>${dt.item[r.item - 1] ?? 0}</td><td>　</td></tr>`;
+  }
+  const t = d.today!;
+  s += `</table><small>掲示中 ${t.open}/${t.open_max}件 (今期 ${t.posted}/${t.posts_max}回)・自動 ${t.auto}/${t.auto_max}件・取引予備時間 ${formatHms(t.reserve)}</small><br>`;
   return s;
 }
 

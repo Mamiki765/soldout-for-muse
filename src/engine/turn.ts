@@ -9,7 +9,8 @@ import type { Game } from './game.js';
 import { addItemCost, startTracking } from './costs.js';
 import { checkWholeStore, getMarketStatus } from './market.js';
 import { addResale, checkResale, closeResalePeriod } from './resale.js';
-import { sweepOrders } from './orders.js';
+import { staleAt, sweepOrders } from './orders.js';
+import { autoOrdersTick, autoTradeHour } from './autoorders.js';
 import { closePeriodPrices, observePrices } from './prices.js';
 import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
@@ -24,11 +25,13 @@ import { giveXmasEve, openXmasSeason, XMAS_EVENT } from './xmas.js';
  */
 export function turn(g: Game): boolean {
   if (!g.world.lasttime) return false;
-  if (g.now - g.world.lasttime > g.config.updateTime || g.now >= g.nextPeriodTime()) {
-    turnProc(g);
-    return true;
+  if (g.now - g.world.lasttime <= g.config.updateTime && g.now < g.nextPeriodTime()) {
+    // 通常の計算を待つ間も API は期限切れを片付ける。00分に取引できた募集が締まるなら先に計算する
+    const hour = autoTradeHour(g, g.world.lasttime, g.now);
+    if (hour === null || !g.world.orders?.some((o) => o.left > 0 && staleAt(o.created) <= hour && o.expires > hour && o.expires <= g.now)) return false;
   }
-  return false;
+  turnProc(g);
+  return true;
 }
 
 /** 原作 TurnProc */
@@ -222,8 +225,15 @@ export function turnProc(g: Game): void {
 
     g.sortShops();
 
-    // 買い取り募集の期限切れ (この区間の終わりまでに期限が来たもの)。決算より先に返金・受け渡しをする
-    sweepOrders(g, temptimenow + timespan);
+    // 00分の取引と募集の期限切れを時刻順に処理する。同時刻なら期限切れが先。決算までに両方を済ませる
+    const end = temptimenow + timespan;
+    const tradeAt = autoTradeHour(g, temptimenow, end) ?? end;
+    sweepOrders(g, tradeAt);
+    autoOrdersTick(g, temptimenow, tradeAt);
+    if (tradeAt < end) {
+      sweepOrders(g, end);
+      autoOrdersTick(g, tradeAt, end);
+    }
 
     // 決算処理
     // 全店が改装中 (休業) でも、街の決算 (値動きの記録など) は行う。店ごとの決算と賞は営業中の店だけ (1.1.0)
