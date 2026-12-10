@@ -1704,7 +1704,7 @@ export class App {
         const slotKey = pickKey(a, ['slot', 'shelf'], 'slot (棚番号)');
         const slot = slotKey && opt(slotKey) !== undefined ? n(slotKey) - 1 : undefined;
         confirmItem('name', [item('item')], '買う品');
-        return [act.buy(g, dt, { from, itemno: item('item'), count: n('count'), slot, expectPrice: opt('price'), maxTime: minutes(opt('max_minutes')), bargain: a.bargain === undefined || a.bargain === null || a.bargain === '' ? undefined : isYes(a.bargain) })];
+        return [act.buy(g, dt, { from, itemno: item('item'), count: n('count'), slot, expectPrice: opt('price'), maxPrice: opt('max_price'), maxTime: minutes(opt('max_minutes')), bargain: a.bargain === undefined || a.bargain === null || a.bargain === '' ? undefined : isYes(a.bargain) })];
       }
       case 'shelf':
       case 'showcase': {

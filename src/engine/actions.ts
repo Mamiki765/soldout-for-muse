@@ -113,6 +113,11 @@ export interface BuyRequest {
   /** 取引にかかる時間の上限 (秒)。超えるなら時間を使わずに中止する (1.3.0)。省略で上限なし */
   maxTime?: number;
   /**
+   * 単価の上限 (2.7.5、第2回アンケート)。今の単価がこれ以下なら買い、超えていれば時間を使わずに中止する。
+   * 市場の単価は在庫で決まり、誰かが買うたびに動くので、price (ぴったり一致) だと少しの値動きで止まっていた
+   */
+  maxPrice?: number;
+  /**
    * 市場の掘り出し物から買う (1.9.0)。true で掘り出し物、false でふつうの在庫。
    * 省略時は、両方にあれば安い方から買い、足りなければ続けてもう片方からも買う (時間は1回ぶん、1.9.1)。片方にしか無ければそちらから。
    * slot を付けたときはふつうの在庫、price を付けたときはその単価の方だけから買う
@@ -242,7 +247,10 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
   // ギルドはこの移植では未実装 (常に「片方または双方ギルド無所属」扱い)
   const price = baseprice;
   if (itemno !== showcase[slot] || (req.expectPrice !== undefined && req.expectPrice !== price)) {
-    throw new GameError(`商品や価格が変化したようです (今は ${showcase[slot] ? g.items[showcase[slot]].name : '空'} ￥${price}。${itemno === showcase[slot] ? `この値段で買うなら price を ${price} にして送り直してください。` : ''}${lookAgain})`);
+    throw new GameError(`商品や価格が変化したようです (今は ${showcase[slot] ? g.items[showcase[slot]].name : '空'} ￥${price}。${itemno === showcase[slot] ? `この値段で買うなら price を ${price} にして送り直してください。` : ''}${lookAgain}${itemno === showcase[slot] && isWhole ? `。市場の単価は誰かが買うたびに動きます。少しの値動きで止めたくなければ、price の代わりに max_price (この単価までなら買う) を付けます` : ''})`);
+  }
+  if (req.maxPrice !== undefined && price > req.maxPrice) {
+    throw new GameError(`今の単価 ￥${price} が max_price ￥${req.maxPrice} を超えるので中止しました (時間は使っていません)。${lookAgain}`);
   }
 
   const asked = num;

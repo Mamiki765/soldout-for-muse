@@ -384,6 +384,17 @@ export function meData(g: Game, dt: Shop) {
     stock.push({ item: no, name: it.name, count: c, limit: it.limit, today, yesterday, exp: Math.trunc(exp / 10), market: it.marketprice, std: it.price, cost: it.cost, balance: it.uppoint, shelves, ...(isKept(dt, no) ? { keep: true } : {}), ...(durability !== undefined ? { durability } : {}), ...(durability === 0 ? { durability_note: DURABILITY_ZERO_NOTE } : {}) });
   }
   stock.sort((a, b) => g.items[a.item].sort - g.items[b.item].sort);
+  // held: 自分の買い取り募集に届いて預かり中の品 (締めると倉庫へ入る。倉庫の数には入っていない)。
+  // 使える材料の数が一目で分からないという声で、/me にも出す (2.7.5、アンケート2回目)
+  const heldMap = new Map<number, { count: number; orders: number[] }>();
+  for (const o of orders(g)) {
+    if (o.shop !== dt.id || o.count <= o.left) continue;
+    const h = heldMap.get(o.item) ?? { count: 0, orders: [] };
+    h.count += o.count - o.left;
+    h.orders.push(o.id);
+    heldMap.set(o.item, h);
+  }
+  const held = [...heldMap].sort((a, b) => g.items[a[0]].sort - g.items[b[0]].sort).map(([item, h]) => ({ item, name: g.items[item].name, count: h.count, orders: h.orders }));
   const [tax, taxrate] = g.taxToday(dt);
   return {
     id: dt.id,
@@ -429,6 +440,7 @@ export function meData(g: Game, dt: Shop) {
       return { type: sp.type ? CATALOG.itemTypes[sp.type] : '', off: sp.off, line: specialtyLine(g, dt, sp) };
     })(),
     stock,
+    held,
   };
 }
 
@@ -443,6 +455,10 @@ export function meText(d: ReturnType<typeof meData>): string {
     '# 倉庫 品番 名前 数/上限 今期売/前期売 熟練% 相場',
     ...d.stock.map((s) => `${s.item} ${s.keep ? '★' : ''}${s.name} ${s.count}/${s.limit} ${s.today}/${s.yesterday} ${s.exp} ${s.market || '-'}`),
   ];
+  if (d.held.length) {
+    lines.push('# 募集で届いて預かり中 (倉庫の数には入っていない。締めると倉庫へ) 品番 名前 数 募集');
+    lines.push(...d.held.map((h) => `${h.item} ${h.name} ${h.count} ${h.orders.map((id) => '#' + id).join(',')}`));
+  }
   const joblv = Object.entries(d.joblv);
   if (joblv.length) {
     lines.push('# 職レベル 品番 職種 レベル ポイント 次の累計ポイント');
@@ -1065,6 +1081,8 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
       ...orderView(g, o),
       have: dt ? dt.item[o.item - 1] : undefined,
       ...(dt && o.shop !== dt.id && stats.pairs[`${dt.id}>${o.shop}`] ? { delivered: true } : {}),
+      // closes_before_period: 次の決算より前に期限が来て締まる (再掲・延長しない) 募集。決算をまたぐと一覧から消えるので先に知らせる (2.7.5、アンケート2回目)
+      ...(closesBeforePeriod(g, o) ? { closes_before_period: true } : {}),
     })),
     today: dt
       ? {
@@ -1092,6 +1110,13 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
   };
 }
 
+/** 次の決算より前に期限が来て、そのとき締まる募集か (renew が none、または extend で1個でも届いている) */
+function closesBeforePeriod(g: Game, o: { expires: number; renew?: string; left: number; count: number }): boolean {
+  if (o.expires > g.nextPeriodTime()) return false;
+  const renew = o.renew ?? 'none';
+  return renew === 'none' || (renew === 'extend' && o.left < o.count);
+}
+
 export function ordersText(d: ReturnType<typeof ordersData>): string {
   const lines = d.orders.map(
     (o) =>
@@ -1099,7 +1124,8 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
       (o.restock_below ? `自動(手持ち${o.restock_below}を下回ったら募集)` : `〆${jst(o.expires)}${o.renew !== 'none' ? ` ${renewLabel(o)}` : ''}`) +
       (o.collect_from ? ` 自動買取${jst(o.collect_from)}から` : '') +
       (o.have ? ` 在庫${o.have}` : '') +
-      (o.delivered ? ' 今期納品済み(この店へは決算まで納品できません)' : ''),
+      (o.delivered ? ' 今期納品済み(この店へは決算まで納品できません)' : '') +
+      (o.closes_before_period ? ' 決算前に〆' : ''),
   );
   if (!lines.length) lines.push('募集はありません');
   if (d.xmas) {
