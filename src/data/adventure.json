@@ -1,0 +1,1339 @@
+{
+  "text": {
+    "skipped": "ここまで楽に抜けた。",
+    "shortcut": "脇道が下の階につながっていた。",
+    "potion": "{who}が薬を使い、余力を取り戻した。",
+    "return": "来た道をたどり、街へ帰った。",
+    "trials": {
+      "mine": [
+        {
+          "tag": "trap",
+          "success": "{who}が錆びたトロッコの分岐を切り替えた。",
+          "failure": "{who}が外れた車輪を支える間に、後続が渡った。"
+        },
+        {
+          "tag": "beast",
+          "success": "{who}が鉄喰いモグラを鉱脈から追い払った。",
+          "failure": "{who}は鉄喰いモグラの爪を受け、狭い坑道に下がった。"
+        },
+        {
+          "tag": "rock",
+          "success": "{who}が梁を支え、崩れかけた坑道を通した。",
+          "failure": "落石で道が塞がり、{who}が一つずつ石をどけた。"
+        },
+        {
+          "tag": "spore",
+          "success": "{who}が灯苔の胞子を払い、澄んだ空気を呼び込んだ。",
+          "failure": "{who}は灯苔にむせた仲間と、風の通る場所で息を整えた。"
+        }
+      ],
+      "canal": [
+        {
+          "tag": "trap",
+          "success": "{who}が古い水門の歯車を噛み合わせた。",
+          "failure": "水門が固く、{who}は膝まで水につかって迂回した。"
+        },
+        {
+          "tag": "beast",
+          "success": "{who}が青銅ウナギを流れへ押し返した。",
+          "failure": "跳ねた青銅ウナギに道を譲り、{who}は水路の縁につかまった。"
+        },
+        {
+          "tag": "flood",
+          "success": "{who}が鉄格子を押さえ、濁流を脇へ逃がした。",
+          "failure": "{who}は急な増水に踏ん張り、流れが弱まるのを待った。"
+        },
+        {
+          "tag": "poison",
+          "success": "{who}が水苔からきれいな雫を集めた。",
+          "failure": "{who}は毒藻のしぶきを洗い流すため、水場まで戻った。"
+        }
+      ],
+      "forest": [
+        {
+          "tag": "trap",
+          "success": "{who}が鈴蔓の音を聞き分け、絡まる根を抜けた。",
+          "failure": "蔓が足首に巻きつき、{who}は一筋ずつほどいた。"
+        },
+        {
+          "tag": "beast",
+          "success": "{who}が樹洞オオカミの飛びかかる先を読んだ。",
+          "failure": "樹洞オオカミの遠吠えに囲まれ、{who}は幹を背に身構えた。"
+        },
+        {
+          "tag": "root",
+          "success": "{who}がしなる大根を受け止め、枝の下を通した。",
+          "failure": "{who}は張り出した根を押し戻したが、手袋が擦り切れた。"
+        },
+        {
+          "tag": "spore",
+          "success": "{who}が眠り茸の香りを消す葉を揉んだ。",
+          "failure": "眠り茸の粉が舞い、{who}は瞼をこすりながら風上へ進んだ。"
+        }
+      ]
+    },
+    "meeting": "浅い階で{names}が出会い、一緒に灯りを掲げた。",
+    "again": "{a}と{b}は互いを見つけ、再会を喜んだ。",
+    "rescue": "{who}が深い階への道を案内した。",
+    "break": "{item}が帰り道で壊れた。",
+    "remove": "{item}を荷物に戻した。"
+  },
+  "jobs": {
+    "sword": {
+      "line": "phys",
+      "base": [
+        1.5,
+        3,
+        1,
+        1
+      ],
+      "stance2": {
+        "from": "attack",
+        "to": "guard"
+      }
+    },
+    "staff": {
+      "line": "magic",
+      "base": [
+        1.5,
+        3,
+        1,
+        1
+      ],
+      "stance2": {
+        "from": "attack",
+        "to": "cope"
+      }
+    },
+    "handy": {
+      "line": "both",
+      "base": [
+        1.7,
+        1.7,
+        1.7,
+        1.7
+      ]
+    },
+    "": {
+      "line": "choose",
+      "base": [
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ],
+      "exp_rate": 1.2
+    },
+    "mine": {
+      "line": "phys",
+      "base": [
+        1.5,
+        1,
+        3,
+        1
+      ],
+      "stance2": {
+        "to": "cope",
+        "from": "guard"
+      }
+    },
+    "shield": {
+      "line": "phys",
+      "base": [
+        1.5,
+        1,
+        3,
+        1
+      ],
+      "stance2": {
+        "to": "attack",
+        "from": "guard"
+      }
+    },
+    "mail": {
+      "line": "phys",
+      "base": [
+        1,
+        1.5,
+        3,
+        1
+      ],
+      "stance2": {
+        "to": "attack",
+        "from": "guard"
+      }
+    },
+    "wood": {
+      "line": "phys",
+      "base": [
+        1,
+        3,
+        1,
+        1.5
+      ],
+      "stance2": {
+        "to": "cope",
+        "from": "attack"
+      }
+    },
+    "woodwork": {
+      "line": "phys",
+      "base": [
+        1.5,
+        3,
+        1,
+        1
+      ],
+      "stance2": {
+        "to": "cope",
+        "from": "attack"
+      }
+    },
+    "leather": {
+      "line": "phys",
+      "base": [
+        3,
+        1.5,
+        1,
+        1
+      ],
+      "stance2": {
+        "to": "attack",
+        "from": "cope"
+      }
+    },
+    "drug": {
+      "line": "phys",
+      "base": [
+        1.5,
+        1,
+        1,
+        3
+      ],
+      "stance2": {
+        "to": "attack",
+        "from": "heal"
+      }
+    },
+    "deco": {
+      "line": "magic",
+      "base": [
+        1.5,
+        1,
+        1,
+        3
+      ],
+      "stance2": {
+        "to": "guard",
+        "from": "heal"
+      }
+    },
+    "peddle": {
+      "line": "phys",
+      "base": [
+        3,
+        1,
+        1,
+        1.5
+      ],
+      "stance2": {
+        "to": "heal",
+        "from": "cope"
+      }
+    },
+    "book": {
+      "line": "magic",
+      "base": [
+        1.5,
+        3,
+        1,
+        1
+      ],
+      "stance2": {
+        "to": "cope",
+        "from": "attack"
+      }
+    },
+    "cow": {
+      "line": "magic",
+      "base": [
+        1,
+        1,
+        2.25,
+        2.25
+      ],
+      "stance2": {
+        "to": "heal",
+        "from": "guard"
+      }
+    }
+  },
+  "gear": {
+    "bare": 0.7,
+    "tiers": {
+      "1": 1,
+      "2": 1.3,
+      "3": 1.7,
+      "4": 2.2,
+      "5": 3
+    },
+    "items": {
+      "40": {
+        "slot": "weapon",
+        "tier": 1,
+        "line": "phys",
+        "fav": [
+          "sword"
+        ]
+      },
+      "41": {
+        "slot": "weapon",
+        "tier": 2,
+        "line": "phys",
+        "fav": [
+          "sword"
+        ]
+      },
+      "42": {
+        "slot": "weapon",
+        "tier": 3,
+        "line": "phys",
+        "fav": [
+          "sword"
+        ]
+      },
+      "43": {
+        "slot": "weapon",
+        "tier": 4,
+        "line": "phys",
+        "fav": [
+          "sword"
+        ]
+      },
+      "44": {
+        "slot": "weapon",
+        "tier": 5,
+        "line": "phys",
+        "fav": [
+          "sword"
+        ]
+      },
+      "116": {
+        "slot": "weapon",
+        "tier": 2,
+        "line": "phys",
+        "fav": [
+          "sword"
+        ]
+      },
+      "117": {
+        "slot": "weapon",
+        "tier": 4,
+        "line": "phys",
+        "fav": [
+          "sword"
+        ]
+      },
+      "142": {
+        "slot": "weapon",
+        "tier": 2,
+        "line": "phys",
+        "fav": [
+          "mine"
+        ]
+      },
+      "143": {
+        "slot": "weapon",
+        "tier": 2,
+        "line": "phys",
+        "fav": [
+          "wood"
+        ]
+      },
+      "57": {
+        "slot": "weapon",
+        "tier": 1,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "58": {
+        "slot": "weapon",
+        "tier": 2,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "59": {
+        "slot": "weapon",
+        "tier": 3,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "60": {
+        "slot": "weapon",
+        "tier": 4,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "61": {
+        "slot": "weapon",
+        "tier": 5,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "119": {
+        "slot": "weapon",
+        "tier": 2,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "120": {
+        "slot": "weapon",
+        "tier": 3,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "121": {
+        "slot": "weapon",
+        "tier": 4,
+        "line": "magic",
+        "fav": [
+          "staff"
+        ]
+      },
+      "51": {
+        "slot": "armor",
+        "tier": 1,
+        "heavy": false
+      },
+      "52": {
+        "slot": "armor",
+        "tier": 1,
+        "heavy": false
+      },
+      "53": {
+        "slot": "armor",
+        "tier": 2,
+        "heavy": true
+      },
+      "54": {
+        "slot": "armor",
+        "tier": 3,
+        "heavy": true
+      },
+      "55": {
+        "slot": "armor",
+        "tier": 4,
+        "heavy": true
+      },
+      "56": {
+        "slot": "armor",
+        "tier": 5,
+        "heavy": true
+      },
+      "126": {
+        "slot": "armor",
+        "tier": 1,
+        "heavy": false
+      },
+      "127": {
+        "slot": "armor",
+        "tier": 2,
+        "heavy": false
+      },
+      "128": {
+        "slot": "armor",
+        "tier": 3,
+        "heavy": true
+      },
+      "129": {
+        "slot": "armor",
+        "tier": 4,
+        "heavy": true
+      },
+      "45": {
+        "slot": "shield",
+        "tier": 1,
+        "heavy": false
+      },
+      "46": {
+        "slot": "shield",
+        "tier": 1,
+        "heavy": false
+      },
+      "47": {
+        "slot": "shield",
+        "tier": 2,
+        "heavy": true
+      },
+      "48": {
+        "slot": "shield",
+        "tier": 3,
+        "heavy": true
+      },
+      "49": {
+        "slot": "shield",
+        "tier": 4,
+        "heavy": true
+      },
+      "50": {
+        "slot": "shield",
+        "tier": 5,
+        "heavy": true
+      },
+      "122": {
+        "slot": "shield",
+        "tier": 2,
+        "heavy": false
+      },
+      "123": {
+        "slot": "shield",
+        "tier": 3,
+        "heavy": false
+      },
+      "124": {
+        "slot": "shield",
+        "tier": 4,
+        "heavy": true
+      },
+      "125": {
+        "slot": "shield",
+        "tier": 4,
+        "heavy": false
+      },
+      "67": {
+        "slot": "acc",
+        "tier": 2,
+        "bonus": {
+          "attack": 0.04
+        }
+      },
+      "68": {
+        "slot": "acc",
+        "tier": 4,
+        "bonus": {
+          "heal": 0.08
+        }
+      },
+      "69": {
+        "slot": "acc",
+        "tier": 5,
+        "bonus": {
+          "guard": 0.1
+        }
+      },
+      "70": {
+        "slot": "acc",
+        "tier": 5,
+        "bonus": {
+          "cope": 0.1
+        }
+      },
+      "84": {
+        "slot": "acc",
+        "tier": 1,
+        "bonus": {
+          "heal": 0.02
+        }
+      },
+      "86": {
+        "slot": "acc",
+        "tier": 3,
+        "bonus": {
+          "cope": 0.06
+        }
+      },
+      "87": {
+        "slot": "acc",
+        "tier": 2,
+        "bonus": {
+          "attack": 0.04
+        }
+      },
+      "130": {
+        "slot": "acc",
+        "tier": 4,
+        "bonus": {
+          "cope": 0.08
+        }
+      },
+      "141": {
+        "slot": "acc",
+        "tier": 3,
+        "bonus": {
+          "guard": 0.06
+        }
+      },
+      "154": {
+        "slot": "acc",
+        "tier": 4,
+        "bonus": {
+          "cope": 0.08
+        }
+      },
+      "155": {
+        "slot": "acc",
+        "tier": 5,
+        "bonus": {
+          "attack": 0.1
+        }
+      }
+    },
+    "fav_bonus": 1.15,
+    "wear_per_floor": 0.004,
+    "bag_max": 10
+  },
+  "loot": {
+    "rolls": 3,
+    "by_floor": [
+      {
+        "from": 1,
+        "magic": 300,
+        "rare": 10,
+        "legend": 0
+      },
+      {
+        "from": 11,
+        "magic": 300,
+        "rare": 50,
+        "legend": 3
+      },
+      {
+        "from": 26,
+        "magic": 250,
+        "rare": 100,
+        "legend": 8
+      }
+    ],
+    "coins_per_floor": 50,
+    "durability": 100,
+    "affix_count": {
+      "magic": [
+        1,
+        2
+      ],
+      "rare": [
+        3,
+        5
+      ],
+      "legend": [
+        2,
+        3
+      ]
+    },
+    "affixes": [
+      {
+        "key": "keen",
+        "pillar": "attack",
+        "min": 0.02,
+        "max": 0.12,
+        "weight": 7
+      },
+      {
+        "key": "nimble",
+        "pillar": "cope",
+        "min": 0.02,
+        "max": 0.12,
+        "weight": 7
+      },
+      {
+        "key": "stout",
+        "pillar": "guard",
+        "min": 0.02,
+        "max": 0.12,
+        "weight": 7
+      },
+      {
+        "key": "kind",
+        "pillar": "heal",
+        "min": 0.02,
+        "max": 0.12,
+        "weight": 7
+      },
+      {
+        "key": "fang",
+        "tag": "beast",
+        "min": 0.04,
+        "max": 0.2,
+        "weight": 4
+      },
+      {
+        "key": "filter",
+        "tag": "spore",
+        "min": 0.04,
+        "max": 0.2,
+        "weight": 4
+      },
+      {
+        "key": "rivet",
+        "tag": "rock",
+        "min": 0.04,
+        "max": 0.2,
+        "weight": 4
+      },
+      {
+        "key": "current",
+        "tag": "flood",
+        "min": 0.04,
+        "max": 0.2,
+        "weight": 4
+      },
+      {
+        "key": "shears",
+        "tag": "root",
+        "min": 0.04,
+        "max": 0.2,
+        "weight": 4
+      },
+      {
+        "key": "antidote",
+        "tag": "poison",
+        "min": 0.04,
+        "max": 0.2,
+        "weight": 4
+      },
+      {
+        "key": "watch",
+        "tag": "trap",
+        "min": 0.04,
+        "max": 0.2,
+        "weight": 4
+      }
+    ],
+    "legend_effects": [
+      {
+        "key": "lantern",
+        "pillar": "cope",
+        "value": 0.24
+      },
+      {
+        "key": "key",
+        "tag": "trap",
+        "value": 0.45
+      },
+      {
+        "key": "crystal",
+        "pillar": "heal",
+        "value": 0.24
+      },
+      {
+        "key": "sapling",
+        "special": "fame",
+        "value": 1
+      },
+      {
+        "key": "crown",
+        "pillar": "guard",
+        "value": 0.24
+      }
+    ],
+    "depth_scale": 30,
+    "materials": {
+      "mine": [
+        5,
+        88,
+        92
+      ],
+      "canal": [
+        8,
+        93,
+        95
+      ],
+      "forest": [
+        2,
+        94,
+        105
+      ]
+    },
+    "bases": {
+      "mine": [
+        {
+          "item": 40,
+          "weight": 6
+        },
+        {
+          "item": 41,
+          "weight": 4
+        },
+        {
+          "item": 116,
+          "weight": 4
+        },
+        {
+          "item": 142,
+          "weight": 4
+        },
+        {
+          "item": 143,
+          "weight": 4
+        },
+        {
+          "item": 57,
+          "weight": 6
+        },
+        {
+          "item": 58,
+          "weight": 4
+        },
+        {
+          "item": 119,
+          "weight": 4
+        },
+        {
+          "item": 51,
+          "weight": 6
+        },
+        {
+          "item": 52,
+          "weight": 6
+        },
+        {
+          "item": 53,
+          "weight": 4
+        },
+        {
+          "item": 126,
+          "weight": 6
+        },
+        {
+          "item": 127,
+          "weight": 4
+        },
+        {
+          "item": 45,
+          "weight": 6
+        },
+        {
+          "item": 46,
+          "weight": 6
+        },
+        {
+          "item": 47,
+          "weight": 4
+        },
+        {
+          "item": 122,
+          "weight": 4
+        },
+        {
+          "item": 67,
+          "weight": 4
+        },
+        {
+          "item": 84,
+          "weight": 6
+        },
+        {
+          "item": 87,
+          "weight": 4
+        }
+      ],
+      "canal": [
+        {
+          "item": 41,
+          "weight": 4
+        },
+        {
+          "item": 42,
+          "weight": 6
+        },
+        {
+          "item": 43,
+          "weight": 4
+        },
+        {
+          "item": 116,
+          "weight": 4
+        },
+        {
+          "item": 117,
+          "weight": 4
+        },
+        {
+          "item": 142,
+          "weight": 4
+        },
+        {
+          "item": 143,
+          "weight": 4
+        },
+        {
+          "item": 58,
+          "weight": 4
+        },
+        {
+          "item": 59,
+          "weight": 6
+        },
+        {
+          "item": 60,
+          "weight": 4
+        },
+        {
+          "item": 119,
+          "weight": 4
+        },
+        {
+          "item": 120,
+          "weight": 6
+        },
+        {
+          "item": 121,
+          "weight": 4
+        },
+        {
+          "item": 53,
+          "weight": 4
+        },
+        {
+          "item": 54,
+          "weight": 6
+        },
+        {
+          "item": 55,
+          "weight": 4
+        },
+        {
+          "item": 127,
+          "weight": 4
+        },
+        {
+          "item": 128,
+          "weight": 6
+        },
+        {
+          "item": 129,
+          "weight": 4
+        },
+        {
+          "item": 47,
+          "weight": 4
+        },
+        {
+          "item": 48,
+          "weight": 6
+        },
+        {
+          "item": 49,
+          "weight": 4
+        },
+        {
+          "item": 122,
+          "weight": 4
+        },
+        {
+          "item": 123,
+          "weight": 6
+        },
+        {
+          "item": 124,
+          "weight": 4
+        },
+        {
+          "item": 125,
+          "weight": 4
+        },
+        {
+          "item": 67,
+          "weight": 4
+        },
+        {
+          "item": 68,
+          "weight": 4
+        },
+        {
+          "item": 86,
+          "weight": 6
+        },
+        {
+          "item": 87,
+          "weight": 4
+        },
+        {
+          "item": 130,
+          "weight": 4
+        },
+        {
+          "item": 141,
+          "weight": 6
+        },
+        {
+          "item": 154,
+          "weight": 4
+        }
+      ],
+      "forest": [
+        {
+          "item": 42,
+          "weight": 4
+        },
+        {
+          "item": 43,
+          "weight": 6
+        },
+        {
+          "item": 44,
+          "weight": 4
+        },
+        {
+          "item": 117,
+          "weight": 6
+        },
+        {
+          "item": 59,
+          "weight": 4
+        },
+        {
+          "item": 60,
+          "weight": 6
+        },
+        {
+          "item": 61,
+          "weight": 4
+        },
+        {
+          "item": 120,
+          "weight": 4
+        },
+        {
+          "item": 121,
+          "weight": 6
+        },
+        {
+          "item": 54,
+          "weight": 4
+        },
+        {
+          "item": 55,
+          "weight": 6
+        },
+        {
+          "item": 56,
+          "weight": 4
+        },
+        {
+          "item": 128,
+          "weight": 4
+        },
+        {
+          "item": 129,
+          "weight": 6
+        },
+        {
+          "item": 48,
+          "weight": 4
+        },
+        {
+          "item": 49,
+          "weight": 6
+        },
+        {
+          "item": 50,
+          "weight": 4
+        },
+        {
+          "item": 123,
+          "weight": 4
+        },
+        {
+          "item": 124,
+          "weight": 6
+        },
+        {
+          "item": 125,
+          "weight": 6
+        },
+        {
+          "item": 68,
+          "weight": 6
+        },
+        {
+          "item": 69,
+          "weight": 4
+        },
+        {
+          "item": 70,
+          "weight": 4
+        },
+        {
+          "item": 86,
+          "weight": 4
+        },
+        {
+          "item": 130,
+          "weight": 6
+        },
+        {
+          "item": 141,
+          "weight": 4
+        },
+        {
+          "item": 154,
+          "weight": 6
+        },
+        {
+          "item": 155,
+          "weight": 4
+        }
+      ]
+    },
+    "normal_gear_chance": 0.03
+  },
+  "auction": {
+    "fee": 0.1,
+    "rich": {
+      "per_shop": 30000,
+      "min_rarity": "rare"
+    },
+    "common": {
+      "per_shop": 20000,
+      "rarities": [
+        "magic"
+      ]
+    },
+    "value": {
+      "magic": [
+        10000,
+        30000
+      ],
+      "rare": [
+        80000,
+        200000
+      ],
+      "legend": [
+        500000,
+        2000000
+      ]
+    },
+    "pop": {
+      "rare": 100,
+      "legend": 300,
+      "cap_per_period": 300,
+      "rank_scale": 5000
+    },
+    "bid_step": 1000,
+    "baseline_business": 1000000
+  },
+  "fame": {
+    "rescue": 1,
+    "thresholds": [
+      1,
+      5,
+      15,
+      35,
+      75
+    ],
+    "mentor_ratio": 1.5
+  },
+  "schedule": {
+    "dive_hours_jst": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "keep_days": 14
+  },
+  "pillars": [
+    "cope",
+    "attack",
+    "guard",
+    "heal"
+  ],
+  "party": {
+    "max": 4,
+    "rest_weight": 0.5,
+    "near_weight_k": 2,
+    "mentor_rate": 0.015,
+    "mentor_cap": 0.35
+  },
+  "dive": {
+    "start_floor": 1,
+    "spirit": 100,
+    "fail_cost": 30,
+    "regen": 2,
+    "d0": 2,
+    "step": 1.08,
+    "k": 3,
+    "shortcut_max": 3,
+    "skip_ratio": 3,
+    "safety_floor_cap": 500
+  },
+  "layers": [
+    {
+      "from": 1,
+      "key": "mine",
+      "weights": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "from": 11,
+      "key": "canal",
+      "weights": [
+        1.6,
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    {
+      "from": 21,
+      "key": "forest",
+      "weights": [
+        0.8,
+        1.6,
+        0.8,
+        0.8
+      ]
+    }
+  ],
+  "level": {
+    "max": 50,
+    "per_level": 0.02,
+    "exp_per_floor": 10,
+    "curve": 1.15,
+    "first_exp": 200
+  },
+  "supplies": {
+    "potion": {
+      "items": {
+        "30": 8,
+        "31": 15
+      },
+      "drug_bonus": 1.5
+    },
+    "ether": {
+      "items": {
+        "32": 1,
+        "33": 2
+      },
+      "floors_per": 5,
+      "empty_rate": 0.7
+    },
+    "food": {
+      "items": {
+        "26": 3,
+        "35": 8,
+        "36": 15,
+        "157": 15,
+        "27": 12
+      },
+      "max_per_dive": 2
+    }
+  },
+  "names": {
+    "dungeon": "ミューズ街の大穴",
+    "layers": {
+      "mine": "廃坑",
+      "canal": "地下水路",
+      "forest": "地下樹海",
+      "crystal": "水晶洞",
+      "ruins": "古王の遺跡"
+    },
+    "pillars": {
+      "attack": "破",
+      "guard": "守",
+      "heal": "癒",
+      "cope": "捌"
+    },
+    "roles": {
+      "mine": "重戦士",
+      "shield": "守り手",
+      "mail": "鉄壁",
+      "drug": "調薬師",
+      "deco": "祈り手",
+      "book": "魔導書使い",
+      "staff": "魔術師",
+      "sword": "剣士",
+      "wood": "斧使い",
+      "woodwork": "弓手",
+      "leather": "斥候",
+      "peddle": "道具使い",
+      "cow": "魔物使い",
+      "handy": "よろず屋",
+      "": "旅人"
+    },
+    "stance2": {
+      "drug": "毒瓶",
+      "mine": "掘り当て",
+      "book": "解読",
+      "shield": "盾撃ち",
+      "mail": "打ち直し",
+      "deco": "加護の細工",
+      "staff": "星読み",
+      "sword": "受け流し",
+      "wood": "道伐り",
+      "woodwork": "仕掛け細工",
+      "leather": "不意打ち",
+      "peddle": "差し入れ",
+      "cow": "搾りたて",
+      "handy": "代役"
+    },
+    "rarity": {
+      "normal": "並品",
+      "magic": "良品",
+      "rare": "逸品",
+      "legend": "秘宝"
+    },
+    "buyers": {
+      "rich": "骨董収集家ベルモンド卿",
+      "common": "街の冒険者たち"
+    },
+    "titles": [
+      "廃坑の灯り",
+      "水路の番人",
+      "樹海の道しるべ",
+      "水晶の歌声",
+      "深淵の司書"
+    ],
+    "fairy": [
+      "はい、そこまで！ 欲張ると危ないよ",
+      "つかまって！ 引っぱり出すからね",
+      "今日の冒険はおしまい。また明日ね"
+    ],
+    "legends": [
+      "星屑のランタン",
+      "古王の鍵",
+      "歌う水晶",
+      "ミューズの樹の苗木",
+      "暁の王冠"
+    ]
+  },
+  "abilities": {
+    "cope": [
+      "器用",
+      "知恵",
+      "運"
+    ],
+    "attack": [
+      "力",
+      "魔力",
+      "技"
+    ],
+    "guard": [
+      "守り",
+      "体力"
+    ],
+    "heal": [
+      "癒やし",
+      "心"
+    ]
+  }
+}

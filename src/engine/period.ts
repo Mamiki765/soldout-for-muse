@@ -101,7 +101,9 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   cost += showcaseCost;
   // 資金と入金庫で払いきれないなら、先に自分の募集を取り下げて預かり金を戻す (2.0.2)
   const guildPenalty = dt.guild === '' && cfg.guildUnattachPenalty ? Math.trunc((dt.saleyesterday * cfg.guildUnattachPenalty) / 1000) : 0;
-  cancelOrdersToPay(g, dt, cost + taxtoday + guildPenalty);
+  const charge = cost + taxtoday + guildPenalty;
+  if (dt.money + dt.moneystock < charge) g.releaseBidsForCharge?.(dt,charge,at);
+  cancelOrdersToPay(g, dt, charge);
   // 引く額の明細を残す (原作にない追加。合計は cost と同じ)
   recordCostReport(dt, at, showcaseCost, taxtoday);
   dt.money -= cost;

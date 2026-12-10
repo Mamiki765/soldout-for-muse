@@ -55,6 +55,9 @@ export const ALERT_TYPES = [
   'auto_delivered',
   'shelf_auto_sold',
   'auto_slots_full',
+  'bid_returned',
+  'auction_sold',
+  'gear_broken',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 
@@ -66,8 +69,8 @@ export const ALERT_MODES: Record<'save' | 'normal' | 'power' | 'off', readonly A
   // mail (郵便の未読、1.0.0) は返事を待っている相手がいるので、節約でも届ける
   // survey (受付中で未回答の店主アンケート、2.7.4) は答え損ねないよう、節約でも届ける。答えると消える
   // auto_stopped (自動募集・自動買取が予備時間・資金切れで止まった、2.8.0) は、動けない間も店を回すための仕組みが止まった知らせなので節約でも届ける
-  save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey', 'auto_stopped'],
-  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey', 'auto_stopped', 'reserve_low', 'auto_delivered', 'shelf_auto_sold', 'auto_slots_full'],
+  save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey', 'auto_stopped', 'auction_sold', 'gear_broken', 'bid_returned'],
+  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey', 'auto_stopped', 'reserve_low', 'auto_delivered', 'shelf_auto_sold', 'auto_slots_full', 'auction_sold', 'gear_broken', 'bid_returned'],
   power: ALERT_TYPES,
   off: [],
 };
@@ -183,7 +186,8 @@ export function periodEstimate(g: Game, dt: Shop, asOf = g.world.lasttime) {
   const total = costProjected + showcaseCost + tax;
   // 自分の募集の預かり金も、決算で足りなければ取り下げて充てるので払える額に入れる (2.0.2)
   const escrow = ordersEscrow(g, dt);
-  const available = dt.money + dt.moneystock + escrow;
+  const bids = g.auctionHeld?.(dt.id) ?? 0;
+  const available = dt.money + dt.moneystock + escrow + bids;
   return {
     next_period: next,
     cost_so_far: costSoFar,
@@ -195,6 +199,7 @@ export function periodEstimate(g: Game, dt: Shop, asOf = g.world.lasttime) {
     available,
     /** available のうち募集の預かり金 (決算で足りなければ募集を取り下げて充てる) */
     order_escrow: escrow,
+    auction_escrow: bids,
     /** 足りない額 (0 なら足りる) */
     short: Math.max(0, total - available),
   };
@@ -314,13 +319,13 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   if (est.short > 0) {
     const key = periodPending ? `bankrupt:${est.next_period}:pending` : `bankrupt:${nextPeriod}:${stage(nextPeriod - now, [6 * 3600, 2 * 3600])}`;
     const head = periodPending ? '時刻を過ぎた決算が未反映です (状況を確かめるには GET /api/v1/digest)。倒産の恐れ' : 'このままだと決算で倒産の恐れ';
-    add({ type: 'bankrupt_risk', level: 'critical', key, msg: `${head}: 見込み支払い￥${est.total} (維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax}) に対し資金+入金庫${est.order_escrow ? '+募集の預かり' : ''}￥${est.available}、不足￥${est.short}` });
+    add({ type: 'bankrupt_risk', level: 'critical', key, msg: `${head}: 見込み支払い￥${est.total} (維持費${est.cost_projected}+棚${est.showcase_cost}+税${est.tax}) に対し資金+入金庫${est.order_escrow ? '+募集の預かり' : ''}${est.auction_escrow ? '+入札の預かり' : ''}￥${est.available}、不足￥${est.short}` });
   }
   // 資金と入金庫だけでは足りず、募集の預かり金を足せば足りる (2.0.2)。決算で募集を自動で取り下げるが、納品が進めば足りなくなる
   const shortWithoutOrders = est.total - (est.available - est.order_escrow);
   if (est.short === 0 && est.order_escrow > 0 && shortWithoutOrders > 0) {
     const key = `ordercancel:${est.next_period}:${stage(nextPeriod - now, [6 * 3600, 2 * 3600])}`;
-    add({ type: 'order_cancel_risk', level: 'high', key, msg: `${ORDER_CANCEL_RISK_MSG} (見込み支払い￥${est.total}、資金+入金庫￥${est.available - est.order_escrow}、募集の預かり￥${est.order_escrow})` });
+    add({ type: 'order_cancel_risk', level: 'high', key, msg: `${ORDER_CANCEL_RISK_MSG} (見込み支払い￥${est.total}、入札の返金を含む支払可能額￥${est.available - est.order_escrow}、募集の預かり￥${est.order_escrow})` });
   }
   if (closeAt - now <= WATCH_RULES.closingSoon) {
     // 期限を過ぎていれば、次の街の計算で閉店する。行動がその計算より先に届けば間に合うが、確かではない (監査 A08)

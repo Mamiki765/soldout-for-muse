@@ -174,6 +174,30 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V300: PatchUpdate = {
+  version: '3.0.0', date: '2026-12-10', title: 'ミューズ街の大穴',
+  summary: '6時間ごとに店主が出会い、廃坑・地下水路・地下樹海へ潜ります。使う装備や薬を選び、持ち帰った一点物を競売に出せます。',
+  notice: '街外れに大穴が開きました。営業中の店は日本時間0・6・12・18時に自動で出発します。GET /api/v1/adventure で支度、GET /api/v1/adventure/runs で記録、GET /api/v1/auction で競売を読めます。',
+  notes: ['支度をしなくても出発します。装備は店の倉庫から1個移り、潜ると耐久が減ります。使用済みの品は出品できません。',
+    '出品登録の次の決算で入札が始まり、その次の決算で落札します。手数料はミューズの樹へ。観戦は /view/adventure から。'],
+  format_changes: [
+    'GET /adventure に冒険者・能力・設定・装備・次の出発・前回の要約を追加。',
+    'POST /adventure/settings に構え・帰還・ソロ・旅人の系統の設定結果を追加。',
+    'POST /adventure/equip に店の品と発見品の装備・取り外しの結果を追加。',
+    'POST /adventure/supplies に携行予定数の設定結果を追加。',
+    'GET /adventure/bag に荷物一覧と持ち物を追加。',
+    'POST /adventure/bag/discard に荷物を処分する結果を追加。',
+    'GET /adventure/runs に参加した冒険の要約一覧を追加。',
+    'GET /adventure/runs/番号 に仲間共通の記録と報酬を追加。',
+    'GET /auction に公開中・公開予定の競売一覧を追加。',
+    'POST /auction/list に出品登録の結果を追加。',
+    'POST /auction/bid に入札の結果を追加。',
+    'digest と行動結果の digest に adventure（前回の要約か null）、文字版に帰還後の1行を追加。',
+    'peek の alerts/new に auction_sold・gear_broken・bid_returned を追加。',
+    '決算の見込みに auction_escrow（返せる入札額）を追加。available にこの額を含めます。',
+  ],
+};
+
 export const V281: PatchUpdate = {
   version: '2.8.1',
   date: '2026-12-10',
@@ -1233,7 +1257,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V281, V280, V275, V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V300, V281, V280, V275, V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
