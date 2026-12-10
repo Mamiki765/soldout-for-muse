@@ -439,7 +439,7 @@ export class Store {
   /** 街の状態と、このリクエストで増えた出来事をまとめて保存する */
   saveWorld(w: World, newLogs: LogEntry[], now: number, logKeepSeconds: number, extra?: () => void, beforeRows?: () => void): void {
     let rows: Map<string, string>;
-    this.db.exec('BEGIN');
+    this.db.exec('SAVEPOINT save_world');
     try {
       beforeRows?.();
       const ins = this.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
@@ -459,9 +459,9 @@ export class Store {
       }
       // 街と同じときに確定させたいもの (開店のトークン・Party のつながりなど)
       extra?.();
-      this.db.exec('COMMIT');
+      this.db.exec('RELEASE save_world');
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      this.db.exec('ROLLBACK TO save_world; RELEASE save_world');
       throw e;
     }
     this.worldRows = rows;
