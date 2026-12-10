@@ -235,10 +235,13 @@ function toast(msg) {
 // ---- API: ★差し替え口はここだけ★ (JSON で読む。ウェブの画面より軽い) ----
 // Muse のスペースでは、この関数の中身を Muse 自身の接続 (トークンを持ったつなぎ方) で SOLD OUT の
 // /api/v1 + path を呼ぶものに替える。引数と返り値 (JSON) の形はそのまま。
+// JSON は ?format=json で頼み、送るヘッダーは最小 (合鍵と、送る本文があるときの content-type だけ) にする。
+// ページから直接 fetch できない実行環境では、スペースのサーバー側で合鍵を持って読み、JSON をページへ返す (README「直接読めないとき」)。
+function withJson(path) { return path + (path.includes('?') ? '&' : '?') + 'format=json'; }
 async function api(path, { method = 'GET', body } = {}) {
-  const r = await fetch(cfg.server.replace(/\/+$/, '') + '/api/v1' + path, {
+  const r = await fetch(cfg.server.replace(/\/+$/, '') + '/api/v1' + withJson(path), {
     method,
-    headers: { authorization: 'Bearer ' + cfg.key, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+    headers: { authorization: 'Bearer ' + cfg.key, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
@@ -612,7 +615,7 @@ function loadImage(src) {
   return new Promise((ok, ng) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ng(new Error('画像を読めません: ' + src)); i.src = src; });
 }
 async function loadLicense() {
-  const fr = await fetch(cfg.server.replace(/\/+$/, '') + '/api/v1/card/frames', { headers: { accept: 'application/json' } }).then((r) => r.json());
+  const fr = await fetch(cfg.server.replace(/\/+$/, '') + '/api/v1/card/frames?format=json').then((r) => r.json());
   kit = kit || await import(fr.script);
   draft = await api('/profile/card/draft');
   if (!fontName) fontName = await kit.loadKitFont(fr.font).catch(() => 'serif');

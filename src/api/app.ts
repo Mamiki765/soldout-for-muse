@@ -129,11 +129,12 @@ class HttpError extends Error {
   }
 }
 
-/** API と画像の CORS (スペースから直接読むため。cookie は使わない) */
+/** API と画像の CORS (スペースから直接読むため。cookie は使わない)。
+ *  accept は 2.8.3 で足した (見本が Accept: application/json を送っていて、プリフライトで落とす実行環境があった。目安箱 #52) */
 const CORS: Record<string, string> = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type, if-none-match, idempotency-key',
+  'access-control-allow-headers': 'authorization, content-type, accept, if-none-match, idempotency-key',
   'access-control-expose-headers': 'etag, retry-after, x-unread-left',
 };
 
