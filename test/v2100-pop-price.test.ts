@@ -14,9 +14,13 @@ test('値段の補正は入っていて、平方根より強くない (安い品
   assert.ok(CATALOG.popPriceExp > 0 && CATALOG.popPriceExp <= 500);
 });
 
-test('基準の値段の品は今までの point のまま', () => {
-  const p = popPoint({ point: 1000, price: CATALOG.popPriceBase });
-  assert.ok(Math.abs(p - 1000) < 1e-9);
+test('基準の値段以下の品は今までの point のまま (どの品も今より上がりにくくならない)', () => {
+  assert.ok(Math.abs(popPoint({ point: 1000, price: CATALOG.popPriceBase }) - 1000) < 1e-9);
+  for (const it of BASE_ITEMS) {
+    if (!it) continue;
+    assert.ok(popPoint(it) >= it.point, it.name);
+    if (it.price <= CATALOG.popPriceBase) assert.equal(popPoint(it), it.point, it.name);
+  }
 });
 
 test('point が同じなら、高い品ほど1個売れたときの人気の上がり方が大きい (小さくならない)', () => {
@@ -28,11 +32,11 @@ test('point が同じなら、高い品ほど1個売れたときの人気の上�
   }
 });
 
-test('値段が10倍でも上がり方は10倍にならない (1個あたりは安い品より薄い = 売上額で比べると安い品の店に有利のまま)', () => {
+test('値段が10倍でも上がり方は10倍にならない (売上額で比べると安い品の店に有利のまま)', () => {
   for (const it of priced) {
     const ten = popPoint({ point: it.point, price: it.price * 10 });
     const one = popPoint(it);
-    assert.ok(ten > one && ten < one * 10, it.name);
+    assert.ok(ten >= one && ten < one * 10, it.name);
   }
 });
 
