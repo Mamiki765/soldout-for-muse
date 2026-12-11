@@ -16,6 +16,7 @@ import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
 import { specialtyOf } from './specialty.js';
+import { popPoint } from './popularity.js';
 import { giveXmasEve, openXmasSeason, XMAS_EVENT } from './xmas.js';
 
 /**
@@ -141,7 +142,7 @@ export function turnProc(g: Game): void {
           const rankupmulti = (10 - dt.rank / 1000) ** 2 / 5;
           let pricerate = item.marketprice / price;
           if (pricerate > 2) pricerate = 2;
-          let rankupsale = g.rand((((rankupmulti / item.uppoint) * item.point) / 10) * sale * pricerate);
+          let rankupsale = g.rand((((rankupmulti / item.uppoint) * popPoint(item)) / 10) * sale * pricerate);
           if (rankupsale > timespan / 3) rankupsale = timespan / 3; // 5分間で最大1%上昇のリミット処理
           rankup += rankupsale;
 

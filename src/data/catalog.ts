@@ -160,6 +160,10 @@ export const CATALOG = {
   resaleRate: num('resalerate'),
   /** 1.9.0 plus が0以下の品の、掘り出し物の卸値の倍率 (千分率) */
   bargainPrice: num('bargainprice'),
+  /** 2.10.0 人気の上がり方の値段補正: この標準価格の品は補正なし (円)。0 なら補正しない */
+  popPriceBase: num('poppricebase'),
+  /** 2.10.0 人気の上がり方の値段補正の指数 (千分率、500 = 平方根) */
+  popPriceExp: num('poppriceexp'),
   /** 資金送信時間 ($TIME_SEND_MONEY) */
   timeSendMoney: num('timesendmoney'),
   /** 入金所要時間計算用金額 ($TIME_SEND_MONEY_PLUS) */
