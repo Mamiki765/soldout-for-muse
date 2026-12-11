@@ -112,6 +112,8 @@ apply_diff('v282-free-job.json');
 apply_diff('v290-furniture.json');
 # 2.9.0: 仕事の道具 (技の本・地図・ツルハシ・オノ) の所持上限を倍に
 apply_diff('v290-work-tools.json');
+# 2.10.0: 1個売れたときの人気の上がり方に値段の補正 (√)。高い品を少し売る店が上がりにくかったのを均す
+apply_diff('v2100-pop-price.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
