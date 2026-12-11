@@ -116,7 +116,8 @@ const workToolCache = new WeakMap<object, Set<number>>();
 export function workTools(g: Game): Set<number> {
   let set = workToolCache.get(g.items);
   if (set) return set;
-  set = new Set<number>([25, 131, ...GATHER_TOOLS.map((t) => t.tool)]);
+  // 25 ミノタウロス♀・131 飼い葉桶・採る道具。62 広告パックは 2.10.0 から: 人気が落ちたときの保険に1個持つ店が多く、それだけで天井が埋まっていた
+  set = new Set<number>([25, 131, 62, ...GATHER_TOOLS.map((t) => t.tool)]);
   for (const item of g.items) {
     for (const u of item?.uses ?? []) {
       if (u.func === 'lostbook' || u.func === 'lostbooktool') set.add(item.no);

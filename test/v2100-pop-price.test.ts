@@ -6,6 +6,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE_ITEMS, CATALOG } from '../src/data/catalog.js';
 import { popPoint } from '../src/engine/popularity.js';
+import { DEFAULT_CONFIG } from '../src/config.js';
+import { MAX_ITEM } from '../src/data/catalog.js';
+import { Game } from '../src/engine/game.js';
+import { workTools } from '../src/engine/market.js';
+import { seededRng } from '../src/engine/rng.js';
+import { newWorld } from '../src/engine/types.js';
 
 const priced = BASE_ITEMS.filter((it) => it && it.price > 0 && it.point > 0);
 
@@ -53,4 +59,11 @@ test('値段が無い品・補正が負や0にならない', () => {
     const p = popPoint(it);
     assert.ok(Number.isFinite(p) && p >= 0, it.name);
   }
+});
+
+test('広告パックも、各店の1つ目は市場の天井に数えない (保険の1個で市場が詰まらないように)', () => {
+  const NOW = Date.UTC(2027, 0, 13, 3, 0, 0) / 1000;
+  const g = new Game(newWorld(NOW, MAX_ITEM), DEFAULT_CONFIG, seededRng(5), NOW);
+  const no = BASE_ITEMS.findIndex((it) => it?.name === '広告パック');
+  assert.ok(no > 0 && workTools(g).has(no));
 });
