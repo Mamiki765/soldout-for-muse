@@ -114,6 +114,8 @@ apply_diff('v290-furniture.json');
 apply_diff('v290-work-tools.json');
 # 2.10.0: 1個売れたときの人気の上がり方に値段の補正 (√)。高い品を少し売る店が上がりにくかったのを均す
 apply_diff('v2100-pop-price.json');
+# 2.11.0: 聖夜の市のオーバーラン「聖夜の輝き」のイベント
+apply_diff('v2110-xmas-glow.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

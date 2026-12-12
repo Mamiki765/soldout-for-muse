@@ -25,7 +25,7 @@ import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
 import { JOB_CHILDREN } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
-import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
+import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
@@ -311,7 +311,9 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     xmas: (() => {
       if (!xmasOpen(g)) return undefined;
       const x = xmasData(g, dt);
-      return x.stage ? { done: x.done, stages: x.stages, stage: x.stage.no, name: x.stage.name, items: x.stage.items.filter((i) => i.left > 0).map(({ item, name, left, have }) => ({ item, name, left, have: have ?? 0 })) } : undefined;
+      if (x.stage) return { done: x.done, stages: x.stages, stage: x.stage.no, name: x.stage.name, items: x.stage.items.filter((i) => i.left > 0).map(({ item, name, left, have }) => ({ item, name, left, have: have ?? 0 })) };
+      // 2.11.0 全段そろったあとは聖夜の輝きの強さだけ (段の欄は出さない)
+      return x.glow?.open ? { done: x.done, stages: x.stages, glow: x.glow.strength } : undefined;
     })(),
   };
 }
@@ -404,7 +406,9 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   const whLine = inWarehouseLine(d.in_warehouses);
   if (whLine) lines.push(whLine);
   lines.push(...d.town);
-  if (d.xmas) {
+  if (d.xmas && 'glow' in d.xmas) {
+    lines.push(`聖夜の市 ツリー${d.xmas.done}/${d.xmas.stages}段そろい 聖夜の輝き 強さ×${(d.xmas.glow ?? 1).toFixed(2)} (今年の飾りの品を納めるほど強くなる) → GET /api/v1/xmas`);
+  } else if (d.xmas) {
     const x = d.xmas;
     lines.push(`聖夜の市 ツリー${x.done}/${x.stages}段 今の段「${x.name}」の残り ` + x.items.map((i) => `${i.name}${i.left}${i.have ? `(在庫${i.have})` : ''}`).join(' ') + ' → 納め方は GET /api/v1/xmas');
   }
@@ -1187,7 +1191,9 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
     const body = x.stage
       ? `今の段 ${x.stage.no}「${x.stage.name}」: ` + x.stage.items.map((i) => `${i.name}(品番${i.item})@${i.price} 残${i.left}/${i.target}` + (i.have ? ` 在庫${i.have}` : '')).join('、') +
         ' / 納め方 {"type":"xmas","items":[{"item":品番,"count":数}]} 何回でも'
-      : '全部の飾りがそろいました';
+      : x.glow
+        ? xmasGlowLines(x.glow).join(' / ')
+        : '全部の飾りがそろいました';
     lines.unshift(head, body, x.reward_text);
   }
   lines.unshift(ORDER_RULES_LINE + ORDER_RENEW_LINE + AUTO_RULES_LINE);

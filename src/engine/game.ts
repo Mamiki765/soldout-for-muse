@@ -13,6 +13,7 @@ import type { ShopPeriodRow } from './shop-history.js';
 import type { PeriodPriceRow } from './prices.js';
 import { addMerchantYen, merchantTime } from './merchant.js';
 import { treeStockBonus } from './tree.js';
+import { XMAS_GLOW_EVENT, glowInfo } from './xmas-glow.js';
 
 /** 時間クーポンの保存先 (Shop.user)。配られた週の開始時刻と残り秒 */
 export const COUPON_WEEK = '_coupon_week';
@@ -119,7 +120,8 @@ export class Game {
   private applyEvent(code: string): void {
     const ev = EVENTS.get(code);
     if (!ev) return;
-    if (ev.info) this.eventMessages.push(ev.info);
+    // 聖夜の輝き (2.11.0) はいまの強さを添える
+    if (ev.info) this.eventMessages.push(code === XMAS_GLOW_EVENT ? glowInfo(ev.info, this.world.xmas) : ev.info);
     for (const p of ev.params) {
       const item = this.items[p.item_no] as unknown as Record<string, number>;
       if (!item) continue;

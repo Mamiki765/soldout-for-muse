@@ -1,0 +1,26 @@
+{
+  "note": "2.11.0 聖夜の市のオーバーラン「聖夜の輝き」。ツリーの全段がそろうと日付で開き (auto_start false)、聖夜の市の終わりまで続く。祝福の光 (happy) と同じ組 5 なので、開いている間は祝福の光が始まらない。人気の上がり方は src/engine/xmas-glow.ts (祝福の光 × 強さ)。リカさん 12/13",
+  "add_events": [
+    {
+      "auto_start": false,
+      "basetime": 0,
+      "code": "xmas-glow",
+      "endfunc": null,
+      "endfuncparam": null,
+      "endmsg": "聖夜の輝きが消えました。また来年",
+      "group": "5",
+      "info": "聖夜の輝きがふりそそいでいます(人気UP)",
+      "local_funcend": null,
+      "local_funcnow": null,
+      "local_funcstart": null,
+      "nowfunc": null,
+      "nowfuncparam": null,
+      "params": [],
+      "plustime": 0,
+      "startfunc": null,
+      "startfuncparam": null,
+      "startmsg": null,
+      "startproba": -1
+    }
+  ]
+}
