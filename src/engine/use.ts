@@ -2,6 +2,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { whereToGet } from './where.js';
 import { harvestRecipe, isJobRecipe, rank } from '../home/fixed.js';
 import { CATALOG, HIDDEN_NAME, isPublicItem, makesHiddenItem, type UseDef } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
@@ -213,7 +214,12 @@ export function useItemAction(g: Game, dt: Shop, itemno: number, useNo: number, 
   if (!uses.length) throw new GameError('使えません');
   const u = uses.find((x) => x.no === useNo);
   if (!u) throw new GameError(`使えません (使い方の番号 ${useNo} はありません。GET /api/v1/items/${itemno} の「使い方」を見てください)`);
-  if (!u.useok) throw new GameError(`使えません (${u.ngReason ?? '今は条件に合いません'})`);
+  if (!u.useok) {
+    // 材料が足りないときは、最初に足りない材料の探し方 (市場・ほかの店の棚の公開の情報) を1行添える (2.11.1、第2回アンケート)
+    const short = u.ngReason?.startsWith('足りない') ? u.use.find((l) => dt.item[l.no - 1] < l.count) : undefined;
+    const where = short ? whereToGet(g, dt, short.no) : '';
+    throw new GameError(`使えません (${u.ngReason ?? '今は条件に合いません'})${where ? `。${g.items[short!.no].name}の${where}` : ''}`);
+  }
 
   let message = req.message ?? '';
   const mm = /message(\d*)/.exec(u.argspec);
@@ -307,14 +313,25 @@ function overflowCheck(g: Game, dt: Shop, u: RtUse, countIn: number): string | u
   const over: string[] = [];
   let fit = count;
   for (const line of u.result.create) {
-    // 確実にできる分 (職レベル・道具の上乗せは数えない。少なめに見る)
-    const sure = Math.floor(Math.max(0, Math.min(1000, line.proba)) / 1000) * line.count;
-    if (sure <= 0) continue;
+    const proba = Math.max(0, Math.min(1000, line.proba));
+    if (proba <= 0) continue;
     const item = g.items[line.no];
     const room = Math.max(0, item.limit - dt.item[line.no - 1]);
-    if (sure * count <= room) continue;
-    over.push(`${item.name}は所持上限${item.limit}まであと${room}${item.scale}で、${count}回で確実にできる${sure * count}${item.scale}のうち${sure * count - room}${item.scale}は捨てられます`);
-    fit = Math.min(fit, Math.floor(room / sure));
+    // 確実にできる分 (職レベル・道具の上乗せは数えない。少なめに見る)
+    const sure = Math.floor(proba / 1000) * line.count;
+    if (sure > 0) {
+      if (sure * count <= room) continue;
+      over.push(`${item.name}は所持上限${item.limit}まであと${room}${item.scale}で、${count}回で確実にできる${sure * count}${item.scale}のうち${sure * count - room}${item.scale}は捨てられます`);
+      fit = Math.min(fit, Math.floor(room / sure));
+      continue;
+    }
+    // 確率でできる分 (干し草刈りの各90% など) は、ならした見込み (上乗せなし) が上限を超えるときだけ (2.11.1、第2回アンケート:
+    // 干し草が上限で黙って捨てられていた)。確かめるのは実行の前だけで、出来高のくじは実行のときに1度だけ引く
+    const expect = (proba / 1000) * line.count;
+    const est = Math.floor(expect * count);
+    if (est <= room) continue;
+    over.push(`${item.name}は所持上限${item.limit}まであと${room}${item.scale}で、${count}回でできる見込みの約${est}${item.scale}のうち約${est - room}${item.scale}は捨てられます`);
+    fit = Math.min(fit, Math.floor(room / expect));
   }
   if (!over.length) return undefined;
   return (

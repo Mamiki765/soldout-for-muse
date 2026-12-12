@@ -119,6 +119,24 @@ export function fixedData(store: Store, som: string) {
   });
 }
 
+/**
+ * digest に出す固定家具の「納め途中」(2.11.1、第2回アンケート)。次のランクの品を1つでも納めていて、まだランクを上げていないものだけ。
+ * 何も納めていない固定家具は出さない (digest を長くしないため。一覧は GET /api/v1/home)。
+ * 全部納め終わったものは left が空で、工賃 fee を払えば上げられる
+ */
+export function fixedInProgress(store: Store, som: string) {
+  return fixedData(store, som)
+    .filter((f) => f.needs.some((n) => n.delivered > 0))
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      rank: f.rank,
+      next_rank: f.rank + 1,
+      left: f.needs.filter((n) => n.left > 0).map((n) => ({ item: n.item, name: n.name, left: n.left })),
+      fee: f.fee,
+    }));
+}
+
 /** 工賃の払い方: 入金庫から先に、足りない分を資金から。両方合わせても足りなければ undefined */
 export function feeSplit(shop: Pick<Shop,'money'|'moneystock'>, fee: number): { stock: number; money: number } | undefined {
   const stock = Math.min(fee, Math.max(0, shop.moneystock));
