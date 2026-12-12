@@ -73,3 +73,18 @@ test('区切りと冒険記録は同じトランザクションで戻り、履�
     db.close();
   }
 });
+
+test('装飾品に関係なく薬は失敗時に、エーテルは通過階数に応じて消費する', () => {
+  const m = member(1,[10,10,10,10]);
+  m.magic = true;
+  const potion = +Object.keys(rules.supplies.potion.items)[0];
+  const [etherKey,effect] = Object.entries(rules.supplies.ether.items)[0];
+  const ether = +etherKey;
+  m.supplies.potion[potion] = 3;
+  m.supplies.ether[ether] = 20;
+  const {floor,remaining} = dive([m],seededRng(15));
+  assert.ok(remaining[0].potion[potion] < m.supplies.potion[potion]);
+  const need = Math.floor(floor/rules.supplies.ether.floors_per);
+  assert.ok(need > 0);
+  assert.equal(remaining[0].ether[ether],m.supplies.ether[ether]-Math.ceil(need/effect));
+});

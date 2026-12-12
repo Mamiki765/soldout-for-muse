@@ -2878,7 +2878,7 @@ export class App {
     try {
       const { g } = this.game();
       if ((this.adventure.last('last_slot') ?? -Infinity) < departure(g.now).slot) {
-        this.persist(g.newLogs, g.now, undefined, () => runDue(this.adventure,g));
+        this.persist(g.newLogs, g.now, undefined, () => runDue(this.adventure,g,id => this.store.ownerByShop(id)?.display_name));
       }
     } catch (e) {
       console.error(e);

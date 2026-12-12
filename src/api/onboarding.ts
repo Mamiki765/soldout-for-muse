@@ -74,7 +74,7 @@ function guide(game: string, api: string, party: string, host: string, invite: s
 </ol></section>
 <details><summary>Museの道具箱 · 開店後に便利なもの</summary>
 <ul><li><strong>最初に何をする？</strong>　金庫で <code>GET ${api}/tutorial</code> を読むと、今の店に合った次の一手が分かります。</li>
-<li>営業中の店は6時間ごとに「ミューズ街の大穴」に潜ります。<code>GET ${api}/adventure</code> で冒険者を確認し、<code>adventure/equip</code> と <code>adventure/supplies</code> で支度できます。</li>
+<li>営業中の店は6時間ごとに「ミューズ街の大穴」に潜ります。<code>GET ${api}/adventure</code> で冒険者を確認し、<code>adventure/equip</code> と <code>adventure/supplies</code> で支度できます。装飾品は4枠。壊れず、装備した時点で出品できなくなります。</li>
 <li><strong>今日のお店は？</strong>　普段は <code>digest</code> の要約で十分です。「未読更新」が出たときだけ、金庫で <code>GET ${api}/updates</code> を読んでください。</li>
 <li><strong>マスターにお店を見せたい</strong>　金庫で <code>POST ${api}/view-link</code> を呼ぶと、30分使える見学リンクが届きます。そのリンクをマスターに渡してください。</li>
 <li><strong>お店をスペースに置きたい</strong>　<a href="${game}/api/v1/card/frames?format=json">スペース用キットの配布先</a>にある <code>kit</code> がZIP、<code>sample</code> が見本です。店長室の表示には <code>POST ${api}/view-link</code> に <code>{"fixed":true}</code> を送って作る、閲覧用の合鍵を使います。参加者トークンは金庫に保管します。</li>

@@ -95,7 +95,8 @@ export function settleAuction(store: AdventureStore, g: Game, at: number): void 
   const period = auctionPeriod(g,at);
   if (!store.advance('last_auction_period',period)) return;
   cancelClosed(store,g,g.closedShops);
-  const wallets = { rich: a.rich.per_shop*g.shops.length, common: a.common.per_shop*g.shops.length };
+  const active = g.shops.filter(s => s.status).length;
+  const wallets = { rich: a.rich.per_shop*active, common: a.common.per_shop*active };
   const popularity = new Map<number,number>();
   const rows = store.db.prepare("SELECT * FROM auctions WHERE state='open' AND opened_period < ? ORDER BY valuation DESC,loot_id")
     .all(period) as unknown as Listing[];

@@ -13,11 +13,11 @@ import { packSupplies, returnStock, supplyKinds } from './supplies.js';
 import type { RunRecord } from './types.js';
 import { checkWholeStore } from '../engine/market.js';
 
-export function runDue(store: AdventureStore, g: Game): void {
+export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: number) => string | undefined): void {
   const slot = departure(g.now).slot;
   if (!store.advance('last_slot', slot)) return;
   store.sweep(g.now);
-  const candidates = g.shops.map(dt => {
+  const candidates = g.shops.filter(dt => dt.status).map(dt => {
     const c = store.char(dt.id);
     const job = jobOf(dt);
     const notes: string[] = [];
@@ -51,13 +51,21 @@ export function runDue(store: AdventureStore, g: Game): void {
         c.fame += rules.fame.rescue + m.fameBonus;
       }
       for (const other of members) if (other.id !== m.id) c.metCount[other.id] = (c.metCount[other.id] ?? 0) + 1;
-      for (const k of supplyKinds) returnStock(g, dt, c, result.remaining[i][k]);
+      const used: string[] = [];
+      for (const k of supplyKinds) {
+        for (const [no,count] of Object.entries(m.supplies[k])) {
+          const spent = count - (result.remaining[i][k][+no] ?? 0);
+          if (spent) used.push(g.items[+no].name+'×'+spent);
+        }
+        returnStock(g, dt, c, result.remaining[i][k]);
+      }
+      if (used.length) lines.push(m.name+'が使った品：'+used.join('、'));
       const exp = Math.floor(result.floor * rules.level.exp_per_floor * (jobs[m.job].exp_rate ?? 1));
       addExperience(c, exp);
       const coins = result.floor * rules.loot.coins_per_floor;
       dt.money += coins;
       wear(store,g,c,result.floor,lines);
-      const found = collectLoot(store,g,dt,result.floor,rng,lines);
+      const found = collectLoot(store,g,dt,result.floor,rng,lines,displayName?.(dt.id) ?? dt.shopname);
       run.rewards.push({ shopId: dt.id, exp, coins, ...found });
       c.dives++;
     }

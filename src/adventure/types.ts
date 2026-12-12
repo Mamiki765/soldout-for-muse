@@ -1,6 +1,6 @@
 export type Pillar = 'cope' | 'attack' | 'guard' | 'heal';
 export type Vec4 = [number, number, number, number];
-export type Slot = 'weapon' | 'armor' | 'shield' | 'acc1' | 'acc2';
+export type Slot = 'weapon' | 'armor' | 'shield' | 'acc1' | 'acc2' | 'acc3' | 'acc4';
 export type Line = 'phys' | 'magic';
 export type Rarity = 'normal' | 'magic' | 'rare' | 'legend';
 export type Stock = Record<number, number>;

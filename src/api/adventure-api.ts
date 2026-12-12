@@ -1,6 +1,6 @@
 import rules from '../data/adventure.json' with { type: 'json' };
 import { bid, listItem, publicListings } from '../adventure/auction.js';
-import { jobOf, pillars, slots } from '../adventure/data.js';
+import { gears, gearSlots, jobOf, pillars, slotNames, slots } from '../adventure/data.js';
 import { equip, lootName } from '../adventure/loot.js';
 import { power } from '../adventure/power.js';
 import { titleOf } from '../adventure/text.js';
@@ -17,17 +17,37 @@ function integer(x: unknown, label: string, min = 1, max = Number.MAX_SAFE_INTEG
   if (typeof x !== 'number' || !Number.isSafeInteger(x) || x < min || x > max) throw new GameError(label+'を範囲内の整数で指定してください');
   return x;
 }
-function itemData(g: Game,item: LootItem) {
-  return { ...item, name: lootName(item,g), rarity_name: rules.names.rarity[item.rarity] };
+const tags: Record<string,string> = {
+  beast:'魔物', spore:'胞子', rock:'落石', flood:'濁流', root:'根', poison:'毒', trap:'仕掛け',
+};
+function effectLabel(effect: { pillar?: string; tag?: string }, value: number) {
+  const target = effect.pillar ? rules.names.pillars[effect.pillar as keyof typeof rules.names.pillars]
+    : tags[effect.tag!]+'の試練';
+  return target+' +'+Number((value*100).toFixed(1))+'%';
 }
-function itemLine(g: Game,item: LootItem): string {
-  const effects = item.affixes.map(a => a.key+' +'+Number((a.value*100).toFixed(1))+'%').join('、');
-  return `#${item.id} ${rules.names.rarity[item.rarity]} ${lootName(item,g)}　耐久${Math.ceil(item.dur)} ${item.used ? 'USED' : '未使用'}　${effects}　${item.finder}${item.floor ? ' 地下'+item.floor+'階' : ' 店の装備'}`;
+export function itemData(g: Game,item: LootItem) {
+  const gear = gears[item.baseItemNo];
+  const effects = item.origin === 'shop'
+    ? Object.entries(gear.bonus ?? {}).map(([pillar,value]) => effectLabel({pillar},value))
+    : item.affixes.map(a => {
+      const effect = rules.loot.affixes.find(e => e.key === a.key);
+      return effect ? effectLabel(effect,a.value) : a.key;
+    });
+  const legend = rules.loot.legend_effects.find(e => e.key === item.legendKey);
+  if (legend) effects.push(legend.special === 'fame' ? '救援時の名声 +'+legend.value : effectLabel(legend,legend.value));
+  return { ...item, name: lootName(item,g), rarity_name: rules.names.rarity[item.rarity], effects,
+    slots: gearSlots(gear), unbreakable: gear.slot === 'acc' };
+}
+function itemLine(item: ReturnType<typeof itemData>): string {
+  const effects = item.effects.join('、');
+  const condition = item.unbreakable ? (item.used ? '壊れない・出品不可' : '壊れない・装備すると出品不可')
+    : '耐久'+Math.ceil(item.dur)+(item.used ? ' USED' : ' 未使用');
+  return `#${item.id} ${rules.names.rarity[item.rarity]} ${item.name}（${item.slots.map(s => s+' '+slotNames[s]).join('／')}）　${condition}　${effects}　${item.finder}${item.floor ? ' 地下'+item.floor+'階' : ' 店の装備'}`;
 }
 export function summary(run: RunRecord, shopId: number) {
   const goods = run.rewards.find(r => r.shopId === shopId)!;
   const count = goods.loot.length + Object.values(goods.materials).reduce((a,b) => a+b,0);
-  return `前回の冒険：地下${run.floor}階まで（PT：${run.party.map(m => m.name).join('・')}）、拾った物 ${count}個`;
+  return `前回の冒険：地下${run.floor}階まで（${rules.names.layers[run.layer as keyof typeof rules.names.layers] ?? run.layer}、PT：${run.party.map(m => m.name).join('・')}）、拾った物 ${count}個`;
 }
 export function lastSummary(store: AdventureStore,shopId: number,now: number) {
   const r = store.runs(shopId,now,undefined,true)[0];
@@ -55,7 +75,7 @@ export function profile(store: AdventureStore, g: Game, dt: Shop) {
     pillars.map((p,i) => rules.names.pillars[p]+' '+stats.values[i].toFixed(2)).join('　'),
     Object.entries(abilities).map(([k,v]) => k+' '+v.toFixed(2)).join('　'),
     `構え ${stance}　${c.solo ? 'ソロ':'仲間と組む'}　帰還目安 ${c.retreat}%　旅人の系統 ${c.travelerLine}`,
-    ...slots.map(slot => slot+' '+(gear[slot] ? itemLine(g,gear[slot]) : '空き')),
+    ...slots.map(slot => slot+' '+slotNames[slot]+' '+(gear[slot] ? itemLine(gear[slot]) : '空き')),
     ...supplyKinds.map(k => k+' '+JSON.stringify(c.supplies[k])), '持ち物の残り '+JSON.stringify(c.carried)];
   if (previous) lines.push(previous);
   return reply(json,lines);
@@ -64,7 +84,7 @@ function reply<T>(json: T, lines: string[]) { return { status: 200, json, text: 
 export function bagView(store: AdventureStore,g: Game,dt: Shop) {
   const items=store.items(dt.id).filter(i => i.state==='bag').map(i => itemData(g,i));
   const carried=store.char(dt.id).carried;
-  return reply({items,carried,space:Math.max(0,store.bagSpace(dt.id))},[...items.map(i => itemLine(g,i)), '持ち物 '+JSON.stringify(carried)]);
+  return reply({items,carried,space:Math.max(0,store.bagSpace(dt.id))},[...items.map(i => itemLine(i)), '持ち物 '+JSON.stringify(carried)]);
 }
 export function runView(store: AdventureStore,g: Game,dt: Shop,id?: number) {
   const rows=store.runs(dt.id,g.now,id);
@@ -78,7 +98,7 @@ export function runView(store: AdventureStore,g: Game,dt: Shop,id?: number) {
 export function auctionView(store: AdventureStore,g: Game) {
   const listings=publicListings(store).map(l => ({...l,item:itemData(g,l.item)}));
   return reply({listings},listings.length ? listings.map(l =>
-    `${l.state === 'open' ? '出品中':'次回出品'}　${itemLine(g,l.item)}　最低${l.min_price}円　最高${l.top_bid}円`) : ['出品はありません']);
+    `${l.state === 'open' ? '出品中':'次回出品'}　${itemLine(l.item)}　最低${l.min_price}円　最高${l.top_bid}円`) : ['出品はありません']);
 }
 export type Operation = 'settings'|'supplies'|'equip'|'discard'|'list'|'bid';
 const inputs: Record<Operation,readonly string[]> = {

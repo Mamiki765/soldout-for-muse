@@ -11,6 +11,7 @@ interface JobRule {
 }
 export interface GearRule {
   slot: 'weapon' | 'armor' | 'shield' | 'acc';
+  part?: 'acc2' | 'acc3' | 'acc4';
   line?: Line;
   tier: number;
   heavy?: boolean;
@@ -20,7 +21,14 @@ export interface GearRule {
 export const jobs: Record<string, JobRule> = raw.jobs as Record<string, JobRule>;
 export const gears: Record<number, GearRule> = raw.gear.items as Record<number, GearRule>;
 export const tiers: Record<number, number> = raw.gear.tiers;
-export const slots: Slot[] = ['weapon', 'armor', 'shield', 'acc1', 'acc2'];
+export const slotNames: Record<Slot,string> = {
+  weapon:'武器', armor:'鎧', shield:'盾', acc1:'自由', acc2:'頭・耳', acc3:'首・胸', acc4:'指・腕',
+};
+export const slots = Object.keys(slotNames) as Slot[];
+export function gearSlots(gear: GearRule): Slot[] {
+  if (gear.slot !== 'acc') return [gear.slot];
+  return gear.part ? [gear.part,'acc1'] : ['acc1'];
+}
 export const pillars = raw.pillars as Pillar[];
 export function jobOf(dt: Pick<Shop,'job'|'exp'>): string {
   const children = JOB_CHILDREN[dt.job];
@@ -34,7 +42,7 @@ export function lineOf(job: string, c: AdvChar) {
   return line === 'choose' ? c.travelerLine : line;
 }
 export function fits(job: string, c: AdvChar, slot: Slot, gear: GearRule): boolean {
-  if ((slot === 'acc1' || slot === 'acc2' ? 'acc' : slot) !== gear.slot) return false;
+  if (!gearSlots(gear).includes(slot)) return false;
   const line = lineOf(job,c);
   if (line === 'both') return true;
   if (gear.heavy && line === 'magic') return false;
