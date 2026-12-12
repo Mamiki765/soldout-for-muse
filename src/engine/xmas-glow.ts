@@ -16,6 +16,7 @@ interface GlowConfig {
   half_per_shop: number;
   item_share: number;
   exclude: number[];
+  point_yen: number;
 }
 interface XmasFileGlow {
   glow: GlowConfig;
@@ -36,6 +37,8 @@ export interface GlowState {
   glowBase?: number;
   /** 品番 → オーバーランで納めた額 (標準価格×数の合計) */
   glow?: Record<number, number>;
+  /** 店id → オーバーランで納めた額 (標準価格×数の合計)。自分の店のポイント用 (順位は出さない) */
+  glowBy?: Record<number, number>;
 }
 
 /** 1品の数えた額: H × item_share までは全部、超えた分は半分 */
@@ -63,7 +66,39 @@ export function glowShown(st: GlowState | undefined): number {
   return Math.floor(glowStrength(st) * 100) / 100;
 }
 
-/** イベント欄の一言 (強さつき) */
+/** 街全体のポイント (納めた額 ÷ point_yen、切り捨て) */
+export function glowPoints(st: GlowState | undefined): number {
+  let sum = 0;
+  for (const v of Object.values(st?.glow ?? {})) sum += v;
+  return Math.floor(sum / XMAS_GLOW.point_yen);
+}
+
+/** その店のポイント */
+export function glowShopPoints(st: GlowState | undefined, shopId: number): number {
+  return Math.floor((st?.glowBy?.[shopId] ?? 0) / XMAS_GLOW.point_yen);
+}
+
+/**
+ * 次の強さの区切り (0.1 刻み) と、そこまでのおおよそのポイント。上限の手前で null。
+ * 1品で半分に落ちた品を納めると、実際はこれより多く要る (「あと約」で出す)
+ */
+export function glowNext(st: GlowState | undefined): { strength: number; points_left: number } | null {
+  if (!st?.glowBase) return null;
+  const now = glowStrength(st);
+  const target = Math.floor(now * 10 + 1e-9) / 10 + 0.1;
+  const frac = (target - 1) / (XMAS_GLOW.max - 1);
+  if (frac >= 1 - 1e-9) return null;
+  const need = -st.glowBase * Math.log2(1 - frac);
+  const left = Math.max(1, Math.ceil((need - glowTotal(st)) / XMAS_GLOW.point_yen));
+  return { strength: Math.round(target * 10) / 10, points_left: left };
+}
+
+/** 3桁区切り */
+export function fmtPoints(n: number): string {
+  return n.toLocaleString('en-US');
+}
+
+/** イベント欄の一言 (街のポイントと強さつき) */
 export function glowInfo(info: string, st: GlowState | undefined): string {
-  return `${info.replace(/\)$/, '')}、強さ×${glowShown(st).toFixed(2)}、納め方は GET /api/v1/xmas)`;
+  return `${info.replace(/\)$/, '')}、街のポイント${fmtPoints(glowPoints(st))}pt、強さ×${glowShown(st).toFixed(2)}、納め方は GET /api/v1/xmas)`;
 }

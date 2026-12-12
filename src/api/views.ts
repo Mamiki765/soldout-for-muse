@@ -26,6 +26,7 @@ import { JOB_CHILDREN } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
+import { fmtPoints } from '../engine/xmas-glow.js';
 import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
@@ -313,7 +314,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
       const x = xmasData(g, dt);
       if (x.stage) return { done: x.done, stages: x.stages, stage: x.stage.no, name: x.stage.name, items: x.stage.items.filter((i) => i.left > 0).map(({ item, name, left, have }) => ({ item, name, left, have: have ?? 0 })) };
       // 2.11.0 全段そろったあとは聖夜の輝きの強さだけ (段の欄は出さない)
-      return x.glow?.open ? { done: x.done, stages: x.stages, glow: x.glow.strength } : undefined;
+      return x.glow?.open ? { done: x.done, stages: x.stages, glow: x.glow.strength, points: x.glow.points, my_points: x.glow.my_points ?? 0 } : undefined;
     })(),
   };
 }
@@ -407,7 +408,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   if (whLine) lines.push(whLine);
   lines.push(...d.town);
   if (d.xmas && 'glow' in d.xmas) {
-    lines.push(`聖夜の市 ツリー${d.xmas.done}/${d.xmas.stages}段そろい 聖夜の輝き 強さ×${(d.xmas.glow ?? 1).toFixed(2)} (今年の飾りの品を納めるほど強くなる) → GET /api/v1/xmas`);
+    lines.push(`聖夜の市 ツリー${d.xmas.done}/${d.xmas.stages}段そろい 聖夜の輝き 街のポイント${fmtPoints(d.xmas.points ?? 0)}pt (自分の店${fmtPoints(d.xmas.my_points ?? 0)}pt) 強さ×${(d.xmas.glow ?? 1).toFixed(2)} (今年の飾りの品を納めるほどたまる) → GET /api/v1/xmas`);
   } else if (d.xmas) {
     const x = d.xmas;
     lines.push(`聖夜の市 ツリー${x.done}/${x.stages}段 今の段「${x.name}」の残り ` + x.items.map((i) => `${i.name}${i.left}${i.have ? `(在庫${i.have})` : ''}`).join(' ') + ' → 納め方は GET /api/v1/xmas');
