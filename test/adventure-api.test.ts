@@ -73,3 +73,42 @@ test('実際の入口で支度・再送・記録の参加者制限・出品・�
   assert.equal((await post('adventure/bag/discard',{loot_id:treasure.id},buyer.auth)).status,200);
   assert.equal(app.adventure.item(treasure.id)!.state,'gone');
 });
+
+test('店長室から自店の冒険と余力を振り返れる。別の店の装備は返さない', async t => {
+  let now = Date.parse('2026-12-10T06:00:00+09:00')/1000;
+  const {app,base,server,store}=await startServer({clock:()=>now});
+  t.after(() => {server.close();store.db.close();});
+  const a=await registerShop(base,'夜明けの店','ownerA');
+  const b=await registerShop(base,'月影の店','ownerB');
+  const shop=app.viewerGame().shopById(a.shopId)!;
+  shop.job='sword';
+  shop.item[44-1]=1;
+  const post=(op:string,body:unknown)=>fetch(base+'/api/v1/'+op+'?format=json',
+    {method:'POST',headers:a.auth,body:JSON.stringify(body)});
+  assert.equal((await post('adventure/equip',{slot:'weapon',item_no:44})).status,200);
+  app.tick();
+  const url=base+'/view/adventure/runs';
+  assert.equal((await fetch(url)).status,403);
+  const link=await (await post('view-link',{})).json();
+  const office=await fetch(link.url.replace('https://so.example',base));
+  const cookie=office.headers.get('set-cookie')!.split(';')[0];
+  assert.ok((await office.text()).includes('/view/adventure/runs'));
+  const run=app.adventure.runs(a.shopId,now)[0];
+  assert.equal(run.party.length,2);
+  const other=await (await fetch(base+'/api/v1/adventure/runs/'+run.id+'?format=json',{headers:b.auth})).json();
+  assert.deepEqual(other.personal.gear,{});
+  assert.equal(other.personal[b.shopId],undefined);
+  assert.ok(!JSON.stringify(other.personal).includes('オリハルコンの剣'));
+  assert.equal((await post('adventure/equip',{slot:'weapon'})).status,200);
+  const r=await fetch(url+'?shop='+b.shopId,{headers:{cookie}});
+  assert.match(r.headers.get('cache-control')!,/no-store/);
+  const html=await r.text();
+  assert.match(html,/夜明けの店の冒険の記録/);
+  assert.match(html,/オリハルコンの剣/);
+  assert.match(html,/余力 [0-9.]+→[0-9.]+/);
+  assert.ok(run.spirit!.changes.every((c,i,all)=>run.lines[c.line].startsWith('地下')
+    && c.before===(i===0?run.spirit!.max:all[i-1].after) && c.after>=0 && c.after<=run.spirit!.max));
+  assert.equal(run.spirit!.changes.at(-1)!.after,0);
+  now+=13*3600;
+  assert.equal((await fetch(url,{headers:{cookie}})).status,403);
+});

@@ -2,7 +2,8 @@ import rules from '../data/adventure.json' with { type: 'json' };
 import type { Rng } from '../engine/rng.js';
 import { drawIndex, partyPower, type Candidate } from './party.js';
 import { floorLine, trialLine, type Layer } from './text.js';
-import type { Stock, Supplies, Vec4, AdvChar } from './types.js';
+import { BASE_ITEMS } from '../data/catalog.js';
+import type { Stock, Supplies, Vec4, AdvChar, SpiritChange } from './types.js';
 
 export interface Explorer extends Candidate {
   name: string;
@@ -27,12 +28,13 @@ export function rollTrial(ratio: number, rng: Rng): { success: boolean; extra: n
   const extra = success && ratio > 1 ? Math.round(rng.next() * rules.dive.shortcut_max * (1 - 1 / ratio)) : 0;
   return { success, extra };
 }
-function consume(stock: Stock, effects: Record<string, number>): number {
+function consume(stock: Stock, effects: Record<string, number>, onUse?: (no: number) => void): number {
   // 効き目の大きいものから1個使う。
   const available = Object.keys(stock).filter(k => stock[+k] > 0);
   const best = available.sort((a,b) => effects[b] - effects[a] || +a - +b)[0];
   if (!best) return 0;
   stock[+best]--;
+  onUse?.(+best);
   return effects[best];
 }
 export function addExperience(c: AdvChar, gained: number): void {
@@ -60,9 +62,13 @@ export function dive(party: Explorer[], rng: Rng) {
   const lines: string[] = [];
   const rescues = new Set<number>();
   let floor = d.start_floor - 1;
-  let skipped = 0;
+  const changes: SpiritChange[] = [];
+  let skipped = 0, beforeSkip = 0;
   function flushSkipped() {
-    if (skipped) lines.push(floorLine(skipped, rules.text.skipped));
+    if (skipped) {
+      changes.push({ line:lines.length, before:beforeSkip, after:spirit });
+      lines.push(floorLine(skipped, rules.text.skipped));
+    }
     skipped = 0;
   }
   while (floor < d.safety_floor_cap) {
@@ -75,30 +81,35 @@ export function dive(party: Explorer[], rng: Rng) {
       v * (m.empty ? ether.empty_rate : 1) * (1 + (m.special[tag] ?? 0))) as Vec4);
     const ratio = partyPower(powers)[pillar] / difficulty(floor);
     const actor = members[powers.findIndex(p => p[pillar] === Math.max(...powers.map(v => v[pillar])))];
+    const before = spirit;
     if (ratio >= d.skip_ratio) {
+      if (!skipped) beforeSkip = before;
       skipped = floor;
     } else {
       flushSkipped();
       const { success, extra } = rollTrial(ratio, rng);
-      lines.push(floorLine(floor, trialLine(key, pillar, success, actor.name)));
+      const eventFloor = floor;
+      let event = trialLine(key, pillar, success, actor.name);
       if (success && ratio > 1) {
         if (extra) {
           floor = Math.min(d.safety_floor_cap, floor + extra);
-          lines.push(floorLine(floor, rules.text.shortcut));
+          event += '　'+rules.text.shortcut+' 地下'+floor+'階へ！';
         }
       } else if (!success) {
         let mitigation = 0;
         for (const m of [actor, ...members.filter(m => m !== actor)]) {
-          mitigation = consume(m.supplies.potion, potion.items);
+          mitigation = consume(m.supplies.potion, potion.items, no => {
+            event += '　'+rules.text.potion.replace('{item}',BASE_ITEMS[no].name).replace('{who}', () => m.name);
+          });
           if (mitigation) {
             if (m.job === 'drug') mitigation *= potion.drug_bonus;
             if (members.length > 1 && spirit <= d.fail_cost && spirit > d.fail_cost - mitigation) rescues.add(m.id);
-            lines.push(floorLine(floor, rules.text.potion.replace('{who}', () => m.name)));
             break;
           }
         }
         spirit -= Math.max(0, d.fail_cost - mitigation);
       }
+      lines.push(floorLine(eventFloor,event));
     }
     // 近道や素通りで越えた階も魔法の消耗に含める。
     const boundaries = Math.floor(floor / ether.floors_per) - Math.floor(previous / ether.floors_per);
@@ -111,11 +122,12 @@ export function dive(party: Explorer[], rng: Rng) {
       }
     }
     spirit = Math.min(maximum, spirit + d.regen);
+    if (!skipped) changes.push({ line:lines.length-1, before, after:Math.max(0,spirit) });
     if (spirit <= 0) break;
     if (spirit * 100 < maximum * retreat) break;
   }
   flushSkipped();
   if (spirit <= 0) lines.push(rules.names.fairy[Math.floor(rng.next() * rules.names.fairy.length)]);
   else lines.push(rules.text.return);
-  return { floor, layer: layerAt(floor).key, lines, rescues, remaining: members.map(m => m.supplies) };
+  return { floor, layer: layerAt(floor).key, lines, spirit: { max:maximum, changes }, rescues, remaining: members.map(m => m.supplies) };
 }
