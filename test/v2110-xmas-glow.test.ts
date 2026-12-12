@@ -168,14 +168,43 @@ test('輝きの人気UPは強さ1なら祝福の光と同じで、強いほど�
   assert.ok(dt.rank <= 10000);
 });
 
-test('イベント欄・/xmas・観戦トップに輝きの強さが出る', () => {
+test('イベント欄・/xmas・観戦トップに街のポイントと輝きの強さが出る', () => {
   const world = openTown();
   finishTree(world);
   const g = game(world);
-  assert.ok(g.eventMessages.some((m) => /聖夜の輝き.*強さ×1\.00/.test(m)), 'イベント欄に強さ');
+  assert.ok(g.eventMessages.some((m) => /聖夜の輝き.*街のポイント0pt.*強さ×1\.00/.test(m)), 'イベント欄にポイントと強さ');
   const d = xmasData(g, g.shops[0]);
   assert.ok(d.glow && d.glow.open);
   assert.equal(d.glow.items.length, XMAS_GLOW_ITEMS.length);
-  assert.match(xmasText(d), /聖夜の輝き 強さ×/);
-  assert.match(xmasProgress(g), /聖夜の輝き 強さ×/);
+  assert.match(xmasText(d), /聖夜の輝き 街のポイント0pt .*強さ×/);
+  assert.match(xmasProgress(g), /聖夜の輝き .*街のポイント0pt.*強さ×/);
+});
+
+test('納めた額はポイントとしてたまり、街全体と自分の店の分が見える。次の強さまでのポイントは納めると減る (12/13 リカさん)', () => {
+  const world = openTown(3);
+  finishTree(world);
+  const g = game(world);
+  const [a, b] = [g.shops[1], g.shops[2]];
+  const no = XMAS_GLOW_ITEMS[0];
+  const price = g.items[no].price;
+  const d0 = xmasData(g, a).glow!;
+  assert.equal(d0.points, 0);
+  assert.equal(d0.my_points, 0);
+  assert.ok(d0.next && d0.next.points_left > 0 && d0.next.strength > d0.strength);
+  const n = Math.ceil((XMAS_GLOW.point_yen * 50) / price);
+  a.item[no - 1] = n;
+  b.item[no - 1] = n;
+  deliverXmas(g, a, [{ item: no, count: n }]);
+  const d1 = xmasData(g, a).glow!;
+  assert.equal(d1.points, Math.floor((n * price) / XMAS_GLOW.point_yen), '街のポイント = 納めた額 ÷ 1ptの額');
+  assert.equal(d1.my_points, d1.points);
+  assert.ok(d1.next!.points_left < d0.next!.points_left || d1.next!.strength > d0.next!.strength, '次までが近づく');
+  deliverXmas(g, b, [{ item: no, count: n }]);
+  const fromA = xmasData(g, a).glow!;
+  const fromB = xmasData(g, b).glow!;
+  assert.ok(fromA.points > d1.points, 'ほかの店の分も街のポイントに入る');
+  assert.equal(fromA.my_points, d1.my_points, '自分の店の分は自分が納めた分だけ');
+  assert.equal(fromB.points, fromA.points);
+  assert.equal(xmasData(g).glow!.my_points, undefined, '観戦では自分の店の分は出さない');
+  assert.match(xmasText(xmasData(g, a)), /街のポイント[\d,]+pt \(自分の店[\d,]+pt\)/);
 });
