@@ -6,13 +6,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, EVENTS, MAX_ITEM } from '../src/data/catalog.js';
-import { getWholeStore } from '../src/engine/market.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { EVENT_NOW_FUNCS } from '../src/engine/scripts.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newWorld } from '../src/engine/types.js';
-import { XMAS_EVENT, XMAS_ITEMS, XMAS_STAGES, deliverXmas, glowBuyPrice, openXmasSeason, startXmasGlow, xmasData, xmasText } from '../src/engine/xmas.js';
+import { XMAS_EVENT, XMAS_ITEMS, XMAS_STAGES, deliverXmas, openXmasSeason, startXmasGlow, xmasData, xmasText } from '../src/engine/xmas.js';
 import { XMAS_GLOW, XMAS_GLOW_EVENT, XMAS_GLOW_ITEMS, glowStrength, type GlowState } from '../src/engine/xmas-glow.js';
 import { xmasProgress } from '../src/api/viewer.js';
 
@@ -109,16 +108,19 @@ test('同じ額なら、1品だけより何種類かに分けたほうが強い 
   assert.ok(glowStrength(spread) > glowStrength(one));
 });
 
-test('納められるのは今年の段に出てきた品ぜんぶ (季節の品も、季節の品を作らない職の品も)。それ以外は断る', () => {
+test('納められるのは今年の段に出てきた品 (季節の品も、季節の品を作らない職の品も)。外す品 (交易船であふれる砂糖・香辛料) とそれ以外は断る', () => {
   for (const no of XMAS_ITEMS) assert.ok(XMAS_GLOW_ITEMS.includes(no), `季節の品${no}`);
-  for (const s of XMAS_STAGES) for (const [no] of s.items) assert.ok(XMAS_GLOW_ITEMS.includes(no), `段の品${no}`);
+  for (const s of XMAS_STAGES) for (const [no] of s.items) assert.equal(XMAS_GLOW_ITEMS.includes(no), !XMAS_GLOW.exclude.includes(no), `段の品${no}`);
+  for (const no of XMAS_GLOW.exclude) assert.ok(!XMAS_GLOW_ITEMS.includes(no));
   const world = openTown();
   finishTree(world);
   const g = game(world);
   const dt = g.shops[1];
   const other = Array.from({ length: 50 }, (_, i) => i + 1).find((no) => !XMAS_GLOW_ITEMS.includes(no) && g.items[no]?.code)!;
-  dt.item[other - 1] = 5;
-  assert.throws(() => deliverXmas(g, dt, [{ item: other, count: 1 }]), /集めていません/);
+  for (const no of [other, ...XMAS_GLOW.exclude]) {
+    dt.item[no - 1] = 5;
+    assert.throws(() => deliverXmas(g, dt, [{ item: no, count: 1 }]), /集めていません/);
+  }
 });
 
 test('品ごとの目標・量の上限はなく、受け付けた品には全部代金を払う。納めると強さが上がる。在庫・お金は負にならない (12/13 ペリドット)', () => {
@@ -126,7 +128,7 @@ test('品ごとの目標・量の上限はなく、受け付けた品には全�
   finishTree(world);
   const g = game(world);
   const dt = g.shops[1];
-  const no = XMAS_GLOW_ITEMS.find((n) => !(world.wholestore[n - 1] > 0))!;
+  const no = XMAS_GLOW_ITEMS[0];
   const price = g.items[no].price;
   const many = g.items[no].limit;
   const before = glowStrength(world.xmas);
@@ -142,30 +144,6 @@ test('品ごとの目標・量の上限はなく、受け付けた品には全�
   assert.throws(() => deliverXmas(g, dt, [{ item: no, count: 2 }]), /在庫が足りません/);
   assert.ok(dt.item.every((n) => n >= 0));
   assert.ok(dt.moneystock >= 0 && dt.money >= 0);
-});
-
-test('市場で標準価格より安く出ている品は、ツリーの買値も市場の単価 (市場で買って納めても儲からない)。輝きには標準価格で数える', () => {
-  const world = openTown();
-  finishTree(world);
-  // 市場に湧きすぎて値崩れした品を作る
-  const no = XMAS_GLOW_ITEMS.find((n) => { const it = BASE_ITEMS[n]; return it.pricehalf > 0 && it.price > 100; })!;
-  world.wholestore[no - 1] = 1_000_000;
-  const g = game(world);
-  const dt = g.shops[1];
-  const std = g.items[no].price;
-  const pay = glowBuyPrice(g, no);
-  const market = getWholeStore(g).find((c) => c.itemno === no)!.price;
-  assert.ok(market < std, '値崩れしている');
-  assert.equal(pay, market, '買値は市場の単価');
-  dt.item[no - 1] = 10;
-  const m0 = dt.moneystock;
-  const given0 = world.xmas!.glow?.[no] ?? 0;
-  deliverXmas(g, dt, [{ item: no, count: 10 }]);
-  assert.ok(dt.moneystock - m0 <= market * 10, '市場の単価より高くは払わない');
-  assert.equal((world.xmas!.glow?.[no] ?? 0) - given0, std * 10, '輝きには標準価格で数える');
-  // 市場に無い品・標準価格以上の品は標準価格
-  const other = XMAS_GLOW_ITEMS.find((n) => n !== no && !(world.wholestore[n - 1] > 0) && !((world.resale?.stock[n] ?? 0) > 0))!;
-  assert.equal(glowBuyPrice(g, other), g.items[other].price);
 });
 
 test('輝きの人気UPは強さ1なら祝福の光と同じで、強いほど多く上がる。人気の上限は超えない', () => {

@@ -9,7 +9,7 @@
 //   段がそろうと営業中の全店 (と納めたあと改装中の店) にタイムシガレット、全段そろうと記念の飾り家具。順位は出さない。届かなくても罰はない。
 // - 季節の品を棚に並べると、期間中だけ人気が少し上がる (何種類・何個並べても1つ分)。
 // - 全段そろったあとはオーバーラン「聖夜の輝き」(2.11.0、強さの計算は xmas-glow.ts): 行事の終わりまで祝福の光と同じ人気UPが続き、
-//   今年の段に出てきた品ぜんぶを納めるほど強くなる。品ごとの目標はない。量の上限はなく、受け付けた分は全部代金を払う (市場で値崩れしている品は市場の単価)。
+//   今年の段に出てきた品ぜんぶを納めるほど強くなる。品ごとの目標はない。量の上限はなく、受け付けた分は全部標準価格で代金を払う。砂糖・香辛料は除く (交易船であふれるため)。
 
 import xmasRaw from '../data/xmas.json' with { type: 'json' };
 import { CATALOG } from '../data/catalog.js';
@@ -18,8 +18,6 @@ import { GameError, type Game } from './game.js';
 import { assertNotKept } from './keep.js';
 import { addItemSub } from './scripts.js';
 import type { Shop } from './types.js';
-import { getWholeStore } from './market.js';
-import { resalePrice, resaleStock } from './resale.js';
 import { XMAS_GLOW, XMAS_GLOW_EVENT, XMAS_GLOW_ITEMS, glowCounted, glowShown, type GlowState } from './xmas-glow.js';
 
 export const XMAS_EVENT = 'xmas';
@@ -270,24 +268,8 @@ function finishStage(g: Game, st: XmasState): string[] {
 }
 
 /**
- * 聖夜の輝きでツリーが買い取る単価 (2.11.0): 標準価格。ただし、その品が市場 (ふつう・掘り出し物) に標準価格より安く出ているときは、その市場の単価。
- * 交易船などで市場に品があふれて値崩れしたとき、市場で安く買ってツリーに標準価格で納める往復で儲からないように
- * (12/13 試算: 交易船の間は砂糖・香辛料が数時間で市場の天井まで湧き、単価が標準価格の1割前後まで下がる)。
- * 受け付ける量・代金に上限はない (12/13 ペリドット (リカさんの代理))
- */
-export function glowBuyPrice(g: Game, no: number): number {
-  let price = g.items[no].price;
-  if ((g.world.wholestore[no - 1] ?? 0) > 0) {
-    const c = getWholeStore(g).find((x) => x.itemno === no);
-    if (c && c.price < price) price = c.price;
-  }
-  if (resaleStock(g, no) > 0) price = Math.min(price, resalePrice(g, no));
-  return price;
-}
-
-/**
- * 聖夜の輝きへの納品 (2.11.0)。今年の段に出てきた品ならどれでも何個でも。品ごとの目標・量の上限はない。
- * 受け付けた分には全部代金 (glowBuyPrice、売上税あり) を払う。強さには標準価格×数で数える
+ * 聖夜の輝きへの納品 (2.11.0)。今年の段に出てきた品 (砂糖・香辛料を除く) ならどれでも何個でも。品ごとの目標・量の上限はない。
+ * 受け付けた分には全部代金 (標準価格、売上税あり) を払い、強さに数える (12/13 リカさん「お祭りだし縛らない」)
  */
 function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasDeliverResult {
   if (!(XMAS_GLOW_EVENT in g.world.events)) startXmasGlow(g);
@@ -313,21 +295,18 @@ function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasD
   const before = glowShown(st);
   const glow = (st.glow ??= {});
   const parts: string[] = [];
-  const cheap: string[] = [];
   let total = 0;
   let taxSum = 0;
   for (const [no, num] of take) {
     const item = g.items[no];
-    const unit = glowBuyPrice(g, no);
-    if (unit < item.price) cheap.push(`${item.name}@${unit}`);
-    const amount = num * unit;
+    const amount = num * item.price;
     const [, tax] = g.saleTax(no, num, amount, g.userTaxRate(dt));
     dt.item[no - 1] -= num;
     dt.itemtoday[no] = (dt.itemtoday[no] ?? 0) + num;
     dt.moneystock += amount - tax;
     dt.saletoday += amount;
     g.recordSaleTax(dt, tax, amount);
-    glow[no] = (glow[no] ?? 0) + num * item.price;
+    glow[no] = (glow[no] ?? 0) + amount;
     total += amount;
     taxSum += tax;
     parts.push(`${item.name}${num}${item.scale}`);
@@ -338,7 +317,6 @@ function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasD
   const money = `代金￥${total}、税￥${taxSum}`;
   g.writeLog(0, dt.id, 0, `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money})。聖夜の輝き×${before.toFixed(2)}→×${after.toFixed(2)}`);
   const msgs = [`${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money}、代金は入金庫へ)。聖夜の輝き×${before.toFixed(2)}→×${after.toFixed(2)}`];
-  if (cheap.length) msgs.push(`市場で標準価格より安く出ている品は、市場の単価で買い取りました (${cheap.join('、')})。輝きには標準価格で数えています`);
   return { msgs, gift: false, giftShops: [] };
 }
 
@@ -389,8 +367,6 @@ export function xmasData(g: Game, dt?: Shop) {
                 item: no,
                 name: g.items[no].name,
                 price: g.items[no].price,
-                /** いまの買値 (ふつうは標準価格。市場に標準価格より安く出ているときは市場の単価) */
-                pay: glowBuyPrice(g, no),
                 given: v,
                 /** まだ半分に落ちていない (H × item_share 以下) */
                 full: v < base * XMAS_GLOW.item_share,
@@ -410,15 +386,15 @@ export function xmasData(g: Game, dt?: Shop) {
 export function xmasGlowLines(x: NonNullable<ReturnType<typeof xmasData>['glow']>): string[] {
   return [
     `聖夜の輝き 強さ×${x.strength.toFixed(2)} (祝福の光の何倍か。上限×${x.max}には届かず、強くなるほど伸びはゆっくり)${x.open ? '' : ' 終わりました'}`,
-    '納められる品 (目標なし、どれでも何個でも): ' + x.items.map((i) => `${i.name}(品番${i.item})@${i.pay}${i.pay < i.price ? `(標準${i.price})` : ''}${i.full ? '' : '*'}${i.have ? ` 手持ち${i.have}` : ''}`).join('、'),
-    `* は納めた額が￥${x.item_soft_cap}を超えて、そこから先は半分だけ数える品。代金は標準価格 (売上税あり、量の上限なし)。市場に標準価格より安く出ている品だけ、市場の単価で買い取る (輝きには標準価格で数える)`,
+    '納められる品 (目標なし、どれでも何個でも。砂糖・香辛料は除く): ' + x.items.map((i) => `${i.name}(品番${i.item})@${i.price}${i.full ? '' : '*'}${i.have ? ` 手持ち${i.have}` : ''}`).join('、'),
+    `* は納めた額が￥${x.item_soft_cap}を超えて、そこから先は半分だけ数える品。代金は標準価格 (売上税あり、量の上限なし)`,
     '納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (何回でも。1セットごとに運ぶ手間)',
   ];
 }
 
 /** 納めると何がもらえるか (店主向けの一言、2.4.1 のあと) */
 export function xmasRewardLine(d: ReturnType<typeof xmasData>): string {
-  if (d.glow) return `納めた店: 標準価格の代金が入金庫に (売上税あり、量の上限なし。市場に標準価格より安く出ている品は市場の単価)。納めた額で聖夜の輝きが強くなり、営業中の全店の人気が上がる (12/25まで)。買い取り募集の納品のお礼 (ハッカ) の対象外`;
+  if (d.glow) return `納めた店: 標準価格の代金が入金庫に (売上税あり、量の上限なし)。納めた額で聖夜の輝きが強くなり、営業中の全店の人気が上がる (12/25まで)。買い取り募集の納品のお礼 (ハッカ) の対象外`;
   return `納めた店: 標準価格の代金が入金庫に (売上税あり)。段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本 (納めていない店にも。納めたあと改装中の店にも)、全段そろうと同じ店に記念の飾り家具。買い取り募集の納品のお礼 (ハッカ) の対象外`;
 }
 

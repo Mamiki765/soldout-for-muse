@@ -15,6 +15,7 @@ interface GlowConfig {
   max: number;
   half_per_shop: number;
   item_share: number;
+  exclude: number[];
 }
 interface XmasFileGlow {
   glow: GlowConfig;
@@ -24,9 +25,9 @@ const DATA = xmasRaw as unknown as XmasFileGlow;
 
 export const XMAS_GLOW = Object.freeze({ ...DATA.glow });
 export const XMAS_GLOW_EVENT = DATA.glow.event;
-/** オーバーランで納められる品: 今年の段に出てきた品ぜんぶ (重ねない、品番順) */
+/** オーバーランで納められる品: 今年の段に出てきた品ぜんぶから exclude (交易船で市場にあふれる砂糖・香辛料) を除く (重ねない、品番順) */
 export const XMAS_GLOW_ITEMS: readonly number[] = Object.freeze(
-  [...new Set(DATA.stages.flatMap((s) => s.items.map(([no]) => no)))].sort((a, b) => a - b),
+  [...new Set(DATA.stages.flatMap((s) => s.items.map(([no]) => no)))].filter((no) => !DATA.glow.exclude.includes(no)).sort((a, b) => a - b),
 );
 
 /** 強さの計算に要る状態 (XmasState の一部) */
