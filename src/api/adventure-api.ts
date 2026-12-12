@@ -7,7 +7,7 @@ import { titleOf } from '../adventure/text.js';
 import { departure } from '../adventure/schedule.js';
 import type { AdventureStore } from '../adventure/store.js';
 import { supplyKinds } from '../adventure/supplies.js';
-import type { AdvChar, LootItem, RunRecord, Slot } from '../adventure/types.js';
+import type { AdvChar, LootItem, PersonalRun, RunRecord, Slot } from '../adventure/types.js';
 import { GameError, type Game } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import { jst } from './views.js';
@@ -44,10 +44,18 @@ function itemLine(item: ReturnType<typeof itemData>): string {
     : '耐久'+Math.ceil(item.dur)+(item.used ? ' USED' : ' 未使用');
   return `#${item.id} ${rules.names.rarity[item.rarity]} ${item.name}（${item.slots.map(s => s+' '+slotNames[s]).join('／')}）　${condition}　${effects}　${item.finder}${item.floor ? ' 地下'+item.floor+'階' : ' 店の装備'}`;
 }
-export function summary(run: RunRecord, shopId: number) {
+export function milestone(run: RunRecord & { personal?: PersonalRun }): string {
+  const best = run.personal?.previousBest;
+  if (best === undefined || best >= run.floor) return '';
+  const layer = rules.layers.find(l => l.key === run.layer);
+  const first = layer && layer.from > best ? rules.names.layers[layer.key as keyof typeof rules.names.layers]+'に初到達！' : '';
+  return (best ? '最深更新！ '+best+'階→'+run.floor+'階　' : '') + first;
+}
+export function summary(run: RunRecord & { personal?: PersonalRun }, shopId: number) {
   const goods = run.rewards.find(r => r.shopId === shopId)!;
   const count = goods.loot.length + Object.values(goods.materials).reduce((a,b) => a+b,0);
-  return `前回の冒険：地下${run.floor}階まで（${rules.names.layers[run.layer as keyof typeof rules.names.layers] ?? run.layer}、PT：${run.party.map(m => m.name).join('・')}）、拾った物 ${count}個`;
+  const mark = milestone(run).trim();
+  return `前回の冒険：地下${run.floor}階まで（${rules.names.layers[run.layer as keyof typeof rules.names.layers] ?? run.layer}、PT：${run.party.map(m => m.name).join('・')}）、拾った物 ${count}個` + (mark ? '　'+mark : '');
 }
 export function lastSummary(store: AdventureStore,shopId: number,now: number) {
   const r = store.runs(shopId,now,undefined,true)[0];
@@ -92,7 +100,12 @@ export function runView(store: AdventureStore,g: Game,dt: Shop,id?: number) {
     rows.length ? rows.map(r => '#'+r.id+' '+jst(r.at)+' '+summary(r,dt.id)) : ['冒険の記録はまだありません']);
   const r=rows[0];
   if (!r) return { status:404,json:{ok:false,error:'記録がありません'},text:'NG 記録がありません\n' };
-  return reply(r,[jst(r.at)+' '+r.party.map(m => m.name).join('・'), ...r.lines,
+  const spirit = new Map(r.spirit?.changes.map(c => [c.line,c]));
+  const log = r.lines.map((line,i) => {
+    const c = spirit.get(i);
+    return c ? line+'　余力 '+c.before+'→'+c.after : line;
+  });
+  return reply(r,[jst(r.at)+' '+r.party.map(m => m.name).join('・'), ...log,
     ...r.rewards.map(x => `店${x.shopId}　経験値${x.exp}　${x.coins}円　発見品 ${x.loot.join(',') || 'なし'}　素材 ${JSON.stringify(x.materials)}`)]);
 }
 export function auctionView(store: AdventureStore,g: Game) {

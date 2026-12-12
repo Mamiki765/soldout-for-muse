@@ -145,3 +145,8 @@ test('装飾品は専用3枠と自由枠。重ねた効果が残り、武器・�
   assert.equal(app.adventure.events(shopId,g.now).filter(e => e.kind==='gear').length,3);
   assert.ok(Math.abs(power(dt.job,c,new Map()).values[heal]-expected)<1e-10);
 });
+
+test('大穴の魔物名は街の表記に合わせる', () => {
+  const lines=Object.values(rules.text.trials).flat().flatMap(x=>[x.success,x.failure]);
+  for (const line of lines) assert.doesNotMatch(line,/ミノタウロス(?!♂)|(?<!レッサー)(?:サキュバス|インキュバス)/);
+});

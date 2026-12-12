@@ -45,6 +45,15 @@ export interface LootItem {
   layer: string;
   state: 'bag' | 'equipped' | 'listed' | 'sold' | 'gone';
 }
+export interface PersonalRun {
+  previousBest: number;
+  gear: Partial<Record<Slot,string>>;
+}
+export interface SpiritChange {
+  line: number;
+  before: number;
+  after: number;
+}
 export interface RunRecord {
   slot: number;
   at: number;
@@ -52,6 +61,7 @@ export interface RunRecord {
   layer: string;
   party: { id: number; name: string }[];
   lines: string[];
+  spirit?: { max: number; changes: SpiritChange[] };
   rewards: { shopId: number; coins: number; exp: number; loot: number[]; materials: Stock }[];
 }
 export function emptySupplies(): Supplies {

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { newChar, type AdvChar, type LootItem, type RunRecord } from './types.js';
+import { newChar, type AdvChar, type LootItem, type RunRecord, type PersonalRun } from './types.js';
 import rules from '../data/adventure.json' with { type: 'json' };
 
 export class AdventureStore {
@@ -87,17 +87,21 @@ export class AdventureStore {
       ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE excluded.value > adv_state.value`)
       .run(key, value).changes;
   }
-  addRun(run: RunRecord): number {
+  addRun(run: RunRecord, personal: Record<number,PersonalRun> = {}): number {
     const members = ',' + run.party.map(m => m.id).sort((a,b) => a-b).join(',') + ',';
     return Number(this.db.prepare('INSERT INTO adv_runs(slot,at,members,json) VALUES(?,?,?,?)')
-      .run(run.slot, run.at, members, JSON.stringify(run)).lastInsertRowid);
+      .run(run.slot, run.at, members, JSON.stringify({ ...run, personal })).lastInsertRowid);
   }
-  runs(shopId: number, now: number, id?: number, latest = false): (RunRecord & { id: number })[] {
+  runs(shopId: number, now: number, id?: number, latest = false): (RunRecord & { id: number; personal?: PersonalRun })[] {
     const args = [`%,${shopId},%`, now - rules.schedule.keep_days * 86400];
     if (id !== undefined) args.push(id);
     return this.db.prepare(`SELECT id,json FROM adv_runs WHERE members LIKE ? AND at >= ?
       ${id === undefined ? '' : 'AND id=?'} ORDER BY at DESC, id DESC ${latest ? 'LIMIT 1' : ''}`).all(...args)
-      .map(row => ({ ...JSON.parse(String(row.json)), id: Number(row.id) }));
+      .map(row => {
+        // 同行者の支度は返さない。旧版の記録には personal がない。
+        const { personal, ...run } = JSON.parse(String(row.json));
+        return { ...run, id:Number(row.id), personal:personal?.[shopId] };
+      });
   }
   sweep(now: number): void {
     this.db.prepare('DELETE FROM adv_rescues WHERE at < ?').run(now - rules.schedule.keep_days * 86400);

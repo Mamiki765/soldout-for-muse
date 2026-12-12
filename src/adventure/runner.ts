@@ -5,12 +5,12 @@ import { titleOf } from './text.js';
 import { jobOf, jobs, lineOf } from './data.js';
 import { addExperience, dive } from './dive.js';
 import { formParties } from './party.js';
-import { collectLoot, prepareGear, wear } from './loot.js';
+import { collectLoot, lootName, prepareGear, wear } from './loot.js';
 import { power } from './power.js';
 import { departure } from './schedule.js';
 import { AdventureStore } from './store.js';
 import { packSupplies, returnStock, supplyKinds } from './supplies.js';
-import type { RunRecord } from './types.js';
+import type { RunRecord, PersonalRun } from './types.js';
 import { checkWholeStore } from '../engine/market.js';
 
 export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: number) => string | undefined): void {
@@ -23,7 +23,9 @@ export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: nu
     const notes: string[] = [];
     const gear = prepareGear(store,g,dt,c,notes);
     const stats = power(job, c, gear);
-    return { notes, id: dt.id, name: dt.shopname, dt, c, job, power: stats.values, special: stats.special,
+    const equipment = Object.fromEntries(Object.entries(c.gear).map(([slot,ref]) =>
+      [slot,lootName(gear.get(ref.lootId)!,g)]));
+    return { notes, equipment, id: dt.id, name: dt.shopname, dt, c, job, power: stats.values, special: stats.special,
       fameBonus: stats.fameBonus, solo: c.solo, fame: c.fame, retreat: c.retreat,
       magic: lineOf(job,c) === 'magic', supplies: packSupplies(g,dt,c) };
   });
@@ -33,15 +35,16 @@ export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: nu
     const party = members.map(({id,name,c}) => ({ id, name: [titleOf(c),name].filter(Boolean).join(' ') }));
     const lines = members.flatMap(m => m.notes);
     if (party.length > 1) lines.push(rules.text.meeting.replace('{names}', () => party.map(m => m.name).join('、')));
-    for (const [i,m] of members.entries()) {
-      for (const other of members.slice(i+1)) {
-        if (m.c.metCount[other.id]) lines.push(rules.text.again.replace('{a}', () => m.name).replace('{b}', () => other.name));
-      }
-    }
+    const reunited = members.filter(m => members.some(other => m.c.metCount[other.id]));
+    if (reunited.length > 1) lines.push(rules.text.again.replace('{names}', () => reunited.map(m => m.name).join('、')));
+    const spirit = { max:result.spirit.max,
+      changes:result.spirit.changes.map(change => ({...change,line:change.line+lines.length})) };
     lines.push(...result.lines);
-    const run: RunRecord = { slot, at: g.now, floor: result.floor, layer: result.layer, party, lines, rewards: [] };
+    const personal: Record<number,PersonalRun> = {};
+    const run: RunRecord = { slot, at: g.now, floor: result.floor, layer: result.layer, party, lines, spirit, rewards: [] };
     for (const [i,m] of members.entries()) {
       const { c, dt } = m;
+      personal[dt.id] = { previousBest:c.deepest, gear:m.equipment };
       const strength = m.power.reduce((a,b) => a+b, 0);
       const mentor = members.some(n => n.id !== m.id && strength >= rules.fame.mentor_ratio * n.power.reduce((a,b) => a+b, 0)
         && result.floor > n.c.deepest);
@@ -74,7 +77,7 @@ export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: nu
       m.c.deepest = Math.max(m.c.deepest,result.floor);
       store.saveChar(m.c,g.now);
     }
-    store.addRun(run);
+    store.addRun(run,personal);
   }
   if (candidates.length) checkWholeStore(g);
 }

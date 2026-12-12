@@ -4,7 +4,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { adventurePage } from './adventure-view.js';
+import { adventurePage, journalPage } from './adventure-view.js';
 import { shelfCost } from '../home/fixed.js';
 import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -271,7 +271,15 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
       break;
     case '/view/adventure':
       title = 'ミューズ街の大穴';
-      body = adventurePage(app.adventure,g);
+      body = adventurePage(app.adventure,g,inShop);
+      break;
+    case '/view/adventure/runs':
+      if (!inShop || shopId === undefined) {
+        return { status:403, headers, html:page('冒険の記録',menu,'店の見学用リンクから店長室に入ってください。') };
+      }
+      headers['cache-control'] = 'private, no-store';
+      title = '冒険の記録';
+      body = journalPage(app.adventure,g,g.shopById(shopId)!);
       break;
     case '/view/tree': {
       // ミューズの樹 (2.2.0)。見学用リンクで入ったときは、その店の順位も出す
@@ -781,6 +789,7 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   s += `<tr>${td('支払済売却税', '￥' + dt.taxtoday)}${td('基本売却税率', g.userTaxRate(dt) + '%')}</tr>`;
   s += `<tr>${td('熟練度合計', Math.trunc(expsum / 10) + '%')}<td>　</td><td>　</td></tr>`;
   s += `<tr>${td('創業', formatHms(g.now - dt.foundation))}${td('職業', esc(job))}</tr></table>`;
+  s += '<p>●ミューズ街の大穴　<a href="/view/adventure/runs">[冒険の記録]</a></p>';
   s += fairySection(app, dt, ow);
   if (dt.comment) s += 'コメント: ' + raw(dt.comment) + '<br>';
   // 住所・店構え・色 (1.2.0)。引っ越し・色変えは Muse が API で

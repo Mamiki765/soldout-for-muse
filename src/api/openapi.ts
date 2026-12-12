@@ -49,6 +49,8 @@ export const SCHEMAS: Record<string, Schema> = {
   AdvParty: arr(obj({id:int('店番号'),name:str('店名・二つ名')})),
   AdvRunSummary: obj({ id:int('記録番号'),at:int('Unix秒'),floor:int('到達階'),party:ref('AdvParty'),summary:str('この店の要約') }),
   AdvRun: obj({id:int('記録番号'),slot:int('区切り番号'),at:int('Unix秒'),floor:int('到達階'),layer:str('層コード'),
+    personal:obj({previousBest:int('出発前の自己最深'),gear:{type:'object',additionalProperties:str('出発時の自店の装備名')}}),
+    spirit:obj({max:num('PTの余力上限'),changes:arr(obj({line:int('linesの添字（0始まり）'),before:num('行動前の余力'),after:num('回復を含む行動後の余力')}))}),
     party:ref('AdvParty'),lines:arr(str('記録')),rewards:arr(obj({shopId:int('店番号'),coins:int('小銭'),exp:int('経験値'),loot:arr(int('荷物番号')),materials:ref('AdvStock')}))}),
   Adventure: obj({shopId:int('店番号'),lv:int('冒険Lv'),exp:int('次のLvまでの現在の経験値'),stance:int('構え'),
     travelerLine:str('旅人の系統'),solo:bool('ソロ'),retreat:int('帰還する余力の割合（%）'),
