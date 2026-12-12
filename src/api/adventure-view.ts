@@ -7,12 +7,12 @@ import { lootName } from '../adventure/loot.js';
 import { departure } from '../adventure/schedule.js';
 import type { AdventureStore } from '../adventure/store.js';
 import type { Game } from '../engine/game.js';
-import { titleOf } from '../adventure/text.js';
+import { shopLabel, titleOf } from '../adventure/text.js';
 import { jst } from './views.js';
 import { esc } from './viewer.js';
 
-export function adventurePage(store: AdventureStore,g: Game,inShop=false) {
-  const shops = g.allShops.filter(s => s.status).map(s => ({ dt:s,c:store.char(s.id) })).filter(s => s.c.dives);
+export function adventurePage(store: AdventureStore,g: Game,inShop=false,displayName?: (id:number)=>string|undefined) {
+  const shops = g.allShops.filter(s => s.status).map(s => ({ dt:s,c:store.char(s.id),name:shopLabel(s.shopname,displayName?.(s.id)) })).filter(s => s.c.dives);
   const deep = [...shops].sort((a,b) => b.c.deepest-a.c.deepest || a.dt.id-b.dt.id);
   const since = g.now-rules.schedule.keep_days*86400;
   const mentors = store.db.prepare("SELECT shop_id, count(*) AS n FROM adv_rescues WHERE at>=? GROUP BY shop_id ORDER BY n DESC,shop_id").all(since);
@@ -25,11 +25,11 @@ export function adventurePage(store: AdventureStore,g: Game,inShop=false) {
     return '<section><h2>'+esc(title)+'</h2>'+content+'</section>';
   }
   return '<h1>'+esc(rules.names.dungeon)+'</h1><p>次の出発 '+esc(jst(departure(g.now).next))+'</p>'
-    +(inShop ? '<p><a href="/view/adventure/runs">[自分の店の冒険の記録]</a></p>' : '')
-    +section('最深の順位',['順位','店','最深'],deep.map((x,i) => [String(i+1),[titleOf(x.c),x.dt.shopname].filter(Boolean).join(' '),'地下'+x.c.deepest+'階']),'最初の帰還を待っています。')
+    +(inShop ? '<p><a href="/view/adventure/status">[ステータス]</a> <a href="/view/adventure/runs">[自分の店の冒険の記録]</a></p>' : '')
+    +section('最深の順位',['順位','店','最深'],deep.map((x,i) => [String(i+1),[titleOf(x.c),x.name].filter(Boolean).join(' '),'地下'+x.c.deepest+'階']),'最初の帰還を待っています。')
     +section('頼れる先輩',['店','最近の救援'],mentors.flatMap(row => {
       const x=shops.find(s => s.dt.id===row.shop_id);
-      return x ? [[[titleOf(x.c),x.dt.shopname].filter(Boolean).join(' '),row.n+'回']] : [];
+      return x ? [[[titleOf(x.c),x.name].filter(Boolean).join(' '),row.n+'回']] : [];
     }),'この14日間の救援記録はありません。')
     +section('最近の大発見',['秘宝','発見者','発見場所'],discoveries.map(row => {
       const i=store.item(Number(row.id))!;
@@ -43,10 +43,11 @@ export function adventurePage(store: AdventureStore,g: Game,inShop=false) {
 }
 
 /** 見学用リンクで入った自店の記録。参加店はセッションから決める。 */
-export function journalPage(store: AdventureStore,g: Game,shop: Shop) {
+export function journalPage(store: AdventureStore,g: Game,shop: Shop,owner?: string) {
   const runs = store.runs(shop.id,g.now);
   const c = store.char(shop.id);
-  const header = `<h1>${esc(shop.shopname)}の冒険の記録</h1>
+  const header = `<h1>${esc(shopLabel(shop.shopname,owner))}の冒険の記録</h1>
+    <a href="/view/adventure/status">[ステータスを見る]</a>
     <p>Lv${c.lv}　最深 ${c.deepest}階　次の出発 ${jst(departure(g.now).next)}（日本時間）</p>`;
   if (!runs.length) return header+'<p>最近の冒険の記録はありません。</p>';
   const rows = runs.map((run,index) => {

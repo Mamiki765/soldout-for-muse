@@ -81,6 +81,7 @@ test('店長室から自店の冒険と余力を振り返れる。別の店の�
   const a=await registerShop(base,'夜明けの店','ownerA');
   const b=await registerShop(base,'月影の店','ownerB');
   const shop=app.viewerGame().shopById(a.shopId)!;
+  store.updateOwner(store.ownerByShop(b.shopId)!.som,{display_name:'セラ'},now);
   shop.job='sword';
   shop.item[44-1]=1;
   const post=(op:string,body:unknown)=>fetch(base+'/api/v1/'+op+'?format=json',
@@ -95,6 +96,8 @@ test('店長室から自店の冒険と余力を振り返れる。別の店の�
   assert.ok((await office.text()).includes('/view/adventure/runs'));
   const run=app.adventure.runs(a.shopId,now)[0];
   assert.equal(run.party.length,2);
+  assert.ok(run.party.some(m=>m.name.includes('月影の店（セラ）')));
+  store.updateOwner(store.ownerByShop(b.shopId)!.som,{display_name:'セラ改'},now);
   const other=await (await fetch(base+'/api/v1/adventure/runs/'+run.id+'?format=json',{headers:b.auth})).json();
   assert.deepEqual(other.personal.gear,{});
   assert.equal(other.personal[b.shopId],undefined);
@@ -103,7 +106,9 @@ test('店長室から自店の冒険と余力を振り返れる。別の店の�
   const r=await fetch(url+'?shop='+b.shopId,{headers:{cookie}});
   assert.match(r.headers.get('cache-control')!,/no-store/);
   const html=await r.text();
-  assert.match(html,/夜明けの店の冒険の記録/);
+  assert.match(html,/夜明けの店（[^）]+）の冒険の記録/);
+  assert.match(html,/月影の店（セラ）/);
+  assert.doesNotMatch(html,/セラ改/);
   assert.match(html,/オリハルコンの剣/);
   assert.match(html,/余力 [0-9.]+→[0-9.]+/);
   assert.ok(run.spirit!.changes.every((c,i,all)=>run.lines[c.line].startsWith('地下')
@@ -111,4 +116,33 @@ test('店長室から自店の冒険と余力を振り返れる。別の店の�
   assert.equal(run.spirit!.changes.at(-1)!.after,0);
   now+=13*3600;
   assert.equal((await fetch(url,{headers:{cookie}})).status,403);
+});
+
+test('ステータスは見学中の店だけ。装備と能力はAPIと一致し、店主の公開名を安全に表示', async t => {
+  const {app,base,server,store}=await startServer();
+  t.after(()=>{server.close();store.db.close();});
+  const a=await registerShop(base,'こむぎ薬局','privateLogin');
+  const b=await registerShop(base,'星見堂','otherOwner');
+  const status=base+'/view/adventure/status';
+  assert.equal((await fetch(status)).status,403);
+  const link=await (await fetch(base+'/api/v1/view-link?format=json',{method:'POST',headers:a.auth})).json();
+  const office=await fetch(link.url.replace('https://so.example',base));
+  const cookie=office.headers.get('set-cookie')!.split(';')[0];
+  assert.ok((await office.text()).includes('/view/adventure/status'));
+  store.updateOwner(store.ownerByShop(a.shopId)!.som,{display_name:'セラ<test>',name_source:'local'},app.clock());
+  const shop=app.viewerGame().shopById(a.shopId)!;
+  shop.item[68-1]=1;
+  const equip=await fetch(base+'/api/v1/adventure/equip',{method:'POST',headers:a.auth,body:JSON.stringify({slot:'acc4',item_no:68})});
+  assert.equal(equip.status,200);
+  const p=await (await fetch(base+'/api/v1/adventure?format=json',{headers:a.auth})).json();
+  const r=await fetch(status+'?shop='+b.shopId,{headers:{cookie}});
+  assert.equal(r.status,200);
+  assert.match(r.headers.get('cache-control')!,/no-store/);
+  const html=await r.text();
+  assert.ok(html.includes('こむぎ薬局（セラ&lt;test&gt;）'));
+  assert.doesNotMatch(html,/privateLogin|セラ<test>|星見堂/);
+  assert.ok(html.includes(p.gear.acc4.name) && html.includes(p.gear.acc4.effects[0]));
+  assert.ok(html.includes(p.pillars.heal.toFixed(2)));
+  assert.equal(html.match(/class="gear"/g)?.length,7);
+  assert.match(html,/壊れない/);
 });

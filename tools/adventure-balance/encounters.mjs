@@ -26,11 +26,12 @@ const strength = group => group.members.reduce((a,m)=>a+m.power.reduce((s,x)=>s+
 const ratio = (g,pillar) => partyPower(g.members.map(m =>
   m.power.map(x => x*(m.empty?sup.ether.empty_rate:1))))[pillar]/difficulty(g.floor);
 
-function expedition(scenario,start,seed,shops) {
+function expedition(scenario,start,seed,shops,late=start) {
   const rng = seededRng(seed);
   let groups = shops.map(m=>({members:[{...m,pots:m.supplies.potion[30],ether:m.supplies.ether[32],empty:false}],
     floor:1,spirit:d.spirit,battle:false,first:null}));
   const caught = new Set();
+  const early = [0,0,0,0,0];
   let joined = 0, solo = 0, full = 0, total = 0, depth = 0, first = 0, ticks = 0;
   while (groups.length) {
     assert.ok(++ticks<=d.safety_floor_cap*2);
@@ -42,7 +43,7 @@ function expedition(scenario,start,seed,shops) {
     }
     const absorbed = new Set();
     for (const [floor,here] of byFloor) {
-      const chance = Math.min(0.6,start+0.1*Math.floor((floor-1)/10));
+      const chance = floor>=6 && floor<=10 ? late : Math.min(0.6,start+0.1*Math.floor((floor-1)/10));
       // 出会いを望んだ組だけが相手候補。戦闘中は相手を待ち、追いついた側だけが抽選。
       const waiting = here.filter(g=>g.battle && g.members.length<rules.party.max);
       const arrivals = shuffled(here.filter(g=>!g.battle && g.members.length<rules.party.max && rng.next()<chance),rng);
@@ -89,6 +90,8 @@ function expedition(scenario,start,seed,shops) {
         m.ether-=used;
       }
       g.spirit=Math.min(d.spirit,g.spirit+d.regen);
+      // 初めて10階を越えるか、それ以前に帰還したときの人数。近道で10階を飛ばす組も一度だけ数える。
+      if (f<=10 && (g.spirit<=0 || (!g.battle && end>=10))) early[g.members.length]+=g.members.length;
       if (g.spirit>0 && end<d.safety_floor_cap) {
         if (!g.battle) g.floor=end+1;
         next.push(g);
@@ -102,8 +105,9 @@ function expedition(scenario,start,seed,shops) {
     groups=next;
   }
   assert.equal(total,shops.length);
+  assert.equal(early.reduce((a,b)=>a+b),total);
   assert.equal(solo+joined,total);
-  return {joined,first,full,depth,ticks,caught:caught.size};
+  return {joined,first,full,depth,ticks,caught:caught.size,early};
 }
 console.log('# 1回の出発の中で全員を1tickずつ動かす試算（未採用）\n');
 console.log('全店ソロ開始、1組1tick1行動。失敗した魔物戦は次のtickまで1回だけ継続。追いついた組が遭遇抽選に通れば、その戦闘に合流して再判定。通常合流ありでは同じ階で抽選に通った組同士も組む。戦闘を優先し、合流は1組1回/tick、4人まで。余力は人数で加重平均。\n');
@@ -120,5 +124,23 @@ for (const shops of [town,town.filter((_,i)=>i%10===0)]) {
     const pct = key => (100*sums[key]/n).toFixed(1)+'%';
     console.log('| '+[shops.length,mode==='battle'?'戦闘のみ':'戦闘＋通常',chance*100+'%',pct('joined'),pct('caught'),pct('full'),
       (sums.first/sums.joined).toFixed(1),(sums.depth/n).toFixed(1),(sums.ticks/trials).toFixed(1)].join(' | ')+' |');
+  }
+}
+
+console.log('\n## 10階までに集まれるか（戦闘と道中の両方で合流）\n');
+console.log('10階を抜けるときの人数を店ごとに集計。途中帰還なら帰ったとき、近道で飛ばしたら飛び越えたときの人数。全て11階からは30%で再開し、以後10階ごとに10ポイント増、最大60%。\n');
+console.log('| 店数 | 1〜5階 | 6〜10階 | 2人以上 | 3人以上 | 4人 | 平均到達階 |\n|---|---|---|---|---|---|---|');
+for (const shops of [town,town.filter((_,i)=>i%10===0)]) {
+  for (const late of [0.2,0.4,0.6,0.8]) {
+    const early=[0,0,0,0,0];
+    let depth=0;
+    for(let i=0;i<trials;i++) {
+      const r=expedition('both',0.2,80000+i,shops,late);
+      depth+=r.depth;
+      r.early.forEach((n,k)=>early[k]+=n);
+    }
+    const n=trials*shops.length;
+    const atLeast=k=>(100*early.slice(k).reduce((a,b)=>a+b)/n).toFixed(1)+'%';
+    console.log('| '+[shops.length,'20%',late*100+'%',atLeast(2),atLeast(3),atLeast(4),(depth/n).toFixed(1)].join(' | ')+' |');
   }
 }

@@ -37,10 +37,13 @@ function consume(stock: Stock, effects: Record<string, number>, onUse?: (no: num
   onUse?.(+best);
   return effects[best];
 }
+export function levelCost(lv: number): number {
+  return Math.round(rules.level.first_exp * rules.level.curve ** (lv - 1));
+}
 export function addExperience(c: AdvChar, gained: number): void {
   c.exp += gained;
   while (c.lv < rules.level.max) {
-    const needed = Math.round(rules.level.first_exp * rules.level.curve ** (c.lv - 1));
+    const needed = levelCost(c.lv);
     if (c.exp < needed) break;
     c.exp -= needed;
     c.lv++;
