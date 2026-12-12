@@ -1,7 +1,7 @@
 import type { Game } from '../engine/game.js';
 import { seededRng } from '../engine/rng.js';
 import rules from '../data/adventure.json' with { type: 'json' };
-import { titleOf } from './text.js';
+import { shopLabel, titleOf } from './text.js';
 import { jobOf, jobs, lineOf } from './data.js';
 import { addExperience, dive } from './dive.js';
 import { formParties } from './party.js';
@@ -25,7 +25,8 @@ export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: nu
     const stats = power(job, c, gear);
     const equipment = Object.fromEntries(Object.entries(c.gear).map(([slot,ref]) =>
       [slot,lootName(gear.get(ref.lootId)!,g)]));
-    return { notes, equipment, id: dt.id, name: dt.shopname, dt, c, job, power: stats.values, special: stats.special,
+    const owner = displayName?.(dt.id);
+    return { notes, equipment, owner, id: dt.id, name: shopLabel(dt.shopname,owner), dt, c, job, power: stats.values, special: stats.special,
       fameBonus: stats.fameBonus, solo: c.solo, fame: c.fame, retreat: c.retreat,
       magic: lineOf(job,c) === 'magic', supplies: packSupplies(g,dt,c) };
   });
@@ -68,7 +69,7 @@ export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: nu
       const coins = result.floor * rules.loot.coins_per_floor;
       dt.money += coins;
       wear(store,g,c,result.floor,lines);
-      const found = collectLoot(store,g,dt,result.floor,rng,lines,displayName?.(dt.id) ?? dt.shopname);
+      const found = collectLoot(store,g,dt,result.floor,rng,lines,m.owner ?? dt.shopname);
       run.rewards.push({ shopId: dt.id, exp, coins, ...found });
       c.dives++;
     }
