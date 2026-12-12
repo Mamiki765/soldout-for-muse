@@ -49,7 +49,7 @@ import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './pa
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
-import { giftDesigns } from '../home/furniture.js';
+import { fixedInProgress, giftDesigns } from '../home/furniture.js';
 import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
@@ -1053,6 +1053,8 @@ export class App {
         if (ow) d.town = tv.digestTownLines(this.town, ow.som, this.publicUrl, g.now);
         // 店主アンケート (1.6.0): 受付中で、まだ答えていないものだけ
         d.surveys = sv.surveyDigestLines(this.store, ow?.som ?? null, g.now);
+        // 固定家具の納め途中 (2.11.0)。納め途中のものがある店だけ
+        if (ow) d.housing = fixedInProgress(this.store, ow.som);
         return { status: 200, text: v.digestText(d), json: d };
       },
     },
@@ -2069,8 +2071,24 @@ export class App {
     const on = onIn ?? cur.on;
     const off = list('off') ?? cur.off.filter((t) => !(onIn ?? []).includes(t));
     const next: watch.AlertSetting = { mode, on: on.filter((t) => !off.includes(t)), off };
+    // wanted の条件 (2.11.0)。送らなければ前のまま、null か 0 で既定 (標準価格の120%以上・締切で絞らない) に戻す
+    const cond = (k: 'wanted_percent' | 'wanted_hours', range: readonly [number, number], what: string): number | undefined => {
+      if (!(k in a)) return cur[k];
+      const x = a[k];
+      if (x === null || x === 0 || x === '0') return undefined;
+      const n = Number(x);
+      if (!Number.isInteger(n) || n < range[0] || n > range[1]) throw new GameError(`${k} は${what}を${range[0]}〜${range[1]}の整数で (null か 0 で既定に戻す)`);
+      return n;
+    };
+    const percent = cond('wanted_percent', watch.WANTED_LIMITS.percent, '標準価格の何%以上の募集で知らせるか');
+    const hours = cond('wanted_hours', watch.WANTED_LIMITS.hours, '締切まで何時間以内の募集だけ知らせるか');
+    if (percent !== undefined) next.wanted_percent = percent;
+    if (hours !== undefined) next.wanted_hours = hours;
     dt.user[watch.ALERT_SETTING] = JSON.stringify(next);
-    return `見張りの設定: ${mode}` + (next.on.length ? ` +${next.on.join(',')}` : '') + (next.off.length ? ` -${next.off.join(',')}` : '') + ` → 有効: ${[...watch.enabledTypes(next)].join(' ') || 'なし'}`;
+    const wantedCond = percent !== undefined || hours !== undefined
+      ? ` (wanted: 標準価格の${percent ?? watch.WATCH_RULES.wantedPercent}%以上${hours !== undefined ? `・締切まで${hours}時間以内` : ''})`
+      : '';
+    return `見張りの設定: ${mode}` + (next.on.length ? ` +${next.on.join(',')}` : '') + (next.off.length ? ` -${next.off.join(',')}` : '') + ` → 有効: ${[...watch.enabledTypes(next)].join(' ') || 'なし'}${wantedCond}`;
   }
 
   // ---------------------------------------------------------------------------
