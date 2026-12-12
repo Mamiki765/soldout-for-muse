@@ -145,6 +145,16 @@ export function priceMoves(g: Game, dt: Shop, prev: LastPrices) {
   return out.sort((a, b) => size(b) - size(a)).slice(0, PRICE_MOVE_MAX);
 }
 
+/** digest の固定家具の納め途中 (home/furniture.ts の fixedInProgress と同じ形) */
+export interface HousingProgress {
+  id: string;
+  name: string;
+  rank: number;
+  next_rank: number;
+  left: { item: number | 'catalog'; name: string; left: number }[];
+  fee: number;
+}
+
 type AutoUnreadItem = { item: number; name: string; count: number };
 
 function byItemCount(a: AutoUnreadItem, b: AutoUnreadItem): number {
@@ -157,7 +167,19 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
   const full = g.config.maxStockTime - stock;
   // 棚ごとの売り切れ見込み (秒、peek の empty_in と同じ。2.7.4、第2回アンケート)
   const emptyIns = shelvesEmptyIn(g, dt, g.world.lasttime - (g.nextPeriodTime() - g.config.oneDayTime), g.world.lasttime);
-  const shelves = shelfData(g, dt).map((s, i) => ({ ...s, empty_in: emptyIns[i] ?? null }));
+  // 2.11.0 (第2回アンケート): 同じ品を並べているほかの棚 (在庫は倉庫の1つを共有) と、その品の今期・前期の販売数 (品ごと。棚ごとではないので、
+  // 同じ品の棚どうしで同じ数になる。足し合わせない)。売り切れ見込みの根拠に。空の棚には付けない
+  const shelves = shelfData(g, dt).map((s, i, all) => {
+    if (!s.item) return { ...s, empty_in: emptyIns[i] ?? null };
+    const shared = all.filter((o, k) => k !== i && o.item === s.item).map((o) => o.slot);
+    return {
+      ...s,
+      empty_in: emptyIns[i] ?? null,
+      sold_today: dt.itemtoday[s.item] ?? 0,
+      sold_yesterday: dt.itemyesterday[s.item] ?? 0,
+      ...(shared.length ? { shared_with: shared } : {}),
+    };
+  });
   const warnings: string[] = [];
   for (const s of shelves) {
     if (!s.item) warnings.push(`棚${s.slot}が空`);
@@ -308,6 +330,8 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     town: [] as string[],
     /** 受付中で、まだ答えていない店主アンケート (1.6.0) */
     surveys: [] as string[],
+    /** 固定家具の納め途中 (次のランクの品を1つでも納めて、まだ上げていないものだけ。left が空なら工賃 fee で上げられる。2.11.0) */
+    housing: [] as HousingProgress[],
     /** 聖夜の市の今の段 (開催中で、まだ段が残っているときだけ。2.7.4、第2回アンケート)。left は残りの数、have は自分の在庫 */
     xmas: (() => {
       if (!xmasOpen(g)) return undefined;
@@ -347,7 +371,7 @@ function autoUnreadText(a: NonNullable<ReturnType<typeof digestData>['auto_unrea
 
 export function digestText(d: ReturnType<typeof digestData>): string {
   const shelves = d.shelves
-    .map((s) => (s.item ? `${s.slot}:${s.name}@${s.price}残${s.stock}` : `${s.slot}:空`))
+    .map((s) => (s.item ? `${s.slot}:${s.name}@${s.price}残${s.stock}${'shared_with' in s && s.shared_with ? `(棚${s.shared_with.join('・')}と共有)` : ''}` : `${s.slot}:空`))
     .join(' ');
   const news = [
     d.new.mine && `自分${d.new.mine}`,
@@ -362,7 +386,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     `棚 ${shelves}`,
   ];
   // 売り切れ見込み (今期の売れ行きから。0 と見込みなしは出さない。2.7.4)
-  const soon = d.shelves.filter((s) => s.item && s.stock > 0 && s.empty_in).map((s) => `棚${s.slot}約${dur(s.empty_in!)}`);
+  const soon = d.shelves.filter((s) => s.item && s.stock > 0 && s.empty_in).map((s) => `棚${s.slot}約${dur(s.empty_in!)}${'sold_today' in s && s.sold_today ? `(今期${s.sold_today}売れ)` : ''}`);
   if (soon.length) lines.push(`売り切れ見込み ${soon.join(' ')} (今期の売れ行きから)`);
   const tail: string[] = [];
   if (news.length) tail.push('新着 ' + news.join(' '));
@@ -412,6 +436,9 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   } else if (d.xmas) {
     const x = d.xmas;
     lines.push(`聖夜の市 ツリー${x.done}/${x.stages}段 今の段「${x.name}」の残り ` + x.items.map((i) => `${i.name}${i.left}${i.have ? `(在庫${i.have})` : ''}`).join(' ') + ' → 納め方は GET /api/v1/xmas');
+  }
+  if (d.housing.length) {
+    lines.push('固定家具の納め途中 ' + d.housing.map((h) => `${h.name}→ランク${h.next_rank} ` + (h.left.length ? 'あと' + h.left.map((x) => `${x.name}${x.left}`).join('・') : `納め終わり(工賃￥${h.fee}で上げられる)`)).join(' / ') + ' → GET /api/v1/home');
   }
   lines.push(...d.surveys);
   if (d.update) lines.push(d.update);
@@ -1038,7 +1065,11 @@ export function itemDetailText(d: ReturnType<typeof itemDetailData>): string {
     `${d.item} ${d.name} (${d.type}) 標準${d.price}${d.price_now !== undefined ? `(いまは${d.price_now})` : ''} 維持費${d.cost} 上限${d.limit}${d.flags.length ? ' ' + d.flags.join(',') : ''}`,
     d.info,
   ];
-  const how = [d.market && '市場に入ってくる', d.note].filter(Boolean).join('。');
+  // 2.11.0: 市場に自然には入ってこない品も、そうと書く (第1回アンケートの残り)。掘り出し物 (お客に売れた品の戻り) や行事では市場に入りうる
+  const noBuy = d.flags.includes('他店から購入不可');
+  const ways = [d.made_by.length ? '作る' : '', noBuy ? '' : 'ほかの店から買う'].filter(Boolean).join('か');
+  const natural = d.market ? '市場に入ってくる' : `市場への自然入荷なし (${ways ? `${ways}。` : ''}お客に売れた品が掘り出し物として市場に戻ることや、行事で入ることはあります)`;
+  const how = [natural, d.note].filter(Boolean).join('。');
   if (how) lines.push('入手: ' + how);
   if (d.market_deal_time !== undefined) lines.push(`市場でいま単価${d.market_price}、あなたが買うと1回${dur(d.market_deal_time)} (何個買っても1回ぶん)`);
   if (d.bargain_deal_time !== undefined) lines.push(`市場の掘り出し物でいま単価${d.bargain_price}、あなたが買うと1回${dur(d.bargain_deal_time)} (buy に "bargain":true)`);
