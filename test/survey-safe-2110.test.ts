@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — 第2回アンケートから拾った、遊び方を変えない足し (2.11.1) の決まり。
+// SOLD OUT for Muse — 第2回アンケートから拾った、遊び方を変えない足し (2.11.0) の決まり。
 // 所持上限で捨てる前の確認・digest の棚 (共有の棚と販売数)・wanted の条件・材料の探し方・市場への自然入荷・固定家具の納め途中。
 // 数字はデータの1か所だけに置き、ここでは「既定は変わらない」「実行前に何も変えない」「二重に数えない」などを確かめる。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
@@ -66,7 +66,7 @@ function materialRecipe(g: Game, dt: Shop): RtUse {
   throw new Error('材料を使う作り方が見つかりません');
 }
 
-test('2.11.1: 確率でできる品も、所持上限で全部捨てる見込みなら confirm が無ければ何も変えない', () => {
+test('2.11.0: 確率でできる品も、所持上限で全部捨てる見込みなら confirm が無ければ何も変えない', () => {
   const { g, a } = fixture();
   const u = chanceRecipe(g, a);
   const product = u.result.create[0].no;
@@ -79,7 +79,7 @@ test('2.11.1: 確率でできる品も、所持上限で全部捨てる見込み
   assert.ok(a.item[product - 1] <= g.items[product].limit, '上限は超えない');
 });
 
-test('2.11.1: 1回の見込みが1個に満たない品でも、上限に達していれば確かめる (丸める前の見込みで比べる)', () => {
+test('2.11.0: 1回の見込みが1個に満たない品でも、上限に達していれば確かめる (丸める前の見込みで比べる)', () => {
   const { g, a } = fixture();
   let found: { u: RtUse; no: number } | undefined;
   for (let no = 1; no <= MAX_ITEM && !found; no++) {
@@ -102,14 +102,14 @@ test('2.11.1: 1回の見込みが1個に満たない品でも、上限に達し�
   assert.equal(snapshot(a), before);
 });
 
-test('2.11.1: 上限まで余裕があれば、確率でできる品は確認なしで作れる', () => {
+test('2.11.0: 上限まで余裕があれば、確率でできる品は確認なしで作れる', () => {
   const { g, a } = fixture();
   const u = chanceRecipe(g, a);
   a.item[u.result.create[0].no - 1] = 0;
   assert.ok(useItemAction(g, a, u.itemno, u.no, { count: 1 }).result.count > 0);
 });
 
-test('2.11.1: 確認で止められても出来高のくじは引き直しにならない (止めてから confirm と、はじめから confirm で同じ結果)', () => {
+test('2.11.0: 確認で止められても出来高のくじは引き直しにならない (止めてから confirm と、はじめから confirm で同じ結果)', () => {
   const run = (askFirst: boolean) => {
     const { g, a } = fixture(42);
     const u = chanceRecipe(g, a);
@@ -122,7 +122,7 @@ test('2.11.1: 確認で止められても出来高のくじは引き直しにな
   assert.deepEqual(run(true), run(false));
 });
 
-test('2.11.1: digest の棚は、同じ品のほかの棚を shared_with で指し、販売数は品ごとの数を足さずにそのまま出す', () => {
+test('2.11.0: digest の棚は、同じ品のほかの棚を shared_with で指し、販売数は品ごとの数を足さずにそのまま出す', () => {
   const { g, a } = fixture();
   const item = 1;
   a.showcasecount = Math.max(a.showcasecount, 3);
@@ -165,14 +165,14 @@ function wantedFixture() {
   return { g, a, b, id, std, price, wanted };
 }
 
-test('2.11.1: wanted は設定が無ければ今までどおり標準価格の既定の%以上で出る', () => {
+test('2.11.0: wanted は設定が無ければ今までどおり標準価格の既定の%以上で出る', () => {
   const { wanted, id } = wantedFixture();
   const w = wanted();
   assert.equal(w.length, 1);
   assert.equal(w[0].key, `wanted:${id}`, 'key は今までと同じ (設定を足しても二重に知らせない)');
 });
 
-test('2.11.1: wanted の単価の下限と締切で絞れて、key は変わらない', () => {
+test('2.11.0: wanted の単価の下限と締切で絞れて、key は変わらない', () => {
   const { a, wanted, id, std, price } = wantedFixture();
   const set = (x: object) => { a.user[ALERT_SETTING] = JSON.stringify({ mode: 'off', on: ['wanted'], off: [], ...x }); };
   set({ wanted_percent: Math.floor((price * 100) / std) + 1 });
@@ -187,7 +187,7 @@ test('2.11.1: wanted の単価の下限と締切で絞れて、key は変わら�
   assert.equal(wanted().length, 1, '壊れた値は読まず既定で動く');
 });
 
-test('2.11.1: alerts の wanted_percent・wanted_hours は送ったものだけ変わり、mode だけ変えても残り、null で既定に戻る', async () => {
+test('2.11.0: alerts の wanted_percent・wanted_hours は送ったものだけ変わり、mode だけ変えても残り、null で既定に戻る', async () => {
   let now = T0;
   const t = await startServer({ clock: () => now });
   try {
@@ -218,7 +218,7 @@ test('2.11.1: alerts の wanted_percent・wanted_hours は送ったものだけ�
   }
 });
 
-test('2.11.1: 材料が足りないときの理由に、公開の情報だけの探し方が付く', () => {
+test('2.11.0: 材料が足りないときの理由に、公開の情報だけの探し方が付く', () => {
   const { g, a } = fixture();
   const u = materialRecipe(g, a);
   const mat = u.use.find((l) => l.proba > 0 && l.no !== u.itemno && isPublicItem(l.no))!;
@@ -233,7 +233,7 @@ test('2.11.1: 材料が足りないときの理由に、公開の情報だけの
   assert.match(msg2, /市場にあり/);
 });
 
-test('2.11.1: 品の詳細の「入手」は、市場に自然に入る品とそうでない品を書き分ける', () => {
+test('2.11.0: 品の詳細の「入手」は、市場に自然に入る品とそうでない品を書き分ける', () => {
   const { g } = fixture();
   const natural = Array.from({ length: MAX_ITEM }, (_, i) => i + 1).find((no) => isPublicItem(no) && BASE_ITEMS[no].plus > 0)!;
   const notNatural = Array.from({ length: MAX_ITEM }, (_, i) => i + 1).find((no) => isPublicItem(no) && !(BASE_ITEMS[no].plus > 0))!;
@@ -243,7 +243,7 @@ test('2.11.1: 品の詳細の「入手」は、市場に自然に入る品とそ
   assert.match(t, /掘り出し物/, 'お客に売れた品が戻る道もあると書く');
 });
 
-test('2.11.1: digest の固定家具は、納め途中のものだけ出し、上げたら消える', async () => {
+test('2.11.0: digest の固定家具は、納め途中のものだけ出し、上げたら消える', async () => {
   const now = 1_800_000_000;
   const assetsDir = mkdtempSync(join(tmpdir(), 'soldout-2111-'));
   const t = await startServer({ assetsDir, clock: () => now, ratePerMinute: 10_000 });

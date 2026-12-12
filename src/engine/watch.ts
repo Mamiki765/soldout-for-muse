@@ -119,13 +119,13 @@ export interface AlertSetting {
   mode: AlertMode;
   on: AlertType[];
   off: AlertType[];
-  /** wanted を出す単価の下限 (標準価格の%)。無ければ WATCH_RULES.wantedPercent (2.11.1) */
+  /** wanted を出す単価の下限 (標準価格の%)。無ければ WATCH_RULES.wantedPercent (2.11.0) */
   wanted_percent?: number;
-  /** wanted を、締切までこの時間 (時間) 以内の募集だけにする。無ければ締切で絞らない (2.11.1) */
+  /** wanted を、締切までこの時間 (時間) 以内の募集だけにする。無ければ締切で絞らない (2.11.0) */
   wanted_hours?: number;
 }
 
-/** wanted の条件として選べる範囲 (2.11.1) */
+/** wanted の条件として選べる範囲 (2.11.0) */
 export const WANTED_LIMITS = { percent: [1, 1000], hours: [1, 720] } as const;
 
 const inRange = (x: unknown, [lo, hi]: readonly [number, number]): number | undefined =>
@@ -410,7 +410,7 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
     }
     if (!dt.item[o.item - 1] || !g.shopById(o.shop)) continue;
     if (o.price * 100 < it.price * (setting.wanted_percent ?? WATCH_RULES.wantedPercent)) continue;
-    // 締切で絞る (店ごとの設定、2.11.1)。自動募集は期限が無いので、絞っているときは出さない
+    // 締切で絞る (店ごとの設定、2.11.0)。自動募集は期限が無いので、絞っているときは出さない
     if (setting.wanted_hours !== undefined && (o.keep || o.expires - now > setting.wanted_hours * 3600)) continue;
     wantedCount++;
     add({ type: 'wanted', level: 'low', key: `wanted:${o.id}`, msg: `あなたの在庫の${it.name}を募集#${o.id}が単価￥${o.price}で募集中 (残り${o.left}${it.scale})。最低数・今期の納品状況は GET /api/v1/orders?item=${o.item}` });

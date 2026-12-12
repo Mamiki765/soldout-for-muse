@@ -215,7 +215,7 @@ export function useItemAction(g: Game, dt: Shop, itemno: number, useNo: number, 
   const u = uses.find((x) => x.no === useNo);
   if (!u) throw new GameError(`使えません (使い方の番号 ${useNo} はありません。GET /api/v1/items/${itemno} の「使い方」を見てください)`);
   if (!u.useok) {
-    // 材料が足りないときは、最初に足りない材料の探し方 (市場・ほかの店の棚の公開の情報) を1行添える (2.11.1、第2回アンケート)
+    // 材料が足りないときは、最初に足りない材料の探し方 (市場・ほかの店の棚の公開の情報) を1行添える (2.11.0、第2回アンケート)
     const short = u.ngReason?.startsWith('足りない') ? u.use.find((l) => dt.item[l.no - 1] < l.count) : undefined;
     const where = short ? whereToGet(g, dt, short.no) : '';
     throw new GameError(`使えません (${u.ngReason ?? '今は条件に合いません'})${where ? `。${g.items[short!.no].name}の${where}` : ''}`);
@@ -325,7 +325,7 @@ function overflowCheck(g: Game, dt: Shop, u: RtUse, countIn: number): string | u
       fit = Math.min(fit, Math.floor(room / sure));
       continue;
     }
-    // 確率でできる分 (干し草刈りの各90% など) は、ならした見込み (上乗せなし) が上限を超えるときだけ (2.11.1、第2回アンケート:
+    // 確率でできる分 (干し草刈りの各90% など) は、ならした見込み (上乗せなし) が上限を超えるときだけ (2.11.0、第2回アンケート:
     // 干し草が上限で黙って捨てられていた)。確かめるのは実行の前だけで、出来高のくじは実行のときに1度だけ引く
     // 比べるのは丸める前の見込み (1回に0.4個のような端数でも、上限に達していれば確かめる。Codex 指摘)。丸めるのは表示だけ
     const expect = (proba / 1000) * line.count;

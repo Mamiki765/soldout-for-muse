@@ -1053,7 +1053,7 @@ export class App {
         if (ow) d.town = tv.digestTownLines(this.town, ow.som, this.publicUrl, g.now);
         // 店主アンケート (1.6.0): 受付中で、まだ答えていないものだけ
         d.surveys = sv.surveyDigestLines(this.store, ow?.som ?? null, g.now);
-        // 固定家具の納め途中 (2.11.1)。納め途中のものがある店だけ
+        // 固定家具の納め途中 (2.11.0)。納め途中のものがある店だけ
         if (ow) d.housing = fixedInProgress(this.store, ow.som);
         return { status: 200, text: v.digestText(d), json: d };
       },
@@ -2071,7 +2071,7 @@ export class App {
     const on = onIn ?? cur.on;
     const off = list('off') ?? cur.off.filter((t) => !(onIn ?? []).includes(t));
     const next: watch.AlertSetting = { mode, on: on.filter((t) => !off.includes(t)), off };
-    // wanted の条件 (2.11.1)。送らなければ前のまま、null か 0 で既定 (標準価格の120%以上・締切で絞らない) に戻す
+    // wanted の条件 (2.11.0)。送らなければ前のまま、null か 0 で既定 (標準価格の120%以上・締切で絞らない) に戻す
     const cond = (k: 'wanted_percent' | 'wanted_hours', range: readonly [number, number], what: string): number | undefined => {
       if (!(k in a)) return cur[k];
       const x = a[k];

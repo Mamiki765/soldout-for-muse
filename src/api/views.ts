@@ -166,7 +166,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
   const full = g.config.maxStockTime - stock;
   // 棚ごとの売り切れ見込み (秒、peek の empty_in と同じ。2.7.4、第2回アンケート)
   const emptyIns = shelvesEmptyIn(g, dt, g.world.lasttime - (g.nextPeriodTime() - g.config.oneDayTime), g.world.lasttime);
-  // 2.11.1 (第2回アンケート): 同じ品を並べているほかの棚 (在庫は倉庫の1つを共有) と、その品の今期・前期の販売数 (品ごと。棚ごとではないので、
+  // 2.11.0 (第2回アンケート): 同じ品を並べているほかの棚 (在庫は倉庫の1つを共有) と、その品の今期・前期の販売数 (品ごと。棚ごとではないので、
   // 同じ品の棚どうしで同じ数になる。足し合わせない)。売り切れ見込みの根拠に。空の棚には付けない
   const shelves = shelfData(g, dt).map((s, i, all) => {
     if (!s.item) return { ...s, empty_in: emptyIns[i] ?? null };
@@ -329,7 +329,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     town: [] as string[],
     /** 受付中で、まだ答えていない店主アンケート (1.6.0) */
     surveys: [] as string[],
-    /** 固定家具の納め途中 (次のランクの品を1つでも納めて、まだ上げていないものだけ。left が空なら工賃 fee で上げられる。2.11.1) */
+    /** 固定家具の納め途中 (次のランクの品を1つでも納めて、まだ上げていないものだけ。left が空なら工賃 fee で上げられる。2.11.0) */
     housing: [] as HousingProgress[],
     /** 聖夜の市の今の段 (開催中で、まだ段が残っているときだけ。2.7.4、第2回アンケート)。left は残りの数、have は自分の在庫 */
     xmas: (() => {
@@ -1064,7 +1064,7 @@ export function itemDetailText(d: ReturnType<typeof itemDetailData>): string {
     `${d.item} ${d.name} (${d.type}) 標準${d.price}${d.price_now !== undefined ? `(いまは${d.price_now})` : ''} 維持費${d.cost} 上限${d.limit}${d.flags.length ? ' ' + d.flags.join(',') : ''}`,
     d.info,
   ];
-  // 2.11.1: 市場に自然には入ってこない品も、そうと書く (第1回アンケートの残り)。掘り出し物 (お客に売れた品の戻り) や行事では市場に入りうる
+  // 2.11.0: 市場に自然には入ってこない品も、そうと書く (第1回アンケートの残り)。掘り出し物 (お客に売れた品の戻り) や行事では市場に入りうる
   const noBuy = d.flags.includes('他店から購入不可');
   const ways = [d.made_by.length ? '作る' : '', noBuy ? '' : 'ほかの店から買う'].filter(Boolean).join('か');
   const natural = d.market ? '市場に入ってくる' : `市場への自然入荷なし (${ways ? `${ways}。` : ''}お客に売れた品が掘り出し物として市場に戻ることや、行事で入ることはあります)`;
