@@ -15,7 +15,6 @@ interface GlowConfig {
   max: number;
   half_per_shop: number;
   item_share: number;
-  limit_per_day: number;
 }
 interface XmasFileGlow {
   glow: GlowConfig;
