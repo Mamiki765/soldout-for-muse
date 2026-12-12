@@ -2865,7 +2865,7 @@
          "param" : null,
          "plus" : -1200,
          "point" : 1000,
-         "popular" : 14400,
+         "popular" : 10800,
          "price" : 1200,
          "pricebase" : 100,
          "pricehalf" : 500,
@@ -4710,12 +4710,7 @@
                   {
                      "count" : 6,
                      "item_no" : 4,
-                     "proba" : 300
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
-                     "proba" : 800
+                     "proba" : 700
                   }
                ],
                "info" : "いろんな材料が調達できるかもしれません",
@@ -4776,12 +4771,7 @@
                   {
                      "count" : 6,
                      "item_no" : 4,
-                     "proba" : 300
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
-                     "proba" : 800
+                     "proba" : 700
                   }
                ],
                "info" : "いろんな材料が調達できるかもしれません",
@@ -4842,12 +4832,7 @@
                   {
                      "count" : 6,
                      "item_no" : 4,
-                     "proba" : 300
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
-                     "proba" : 800
+                     "proba" : 700
                   }
                ],
                "info" : "材料が調達できるかもしれません",
@@ -4908,12 +4893,7 @@
                      "count" : 60,
                      "item_no" : 4,
                      "message" : "丸太がたくさん見つかりました",
-                     "proba" : 300
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
-                     "proba" : 800
+                     "proba" : 340
                   }
                ],
                "info" : "材料が調達できるかもしれません",
@@ -4956,18 +4936,13 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 36,
+                     "count" : 48,
                      "item_no" : 91,
                      "proba" : 800
                   },
                   {
                      "count" : 36,
                      "item_no" : 95,
-                     "proba" : 800
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
                      "proba" : 800
                   },
                   {
@@ -5021,18 +4996,13 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 18,
+                     "count" : 24,
                      "item_no" : 94,
                      "proba" : 800
                   },
                   {
                      "count" : 60,
                      "item_no" : 96,
-                     "proba" : 800
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
                      "proba" : 800
                   },
                   {
@@ -5081,7 +5051,7 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 24,
+                     "count" : 28,
                      "item_no" : 105,
                      "proba" : 800
                   },
@@ -5089,11 +5059,6 @@
                      "count" : 12,
                      "item_no" : 94,
                      "proba" : 750
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
-                     "proba" : 800
                   },
                   {
                      "count" : 20,
@@ -5243,17 +5208,12 @@
                   {
                      "count" : 8,
                      "item_no" : 151,
-                     "proba" : 700
+                     "proba" : 760
                   },
                   {
                      "count" : 4,
                      "item_no" : 4,
                      "proba" : 500
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
-                     "proba" : 800
                   },
                   {
                      "count" : 20,
@@ -5306,13 +5266,8 @@
                      "proba" : 800
                   },
                   {
-                     "count" : 20,
+                     "count" : 38,
                      "item_no" : 3,
-                     "proba" : 800
-                  },
-                  {
-                     "count" : 24,
-                     "item_no" : 115,
                      "proba" : 800
                   },
                   {
@@ -17014,7 +16969,7 @@
          "param" : null,
          "plus" : -1200,
          "point" : 1000,
-         "popular" : 4800,
+         "popular" : 3600,
          "price" : 300,
          "pricebase" : 100,
          "pricehalf" : 700,
@@ -17101,7 +17056,7 @@
          "param" : null,
          "plus" : -1200,
          "point" : 1000,
-         "popular" : 7200,
+         "popular" : 5400,
          "price" : 600,
          "pricebase" : 100,
          "pricehalf" : 500,
@@ -17130,7 +17085,7 @@
          "param" : null,
          "plus" : -1200,
          "point" : 1000,
-         "popular" : 3600,
+         "popular" : 2700,
          "price" : 200,
          "pricebase" : 200,
          "pricehalf" : 600,
@@ -17420,7 +17375,7 @@
          "param" : null,
          "plus" : -1200,
          "point" : 1000,
-         "popular" : 10800,
+         "popular" : 8100,
          "price" : 900,
          "pricebase" : 100,
          "pricehalf" : 500,
@@ -18420,7 +18375,7 @@
          "param" : null,
          "plus" : -1200,
          "point" : 1000,
-         "popular" : 7200,
+         "popular" : 5400,
          "price" : 500,
          "pricebase" : 100,
          "pricehalf" : 700,

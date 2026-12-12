@@ -35,7 +35,7 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 #   define    : { 欄: 値 }                       define の欄を書き換える
 #   items     : { 品番: { 欄: 値 } }              品の欄を書き換える。値が null なら欄を消す
 #   recipes   : [ { item: 品番, name: 使い方の名前, get: { 品番: { 欄: 値 } }, use: { 品番: { 欄: 値 } } } ]
-#               作り方・行き先の成果 (get) と材料 (use) の行を、品番で選んで書き換える (行は足さない・消さない)
+#               作り方・行き先の成果 (get) と材料 (use) の行を、品番で選んで書き換える (行は足さない。値が null の行は消す)
 #   add_items : [ 品 ]                            品を足す。品番は連番 (今の最後の品番 + 1)
 #   add_uses  : { 品番: [ 使い方 ] }              本・道具の uses の後ろに使い方を足す。no は連番
 #   add_events: [ イベント ]                       イベントを足す。code は今あるものと重ねない (2.3.0)
@@ -60,6 +60,11 @@ sub apply_diff {
 			for my $no (keys %{ $r->{$side} // {} }) {
 				my @l = grep { $_->{item_no} == $no } @{ $u[0]{$side} };
 				die "$file: 「$r->{name}」の $side に品番 $no がちょうど1行ではありません" unless @l == 1;
+				# 値が null ならその行を消す (2.11.0: 山の地図の干し草の副産物)
+				if (!defined $r->{$side}{$no}) {
+					$u[0]{$side} = [ grep { $_->{item_no} != $no } @{ $u[0]{$side} } ];
+					next;
+				}
 				$l[0]{$_} = $r->{$side}{$no}{$_} for keys %{ $r->{$side}{$no} };
 			}
 		}
@@ -116,6 +121,8 @@ apply_diff('v290-work-tools.json');
 apply_diff('v2100-pop-price.json');
 # 2.11.0: 聖夜の市のオーバーラン「聖夜の輝き」のイベント
 apply_diff('v2110-xmas-glow.json');
+# 2.11.0: 木こりの売上の底上げ。山の地図の干し草の副産物をやめ、同じ標準価格ぶんをその行き先の品に回す。木こりの上の品の客を増やす
+apply_diff('v2110-wood.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
