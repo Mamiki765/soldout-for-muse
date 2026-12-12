@@ -18,7 +18,7 @@ import { GameError, type Game } from './game.js';
 import { assertNotKept } from './keep.js';
 import { addItemSub } from './scripts.js';
 import type { Shop } from './types.js';
-import { XMAS_GLOW, XMAS_GLOW_EVENT, XMAS_GLOW_ITEMS, glowCounted, glowShown, type GlowState } from './xmas-glow.js';
+import { XMAS_GLOW, XMAS_GLOW_EVENT, XMAS_GLOW_ITEMS, fmtPoints, glowNext, glowPoints, glowShopPoints, glowShown, type GlowState } from './xmas-glow.js';
 
 export const XMAS_EVENT = 'xmas';
 /** 開く期間 (日本時間)。月は1〜12、終わりの日はその日の24時まで */
@@ -293,6 +293,7 @@ function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasD
   }
   g.useTime(doorTime(dt, CATALOG.timeEditShowcase));
   const before = glowShown(st);
+  const pointsBefore = glowPoints(st);
   const glow = (st.glow ??= {});
   const parts: string[] = [];
   let total = 0;
@@ -307,6 +308,7 @@ function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasD
     dt.saletoday += amount;
     g.recordSaleTax(dt, tax, amount);
     glow[no] = (glow[no] ?? 0) + amount;
+    (st.glowBy ??= {})[dt.id] = (st.glowBy[dt.id] ?? 0) + amount;
     total += amount;
     taxSum += tax;
     parts.push(`${item.name}${num}${item.scale}`);
@@ -314,9 +316,11 @@ function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasD
   st.day[dt.id] = today(g);
   if (!st.by.includes(dt.id)) st.by.push(dt.id);
   const after = glowShown(st);
+  const gained = glowPoints(st) - pointsBefore;
+  const pts = `+${fmtPoints(gained)}pt (街のポイント${fmtPoints(glowPoints(st))}pt、自分の店${fmtPoints(glowShopPoints(st, dt.id))}pt)`;
   const money = `代金￥${total}、税￥${taxSum}`;
-  g.writeLog(0, dt.id, 0, `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money})。聖夜の輝き×${before.toFixed(2)}→×${after.toFixed(2)}`);
-  const msgs = [`${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money}、代金は入金庫へ)。聖夜の輝き×${before.toFixed(2)}→×${after.toFixed(2)}`];
+  g.writeLog(0, dt.id, 0, `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money})。聖夜の輝き ${pts} 強さ×${before.toFixed(2)}→×${after.toFixed(2)}`);
+  const msgs = [`${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money}、代金は入金庫へ)。聖夜の輝き ${pts} 強さ×${before.toFixed(2)}→×${after.toFixed(2)}`];
   return { msgs, gift: false, giftShops: [] };
 }
 
@@ -357,7 +361,15 @@ export function xmasData(g: Game, dt?: Shop) {
           const given = st.glow ?? {};
           return {
             open: XMAS_GLOW_EVENT in g.world.events,
+            /** 街全体のポイント (納めた額 ÷ point_yen)。たまっていくのを見て楽しむ数 */
+            points: glowPoints(st),
+            /** 自分の店のポイント (店主から見たときだけ。順位は出さない) */
+            my_points: dt ? glowShopPoints(st, dt.id) : undefined,
+            /** 1pt あたりの額 (標準価格で数える) */
+            point_yen: XMAS_GLOW.point_yen,
             strength: glowShown(st),
+            /** 次の強さの区切りと、そこまでのおおよそのポイント (上限の手前で null) */
+            next: glowNext(st),
             max: XMAS_GLOW.max,
             /** 1品でこの額を超えた分は半分だけ数える */
             item_soft_cap: Math.round(base * XMAS_GLOW.item_share),
@@ -385,7 +397,8 @@ export function xmasData(g: Game, dt?: Shop) {
 /** 聖夜の輝きの文字版の行 (2.11.0)。/xmas と募集の一覧で使う */
 export function xmasGlowLines(x: NonNullable<ReturnType<typeof xmasData>['glow']>): string[] {
   return [
-    `聖夜の輝き 強さ×${x.strength.toFixed(2)} (祝福の光の何倍か。上限×${x.max}には届かず、強くなるほど伸びはゆっくり)${x.open ? '' : ' 終わりました'}`,
+    `聖夜の輝き 街のポイント${fmtPoints(x.points)}pt${x.my_points !== undefined ? ` (自分の店${fmtPoints(x.my_points)}pt)` : ''} 強さ×${x.strength.toFixed(2)}${x.next ? ` 次の×${x.next.strength.toFixed(2)}まであと約${fmtPoints(x.next.points_left)}pt` : ''}${x.open ? '' : ' 終わりました'}`,
+    `(標準価格${x.point_yen}円ぶん納めるごとに1pt。強さは祝福の光の何倍か、上限×${x.max}には届かず、強くなるほど伸びはゆっくり)`,
     '納められる品 (目標なし、どれでも何個でも。砂糖・香辛料は除く): ' + x.items.map((i) => `${i.name}(品番${i.item})@${i.price}${i.full ? '' : '*'}${i.have ? ` 手持ち${i.have}` : ''}`).join('、'),
     `* は納めた額が￥${x.item_soft_cap}を超えて、そこから先は半分だけ数える品。代金は標準価格 (売上税あり、量の上限なし)`,
     '納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (何回でも。1セットごとに運ぶ手間)',
