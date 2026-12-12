@@ -79,6 +79,29 @@ test('2.11.1: 確率でできる品も、所持上限で全部捨てる見込み
   assert.ok(a.item[product - 1] <= g.items[product].limit, '上限は超えない');
 });
 
+test('2.11.1: 1回の見込みが1個に満たない品でも、上限に達していれば確かめる (丸める前の見込みで比べる)', () => {
+  const { g, a } = fixture();
+  let found: { u: RtUse; no: number } | undefined;
+  for (let no = 1; no <= MAX_ITEM && !found; no++) {
+    for (const u of loadUses(g, no)) {
+      if (u.result.function && !['lostbook', 'lostbooktool'].includes(u.result.function)) continue; // 傷みだけの使い方 (地図など) は確かめる対象
+      const line = u.result.create.find((l) => l.proba > 0 && l.proba * l.count < 1000 && l.no !== no && !u.use.some((m) => m.no === l.no));
+      if (!line) continue;
+      a.exp[u.expno] = Math.max(a.exp[u.expno] ?? 0, u.needexp);
+      a.item[no - 1] = Math.max(1, a.item[no - 1]);
+      for (const l of u.use) a.item[l.no - 1] = Math.max(a.item[l.no - 1], l.count * 3);
+      const ok = checkUses(g, a, loadUses(g, no)).find((x) => x.no === u.no);
+      if (ok?.useok) { found = { u: ok, no: line.no }; break; }
+    }
+  }
+  assert.ok(found, '1回の見込みが1個に満たない成果のある作り方');
+  for (const l of found.u.result.create) if (l.no !== found.u.itemno && !found.u.use.some((m) => m.no === l.no)) a.item[l.no - 1] = 0;
+  a.item[found.no - 1] = g.items[found.no].limit;
+  const before = snapshot(a);
+  assert.throws(() => useItemAction(g, a, found!.u.itemno, found!.u.no, { count: 1 }), isConfirm);
+  assert.equal(snapshot(a), before);
+});
+
 test('2.11.1: 上限まで余裕があれば、確率でできる品は確認なしで作れる', () => {
   const { g, a } = fixture();
   const u = chanceRecipe(g, a);

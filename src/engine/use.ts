@@ -327,10 +327,14 @@ function overflowCheck(g: Game, dt: Shop, u: RtUse, countIn: number): string | u
     }
     // 確率でできる分 (干し草刈りの各90% など) は、ならした見込み (上乗せなし) が上限を超えるときだけ (2.11.1、第2回アンケート:
     // 干し草が上限で黙って捨てられていた)。確かめるのは実行の前だけで、出来高のくじは実行のときに1度だけ引く
+    // 比べるのは丸める前の見込み (1回に0.4個のような端数でも、上限に達していれば確かめる。Codex 指摘)。丸めるのは表示だけ
     const expect = (proba / 1000) * line.count;
-    const est = Math.floor(expect * count);
-    if (est <= room) continue;
-    over.push(`${item.name}は所持上限${item.limit}まであと${room}${item.scale}で、${count}回でできる見込みの約${est}${item.scale}のうち約${est - room}${item.scale}は捨てられます`);
+    const raw = expect * count;
+    if (raw <= room) continue;
+    const shown = (x: number) => (x < 10 ? String(Math.round(x * 10) / 10) : String(Math.round(x)));
+    over.push(room === 0
+      ? `${item.name}は所持上限${item.limit}に達していて、${count}回でできる見込みの約${shown(raw)}${item.scale}は捨てられます`
+      : `${item.name}は所持上限${item.limit}まであと${room}${item.scale}で、${count}回でできる見込みの約${shown(raw)}${item.scale}のうち約${shown(raw - room)}${item.scale}は捨てられます`);
     fit = Math.min(fit, Math.floor(room / expect));
   }
   if (!over.length) return undefined;
