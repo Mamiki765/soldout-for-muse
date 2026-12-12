@@ -1,5 +1,7 @@
 import rules from '../data/adventure.json' with { type: 'json' };
 import { publicListings } from '../adventure/auction.js';
+import { itemData } from './adventure-api.js';
+import { slotNames } from '../adventure/data.js';
 import { lootName } from '../adventure/loot.js';
 import { departure } from '../adventure/schedule.js';
 import type { AdventureStore } from '../adventure/store.js';
@@ -14,7 +16,7 @@ export function adventurePage(store: AdventureStore,g: Game) {
   const since = g.now-rules.schedule.keep_days*86400;
   const mentors = store.db.prepare("SELECT shop_id, count(*) AS n FROM adv_rescues WHERE at>=? GROUP BY shop_id ORDER BY n DESC,shop_id").all(since);
   const discoveries = store.db.prepare("SELECT id FROM adv_loot WHERE found_at>=? AND json_extract(json,'$.rarity')='legend' ORDER BY found_at DESC,id DESC LIMIT 20").all(since);
-  const lots = publicListings(store);
+  const lots = publicListings(store).map(l => ({...l,item:itemData(g,l.item)}));
   function section(title: string, headers: string[], rows: string[][], empty: string) {
     const content = rows.length ? '<table><thead><tr>'+headers.map(s => '<th scope="col">'+esc(s)+'</th>').join('')
       +'</tr></thead><tbody>'+rows.map(cells => '<tr>'+cells.map(s => '<td>'+esc(s)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
@@ -31,8 +33,9 @@ export function adventurePage(store: AdventureStore,g: Game) {
       const i=store.item(Number(row.id))!;
       return [lootName(i,g),i.finder,rules.names.layers[i.layer as keyof typeof rules.names.layers]+' 地下'+i.floor+'階'];
     }),'この14日間に持ち帰った秘宝はありません。')
-    +section('オークション',['品','状態','最低価格','最高入札'],lots.map(l => [
-      '#'+l.loot_id+' '+rules.names.rarity[l.item.rarity]+' '+lootName(l.item,g),
+    +section('オークション',['品','枠','効果','状態','最低価格','最高入札'],lots.map(l => [
+      '#'+l.loot_id+' '+rules.names.rarity[l.item.rarity]+' '+l.item.name,
+      l.item.slots.map(s => slotNames[s]).join('／'),l.item.effects.join('、'),
       l.state==='open' ? '入札受付中':'次の決算で出品',l.min_price.toLocaleString('ja-JP')+'円',
       l.top_bid ? l.top_bid.toLocaleString('ja-JP')+'円':'入札なし']),'出品はありません。');
 }

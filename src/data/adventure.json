@@ -70,6 +70,50 @@
           "success": "{who}が眠り茸の香りを消す葉を揉んだ。",
           "failure": "眠り茸の粉が舞い、{who}は瞼をこすりながら風上へ進んだ。"
         }
+      ],
+      "crystal": [
+        {
+          "tag": "trap",
+          "success": "{who}が灯りを遮ると、鏡の回廊に本物の階段が浮かんだ。",
+          "failure": "鏡の向こうの階段を追って、{who}は同じ場所へ戻った。"
+        },
+        {
+          "tag": "beast",
+          "success": "{who}が光を壁に誘い、鏡羽コウモリの群れを散らした。",
+          "failure": "鏡羽コウモリの羽に灯りが反射し、{who}は目が慣れるのを待った。"
+        },
+        {
+          "tag": "rock",
+          "success": "{who}が鐘鳴り水晶獣の響きに合わせ、降り注ぐ結晶を弾いた。",
+          "failure": "鐘鳴り水晶獣のひと声で天井が割れ、{who}は岩陰に飛び込んだ。"
+        },
+        {
+          "tag": "poison",
+          "success": "{who}が紫の結晶を避けて、澄んだ湧き水を汲んだ。",
+          "failure": "泉に紫の毒が溶け出し、{who}は水筒を洗い直した。"
+        }
+      ],
+      "ruins": [
+        {
+          "tag": "trap",
+          "success": "{who}が王の足跡をたどり、石畳の仕掛けを抜けた。",
+          "failure": "石畳が裏返り、{who}は古い牢から抜け出す羽目になった。"
+        },
+        {
+          "tag": "beast",
+          "success": "{who}が王墓の番獅子を退け、玉座への道を開いた。",
+          "failure": "王墓の番獅子が門を塞ぎ、{who}は石柱の間を縫って逃れた。"
+        },
+        {
+          "tag": "rock",
+          "success": "{who}が傾いた石像を支え、回廊の崩落を食い止めた。",
+          "failure": "石像が列をなして倒れ、{who}は瓦礫の下を這って進んだ。"
+        },
+        {
+          "tag": "spore",
+          "success": "{who}が忘却の司祭の香炉を鎮め、失いかけた記憶を呼び戻した。",
+          "failure": "忘却の司祭が焚いた胞子に惑い、{who}は自分の名を幾度も唱えた。"
+        }
       ]
     },
     "meeting": "浅い階で{names}が出会い、一緒に灯りを掲げた。",
@@ -519,77 +563,88 @@
         "tier": 2,
         "bonus": {
           "attack": 0.04
-        }
+        },
+        "part": "acc2"
       },
       "68": {
         "slot": "acc",
         "tier": 4,
         "bonus": {
           "heal": 0.08
-        }
+        },
+        "part": "acc4"
       },
       "69": {
         "slot": "acc",
         "tier": 5,
         "bonus": {
           "guard": 0.1
-        }
+        },
+        "part": "acc4"
       },
       "70": {
         "slot": "acc",
         "tier": 5,
         "bonus": {
           "cope": 0.1
-        }
+        },
+        "part": "acc3"
       },
       "84": {
         "slot": "acc",
         "tier": 1,
         "bonus": {
           "heal": 0.02
-        }
+        },
+        "part": "acc3"
       },
       "86": {
         "slot": "acc",
         "tier": 3,
         "bonus": {
           "cope": 0.06
-        }
+        },
+        "part": "acc3"
       },
       "87": {
         "slot": "acc",
         "tier": 2,
         "bonus": {
           "attack": 0.04
-        }
+        },
+        "part": "acc2"
       },
       "130": {
         "slot": "acc",
         "tier": 4,
         "bonus": {
           "cope": 0.08
-        }
+        },
+        "part": "acc3"
       },
       "141": {
         "slot": "acc",
         "tier": 3,
         "bonus": {
           "guard": 0.06
-        }
+        },
+        "part": "acc3"
       },
       "154": {
         "slot": "acc",
         "tier": 4,
         "bonus": {
           "cope": 0.08
-        }
+        },
+        "part": "acc2"
       },
       "155": {
         "slot": "acc",
         "tier": 5,
         "bonus": {
           "attack": 0.1
-        }
+        },
+        "part": "acc2"
       }
     },
     "fav_bonus": 1.15,
@@ -614,8 +669,14 @@
       {
         "from": 26,
         "magic": 100,
-        "rare": 25,
-        "legend": 1
+        "rare": 15,
+        "legend": 0.45
+      },
+      {
+        "from": 31,
+        "magic": 100,
+        "rare": 34,
+        "legend": 1.1
       }
     ],
     "coins_per_floor": 50,
@@ -756,78 +817,20 @@
         2,
         94,
         105
+      ],
+      "crystal": [
+        8,
+        89,
+        93
+      ],
+      "ruins": [
+        90,
+        140,
+        146
       ]
     },
     "bases": {
       "mine": [
-        {
-          "item": 40,
-          "weight": 6
-        },
-        {
-          "item": 41,
-          "weight": 4
-        },
-        {
-          "item": 116,
-          "weight": 4
-        },
-        {
-          "item": 142,
-          "weight": 4
-        },
-        {
-          "item": 143,
-          "weight": 4
-        },
-        {
-          "item": 57,
-          "weight": 6
-        },
-        {
-          "item": 58,
-          "weight": 4
-        },
-        {
-          "item": 119,
-          "weight": 4
-        },
-        {
-          "item": 51,
-          "weight": 6
-        },
-        {
-          "item": 52,
-          "weight": 6
-        },
-        {
-          "item": 53,
-          "weight": 4
-        },
-        {
-          "item": 126,
-          "weight": 6
-        },
-        {
-          "item": 127,
-          "weight": 4
-        },
-        {
-          "item": 45,
-          "weight": 6
-        },
-        {
-          "item": 46,
-          "weight": 6
-        },
-        {
-          "item": 47,
-          "weight": 4
-        },
-        {
-          "item": 122,
-          "weight": 4
-        },
         {
           "item": 67,
           "weight": 4
@@ -843,115 +846,7 @@
       ],
       "canal": [
         {
-          "item": 41,
-          "weight": 4
-        },
-        {
-          "item": 42,
-          "weight": 6
-        },
-        {
-          "item": 43,
-          "weight": 4
-        },
-        {
-          "item": 116,
-          "weight": 4
-        },
-        {
-          "item": 117,
-          "weight": 4
-        },
-        {
-          "item": 142,
-          "weight": 4
-        },
-        {
-          "item": 143,
-          "weight": 4
-        },
-        {
-          "item": 58,
-          "weight": 4
-        },
-        {
-          "item": 59,
-          "weight": 6
-        },
-        {
-          "item": 60,
-          "weight": 4
-        },
-        {
-          "item": 119,
-          "weight": 4
-        },
-        {
-          "item": 120,
-          "weight": 6
-        },
-        {
-          "item": 121,
-          "weight": 4
-        },
-        {
-          "item": 53,
-          "weight": 4
-        },
-        {
-          "item": 54,
-          "weight": 6
-        },
-        {
-          "item": 55,
-          "weight": 4
-        },
-        {
-          "item": 127,
-          "weight": 4
-        },
-        {
-          "item": 128,
-          "weight": 6
-        },
-        {
-          "item": 129,
-          "weight": 4
-        },
-        {
-          "item": 47,
-          "weight": 4
-        },
-        {
-          "item": 48,
-          "weight": 6
-        },
-        {
-          "item": 49,
-          "weight": 4
-        },
-        {
-          "item": 122,
-          "weight": 4
-        },
-        {
-          "item": 123,
-          "weight": 6
-        },
-        {
-          "item": 124,
-          "weight": 4
-        },
-        {
-          "item": 125,
-          "weight": 4
-        },
-        {
           "item": 67,
-          "weight": 4
-        },
-        {
-          "item": 68,
           "weight": 4
         },
         {
@@ -963,110 +858,18 @@
           "weight": 4
         },
         {
-          "item": 130,
-          "weight": 4
-        },
-        {
           "item": 141,
           "weight": 6
         },
         {
-          "item": 154,
-          "weight": 4
+          "item": 68,
+          "weight": 3
         }
       ],
       "forest": [
         {
-          "item": 42,
-          "weight": 4
-        },
-        {
-          "item": 43,
-          "weight": 6
-        },
-        {
-          "item": 44,
-          "weight": 4
-        },
-        {
-          "item": 117,
-          "weight": 6
-        },
-        {
-          "item": 59,
-          "weight": 4
-        },
-        {
-          "item": 60,
-          "weight": 6
-        },
-        {
-          "item": 61,
-          "weight": 4
-        },
-        {
-          "item": 120,
-          "weight": 4
-        },
-        {
-          "item": 121,
-          "weight": 6
-        },
-        {
-          "item": 54,
-          "weight": 4
-        },
-        {
-          "item": 55,
-          "weight": 6
-        },
-        {
-          "item": 56,
-          "weight": 4
-        },
-        {
-          "item": 128,
-          "weight": 4
-        },
-        {
-          "item": 129,
-          "weight": 6
-        },
-        {
-          "item": 48,
-          "weight": 4
-        },
-        {
-          "item": 49,
-          "weight": 6
-        },
-        {
-          "item": 50,
-          "weight": 4
-        },
-        {
-          "item": 123,
-          "weight": 4
-        },
-        {
-          "item": 124,
-          "weight": 6
-        },
-        {
-          "item": 125,
-          "weight": 6
-        },
-        {
           "item": 68,
           "weight": 6
-        },
-        {
-          "item": 69,
-          "weight": 4
-        },
-        {
-          "item": 70,
-          "weight": 4
         },
         {
           "item": 86,
@@ -1085,12 +888,67 @@
           "weight": 6
         },
         {
+          "item": 69,
+          "weight": 2
+        },
+        {
           "item": 155,
+          "weight": 2
+        }
+      ],
+      "crystal": [
+        {
+          "item": 68,
+          "weight": 5
+        },
+        {
+          "item": 69,
           "weight": 4
+        },
+        {
+          "item": 130,
+          "weight": 5
+        },
+        {
+          "item": 154,
+          "weight": 6
+        },
+        {
+          "item": 155,
+          "weight": 6
+        },
+        {
+          "item": 70,
+          "weight": 2
+        }
+      ],
+      "ruins": [
+        {
+          "item": 68,
+          "weight": 3
+        },
+        {
+          "item": 69,
+          "weight": 6
+        },
+        {
+          "item": 70,
+          "weight": 6
+        },
+        {
+          "item": 130,
+          "weight": 3
+        },
+        {
+          "item": 141,
+          "weight": 3
+        },
+        {
+          "item": 155,
+          "weight": 6
         }
       ]
-    },
-    "normal_gear_chance": 0.03
+    }
   },
   "auction": {
     "fee": 0.1,
@@ -1106,12 +964,12 @@
     },
     "value": {
       "magic": [
-        10000,
-        30000
+        6000,
+        18000
       ],
       "rare": [
-        80000,
-        200000
+        50000,
+        120000
       ],
       "legend": [
         500000,
@@ -1156,7 +1014,7 @@
   "party": {
     "max": 4,
     "rest_weight": 0.5,
-    "near_weight_k": 32,
+    "near_weight_k": 180,
     "mentor_rate": 0.015,
     "mentor_cap": 0.35
   },
@@ -1201,6 +1059,26 @@
         1.6,
         0.8,
         0.8
+      ]
+    },
+    {
+      "from": 31,
+      "key": "crystal",
+      "weights": [
+        0.8,
+        0.8,
+        1.6,
+        0.8
+      ]
+    },
+    {
+      "from": 41,
+      "key": "ruins",
+      "weights": [
+        0.8,
+        0.8,
+        0.8,
+        1.6
       ]
     }
   ],

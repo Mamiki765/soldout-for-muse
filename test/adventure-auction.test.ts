@@ -18,7 +18,7 @@ test('次の決算で公開し、その次で落札。預かり金・樹の税�
   first.moneystock=second.moneystock=100000;
   const original=[first.money,second.money,seller.money,seller.rank,g.getPoint(seller),g.world.treetax??0];
   listItem(adv,g,seller,item.id,min);
-  assert.throws(() => equip(adv,g,seller,adv.char(seller.id),'weapon',undefined,item.id));
+  assert.throws(() => equip(adv,g,seller,adv.char(seller.id),'acc1',undefined,item.id));
   assert.throws(() => bid(adv,g,first,item.id,min));
   const next=g.periodAfter(g.now);
   settleAuction(adv,g,next);

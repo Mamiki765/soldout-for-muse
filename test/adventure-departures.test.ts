@@ -32,6 +32,7 @@ test('出発は同一区切りに1回、停止後は最新回だけ。改装店�
   const run = app.adventure.runs(dt.id,now)[0];
   const persisted = store.loadWorld(now).shops.find(s => s.id === dt.id)!;
   assert.equal(persisted.item[food-1],0);
+  assert.ok(run.lines.some(line => line.includes(app.viewerGame().items[food].name+'×1')));
   assert.equal(persisted.money,money+run.rewards[0].coins);
   now = departure(departure(now).next).next;
   app.tick();

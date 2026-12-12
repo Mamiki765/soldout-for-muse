@@ -6,6 +6,7 @@
 // - 返事の中身 (欄の意味・単位) は、いまはアイテム一覧 /items と1品の詳細 /items/{key} だけ書いてある。
 //   この2つの JSON に欄を足したら、ここの schemas にも足す (test/openapi.test.ts が、返事にあってここに無い欄を赤にする)。
 
+import { slots } from '../adventure/data.js';
 import type { RouteMethod } from './routes.js';
 
 export interface OpenApiRoute {
@@ -42,7 +43,8 @@ export const SCHEMAS: Record<string, Schema> = {
   AdvItem: obj({ id:int('荷物番号'), ownerShop:int('持ち主の店番号'), origin:str('shop または dungeon'),
     baseItemNo:int('土台の品番'), name:str('表示名'), rarity:str('レア度コード'), rarity_name:str('レア度'),
     affixes:arr(obj({key:str('効果コード'),value:num('倍率の増分')})), legendKey:str('秘宝の固有効果コード'),
-    dur:num('残り耐久'), used:bool('使用済み'), finder:str('発見した店主'), foundAt:int('発見日時（Unix秒）'),
+    slots:arr(str('装備できる枠の候補')), effects:arr(str('効果と上昇量')), unbreakable:bool('消耗しない装飾品'),
+    dur:num('残り耐久（装飾品では無効）'), used:bool('使用済み。装飾品は初装備で出品不可'), finder:str('発見した店主'), foundAt:int('発見日時（Unix秒）'),
     floor:int('発見階'), layer:str('層コード'), state:str('保管状態') }),
   AdvParty: arr(obj({id:int('店番号'),name:str('店名・二つ名')})),
   AdvRunSummary: obj({ id:int('記録番号'),at:int('Unix秒'),floor:int('到達階'),party:ref('AdvParty'),summary:str('この店の要約') }),
@@ -255,7 +257,7 @@ const RESPONSES: Record<string, Schema> = {
 
 const adventureBodies: Record<string, Schema> = {
   '/adventure/settings': obj({ stance:{enum:[1,2]},solo:bool('単独で出発'),retreat:{type:'integer',minimum:0,maximum:100},traveler_line:{enum:['phys','magic']} }),
-  '/adventure/equip': obj({slot:{enum:['weapon','armor','shield','acc1','acc2']},item_no:int('店の品番'),loot_id:int('荷物番号')},['slot']),
+  '/adventure/equip': obj({slot:{description:'acc1 自由・acc2 頭と耳・acc3 首と胸・acc4 指と腕。装飾品は初装備で出品不可。外して再装備できます',enum:slots},item_no:int('店の品番'),loot_id:int('荷物番号')},['slot']),
   '/adventure/supplies': ref('AdvSupplies'),
   '/adventure/bag/discard': obj({loot_id:int('荷物番号')},['loot_id']),
   '/auction/list': obj({loot_id:int('荷物番号'),min_price:int('最低価格')},['loot_id','min_price']),

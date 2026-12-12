@@ -14,6 +14,7 @@ export function unequip(store: AdventureStore, c: AdvChar, slot: Slot, forced = 
   if (!ref) return;
   if (!forced && store.bagSpace(c.shopId) <= 0) throw new GameError('荷物がいっぱいです');
   const item = store.item(ref.lootId)!;
+  if (gears[item.baseItemNo].slot === 'acc') item.used = true;
   item.state = 'bag';
   store.saveItem(item);
   delete c.gear[slot];
@@ -27,6 +28,7 @@ export function equip(store: AdventureStore, g: Game, dt: Shop, c: AdvChar, slot
   if (!gears[base] || !fits(jobOf(dt),c,slot,gears[base])) throw new GameError('今の職・系統・枠には装備できません');
   if (no !== undefined && !(dt.item[no-1] > 0)) throw new GameError('店に在庫がありません');
   if (item) {
+    if (gears[base].slot === 'acc') item.used = true;
     item.state = 'equipped';
     store.saveItem(item);
   }
@@ -34,7 +36,7 @@ export function equip(store: AdventureStore, g: Game, dt: Shop, c: AdvChar, slot
   if (!item) {
     dt.item[base-1]--;
     item = store.insert({ ownerShop: dt.id, origin: 'shop', baseItemNo: base, rarity: 'normal',
-      affixes: [], dur: rules.loot.durability, used: false, finder: dt.name, foundAt: g.now,
+      affixes: [], dur: rules.loot.durability, used: gears[base].slot === 'acc', finder: dt.shopname, foundAt: g.now,
       floor: 0, layer: '', state: 'equipped' });
   }
   c.gear[slot] = item.origin === 'shop' ? { kind: 'shop', itemNo: base, dur: item.dur, lootId: item.id }
@@ -54,7 +56,9 @@ export function prepareGear(store: AdventureStore, g: Game, dt: Shop, c: AdvChar
 export function wear(store: AdventureStore, g: Game, c: AdvChar, floor: number, lines: string[]): void {
   for (const [slot,ref] of Object.entries(c.gear)) {
     const item = store.item(ref.lootId)!;
-    item.dur = Math.max(0, item.dur - floor * rules.gear.wear_per_floor * rules.loot.durability);
+    if (gears[item.baseItemNo].slot === 'acc') continue;
+    const remaining = item.dur - floor * rules.gear.wear_per_floor * rules.loot.durability;
+    item.dur = Math.max(0,Math.round(remaining * 1000) / 1000);
     item.used = true;
     if (item.dur <= 0) {
       item.state = 'gone';
@@ -97,15 +101,15 @@ export function lootName(item: Pick<LootItem,'legendKey'|'baseItemNo'>, g: Game)
   const i = rules.loot.legend_effects.findIndex(x => x.key === item.legendKey);
   return rules.names.legends[i] ?? g.items[item.baseItemNo].name;
 }
-export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: number, rng: Rng, lines: string[]) {
+export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: number, rng: Rng, lines: string[], finder: string) {
   const loot: number[] = [];
   const materials: Stock = {};
   const rolls = [];
   for (let i = 0; i < rules.loot.rolls; i++) {
     const at = Math.max(rules.dive.start_floor,floor-i);
     const rarity = rollRarity(at,rng);
-    if (rarity !== 'normal' || rng.next() < rules.loot.normal_gear_chance) {
-      rolls.push(generateLoot(dt,at,g.now,rarity,rng));
+    if (rarity !== 'normal') {
+      rolls.push(generateLoot({ id: dt.id, name: finder },at,g.now,rarity,rng));
     } else {
       const pool = rules.loot.materials[layerAt(at).key as keyof typeof rules.loot.materials];
       const no = pool[Math.floor(rng.next()*pool.length)];
