@@ -2726,6 +2726,27 @@
          "startfuncparam" : null,
          "startmsg" : "街に聖夜の市が立ちました (12/25まで)",
          "startproba" : -1
+      },
+      {
+         "auto_start" : false,
+         "basetime" : 0,
+         "code" : "xmas-glow",
+         "endfunc" : null,
+         "endfuncparam" : null,
+         "endmsg" : "聖夜の輝きが消えました。また来年",
+         "group" : "5",
+         "info" : "聖夜の輝きがふりそそいでいます(人気UP)",
+         "local_funcend" : null,
+         "local_funcnow" : null,
+         "local_funcstart" : null,
+         "nowfunc" : null,
+         "nowfuncparam" : null,
+         "params" : [],
+         "plustime" : 0,
+         "startfunc" : null,
+         "startfuncparam" : null,
+         "startmsg" : null,
+         "startproba" : -1
       }
    ],
    "functions" : {

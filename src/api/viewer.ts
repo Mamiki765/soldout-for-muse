@@ -586,6 +586,8 @@ export function xmasProgress(g: Game): string {
   let s = `●${esc(d.name)} (飾り ${d.done}/${d.stages}段)<br>`;
   if (d.stage) {
     s += `今の段 ${d.stage.no}「${esc(d.stage.name)}」: ` + d.stage.items.map((x) => `${itemIcon(g, x.item)}${esc(x.name)} ${x.got}/${x.target}`).join('、');
+  } else if (d.glow) {
+    s += `全部の飾りがそろいました。聖夜の輝き 強さ×${d.glow.strength.toFixed(2)} (上限×${d.glow.max}、今年の飾りの品を納めるほど強くなる)`;
   } else s += '全部の飾りがそろいました。';
   s += `<br><small>${esc(xmasRewardLine(d))}</small>`;
   if (d.shops.length) s += `<br><small>飾った店: ${d.shops.map((x) => raw(x)).join(' / ')}</small>`;

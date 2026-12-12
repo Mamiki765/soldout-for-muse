@@ -17,7 +17,8 @@ import { wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
 import { specialtyOf } from './specialty.js';
 import { popPoint } from './popularity.js';
-import { giveXmasEve, openXmasSeason, XMAS_EVENT } from './xmas.js';
+import { giveXmasEve, openXmasSeason, startXmasGlow, XMAS_EVENT } from './xmas.js';
+import { XMAS_GLOW_EVENT } from './xmas-glow.js';
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -273,7 +274,8 @@ export function turnProc(g: Game): void {
     for (const key of Object.keys(w.events)) {
       const ev = EVENTS.get(key);
       // 原作の %EVENT には自然発生しないイベント (start -1) は入っていない。聖夜の市 (2.3.0) はくじではなく日付で開くが、終わりの知らせは出す
-      const E = ev && (ev.auto_start || ev.code === XMAS_EVENT) ? ev : undefined;
+      // 聖夜の輝き (2.11.0) もツリーがそろうと開くので、同じく終わりの知らせを出し、開いている間は組 (祝福の光と同じ) を使う
+      const E = ev && (ev.auto_start || ev.code === XMAS_EVENT || ev.code === XMAS_GLOW_EVENT) ? ev : undefined;
       if (w.events[key] < temptimenow + timespan) {
         let ret = 1;
         if (E?.endfunc) {
@@ -301,6 +303,8 @@ export function turnProc(g: Game): void {
     }
     // 2.4.0 イブの贈り物 (毎年12/24、その時の全店に記念のケーキ)
     giveXmasEve(g, temptimenow + timespan);
+    // 2.11.0 聖夜の輝き: ツリーの全段がそろっていて、まだ開いていなければ開く (そろった時の納品でも開く。これは版を入れた時にもうそろっていた場合のため)
+    if (startXmasGlow(g)) activeGroups.add(EVENTS.get(XMAS_GLOW_EVENT)?.group ?? '');
 
     // イベント開始処理 (原作は Perl のハッシュ順。ここでは定義順)
     for (const E of EVENTS.values()) {

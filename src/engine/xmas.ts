@@ -8,6 +8,8 @@
 //   納めた店は標準価格で代金を受け取る (普段の売上税はかかる)。1セットごとに運ぶ手間がかかり、回数の上限はない (2.6.1、前は1店1日1セット)。店の買い取り募集の枠・回数は使わない。
 //   段がそろうと営業中の全店 (と納めたあと改装中の店) にタイムシガレット、全段そろうと記念の飾り家具。順位は出さない。届かなくても罰はない。
 // - 季節の品を棚に並べると、期間中だけ人気が少し上がる (何種類・何個並べても1つ分)。
+// - 全段そろったあとはオーバーラン「聖夜の輝き」(2.11.0、強さの計算は xmas-glow.ts): 行事の終わりまで祝福の光と同じ人気UPが続き、
+//   今年の段に出てきた品ぜんぶを納めるほど強くなる。品ごとの目標はない。代金が出るのは1店1日 paid_per_day 円ぶんまで、超えた分は寄付。
 
 import xmasRaw from '../data/xmas.json' with { type: 'json' };
 import { CATALOG } from '../data/catalog.js';
@@ -16,6 +18,7 @@ import { GameError, type Game } from './game.js';
 import { assertNotKept } from './keep.js';
 import { addItemSub } from './scripts.js';
 import type { Shop } from './types.js';
+import { XMAS_GLOW, XMAS_GLOW_EVENT, XMAS_GLOW_ITEMS, glowCounted, glowShown, type GlowState } from './xmas-glow.js';
 
 export const XMAS_EVENT = 'xmas';
 /** 開く期間 (日本時間)。月は1〜12、終わりの日はその日の24時まで */
@@ -46,7 +49,7 @@ export const XMAS_EVE_GIFT = DATA.eve_gift;
 export const XMAS_EVE_DAY = DATA.eve_day;
 export const XMAS_STAGES = DATA.stages;
 
-export interface XmasState {
+export interface XmasState extends GlowState {
   /** 何年の行事か (日本時間の年) */
   year: number;
   /** いまの段 (0 から。XMAS_STAGES.length なら全段そろった) */
@@ -61,6 +64,8 @@ export interface XmasState {
   day: Record<number, number>;
   /** 今年のイブの贈り物を配ったか (2.4.0) */
   eve?: boolean;
+  /** 聖夜の輝き (2.11.0): 店ごとの [日 (jstDay), その日に代金を払った額] */
+  glowPaid?: Record<number, [number, number]>;
 }
 
 /** 日本時間の日の番号 (1970-01-01 = 0) */
@@ -116,6 +121,23 @@ export function giveXmasEve(g: Game, at: number): void {
   g.writeLog(2, 0, 0, '聖夜の贈り物として、街のすべての店主の部屋にケーキが届きました');
 }
 
+/**
+ * 聖夜の輝き (2.11.0) を開く: 聖夜の市が開いていて、今年のツリーの全段がそろっていて、まだ開いていなければ。
+ * 終わりは聖夜の市と同じ時刻。H (強さが半分まで伸びる額) は最初に開いたときの営業中の店の数で決める。開いたら true
+ */
+export function startXmasGlow(g: Game): boolean {
+  const w = g.world;
+  const end = w.events[XMAS_EVENT];
+  const st = w.xmas;
+  if (end === undefined || !st || st.stage < XMAS_STAGES.length || XMAS_GLOW_EVENT in w.events) return false;
+  if (!(end > g.now)) return false;
+  w.events[XMAS_GLOW_EVENT] = end;
+  st.glowBase ??= XMAS_GLOW.half_per_shop * Math.max(1, g.shops.length);
+  st.glow ??= {};
+  g.writeLog(2, 0, 0, `${XMAS_TREE_NAME}が聖夜の輝きに包まれました (12/25まで、全店の人気UP)。ツリーに今年の飾りの品を納めるほど輝きが強くなります (GET /api/v1/xmas)`);
+  return true;
+}
+
 function newState(g: Game, year: number): XmasState {
   const st: XmasState = { year, stage: 0, target: {}, got: {}, by: [], day: {} };
   setTargets(g, st);
@@ -166,9 +188,9 @@ export function xmasRecipients(g: Game, st: XmasState): Shop[] {
 export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverResult {
   if (!xmasOpen(g)) throw new GameError('聖夜の市の期間 (毎年12/1〜12/25) ではありません');
   const st = state(g);
-  if (st.stage >= XMAS_STAGES.length) throw new GameError(`${XMAS_TREE_NAME}はもう全部の飾りがそろいました。ありがとうございました`);
-  const today = jstDay(g.now);
   if (!lines.length) throw new GameError('items に [{"item":品番,"count":数}] を入れてください');
+  if (st.stage >= XMAS_STAGES.length) return deliverGlow(g, dt, st, lines);
+  const today = jstDay(g.now);
   const seen = new Set<number>();
   const take: [number, number][] = [];
   for (const line of lines) {
@@ -242,7 +264,81 @@ function finishStage(g: Game, st: XmasState): string[] {
     ? `${XMAS_TREE_NAME}の飾りが全部そろいました。営業中の全店に${g.items[cig].name}${DATA.cigarettes}本と、記念の飾り家具が届きます`
     : `${XMAS_TREE_NAME}の「${done.name}」がそろいました (営業中の全店に${g.items[cig].name}${DATA.cigarettes}本)。次は「${XMAS_STAGES[st.stage].name}」`;
   g.writeLog(2, 0, 0, msg);
+  // 2.11.0 そろったらすぐ聖夜の輝きを開く (人気UPは次の街の計算から)
+  if (last && startXmasGlow(g)) return [msg, '聖夜の輝きが始まりました (12/25まで)。このあとも今年の飾りの品を納めるほど輝きが強くなります'];
   return [msg];
+}
+
+/**
+ * 聖夜の輝きへの納品 (2.11.0)。今年の段に出てきた品ならどれでも何個でも。目標はない。
+ * 代金 (標準価格、売上税あり) が出るのは1店1日 paid_per_day 円ぶんまで。超えた分は代金なしの寄付として受け取る。
+ * どちらも強さには数える
+ */
+function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasDeliverResult {
+  if (!(XMAS_GLOW_EVENT in g.world.events)) startXmasGlow(g);
+  if (!st.glowBase) throw new GameError('聖夜の輝きはまだ始まっていません。少し待ってから納めてください');
+  const seen = new Set<number>();
+  const take: [number, number][] = [];
+  for (const line of lines) {
+    const no = Math.trunc(line.item);
+    if (seen.has(no)) throw new GameError(`品番${no}が2回入っています`);
+    seen.add(no);
+    const item = g.items[no];
+    if (!item?.code || !XMAS_GLOW_ITEMS.includes(no)) {
+      throw new GameError(`${item?.code ? item.name : '品番' + no}は聖夜の輝きでは集めていません。納められるのは今年のツリーの飾りに使った品です (GET /api/v1/xmas)`);
+    }
+    const num = Math.trunc(line.count);
+    if (!(num >= 1)) throw new GameError(`${item.name}: 数量を指定してください`);
+    assertNotKept(g, dt, no, '納品する');
+    const have = dt.item[no - 1];
+    if (have < num) throw new GameError(`${item.name}の在庫が足りません (在庫${have})`);
+    take.push([no, num]);
+  }
+  g.useTime(doorTime(dt, CATALOG.timeEditShowcase));
+  const today = jstDay(g.now);
+  st.glowPaid ??= {};
+  const paidRow = st.glowPaid[dt.id];
+  let paidToday = paidRow && paidRow[0] === today ? paidRow[1] : 0;
+  const before = glowShown(st);
+  const glow = (st.glow ??= {});
+  const parts: string[] = [];
+  let total = 0;
+  let taxSum = 0;
+  let gift = 0;
+  for (const [no, num] of take) {
+    const item = g.items[no];
+    const amount = num * item.price;
+    // 代金が出るのは今日の残り枠まで。枠の途中の品は、枠に収まる個数だけ代金を払う
+    const paidNum = Math.min(num, Math.max(0, Math.floor((XMAS_GLOW.paid_per_day - paidToday) / item.price)));
+    if (paidNum > 0) {
+      const paid = paidNum * item.price;
+      const [, tax] = g.saleTax(no, paidNum, paid, g.userTaxRate(dt));
+      dt.moneystock += paid - tax;
+      dt.saletoday += paid;
+      g.recordSaleTax(dt, tax, paid);
+      paidToday += paid;
+      total += paid;
+      taxSum += tax;
+    }
+    gift += amount - paidNum * item.price;
+    dt.item[no - 1] -= num;
+    dt.itemtoday[no] = (dt.itemtoday[no] ?? 0) + num;
+    glow[no] = (glow[no] ?? 0) + amount;
+    parts.push(`${item.name}${num}${item.scale}`);
+  }
+  st.glowPaid[dt.id] = [today, paidToday];
+  st.day[dt.id] = today;
+  if (!st.by.includes(dt.id)) st.by.push(dt.id);
+  const after = glowShown(st);
+  const money = `代金￥${total}、税￥${taxSum}` + (gift > 0 ? `、寄付￥${gift}` : '');
+  g.writeLog(0, dt.id, 0, `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money})。聖夜の輝き×${before.toFixed(2)}→×${after.toFixed(2)}`);
+  const msgs = [
+    `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money}、代金は入金庫へ)。聖夜の輝き×${before.toFixed(2)}→×${after.toFixed(2)}`,
+    gift > 0
+      ? `代金が出るのは1日￥${XMAS_GLOW.paid_per_day}ぶんまでです。超えた分は寄付として受け取り、輝きには数えました`
+      : `今日あと￥${XMAS_GLOW.paid_per_day - paidToday}ぶんまで代金が出ます (超えた分は寄付として受け取り、輝きには数えます)`,
+  ];
+  return { msgs, gift: false, giftShops: [] };
 }
 
 /** GET /api/v1/xmas の中身 */
@@ -271,14 +367,56 @@ export function xmasData(g: Game, dt?: Shop) {
           }),
         }
       : null,
+    /** 聖夜の輝き (2.11.0)。全段そろって輝きが始まってからだけ。強さは小数2桁 (切り捨て)、max には届かない */
+    glow: st?.glowBase
+      ? (() => {
+          const base = st.glowBase;
+          const given = st.glow ?? {};
+          const row = dt ? st.glowPaid?.[dt.id] : undefined;
+          const paid = row && row[0] === jstDay(g.now) ? row[1] : 0;
+          return {
+            open: XMAS_GLOW_EVENT in g.world.events,
+            strength: glowShown(st),
+            max: XMAS_GLOW.max,
+            /** 1品でこの額を超えた分は半分だけ数える */
+            item_soft_cap: Math.round(base * XMAS_GLOW.item_share),
+            /** 1店1日に代金が出る額。超えた分は寄付 (輝きには数える) */
+            paid_per_day: XMAS_GLOW.paid_per_day,
+            paid_today_left: dt ? Math.max(0, XMAS_GLOW.paid_per_day - paid) : undefined,
+            items: XMAS_GLOW_ITEMS.map((no) => {
+              const v = given[no] ?? 0;
+              return {
+                item: no,
+                name: g.items[no].name,
+                price: g.items[no].price,
+                given: v,
+                /** まだ半分に落ちていない (H × item_share 以下) */
+                full: v < base * XMAS_GLOW.item_share,
+                have: dt ? dt.item[no - 1] : undefined,
+              };
+            }),
+          };
+        })()
+      : null,
     delivered_today: !!st && !!dt && st.day[dt.id] === jstDay(g.now),
     reward: { cigarette: g.items[DATA.cigarette_item].name, per_stage: DATA.cigarettes, gift: XMAS_GIFT },
     shops: st ? st.by.map((id) => g.shopById(id)?.shopname).filter((x): x is string => !!x) : [],
   };
 }
 
+/** 聖夜の輝きの文字版の行 (2.11.0)。/xmas と募集の一覧で使う */
+export function xmasGlowLines(x: NonNullable<ReturnType<typeof xmasData>['glow']>): string[] {
+  return [
+    `聖夜の輝き 強さ×${x.strength.toFixed(2)} (祝福の光の何倍か。上限×${x.max}には届かず、強くなるほど伸びはゆっくり)${x.open ? '' : ' 終わりました'}`,
+    '納められる品 (目標なし、どれでも何個でも): ' + x.items.map((i) => `${i.name}(品番${i.item})@${i.price}${i.full ? '' : '*'}${i.have ? ` 手持ち${i.have}` : ''}`).join('、'),
+    `* は納めた額が￥${x.item_soft_cap}を超えて、そこから先は半分だけ数える品。代金 (標準価格、売上税あり) が出るのは1店1日￥${x.paid_per_day}ぶんまで${x.paid_today_left !== undefined ? ` (今日の残り￥${x.paid_today_left})` : ''}、超えた分は寄付として受け取り輝きには数える`,
+    '納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (何回でも。1セットごとに運ぶ手間)',
+  ];
+}
+
 /** 納めると何がもらえるか (店主向けの一言、2.4.1 のあと) */
 export function xmasRewardLine(d: ReturnType<typeof xmasData>): string {
+  if (d.glow) return `納めた店: 標準価格の代金が入金庫に (売上税あり、1店1日￥${d.glow.paid_per_day}ぶんまで、超えた分は寄付)。納めた額で聖夜の輝きが強くなり、営業中の全店の人気が上がる (12/25まで)。買い取り募集の納品のお礼 (ハッカ) の対象外`;
   return `納めた店: 標準価格の代金が入金庫に (売上税あり)。段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本 (納めていない店にも。納めたあと改装中の店にも)、全段そろうと同じ店に記念の飾り家具。買い取り募集の納品のお礼 (ハッカ) の対象外`;
 }
 
@@ -294,6 +432,7 @@ export function xmasText(d: ReturnType<typeof xmasData>): string {
       lines.push(`今の段 ${d.stage.no}「${d.stage.name}」: ` + d.stage.items.map((x) => `${x.name}(品番${x.item}) ${x.got}/${x.target} 残り${x.left} [手持ち${x.have ?? '-'}]`).join('、'));
       lines.push('納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (何回でも。1セットごとに運ぶ手間、標準価格で買い取り・売上税あり)' + (d.delivered_today ? ' / 今日も納めました' : ''));
     } else lines.push('全部の飾りがそろいました。ありがとうございました');
+    if (d.glow) lines.push(...xmasGlowLines(d.glow));
     lines.push(xmasRewardLine(d));
     if (d.shops.length) lines.push('飾った店: ' + d.shops.join('、'));
   }

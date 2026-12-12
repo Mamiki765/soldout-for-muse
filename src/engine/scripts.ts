@@ -15,6 +15,7 @@ import { giveJobGift } from './campaign.js';
 import { HANDY } from './jobs.js';
 import { joblvName } from './joblv.js';
 import { xmasDisplayTurn, xmasOpen } from './xmas.js';
+import { XMAS_GLOW_EVENT, glowStrength } from './xmas-glow.js';
 
 const TROUGH = 131;
 
@@ -701,13 +702,23 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
 export const EVENT_NOW_FUNCS: Record<string, EventFunc> = {
   // ハッピー: 全店の人気が少しずつ上がる
   happy(g, _params, timespan) {
-    let time = timespan;
-    if (time > 10 * 3600) time = 10 * 3600;
-    time = Math.trunc(time / 36);
-    for (const dt of g.shops) {
-      dt.rank += Math.trunc(g.rand(time));
-      capRank(dt);
-    }
+    blessShops(g, timespan, 1);
+    return [0];
+  },
+  // 聖夜の輝き (2.11.0): 祝福の光と同じ上がり方に、ツリーへのオーバーランの納品で決まる強さを掛ける
+  [XMAS_GLOW_EVENT](g, _params, timespan) {
+    blessShops(g, timespan, glowStrength(g.world.xmas));
     return [0];
   },
 };
+
+/** 祝福の光の人気UP (区切りごとに 0〜経過秒÷36、10時間で頭打ち) を strength 倍で全店に */
+function blessShops(g: Game, timespan: number, strength: number): void {
+  let time = timespan;
+  if (time > 10 * 3600) time = 10 * 3600;
+  time = Math.trunc(time / 36);
+  for (const dt of g.shops) {
+    dt.rank += Math.trunc(g.rand(time * strength));
+    capRank(dt);
+  }
+}
