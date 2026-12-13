@@ -9,7 +9,8 @@
 //   node dist/src/main.js admin-revoke <店名|店id> やめる
 //   node dist/src/main.js seed-market [時間=12]    新素材の市場在庫と、指定された新品の個数を一度だけ初期投入する。サーバーを止めて実行
 //   node dist/src/main.js give-hay                 0.6.0 の詫び草: ミノタウロス♀を持つ店に干し草を頭数×10束、一度だけ配る。サーバーを止めて実行
-//   node dist/src/main.js give-time [本数] [名前]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js give-time [本数] [名前] [文面] [--dry-run]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。
+//                                                  文面があれば各店の記録はその文面＋本数と使い方。--dry-run で配らずに記録の文と店の数だけ見る。サーバーを止めて実行
 //   node dist/src/main.js give-time-shop <店id> <本数> <名前>  2.0.2: 1店だけにタイムシガレットを配る (お詫び)。名前ごとに一度だけ。サーバーを止めて実行
 //   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
 //   node dist/src/main.js revive-shop <バックアップ.sqlite|archive> <店id> [som] [--go]
@@ -41,7 +42,7 @@ import { DEFAULT_CONFIG } from './config.js';
 import { Game } from './engine/game.js';
 import { seedWholeStore } from './engine/market.js';
 import { APOLOGY_HAY_PER_HEAD, giveApologyHay } from './engine/apology.js';
-import { EXISTING_SHOP_CIGARETTES, giveShopTime } from './engine/campaign.js';
+import { EXISTING_SHOP_CIGARETTES, GIFT_TEXT_MAX, giftTimeText, giveShopTime } from './engine/campaign.js';
 import { shownPeople } from './engine/types.js';
 import { APP_VERSION, UPDATES } from './updates.js';
 import { readFairyBackfillInput } from './fairy-backfill-input.js';
@@ -186,11 +187,27 @@ if (cmd === 'set-invite') {
   // 1.0.0: タイムシガレット (1本30分) を全店に配る。名前ごとに一度だけ。サーバーを止めて実行する。
   //   give-time                → 既存店への4時間 (8本)。職のある店は転職のお祝いを配布済みにする
   //   give-time 48 cocoa-200   → 今の版のお祝い 24時間 (48本)。「2.0.0 のお祝いとして、『まおーさま』から…」と届く。名前を変えれば別の配布として配れる
-  const count = Math.trunc(Number(process.argv[3] ?? EXISTING_SHOP_CIGARETTES));
-  const label = process.argv[4] ?? 'existing';
-  if (!(count > 0) || !/^[a-z0-9-]+$/.test(label)) {
-    console.error('使い方: main.js give-time [本数 (既定8)] [名前 (既定 existing、英小文字・数字・-)]');
+  //   give-time 25 shops-250 "お店が250軒になったお祝いです" → 各店に「お店が250軒になったお祝いです (『まおーさま』から…が25本届きました。…)」と届く
+  //   (最後に --dry-run を付けると、配らずに記録の文と配る店の数だけ出す)
+  const args = process.argv.slice(3);
+  const dryRun = args.includes('--dry-run');
+  const [countArg, labelArg, text] = args.filter((a) => a !== '--dry-run');
+  const count = Math.trunc(Number(countArg ?? EXISTING_SHOP_CIGARETTES));
+  const label = labelArg ?? 'existing';
+  if (!(count > 0) || !/^[a-z0-9-]+$/.test(label) || (text !== undefined && (!text.trim() || [...text].length > GIFT_TEXT_MAX))) {
+    console.error(`使い方: main.js give-time [本数 (既定8)] [名前 (既定 existing、英小文字・数字・-)] [文面 (1〜${GIFT_TEXT_MAX}文字)] [--dry-run]`);
     process.exit(1);
+  }
+  if (dryRun) {
+    const store = new Store(dbPath);
+    const now = Math.floor(Date.now() / 1000);
+    const g = new Game(store.loadWorld(now), DEFAULT_CONFIG, { next: Math.random }, now);
+    const shops = g.allShops.filter((dt) => dt.status).length;
+    const done = store.getSetting(`gift_time:1.0.0:${label}`);
+    store.close();
+    console.log(`(見るだけ) 営業中 ${shops} 店に最大${count}本。${done ? `ただし「${label}」は配り済みです (${done})` : ''}`);
+    console.log('各店の記録: ' + (text ? giftTimeText(text, count) : `${APP_VERSION.replace(/-.*/, '')} のお祝いとして、『まおーさま』からタイムシガレット（ココア味）が${count}本届きました (…)`));
+    process.exit(0);
   }
   const store = new Store(dbPath);
   const key = `gift_time:1.0.0:${label}`;
@@ -203,7 +220,7 @@ if (cmd === 'set-invite') {
   const world = store.loadWorld(now);
   const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
   const existing = label === 'existing';
-  const rows = giveShopTime(g, count, existing, existing ? '1.0.0 のお知らせとして' : `${APP_VERSION.replace(/-.*/, '')} のお祝いとして`);
+  const rows = giveShopTime(g, count, existing, existing ? '1.0.0 のお知らせとして' : `${APP_VERSION.replace(/-.*/, '')} のお祝いとして`, undefined, text);
   store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2, () => store.setSetting(key, `${new Date(now * 1000).toISOString()} ${count}本 ${rows.length}店`));
   store.close();
   console.log(`${rows.length} 店にタイムシガレットを最大${count}本 (${count / 2}時間) 配りました`);

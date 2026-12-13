@@ -58,13 +58,23 @@ export interface TimeGiftRow {
   cigarettes: number;
 }
 
+/** give-time に文面を渡したときの店の記録。観戦画面にそのまま出るので < > & は文字にする (お知らせと同じ) */
+export function giftTimeText(text: string, n: number): string {
+  const t = text.replace(/[\r\n]+/g, ' ').trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `${t} (『まおーさま』からタイムシガレット（ココア味）が${n}本届きました。1本で持ち時間が30分増えます。「吸う」で使えます)`;
+}
+
+/** give-time の文面の長さの上限 (お知らせと同じ) */
+export const GIFT_TEXT_MAX = 200;
+
 /**
  * 店へタイムシガレットを配る (give-time)。
  * markJobGift: 既存店への4時間 (8本) のときは true。職のある店は転職のお祝いも配布済みにする。
  * アップデートのお祝い (12〜48時間ぶん) など、ほかの配布は false。
  * note は「○○として」の形。店の記録は「○○として、『まおーさま』から…届きました」になる。
+ * text があれば、店の記録はその文面のあとに届いた本数と使い方を添えた形になる (note は使わない。2.11.1 のあと、リカさん 12/13 店が250軒になったお祝い)
  */
-export function giveShopTime(g: Game, count = EXISTING_SHOP_CIGARETTES, markJobGift = true, note = '1.0.0 のお知らせとして', only?: number): TimeGiftRow[] {
+export function giveShopTime(g: Game, count = EXISTING_SHOP_CIGARETTES, markJobGift = true, note = '1.0.0 のお知らせとして', only?: number, text?: string): TimeGiftRow[] {
   const rows: TimeGiftRow[] = [];
   // 改装中 (休業) の店にも届ける。only があればその店だけ (お詫び。2.0.2)
   for (const dt of g.allShops) {
@@ -72,7 +82,7 @@ export function giveShopTime(g: Game, count = EXISTING_SHOP_CIGARETTES, markJobG
     const n = addItemSub(g, dt, CIGARETTE, count);
     if (markJobGift && dt.job) dt.user[JOB_GIFT_KEY] ??= '1.0.0';
     if (!(n > 0)) continue;
-    g.writeLog(1, dt.id, 0, `${note}、『まおーさま』からタイムシガレット（ココア味）が${n}本届きました (1本で持ち時間が30分増えます。「吸う」で使えます)`);
+    g.writeLog(1, dt.id, 0, text ? giftTimeText(text, n) : `${note}、『まおーさま』からタイムシガレット（ココア味）が${n}本届きました (1本で持ち時間が30分増えます。「吸う」で使えます)`);
     rows.push({ shop: dt.id, shopname: dt.shopname, cigarettes: n });
   }
   return rows;
