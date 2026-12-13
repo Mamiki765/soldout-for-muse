@@ -1,7 +1,7 @@
 // 店ごとの歴代最高点 (2.11.1) の決まり
 // - 決算で付いた点数のうち一番高いものと、その決算の時刻を残す (下がっても消えない)
 // - 点数の式には触らない (最高点を持っていても今の点数は同じ)
-// - 始める前の分は残っている決算記録から埋める。改装中の行と、今の店の開店より前の行は数えない
+// - 始める前の分は残っている決算記録から埋める。改装中に入るときの決算も数え、今の店の開店より前の行は数えない
 // - ランキングの record は今いる店の最高点の一番高いもの
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
@@ -65,7 +65,7 @@ test('最高点を持っていても、今の点数の付け方は変わらな�
   assert.equal(g.getPoint(a), before);
 });
 
-test('始める前の分は決算記録から埋める (改装中の行・開店より前の行は数えない、もう持っている店は書き換えない)', () => {
+test('始める前の分は決算記録から埋める (改装中に入るときの決算も数える、開店より前の行は数えない、もう持っている店は書き換えない)', () => {
   const { world, g, a, b } = town();
   const store = new Store(':memory:');
   store.saveWorld(world, [], T0, 3600);
@@ -79,7 +79,8 @@ test('始める前の分は決算記録から埋める (改装中の行・開店
   store.addShopRows(
     [
       row(a.id, p1, 300, 'open'),
-      row(a.id, p2, 500, 'open'),
+      // 改装中に入るときに決算した点数 900 が、休んでいる間の行に続けて残る
+      row(a.id, p2, 900, 'rest'),
       row(a.id, p3, 900, 'rest'),
       // 開店より前の行 (同じ id を前の店が使っていた) は数えない
       row(b.id, a.foundation - 10, 99_999, 'open'),
@@ -90,7 +91,7 @@ test('始める前の分は決算記録から埋める (改装中の行・開店
   const w = store.loadWorld(p3);
   const la = w.shops.find((s) => s.id === a.id)!;
   const lb = w.shops.find((s) => s.id === b.id)!;
-  assert.deepEqual([la.bestpoint, la.bestpointat], [500, p2], '改装中の行は前の点数のままなので数えない');
+  assert.deepEqual([la.bestpoint, la.bestpointat], [900, p2], '改装中に入るときの決算の点数も数え、時刻は一番早い行');
   assert.deepEqual([lb.bestpoint, lb.bestpointat], [200, p1], '開店より前の行は数えない');
 
   // 埋めた最高点は保存され、記録より高い最高点を持っている店は書き換えない

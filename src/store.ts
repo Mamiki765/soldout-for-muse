@@ -440,7 +440,8 @@ export class Store {
   /**
    * 歴代最高点 (2.11.1) をまだ持っていない店に、残っている決算記録 (shop_history、30期) の一番高い点数を入れる。
    * 入れた店は次の保存で街に書かれ、以後は決算ごとに engine/period.ts が更新する。記録の無い店 (まだ決算していない) は入れない。
-   * 改装中の行は前に決算したときの点数のままなので数えない
+   * 改装中の行も数える。改装中に入るときにその場で決算する (engine/rest.ts) ので、改装中の行の点数はその決算の点数で、
+   * 休んでいる間は同じ点数が続くだけ (一番高い点数は変わらない)。時刻は同じ点数のうち一番早い行 (休み始めた直後の決算) にする
    */
   private fillBestPoint(shops: Shop[]): void {
     const need = new Map(shops.filter((s) => !s.bestpoint).map((s) => [s.id, s]));
@@ -448,7 +449,7 @@ export class Store {
     const ids = [...need.keys()];
     const rows = this.db
       .prepare(`SELECT shop_id, json_extract(json,'$.point') AS point, at FROM shop_history
-        WHERE shop_id IN (SELECT value FROM json_each(?)) AND json_extract(json,'$.state') <> 'rest'
+        WHERE shop_id IN (SELECT value FROM json_each(?))
         ORDER BY shop_id, point DESC, at`)
       .all(JSON.stringify(ids)) as { shop_id: number; point: number; at: number }[];
     const best = new Map<number, { point: number; at: number }>();
