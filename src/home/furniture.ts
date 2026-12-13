@@ -202,7 +202,8 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
   }};
 }
 
-export function planUpgrade(store: Store, som: string, body: Record<string,unknown>, shop: Shop, now: number) {
+export function planUpgrade(store: Store, som: string, body: Record<string,unknown>, shop: Shop, g: Game) {
+  const now = g.now;
   const f = fixedData(store,som).find(f => f.id === body.id);
   if (!f || !f.next) throw new GameError('強化できる固定家具を指定してください');
   if (f.rank >= HOUSING_OPEN.rank) throw new GameError(`固定家具はいまランク${HOUSING_OPEN.rank}までです`);
@@ -214,7 +215,12 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     }
     if ((shop.item[material.item-1] ?? 0) < n) throw new GameError('家財の在庫が足りません');
     const delivered = {...f.delivered, [material.need]: (f.delivered[material.need] ?? 0) + n};
-    return {pay: () => { shop.item[material.item-1] -= n; },
+    // 納めも明細に残す (2.11.2)。残りが無くなったかは在庫からは分からず、ミュートが納めを見失った (12/13)
+    const left = f.needs.filter(x => x.left > 0).reduce((a,x) => a + (String(x.item) === material.need ? x.left - n : x.left), 0);
+    return {pay: () => {
+      shop.item[material.item-1] -= n;
+      g.writeLog(0,shop.id,0,`${f.name}に${BASE_ITEMS[material.item].name}を${n}個納めました (ランク${f.rank+1}へ、${left ? `残り${left}個` : `そろいました。工賃￥${f.fee}で強化できます`})`);
+    },
       write: () => store.putHomeFixed(som,f.id,f.rank,f.progress + material.value*n,JSON.stringify(delivered))};
   }
   if (body.action !== 'upgrade' || body.rank !== f.rank+1) throw new GameError('次のランクを指定してください');
@@ -227,6 +233,9 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     shop.money -= split.money;
     // 工賃は経費として今期の支払いに入れる (2.8.1、リカさん 12/10)。基本の売上税率を決める利益から引かれる
     shop.paytoday += f.fee;
+    const next = f.rank+1 < HOUSING_OPEN.rank ? RANK_ITEMS[f.id][f.rank+1] ?? [] : [];
+    const nextText = next.length ? `。次のランク${f.rank+2}に納めるのは ${next.map(([want,count]) => `${wantName(want)}${count}個`).join('・')}` : '';
+    g.writeLog(0,shop.id,0,`${f.name}をランク${f.rank+1}に強化しました (工賃￥${f.fee})${nextText}`);
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
     store.putHomeFixed(som,f.id,f.rank+1,0,'{}');

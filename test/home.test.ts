@@ -398,6 +398,11 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     for (const n of coffer.needs as Need[]) assert.equal(saved.item[n.item-1],3,'納めた数だけ倉庫から減る (余りは残る)');
     const next = up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id);
     assert.equal(next.rank,1);
+    // 納めと強化は明細に残る (2.11.2、12/13 納めたのを見失った件)。強化の行には次のランクで納める品も出る
+    const log = await (await fetch(t.base + '/api/v1/log?limit=50',{headers:t.a.auth})).text();
+    assert.equal(log.match(new RegExp(`${coffer.name}に.+を\\d+個納めました`,'g'))?.length,2 + rest.length,'納めた回数だけ行がある');
+    assert.match(log,new RegExp(`${coffer.name}をランク1に強化しました`));
+    for (const n of next.needs as {name:string}[]) assert.ok(log.includes(n.name),'強化の行に次の納め先の品');
     assert.ok(next.needs.every((n: Need) => n.delivered === 0),'次のランクは0から');
     assert.ok(next.target > coffer.target,'上のランクほど多く要る');
     // いま上げられる上限 (2.0.0-beta はランク2、リカさん 11/30) に届いたら、家財も強化も受け付けない
