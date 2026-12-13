@@ -14,6 +14,7 @@ import { orders, ordersEscrow } from './orders.js';
 import type { Shop } from './types.js';
 import { bookDurability, scaleUseMaterials } from './scripts.js';
 import { loadUses } from './use.js';
+import { XMAS_GLOW_EVENT, glowInfo } from './xmas-glow.js';
 
 /** アラートの重さ。番犬はこれと type を見て起こすかを決める */
 export type AlertLevel = 'critical' | 'high' | 'mid' | 'low';
@@ -317,7 +318,9 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   for (const code of Object.keys(w.events)) {
     const ev = EVENTS.get(code);
     const mine = !!ev?.params.some((p) => myItems.has(p.item_no));
-    events.push({ code, info: ev?.info ?? code, mine });
+    // 聖夜の輝き (2.11.0) は、トップ・digest と同じく今の強さを添える (2.11.2)。鍵は code のままなので、強さが変わっても起こし直さない
+    const info = ev?.info ? (code === XMAS_GLOW_EVENT ? glowInfo(ev.info, w.xmas) : ev.info) : code;
+    events.push({ code, info, mine });
   }
 
   // ---- アラート
