@@ -3,7 +3,7 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityRank, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_STEP, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
 /** 家具カタログ (1: 初期と工房、2「書斎」、3「くつろぎ」、4「縁側」、5「仕事場」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
@@ -101,12 +101,17 @@ export function fixedData(store: Store, som: string) {
     const target = list.reduce((a,[want,count]) => a + wantPrice(want) * count, 0);
     const progress = needs.reduce((a,n) => a + wantPrice(n.item) * n.delivered, 0);
     const effect = (n: number) => {
-      const effective = f.id === 'vanity' ? vanityRank({...ranks, vanity:n}) : n;
-      const value = Math.round(effective * f.step * 100) / 100;
-      let label = f.effect + ' ' + value + f.unit;
+      const value = f.id === 'vanity' ? vanityMinutes({...ranks, vanity:n}) : n * f.step;
+      let label = f.effect + ' ' + Math.round(value * 100) / 100 + f.unit;
       if (f.id === 'hearth') label += '／製作職 ' + (n*4/10) + '%';
       if (f.id === 'books') label += '、本業熟練 +' + (6*n) + '%';
       if (f.id === 'bed') label += '、熟練減少 −' + (10*n) + '%';
+      // 鏡台は内訳を出す (12/13 リカさん「その説明も残す」)。(ほかの12家具の平均ランク＋鏡台のランク)×30分
+      if (f.id === 'vanity') {
+        const avg = Math.round(othersAverage(ranks) * 100) / 100;
+        label += n ? ` ((ほかの12家具の平均ランク${avg}＋鏡台のランク${n})×${VANITY_STEP}分)`
+          : ` (ランク1から、(ほかの12家具の平均ランク＋鏡台のランク)×${VANITY_STEP}分)`;
+      }
       return label;
     };
     const open = level < HOUSING_OPEN.rank && list.length > 0;
@@ -202,7 +207,8 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
   }};
 }
 
-export function planUpgrade(store: Store, som: string, body: Record<string,unknown>, shop: Shop, now: number) {
+export function planUpgrade(store: Store, som: string, body: Record<string,unknown>, shop: Shop, g: Game) {
+  const now = g.now;
   const f = fixedData(store,som).find(f => f.id === body.id);
   if (!f || !f.next) throw new GameError('強化できる固定家具を指定してください');
   if (f.rank >= HOUSING_OPEN.rank) throw new GameError(`固定家具はいまランク${HOUSING_OPEN.rank}までです`);
@@ -214,7 +220,12 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     }
     if ((shop.item[material.item-1] ?? 0) < n) throw new GameError('家財の在庫が足りません');
     const delivered = {...f.delivered, [material.need]: (f.delivered[material.need] ?? 0) + n};
-    return {pay: () => { shop.item[material.item-1] -= n; },
+    // 納めも明細に残す (2.11.2)。残りが無くなったかは在庫からは分からず、ミュートが納めを見失った (12/13)
+    const left = f.needs.filter(x => x.left > 0).reduce((a,x) => a + (String(x.item) === material.need ? x.left - n : x.left), 0);
+    return {pay: () => {
+      shop.item[material.item-1] -= n;
+      g.writeLog(0,shop.id,0,`${f.name}に${BASE_ITEMS[material.item].name}を${n}個納めました (ランク${f.rank+1}へ、${left ? `残り${left}個` : `そろいました。工賃￥${f.fee}で強化できます`})`);
+    },
       write: () => store.putHomeFixed(som,f.id,f.rank,f.progress + material.value*n,JSON.stringify(delivered))};
   }
   if (body.action !== 'upgrade' || body.rank !== f.rank+1) throw new GameError('次のランクを指定してください');
@@ -227,6 +238,9 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     shop.money -= split.money;
     // 工賃は経費として今期の支払いに入れる (2.8.1、リカさん 12/10)。基本の売上税率を決める利益から引かれる
     shop.paytoday += f.fee;
+    const next = f.rank+1 < HOUSING_OPEN.rank ? RANK_ITEMS[f.id][f.rank+1] ?? [] : [];
+    const nextText = next.length ? `。次のランク${f.rank+2}に納めるのは ${next.map(([want,count]) => `${wantName(want)}${count}個`).join('・')}` : '';
+    g.writeLog(0,shop.id,0,`${f.name}をランク${f.rank+1}に強化しました (工賃￥${f.fee})${nextText}`);
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
     store.putHomeFixed(som,f.id,f.rank+1,0,'{}');
