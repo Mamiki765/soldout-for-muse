@@ -823,7 +823,7 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   s += '</table>';
   s += myOrdersTable(g, dt);
 
-  s += '<hr>●最近の出来事 (このお店)<br>' + logTable(app.store.readLogs(dt.id, { limit: 30, scope: 'me' }));
+  s += '<hr>●最近の出来事 (このお店)<br>' + logTable(app.store.readLogs(dt.id, { limit: 100, scope: 'me' }));
   return s;
 }
 
