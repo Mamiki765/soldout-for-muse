@@ -123,6 +123,8 @@ apply_diff('v2100-pop-price.json');
 apply_diff('v2110-xmas-glow.json');
 # 2.11.0: 木こりの売上の底上げ。山の地図の干し草の副産物をやめ、同じ標準価格ぶんをその行き先の品に回す。木こりの上の品の客を増やす
 apply_diff('v2110-wood.json');
+# 2.12.0: 固定家具の大理石・黒玉。要る数は変えず、石切り場の大理石・炭鉱の黒玉の取れ高を上げ、おまけの切り石・石炭を減らす (1時間の稼ぎは今と同じくらい)
+apply_diff('v2120-stone-jet.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
