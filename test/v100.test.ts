@@ -149,3 +149,17 @@ test('転職のお祝い: 13の転職先すべてに贈り物があり、職に�
   assert.equal(c.dt.item[CIG - 1], 48);
   assert.match(giveJobGift(c.g, c.dt, 21), /盾の作り方×1/);
 });
+
+test('give-time の文面: 各店の記録は渡した文面に、届いた本数と使い方が添わる (タグは文字にする)', async () => {
+  const { giveShopTime } = await import('../src/engine/campaign.js');
+  const { g, dt } = fixture();
+  const before = dt.item[CIG - 1];
+  const rows = giveShopTime(g, 25, false, 'ここは使わない', undefined, 'お店が250軒に<b>なりました</b>');
+  assert.equal(rows.length, 1);
+  const got = dt.item[CIG - 1] - before;
+  assert.ok(got > 0);
+  const log = g.newLogs.at(-1)!.msg;
+  assert.ok(log.startsWith('お店が250軒に&lt;b&gt;なりました&lt;/b&gt;'), log);
+  assert.ok(log.includes(`${got}本届きました`), '実際に届いた本数');
+  assert.ok(!log.includes('ここは使わない'));
+});
