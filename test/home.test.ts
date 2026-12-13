@@ -292,6 +292,10 @@ test('家具カタログ1で相棒に製作を頼み、完成した家具を置�
     assert.equal(made.status,200);
     let room = made.json.room;
     assert.equal(room.decor.work.ready_at,clock.now+table.seconds);
+    // 材料が倉庫から減るので明細に残る (2.12.1、納めたのを見失った件と同じ穴)
+    const log = await (await fetch(t.base + '/api/v1/log?limit=20',{headers:t.a.auth})).text();
+    assert.equal(log.match(new RegExp(`${table.name}を作り始めました \\(材料: `,'g'))?.length,1,'作り始めた1回だけ行がある');
+    for (const m of table.materials as {item:number}[]) assert.ok(log.includes(BASE_ITEMS[m.item].name),'材料の名前が行に出る');
     assert.equal((await edit(make,home.rev)).status,409,'古い依頼は再適用しない');
     assert.equal((await edit(make,room.rev)).json.room.rev,room.rev,'同じ家具の再依頼は何も消費しない');
     assert.equal((await edit({action:'craft',id:lamp.id},room.rev)).status,409,'相棒の作業は一件ずつ');

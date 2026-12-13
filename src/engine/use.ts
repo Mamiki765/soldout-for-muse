@@ -245,7 +245,27 @@ export function useItemAction(g: Game, dt: Shop, itemno: number, useNo: number, 
     select: req.select,
   };
   useItem(g, dt, u, count);
+  // 実行したら明細に1行残す (2.12.1)。返事にしか出ていなかったので、使った・作ったのを忘れると後から追えなかった
+  if (u.result.count) g.writeLog(0, dt.id, 0, useLogLine(g, dt, itemno, u));
   return u;
+}
+
+/** use の明細の1行。「革の本で「革の鎧を作る」×3回: 入手 革の鎧+3 / 消費 なめし革-6 / 費用￥0 / 時間1:00:00」 */
+export function useLogLine(g: Game, dt: Shop, itemno: number, u: RtUse): string {
+  const count = u.result.count;
+  const parts: string[] = [];
+  const list = (xs: { item_no: number; count: number }[], sign: string) =>
+    xs.filter((a) => a.count).map((a) => `${g.items[a.item_no].name}${sign}${a.count}`).join('・');
+  const got = list(u.result.additem ?? [], '+');
+  if (got) parts.push('入手 ' + got);
+  const used = list(u.result.useitem ?? [], '-');
+  if (used) parts.push('消費 ' + used);
+  if (u.money * count) parts.push(`費用￥${u.money * count}`);
+  const spent = itemUseTime(dt, u) * count;
+  parts.push(spent < 0 ? `持ち時間+${formatHms(-spent)}` : `時間${formatHms(spent)}`);
+  // 持ちきれずに捨てた分・道具や本が壊れた・牛が天に召されたなど (品が減った知らせだけ)
+  for (const m of [...u.result.trashmsg, ...u.result.usemsg]) if (m) parts.push(m);
+  return `${g.items[itemno].name}で「${u.name}」×${count}${u.scale}: ${parts.join(' / ')}`;
 }
 
 /** 1,000分率で1個ずつ抽選する。確定の分は乱数を引かない。 */

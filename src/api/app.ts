@@ -2131,7 +2131,8 @@ export class App {
   private readLog(dt: Shop, q: URLSearchParams, readonly: boolean): Reply {
     const scope = (['me', 'town', 'all'].includes(q.get('scope') ?? '') ? q.get('scope') : 'all') as 'me' | 'town' | 'all';
     const all = q.get('all') === '1';
-    const limit = clampNum(q.get('limit'), 1, 200, all ? 30 : 50);
+    // 2.12.1: use の実行も1行ずつ残すので、頼めば1回に 500 まで読めるようにする (既定の件数は変えない。読む量が増えないように)
+    const limit = clampNum(q.get('limit'), 1, 500, all ? 30 : 50);
     if (readonly || q.get('since') !== null || all) {
       const since = q.get('since') !== null ? Number(q.get('since')) : 0;
       const logs = this.store.readLogs(dt.id, { since, limit, scope });

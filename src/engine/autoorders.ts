@@ -292,6 +292,8 @@ export function addReserveAction(g: Game, dt: Shop, mins: number | 'max' | undef
   if (sec > room) throw new GameError(`上限: 予備時間は${AUTO_RULES.reserveMax / 3600}時間まで (今${minutes(now)}、あと${minutes(Math.max(0, room))}入れられます)`);
   g.useTime(sec);
   dt.reserve = now + sec;
+  // 持ち時間が減って戻らないので明細に残す (2.12.1)
+  g.writeLog(0, dt.id, 0, `予備時間に${minutes(sec)}入れました (予備時間は${minutes(dt.reserve)}に)`);
   const msgs = [
     `予備時間に${minutes(sec)}入れました。予備時間は自動募集・自動買取・自動納品の取引時間だけに使われ、引き出せません。` +
       `持ち時間の残りは${minutes(Math.max(0, g.stockTime(dt)))}${g.couponTime(dt) > 0 ? ` (ほかにクーポン${minutes(g.couponTime(dt))})` : ''}です`,
