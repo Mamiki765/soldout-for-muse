@@ -104,18 +104,25 @@ test('始める前の分は決算記録から埋める (改装中の行・開店
   assert.deepEqual([b2.bestpoint, b2.bestpointat], [200, p1]);
 });
 
-test('ランキングの record は今いる店の歴代最高点の一番高いもの。まだ決算していない店は null', () => {
+test('ランキングの record は今いる店 (改装中を含む) の歴代最高点の一番高いもの。まだ決算していない店は null', () => {
   const { g, a, b } = town();
-  assert.equal(bestRecord(rankingData(g)), null, 'まだ誰も決算していない');
+  assert.equal(bestRecord(g), null, 'まだ誰も決算していない');
   assert.equal(rankingData(g).find((r) => r.id === a.id)!.best_point, null);
   [a.bestpoint, a.bestpointat] = [100, T0 + 10];
   [b.bestpoint, b.bestpointat] = [300, T0 + 20];
-  const d = rankingData(g);
-  assert.deepEqual(bestRecord(d), { id: b.id, shop: b.shopname, point: 300, at: T0 + 20 });
-  assert.match(rankingText(d, []), /# 街の歴代最高点 300点 B商店/);
+  assert.deepEqual(bestRecord(g), { id: b.id, shop: b.shopname, point: 300, at: T0 + 20 });
+  assert.match(rankingText(rankingData(g), [], bestRecord(g)), /# 街の歴代最高点 300点 B商店/);
   // 同点なら先に付けた店
   [a.bestpoint, a.bestpointat] = [300, T0 + 5];
-  assert.equal(bestRecord(rankingData(g))!.id, a.id);
+  assert.equal(bestRecord(g)!.id, a.id);
+  // 記録を持つ店が改装中でも、閉じていないので街の記録に数える。閉じたら数えない
+  [b.bestpoint, b.bestpointat] = [500, T0 + 30];
+  b.rest = { since: T0 + 40 } as unknown as NonNullable<typeof b.rest>;
+  g.sortShops();
+  assert.ok(!rankingData(g).some((r) => r.id === b.id), '改装中の店はランキングの行に出ない');
+  assert.equal(bestRecord(g)!.id, b.id, '改装中でも街の記録に数える');
+  g.closeShop(b.id, '自主閉店');
+  assert.equal(bestRecord(g)!.id, a.id, '閉じた店は数えない');
 });
 
 test('API: 決算を越えると /me と /ranking の JSON に歴代最高点が出る', async () => {

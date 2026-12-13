@@ -17,7 +17,7 @@ import { formatHms } from '../engine/use.js';
 import { bookDurability } from '../engine/scripts.js';
 import { sha256, type Owner, type StoredLog } from '../store.js';
 import type { App } from './app.js';
-import { balanceWord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
+import { balanceWord, bestRecord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
 import { renewLabel } from '../engine/orders.js';
 import { reserveOf } from '../engine/autoorders.js';
 import { closingAt } from '../engine/watch.js';
@@ -675,8 +675,8 @@ function rankingPage(app: App, g: Game): string {
   });
   s += '</table>';
   // 街の歴代最高点 (2.11.1)。今いる店の最高点のうち一番高いもの
-  const rec = g.shops.filter((dt) => dt.bestpoint).sort((a, b) => b.bestpoint! - a.bestpoint! || (a.bestpointat ?? 0) - (b.bestpointat ?? 0))[0];
-  if (rec) s += `<hr>●街の歴代最高点<br>${rec.bestpoint}点 ${raw(rec.shopname)} (${esc(jst(rec.bestpointat ?? 0))}の決算)`;
+  const rec = bestRecord(g);
+  if (rec) s += `<hr>●街の歴代最高点<br>${rec.point}点 ${raw(rec.shop)} (${esc(jst(rec.at))}の決算)`;
   if (g.world.periodLog.length) s += '<hr>●前回の決算<br>' + g.world.periodLog.map((l) => raw(l.msg)).join('<br>');
   return s;
 }
