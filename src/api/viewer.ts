@@ -17,7 +17,7 @@ import { formatHms } from '../engine/use.js';
 import { bookDurability } from '../engine/scripts.js';
 import { sha256, type Owner, type StoredLog } from '../store.js';
 import type { App } from './app.js';
-import { balanceWord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
+import { balanceWord, bestRecord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
 import { renewLabel } from '../engine/orders.js';
 import { reserveOf } from '../engine/autoorders.js';
 import { closingAt } from '../engine/watch.js';
@@ -665,15 +665,18 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
 }
 
 function rankingPage(app: App, g: Game): string {
-  let s = '●ランキング<hr><table><tr><td>順位</td><td>店主</td><td>店名</td><td>点数</td><td>人気</td><td>前期</td><td>優勝</td><td>コメント</td></tr>';
+  let s = '●ランキング<hr><table><tr><td>順位</td><td>店主</td><td>店名</td><td>点数</td><td>最高点</td><td>人気</td><td>前期</td><td>優勝</td><td>コメント</td></tr>';
   g.shops.forEach((dt, i) => {
     const job = jobName(dt);
     const tag = specialtySign(g, dt) + (job ? `【${esc(job)}】` : '');
     const ow = app.store.ownerByShop(dt.id);
     const who = `${avatar(app, ow, dt.shopname, 's')}${ow ? `<a href="/view/owner/${ow.som}">${esc(ow.display_name)}</a>` : esc(dt.name)}`;
-    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${raw(dt.comment)}</td></tr>`;
+    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${dt.bestpoint ? `<span title="${esc(jst(dt.bestpointat ?? 0))}の決算">${dt.bestpoint}</span>` : '-'}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${raw(dt.comment)}</td></tr>`;
   });
   s += '</table>';
+  // 街の歴代最高点 (2.11.1)。今いる店の最高点のうち一番高いもの
+  const rec = bestRecord(g);
+  if (rec) s += `<hr>●街の歴代最高点<br>${rec.point}点 ${raw(rec.shop)} (${esc(jst(rec.at))}の決算)`;
   if (g.world.periodLog.length) s += '<hr>●前回の決算<br>' + g.world.periodLog.map((l) => raw(l.msg)).join('<br>');
   return s;
 }

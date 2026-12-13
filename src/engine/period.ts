@@ -67,6 +67,11 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   const cfg = g.config;
   dt.rankingyesterday = rankNo;
   dt.pointyesterday = dt.point;
+  // 歴代最高点 (2.11.1)。点数の式には触らず、決算で付いた点数を比べて残すだけ
+  if (dt.point > (dt.bestpoint ?? 0)) {
+    dt.bestpoint = dt.point;
+    dt.bestpointat = at;
+  }
 
   const [taxtoday] = g.taxToday(dt);
   dt.profitstock = Math.trunc(

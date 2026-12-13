@@ -33,6 +33,12 @@ export interface Shop {
   costyesterday: number;
   rankingcount: number;
   pointyesterday: number;
+  /**
+   * 歴代最高点 (2.11.1)。決算で付いた点数 (pointyesterday) のうち一番高いものと、その決算の時刻 bestpointat。まだ決算していない店は無し。
+   * 保存では 'point' という名前の欄を (どの深さでも) 落とすので、入れ物にせず平らな欄にしている (world-split.ts の NOT_SHOP)
+   */
+  bestpoint?: number;
+  bestpointat?: number;
   /** 前期の順位。新規店は 0 (原作では '') */
   rankingyesterday: number;
   paytoday: number;
