@@ -31,6 +31,8 @@ export interface AdvChar {
   supplies: Supplies;
   // 在庫が満杯なら、返せる次の支度までここで預かる。
   carried: Stock;
+  materials?: Stock;
+  preparedSlot?: number;
   deepest: number;
   fame: number;
   dives: number;
@@ -69,7 +71,7 @@ export interface RunRecord {
   party: { id: number; name: string }[];
   lines: string[];
   spirit?: { max: number; changes: SpiritChange[] };
-  rewards: { shopId: number; coins: number; exp: number; loot: number[]; materials: Stock }[];
+  rewards: { shopId: number; coins: number; service?: number; exp: number; loot: number[]; materials: Stock }[];
 }
 export function emptySupplies(): Supplies {
   return { potion: {}, ether: {}, food: {} };

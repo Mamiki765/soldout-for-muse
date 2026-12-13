@@ -6,6 +6,7 @@ import { jobOf, jobs, lineOf } from './data.js';
 import { addExperience, dive } from './dive.js';
 import { formParties } from './party.js';
 import { collectLoot, lootName, prepareGear, wear } from './loot.js';
+import { serviceReward } from './outfit.js';
 import { forecast, soulOf } from './guardian.js';
 import { power } from './power.js';
 import { departure } from './schedule.js';
@@ -71,11 +72,12 @@ export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: nu
       if (used.length) lines.push(m.name+'が使った品：'+used.join('、'));
       const exp = Math.floor(result.floor * rules.level.exp_per_floor * (jobs[m.job].exp_rate ?? 1));
       addExperience(c, exp);
-      const coins = result.floor * rules.loot.coins_per_floor;
+      const service=serviceReward(c,result.floor);
+      const coins = result.floor * rules.loot.coins_per_floor+service;
       dt.money += coins;
       wear(store,g,c,result.floor,lines);
-      const found = collectLoot(store,g,dt,result.floor,rng,lines,m.owner ?? dt.shopname);
-      run.rewards.push({ shopId: dt.id, exp, coins, ...found });
+      const found = collectLoot(store,g,dt,result.floor,rng,lines,m.owner ?? dt.shopname,c);
+      run.rewards.push({ shopId: dt.id, exp, coins, service, ...found });
       c.dives++;
     }
     // 救援の判定では全員ぶん、出発前の最深を使う。

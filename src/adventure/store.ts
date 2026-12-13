@@ -81,6 +81,7 @@ export class AdventureStore {
   char(shopId: number): AdvChar {
     const row = this.db.prepare('SELECT json FROM adv_chars WHERE shop_id=?').get(shopId);
     const c: AdvChar=row ? JSON.parse(String(row.json)) : newChar(shopId);
+    c.materials??={};
     c.scout??=false;
     c.tactics??=[];
     // 旧版の発見品は同じ番号の魂枠に移す。店の商品には触れない。

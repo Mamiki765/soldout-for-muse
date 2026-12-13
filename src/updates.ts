@@ -181,6 +181,9 @@ export const V300: PatchUpdate = {
   notes: ['支度をしなくても出発します。武器・鎧・盾は店で仕入れます。装飾品は頭・耳、首・胸、指・腕、自由の4枠。店から送る装飾品と冒険で拾う魂は別に4枠ずつ。店から移した装備は戻せません。武器・鎧・盾は消耗します。装飾品は壊れず、初めて装備した時点で出品できなくなります。',
     '出品登録の次の決算で入札が始まり、その次の決算で落札します。手数料はミューズの樹へ。観戦は /view/adventure から。店長室では冒険者のステータスと過去の冒険を見られます。'],
   format_changes: [
+    'digest と peek に冒険の支度案内 adventure_prep、GET /adventure に prep と materials を追加。settings の ready_for で確認済みにできます。',
+    'GET /adventure/bag に預かり素材 materials と上限 materials_max を追加。素材は POST /adventure/bag/claim で受け取ります。',
+    'equip の slot に set を追加。同じ武器・鎧・盾の補充で耐久が100%を超える場合があります。冒険報酬 coins に装備手当 service を含めます。',
     '冒険の要約に、魂の倉庫が満杯のときや未使用品の出品をおすすめするときに空きと案内を追加。',
     'GET /adventure に次回予告 forecast、下見 scout、作戦 tactics、魂の倉庫 warehouse を追加。POST /adventure/settings で scout と tactics を設定。',
     'GET /adventure/bag に warehouse を追加。space は店の予備装備用。発見品の装備先を art1〜art4 に変更。装備・荷物・競売に魂の名前と主戦効果、冒険記録に主のHPを表示。',

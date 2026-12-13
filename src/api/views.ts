@@ -308,6 +308,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     update,
     /** 街の地図の案内 (無料の引っ越し・色変えが残っている間だけ。1.2.0) */
     adventure: null as string | null,
+    adventure_prep: null as null|{key:string;at:number;message:string},
     town: [] as string[],
     /** 受付中で、まだ答えていない店主アンケート (1.6.0) */
     surveys: [] as string[],
@@ -407,7 +408,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   if (shelfLine) lines.push(shelfLine);
   const whLine = inWarehouseLine(d.in_warehouses);
   if (whLine) lines.push(whLine);
-  if (d.adventure) lines.push(d.adventure);
+  if (d.adventure) lines.push(d.adventure + (d.adventure_prep ? '　' + d.adventure_prep.message : ''));
   lines.push(...d.town);
   if (d.xmas) {
     const x = d.xmas;

@@ -651,7 +651,9 @@
     "wear_per_floor": 0.004,
     "bag_max": 10,
     "artifact_max": 100,
-    "artifact_warn": 90
+    "artifact_warn": 90,
+    "materials_max": 60,
+    "service_per_floor": [0, 7, 15, 31, 48, 74]
   },
   "loot": {
     "rolls": 3,

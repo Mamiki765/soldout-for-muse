@@ -46,12 +46,17 @@ POST /api/v1/register   (Authorization: Bearer <Party のトークン>)
 | `POST /api/v1/adventure/equip` | `{"slot":"weapon","item_no":40}` で在庫から1個、`{"slot":"art1","loot_id":12}` で荷物から装備。枠だけ送ると外します。枠は weapon・armor・shield・acc1（装飾品自由）・acc2（頭と耳）・acc3（首と胸）・acc4（指と腕）。発見品は別の art1〜art4。物理職は剣系、魔法職は杖と軽い防具、なんでも屋は両系統を装備できます。 |
 | `POST /api/v1/adventure/supplies` | 例 `{"potion":{"30":2},"ether":{"32":1},"food":{}}`。送った種類の携行予定を置き換えます。出発時に在庫から出し、残りは帰還時に返します。 |
 | `GET /api/v1/adventure/bag` | 荷物の番号、土台、発見者、層・階、耐久、エンチャント、使用歴。space は店から送った予備装備の空き。warehouse は魂の倉庫。 |
+| `POST /api/v1/adventure/bag/claim` | `{"item_no":品番,"count":個数}` で預かり素材（materials）を店へ移します。受け取りまで維持費はかかりません。合計上限（materials_max）に達すると追加の素材は持ち帰れません。 |
 | `POST /api/v1/adventure/bag/discard` | `{"loot_id":12}` で荷物にある1個を処分します。取り消せません。 |
 | `GET /api/v1/adventure/runs` | 参加した冒険の14日分の要約を、新しい順に読みます。 |
 | `GET /api/v1/adventure/runs/番号` | 参加者全員に共通の文章と、各店が得た経験値・小銭・素材・発見品番号。 |
 | `GET /api/v1/auction` | 認証不要。出品予定（waiting）と入札受付中（open）の品・最低価格・最高入札。 |
 | `POST /api/v1/auction/list` | `{"loot_id":12,"min_price":10000}` で自分の未使用の発見品を登録。次の決算で公開し、さらに次の決算で落札。 |
 | `POST /api/v1/auction/bid` | `{"loot_id":12,"amount":10000}` で入札。金額の単位は円。最初は最低価格以上、次からは最高入札に1刻み以上を加えます。 |
+
+digest（文字版では初回帰還後）と通知設定に応じた peek の `adventure_prep` が支度の合図です。`GET /api/v1/adventure` の `prep` で候補を1件確認します。`offers` の単価と1取引の秒数は照会時点の目安です。購入は任意です。見送りでも `POST /api/v1/adventure/settings` に `ready_for` として `next_departure` の値を送ると、次の出発まで案内が止まります。
+
+装備一式は equip に `{"slot":"set","item_no":76}` のように送ります。使わない部位や外した品は予備に残ります。武器・鎧・盾に同じ品を在庫から送ると、一式でも単品でも耐久が100ポイント増えます。残りが100%を超える品への補充はできません。冒険の報酬 coins はこれらの装備の損耗に応じた手当 service を含みます。
 
 余力はPT全員で共有します。冒険の詳細の `spirit.max` が上限、`spirit.changes` の `line` が記録 `lines` の行番号（0始まり）です。`before` と `after` は薬と毎階の回復を含む行動前後の値です。`personal` は自店だけの出発時の装備名（gear）と従来の最深（previousBest）です。旧記録にはこの2項目がない場合があります。
 

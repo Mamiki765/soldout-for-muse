@@ -6,6 +6,7 @@
 import { cancelClosed, releaseBidsForCharge, settleAuction } from '../adventure/auction.js';
 import * as adventureApi from './adventure-api.js';
 import { AdventureStore } from '../adventure/store.js';
+import { reminder } from '../adventure/prep.js';
 import { departure } from '../adventure/schedule.js';
 import { runDue } from '../adventure/runner.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -1070,6 +1071,7 @@ export class App {
         const ow = this.store.ownerByShop(dt.id);
         const d = v.digestData(g, dt, n, this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
         d.adventure = adventureApi.lastSummary(this.adventure,dt.id,g.now);
+        d.adventure_prep = reminder(this.adventure,g,dt);
         d.fairy_backfilled = backfilled;
         // 許可証に描いた店主名・店名・職業が今と違えば、描き直しを勧める (0.5.0)
         const card = ow && this.owners.cardData(g, ow);
@@ -1340,6 +1342,7 @@ export class App {
     { method: 'POST', path: '/adventure/settings', handle: c => this.adventurePost(c,'settings') },
     { method: 'POST', path: '/adventure/equip', handle: c => this.adventurePost(c,'equip') },
     { method: 'POST', path: '/adventure/supplies', handle: c => this.adventurePost(c,'supplies') },
+    { method:'POST',path:'/adventure/bag/claim',handle:c=>this.adventurePost(c,'claim') },
     { method: 'POST', path: '/adventure/bag/discard', handle: c => this.adventurePost(c,'discard') },
     { method: 'POST', path: '/auction/list', handle: c => this.adventurePost(c,'list') },
     { method: 'POST', path: '/auction/bid', handle: c => this.adventurePost(c,'bid') },
@@ -1623,6 +1626,7 @@ export class App {
         const ow = this.store.ownerByShop(dt.id);
         const d = v.digestData(g, dt, this.unreadCounts(dt), this.digestNotice(dt), this.lastPrices(), ow?.fairy_name);
         d.adventure = adventureApi.lastSummary(this.adventure,dt.id,g.now);
+        d.adventure_prep = reminder(this.adventure,g,dt);
         digest = d;
         tail = v.digestText(d);
       }
@@ -2050,6 +2054,10 @@ export class App {
     // 合鍵 (vk_) で読むときは出さない (管理の知らせは管理者本人のもの。2.6.2、Codex 総点検)
     if (!readonly && this.adminShops().includes(dt.id) && watch.alertSetting(dt).mode !== 'off') d.alerts.push(...this.adminAlerts(g));
     const enabled = watch.enabledTypes(watch.alertSetting(dt));
+    if(enabled.has('adventure_prep')){
+      const prep=reminder(this.adventure,g,dt);
+      if(prep)d.alerts.push({type:'adventure_prep',level:'mid',key:prep.key,msg:prep.message});
+    }
     for (const e of this.adventure.events(dt.id,g.now)) {
       const type = e.kind === 'auction' ? 'auction_sold' : e.kind === 'gear' ? 'gear_broken' : 'bid_returned';
       if (enabled.has(type)) d.alerts.push({type,level:'mid',key:type+':'+e.id,msg:String(e.message)});

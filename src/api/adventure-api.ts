@@ -1,4 +1,6 @@
 import rules from '../data/adventure.json' with { type: 'json' };
+import { preparation } from '../adventure/prep.js';
+import { equipSet } from '../adventure/outfit.js';
 import { bid, listItem, publicListings } from '../adventure/auction.js';
 import { artifactSlots, gears, gearSlots, jobOf, pillars, slotNames, slots } from '../adventure/data.js';
 import { equip, lootName } from '../adventure/loot.js';
@@ -83,13 +85,19 @@ export function profile(store: AdventureStore, g: Game, dt: Shop) {
   const last=store.runs(dt.id,g.now,undefined,true)[0];
   const previous=last ? summary(last,dt.id) : null;
   const gear=Object.fromEntries(Object.entries(c.gear).map(([slot,r]) => [slot,itemData(g,bag.get(r.lootId)!)]));
-  const json={ ...c, gear, job, role, stance_name: stance, title: titleOf(c),
+  const {preparedSlot,...visible}=c;
+  const prep=preparation(store,g,dt,c,last?.floor??0);
+  const json={ ...visible, gear, prep, job, role, stance_name: stance, title: titleOf(c),
     pillars: Object.fromEntries(pillars.map((p,i) => [p,stats.values[i]])), abilities,
     forecast:forecast(departure(g.now).slot+1), warehouse:store.warehouse(dt.id),
     next_departure: departure(g.now).next, last_run: previous };
   const lines=[`${rules.names.dungeon}　${dt.shopname}　${json.title} ${role} Lv${c.lv}（経験値${c.exp}）`,
     `最深${c.deepest}階　名声${c.fame}　冒険${c.dives}回　次の出発 ${jst(json.next_departure)}`,
     '次回予告 '+json.forecast.name+'　'+json.forecast.hint,
+    '支度 '+prep.message,
+    ...prep.offers.map(x=>'候補 '+(x.from?'店'+x.from:x.bargain?'掘り出し物':'市場')+' 品番'+prep.item+' 単価'+x.price+'円・在庫'+x.stock+'・取引'+x.seconds+'秒/回'),
+    ...(prep.key?['見送りでも POST /adventure/settings {"ready_for":'+json.next_departure+'} で今回の確認を終えます。']:[]),
+    '預かり素材（受け取るまで維持費なし） '+JSON.stringify(c.materials),
     (c.scout?'10階まで下見':'通常遠征')+'　主戦の作戦 '+JSON.stringify(c.tactics),warehouseText(json.warehouse),
     pillars.map((p,i) => rules.names.pillars[p]+' '+stats.values[i].toFixed(2)).join('　'),
     Object.entries(abilities).map(([k,v]) => k+' '+v.toFixed(2)).join('　'),
@@ -102,9 +110,9 @@ export function profile(store: AdventureStore, g: Game, dt: Shop) {
 function reply<T>(json: T, lines: string[]) { return { status: 200, json, text: lines.join('\n')+'\n' }; }
 export function bagView(store: AdventureStore,g: Game,dt: Shop) {
   const items=store.items(dt.id).filter(i => i.state==='bag').map(i => itemData(g,i));
-  const carried=store.char(dt.id).carried;
+  const {carried,materials}=store.char(dt.id);
   const warehouse=store.warehouse(dt.id);
-  return reply({items,carried,warehouse,space:Math.max(0,store.bagSpace(dt.id))},[warehouseText(warehouse),...items.map(i => itemLine(i)), '持ち物 '+JSON.stringify(carried)]);
+  return reply({items,carried,materials,materials_max:rules.gear.materials_max,warehouse,space:Math.max(0,store.bagSpace(dt.id))},[warehouseText(warehouse),'預かり素材 '+JSON.stringify(materials)+'（合計上限'+rules.gear.materials_max+'個）',...items.map(i => itemLine(i)), '持ち物 '+JSON.stringify(carried)]);
 }
 export function runView(store: AdventureStore,g: Game,dt: Shop,id?: number) {
   const rows=store.runs(dt.id,g.now,id);
@@ -125,9 +133,9 @@ export function auctionView(store: AdventureStore,g: Game) {
   return reply({listings},listings.length ? listings.map(l =>
     `${l.state === 'open' ? '出品中':'次回出品'}　${itemLine(l.item)}　最低${l.min_price}円　最高${l.top_bid}円`) : ['出品はありません']);
 }
-export type Operation = 'settings'|'supplies'|'equip'|'discard'|'list'|'bid';
+export type Operation = 'claim'|'settings'|'supplies'|'equip'|'discard'|'list'|'bid';
 const inputs: Record<Operation,readonly string[]> = {
-  settings:['scout','tactics','stance','retreat','solo','traveler_line'], supplies:supplyKinds, equip:['slot','item_no','loot_id'],
+  claim:['item_no','count'],settings:['ready_for','scout','tactics','stance','retreat','solo','traveler_line'], supplies:supplyKinds, equip:['slot','item_no','loot_id'],
   discard:['loot_id'], list:['loot_id','min_price'], bid:['loot_id','amount'],
 };
 export function change(store: AdventureStore,g: Game,dt: Shop,op: Operation,b: Body) {
@@ -135,7 +143,23 @@ export function change(store: AdventureStore,g: Game,dt: Shop,op: Operation,b: B
   if (unknown.length) throw new GameError('認識できない欄です：'+unknown.join('、'));
   const c=store.char(dt.id);
   switch(op) {
+    case 'claim': {
+      const no=integer(b.item_no,'品番',1,g.maxItem);
+      const count=integer(b.count,'受取数');
+      const cache=c.materials!;
+      if(!(cache[no]>=count))throw new GameError('預かり素材が足りません');
+      if(dt.item[no-1]+count>g.items[no].limit)throw new GameError('店の所持上限を超えます');
+      dt.item[no-1]+=count;
+      cache[no]-=count;
+      if(!cache[no])delete cache[no];
+      break;
+    }
     case 'settings': {
+      if(b.ready_for!==undefined){
+        const d=departure(g.now);
+        if(b.ready_for!==d.next)throw new GameError('出発時刻が変わりました。GET /adventure を確認してください');
+        c.preparedSlot=d.slot+1;
+      }
       if (b.scout!==undefined) {
         if(typeof b.scout!=='boolean')throw new GameError('scout は true または false です');
         c.scout=b.scout;
@@ -168,6 +192,11 @@ export function change(store: AdventureStore,g: Game,dt: Shop,op: Operation,b: B
       break;
     }
     case 'equip': {
+      if(b.slot==='set'){
+        if(b.loot_id!==undefined)throw new GameError('装備一式は item_no で送ってください');
+        equipSet(store,dt,c,integer(b.item_no,'品番'),g.now);
+        break;
+      }
       if (!slots.includes(b.slot as Slot)) throw new GameError('装備する枠を指定してください');
       equip(store,g,dt,c,b.slot as Slot,b.item_no===undefined ? undefined : integer(b.item_no,'品番'),
         b.loot_id===undefined ? undefined : integer(b.loot_id,'荷物番号'));
@@ -183,5 +212,5 @@ export function change(store: AdventureStore,g: Game,dt: Shop,op: Operation,b: B
     case 'list': listItem(store,g,dt,integer(b.loot_id,'荷物番号'),integer(b.min_price,'最低価格')); break;
     case 'bid': bid(store,g,dt,integer(b.loot_id,'荷物番号'),integer(b.amount,'入札額')); break;
   }
-  if (op==='settings' || op==='supplies' || op==='equip') store.saveChar(c,g.now);
+  if (op==='claim' || op==='settings' || op==='supplies' || op==='equip') store.saveChar(c,g.now);
 }

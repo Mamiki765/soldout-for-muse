@@ -4,6 +4,7 @@ import { GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Rng } from '../engine/rng.js';
 import { artifactSlots, fits, gears, jobOf } from './data.js';
+import { reinforce } from './outfit.js';
 import { soulName } from './guardian.js';
 import { layerAt } from './dive.js';
 import { drawIndex } from './party.js';
@@ -30,6 +31,10 @@ export function equip(store: AdventureStore, g: Game, dt: Shop, c: AdvChar, slot
   if (!gears[base] || !(item?.origin==='dungeon'
       ? artifactSlots.some(s=>s===slot) : fits(jobOf(dt),c,slot,gears[base]))) throw new GameError('今の職・系統・枠には装備できません');
   if (no !== undefined && !(dt.item[no-1] > 0)) throw new GameError('店に在庫がありません');
+  if (no!==undefined&&(slot==='weapon'||slot==='armor'||slot==='shield')&&reinforce(store,c,slot,no)){
+    dt.item[no-1]--;
+    return;
+  }
   if (item) {
     if (gears[base].slot === 'acc') item.used = true;
     item.state = 'equipped';
@@ -104,9 +109,12 @@ export function lootName(item: Pick<LootItem,'legendKey'|'baseItemNo'|'origin'>,
   const i = rules.loot.legend_effects.findIndex(x => x.key === item.legendKey);
   return rules.names.legends[i] ?? (item.origin==='dungeon'?soulName(item.baseItemNo):g.items[item.baseItemNo].name);
 }
-export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: number, rng: Rng, lines: string[], finder: string) {
+export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: number, rng: Rng, lines: string[], finder: string, participant?: AdvChar) {
   const loot: number[] = [];
   const materials: Stock = {};
+  const c=participant??store.char(dt.id);
+  const cache=c.materials??={};
+  let space=rules.gear.materials_max-Object.values(cache).reduce((n,v)=>n+v,0);
   const rolls = [];
   for (let i = 0; i < rules.loot.rolls; i++) {
     const at = Math.max(rules.dive.start_floor,floor-i);
@@ -116,8 +124,9 @@ export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: num
     } else {
       const pool = rules.loot.materials[layerAt(at).key as keyof typeof rules.loot.materials];
       const no = pool[Math.floor(rng.next()*pool.length)];
-      if (dt.item[no-1] < g.items[no].limit) {
-        dt.item[no-1]++;
+      if (space>0) {
+        space--;
+        cache[no]=(cache[no]??0)+1;
         materials[no] = (materials[no] ?? 0) + 1;
       }
     }
@@ -133,5 +142,6 @@ export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: num
     loot.push(item.id);
     if (item.rarity === 'legend') g.writeLog(3,0,0,`${dt.shopname}が地下${item.floor}階で秘宝「${lootName(item,g)}」を掘り当てた！`,true);
   }
+  if(!participant)store.saveChar(c,g.now);
   return { loot, materials };
 }

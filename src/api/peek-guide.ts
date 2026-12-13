@@ -5,6 +5,7 @@ import { esc } from './viewer.js';
 const alerts: Record<AlertType, [AlertLevel, string, string]> = {
   bid_returned: ['mid', '決算の支払いのため入札が取り消され、資金に戻った。', '取り消しごとに1回。14日間で消える。'],
   auction_sold: ['mid', '自分の出品が落札された。', '落札ごとに1回。14日間で消える。'],
+  adventure_prep: ['mid', '次の冒険の支度を確認できる。見送り可。', '出発ごとに1回。settings に次の出発時刻を ready_for として送ると解除。'],
   gear_broken: ['mid', '冒険で装備が壊れた。', '破損ごとに1回。14日間で消える。'],
   bankrupt_risk: ['critical', '決算の支払い見込みが資金と入金庫の合計を超える。', '不足が0なら解除。続いても決算まで6時間・2時間・決算の計算待ちで再通知。'],
   order_cancel_risk: ['high', '決算の支払い見込みが資金と入金庫の合計を超えるが、自分の買い取り募集の預かり金を足せば足りる (決算で募集を自動で取り下げて払う)。', '資金と入金庫で足りるか、預かり金を足しても足りなくなる (bankrupt_risk に変わる) と解除。決算まで6時間・2時間で再通知。'],

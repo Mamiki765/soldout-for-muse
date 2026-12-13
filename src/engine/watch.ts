@@ -58,6 +58,7 @@ export const ALERT_TYPES = [
   'bid_returned',
   'auction_sold',
   'gear_broken',
+  'adventure_prep',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 

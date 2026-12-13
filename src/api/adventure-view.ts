@@ -113,7 +113,7 @@ export function journalPage(store: AdventureStore,g: Game,shop: Shop,owner?: str
       ${gear ? '<br>装備　'+(gear.join('、') || 'なし') : ''}</div>
       <ol>${events.filter((_,i) => !short || highlights.has(i)).join('')}</ol>
       ${short ? '<details class="all"><summary>全ての出来事を見る</summary><ol>'+events.join('')+'</ol></details>' : ''}
-      <div class="haul"><b>持ち帰り</b>　${reward.coins.toLocaleString('ja-JP')}円　経験値 +${reward.exp}　${esc(items.join('、'))}${treasures}</div>
+      <div class="haul"><b>持ち帰り</b>　${reward.coins.toLocaleString('ja-JP')}円${reward.service?'（うち装備手当 '+reward.service+'円）':''}　経験値 +${reward.exp}　${esc(items.join('、'))}${treasures}</div>
     </details>`;
   }).join('');
   return `<style>
