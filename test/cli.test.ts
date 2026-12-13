@@ -90,3 +90,24 @@ test('give-time: 本数や名前がおかしいときは断る', () => {
     assert.equal(cigarettes(db), 0);
   });
 });
+
+test('give-time-list: 店ごとの本数で配り、同じ名前は一度きり。--dry-run と変な引数は何も書かない', () => {
+  withDb((db, run) => {
+    seedShop(db);
+    const store = new Store(db);
+    const id = store.loadWorld(Math.floor(Date.now() / 1000)).shops[0].id;
+    store.close();
+    assert.equal(run('give-time-list', `${id}:6`, 'list-test', '--dry-run').status, 0);
+    assert.equal(cigarettes(db), 0, '見るだけでは配らない');
+    assert.notEqual(run('give-time-list', `${id}:6,${id}:2`, 'list-test').status, 0, '同じ店を2回は断る');
+    assert.notEqual(run('give-time-list', `${id}:0`, 'list-test').status, 0);
+    assert.notEqual(run('give-time-list', `${id}:6`, 'Bad Name').status, 0);
+    assert.equal(cigarettes(db), 0);
+    const r1 = run('give-time-list', `${id}:6`, 'list-test', 'お詫びです');
+    assert.equal(r1.status, 0, String(r1.stderr));
+    const after = cigarettes(db);
+    assert.ok(after > 0);
+    assert.notEqual(run('give-time-list', `${id}:6`, 'list-test').status, 0);
+    assert.equal(cigarettes(db), after, '二度目は配らない');
+  });
+});

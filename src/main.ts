@@ -12,6 +12,8 @@
 //   node dist/src/main.js give-time [本数] [名前] [文面] [--dry-run]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。
 //                                                  文面があれば各店の記録はその文面＋本数と使い方。--dry-run で配らずに記録の文と店の数だけ見る。サーバーを止めて実行
 //   node dist/src/main.js give-time-shop <店id> <本数> <名前>  2.0.2: 1店だけにタイムシガレットを配る (お詫び)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js give-time-list <店id:本数,店id:本数,…> <名前> [文面] [--dry-run]
+//                                                  2.12.0: 決めた店に店ごとの本数を配る (お詫び)。名前ごとに一度だけ。--dry-run で配らずに見るだけ。サーバーを止めて実行
 //   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
 //   node dist/src/main.js revive-shop <バックアップ.sqlite|archive> <店id> [som] [--go]
 //                                                  2.0.2: 閉じた店を閉じる前の写しから営業中に戻す (運営の救済)。--go が無ければ見込みだけ。サーバーを止めて実行
@@ -254,6 +256,44 @@ if (cmd === 'set-invite') {
   store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2, () => store.setSetting(key, `${new Date(now * 1000).toISOString()} 店${shopId} ${rows[0].cigarettes}本`));
   store.close();
   console.log(`${rows[0].shop} ${rows[0].shopname} にタイムシガレットを${rows[0].cigarettes}本配りました`);
+} else if (cmd === 'give-time-list') {
+  // 2.12.0: 決めた店に、店ごとの本数のタイムシガレットを配る (お詫び。リカさん 12/13 大理石を掘った店へ)。名前ごとに一度だけ。サーバーを止めて実行する。
+  //   give-time-list 112:123,309:58 marble-212 "大理石の取れ高を見直したお詫びです" --dry-run
+  // 営業していない店は飛ばす (配った店だけ出す)。同じ店を2回書いたら断る
+  const args = process.argv.slice(3);
+  const dryRun = args.includes('--dry-run');
+  const [listArg, label, text] = args.filter((a) => a !== '--dry-run');
+  const pairs = (listArg ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => x.split(':').map((y) => Math.trunc(Number(y))));
+  const ids = pairs.map(([id]) => id);
+  const ok = pairs.length > 0 && pairs.every((p) => p.length === 2 && p[0] > 0 && p[1] > 0) && new Set(ids).size === ids.length;
+  if (!ok || !label || !/^[a-z0-9-]+$/.test(label) || (text !== undefined && (!text.trim() || [...text].length > GIFT_TEXT_MAX))) {
+    console.error(`使い方: main.js give-time-list <店id:本数,店id:本数,…> <名前 (英小文字・数字・-)> [文面 (1〜${GIFT_TEXT_MAX}文字)] [--dry-run]`);
+    process.exit(1);
+  }
+  const store = new Store(dbPath);
+  const key = `gift_time_list:${label}`;
+  if (store.getSetting(key)) {
+    console.error(`「${label}」は配り済みです (${store.getSetting(key)})。二重には配りません`);
+    store.close();
+    process.exit(1);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const world = store.loadWorld(now);
+  const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
+  if (dryRun) {
+    store.close();
+    const open = new Map(g.allShops.filter((dt) => dt.status).map((dt) => [dt.id, dt.shopname]));
+    for (const [id, n] of pairs) console.log(`${id} ${open.get(id) ?? '(営業していないので飛ばす)'}: ${n}本`);
+    const total = pairs.filter(([id]) => open.has(id)).reduce((a, [, n]) => a + n, 0);
+    console.log(`(見るだけ) ${pairs.filter(([id]) => open.has(id)).length} 店に計${total}本`);
+    console.log('各店の記録の例: ' + (text ? giftTimeText(text, pairs[0][1]) : `お詫びとして、『まおーさま』からタイムシガレット（ココア味）が${pairs[0][1]}本届きました (…)`));
+    process.exit(0);
+  }
+  const rows = pairs.flatMap(([id, n]) => giveShopTime(g, n, false, 'お詫びとして', id, text));
+  store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2, () => store.setSetting(key, `${new Date(now * 1000).toISOString()} ${rows.length}店 計${rows.reduce((a, r) => a + r.cigarettes, 0)}本`));
+  store.close();
+  console.log(`${rows.length} 店にタイムシガレットを配りました`);
+  for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
 } else if (cmd === 'export-world') {
   // 2.0.1: 分けて保存している街を、前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すときに使う。サーバーを止めて実行する。
   // また新しい版で起動すると、world 表から分けた形へ移し直す

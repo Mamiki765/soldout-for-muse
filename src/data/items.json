@@ -3350,14 +3350,14 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 80,
+                     "count" : 64,
                      "item_no" : 139,
                      "proba" : 900
                   },
                   {
-                     "count" : 1,
+                     "count" : 8,
                      "item_no" : 140,
-                     "proba" : 400
+                     "proba" : 600
                   }
                ],
                "info" : "炭鉱に潜る",
@@ -3400,14 +3400,14 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 18,
+                     "count" : 6,
                      "item_no" : 146,
                      "proba" : 1000
                   },
                   {
-                     "count" : 3,
+                     "count" : 8,
                      "item_no" : 147,
-                     "proba" : 500
+                     "proba" : 800
                   }
                ],
                "info" : "暖炉に使える切り石と大理石を採る。",
