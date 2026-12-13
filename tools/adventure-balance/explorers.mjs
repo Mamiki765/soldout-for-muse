@@ -1,5 +1,6 @@
 // 深さ・収支・買い替えの試算に共通の支度。
 import rules from '../../dist/src/data/adventure.json' with { type: 'json' };
+import { soulOf } from '../../dist/src/adventure/guardian.js';
 import { power } from '../../dist/src/adventure/power.js';
 import { BASE_ITEMS } from '../../dist/src/data/catalog.js';
 import { newChar } from '../../dist/src/adventure/types.js';
@@ -26,10 +27,11 @@ export function explorer(job, i, { tier = 1, weaponTier = tier, lv = 1, stance =
   const loot = new Map();
   for (const [index,item] of accessories.entries()) {
     loot.set(index+1,item);
-    c.gear['acc'+(index+1)] = { kind:'loot', lootId:index+1 };
+    c.gear['art'+(index+1)] = { kind:'loot', lootId:index+1 };
   }
   const st = power(job, c, loot);
   const pow = st.values.map((v) => v * boost);
-  return { replacement, id: i, name: `${job || '旅人'}${i}`, job, power: pow, special: st.special, solo: false, fame: 0, retreat: 0,
+  return { souls:accessories.map(a=>soulOf(a.baseItemNo)),ornaments:Object.values(c.gear).filter(a=>a.kind==='shop').map(a=>a.itemNo),
+    replacement, id: i, name: `${job || '旅人'}${i}`, job, power: pow, special: st.special, solo: false, fame: 0, retreat: 0,
     magic: MAGIC(job, c), supplies: { potion: { 30: potions }, ether: { 32: ether }, food: food ? { 35: food } : {} } };
 }

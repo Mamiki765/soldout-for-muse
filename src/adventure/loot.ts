@@ -3,7 +3,8 @@ import type { Game } from '../engine/game.js';
 import { GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Rng } from '../engine/rng.js';
-import { fits, gears, jobOf } from './data.js';
+import { artifactSlots, fits, gears, jobOf } from './data.js';
+import { soulName } from './guardian.js';
 import { layerAt } from './dive.js';
 import { drawIndex } from './party.js';
 import type { AdventureStore } from './store.js';
@@ -12,8 +13,9 @@ import type { AdvChar, LootItem, Rarity, Slot, Stock } from './types.js';
 export function unequip(store: AdventureStore, c: AdvChar, slot: Slot, forced = false): void {
   const ref = c.gear[slot];
   if (!ref) return;
-  if (!forced && store.bagSpace(c.shopId) <= 0) throw new GameError('荷物がいっぱいです');
   const item = store.item(ref.lootId)!;
+  if (!forced && (item.origin==='dungeon'?store.warehouse(c.shopId).space:store.bagSpace(c.shopId))<=0)
+    throw new GameError('荷物がいっぱいです');
   if (gears[item.baseItemNo].slot === 'acc') item.used = true;
   item.state = 'bag';
   store.saveItem(item);
@@ -25,7 +27,8 @@ export function equip(store: AdventureStore, g: Game, dt: Shop, c: AdvChar, slot
   let item = lootId === undefined ? undefined : store.item(lootId);
   if (lootId !== undefined && (!item || item.ownerShop !== dt.id || item.state !== 'bag')) throw new GameError('自分の荷物にある品を指定してください');
   const base = item?.baseItemNo ?? no!;
-  if (!gears[base] || !fits(jobOf(dt),c,slot,gears[base])) throw new GameError('今の職・系統・枠には装備できません');
+  if (!gears[base] || !(item?.origin==='dungeon'
+      ? artifactSlots.some(s=>s===slot) : fits(jobOf(dt),c,slot,gears[base]))) throw new GameError('今の職・系統・枠には装備できません');
   if (no !== undefined && !(dt.item[no-1] > 0)) throw new GameError('店に在庫がありません');
   if (item) {
     if (gears[base].slot === 'acc') item.used = true;
@@ -46,7 +49,7 @@ export function prepareGear(store: AdventureStore, g: Game, dt: Shop, c: AdvChar
   const items = new Map(store.items(dt.id).map(x => [x.id,x]));
   for (const [slot, ref] of Object.entries(c.gear)) {
     const item = items.get(ref.lootId)!;
-    if (!fits(jobOf(dt),c,slot as Slot,gears[item.baseItemNo])) {
+    if (item.origin==='shop' && !fits(jobOf(dt),c,slot as Slot,gears[item.baseItemNo])) {
       unequip(store,c,slot as Slot,true);
       notes.push(dt.shopname + '：' + rules.text.remove.replace('{item}',g.items[item.baseItemNo].name));
     }
@@ -97,9 +100,9 @@ export function generateLoot(dt: Pick<Shop,'id'|'name'>, floor: number, now: num
     ...(rarity === 'legend' ? { legendKey: legends[Math.floor(rng.next()*legends.length)].key } : {}),
     dur: rules.loot.durability, used: false, finder: dt.name, foundAt: now, floor, layer, state: 'bag' };
 }
-export function lootName(item: Pick<LootItem,'legendKey'|'baseItemNo'>, g: Game): string {
+export function lootName(item: Pick<LootItem,'legendKey'|'baseItemNo'|'origin'>, g: Game): string {
   const i = rules.loot.legend_effects.findIndex(x => x.key === item.legendKey);
-  return rules.names.legends[i] ?? g.items[item.baseItemNo].name;
+  return rules.names.legends[i] ?? (item.origin==='dungeon'?soulName(item.baseItemNo):g.items[item.baseItemNo].name);
 }
 export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: number, rng: Rng, lines: string[], finder: string) {
   const loot: number[] = [];
@@ -122,8 +125,8 @@ export function collectLoot(store: AdventureStore, g: Game, dt: Shop, floor: num
   const rarityOrder = ['normal','magic','rare','legend'];
   rolls.sort((a,b) => rarityOrder.indexOf(b.rarity)-rarityOrder.indexOf(a.rarity));
   for (const drop of rolls) {
-    if (store.bagSpace(dt.id) <= 0) {
-      lines.push(`${dt.shopname}の荷物が満杯で、${lootName(drop,g)}を持ち帰れなかった。`);
+    if (store.warehouse(dt.id).space <= 0) {
+      lines.push(`${dt.shopname}のアーティファクト倉庫が満杯で、${lootName(drop,g)}を持ち帰れなかった。`);
       continue;
     }
     const item = store.insert(drop);

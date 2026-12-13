@@ -284,11 +284,14 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
       const owner = app.store.ownerByShop(shopId);
       if (path === '/view/adventure/status') {
         title = '冒険者のステータス';
-        const sprite = owner && app.home.data(owner,g.now).chara.url;
+        const sprite = owner && (app.owners.url(owner.adventure_file)??app.owners.charaData(owner)?.url??app.home.data(owner,g.now).chara.url);
         body = statusPage(app.adventure,g,shop,owner?.display_name,sprite);
       } else {
         title = '冒険の記録';
-        body = journalPage(app.adventure,g,shop,owner?.display_name);
+        body = journalPage(app.adventure,g,shop,owner?.display_name,id=>{
+          const ow=app.store.ownerByShop(id);
+          return ow && (app.owners.url(ow.adventure_file)??app.owners.charaData(ow)?.url??undefined);
+        });
       }
       break;
     }

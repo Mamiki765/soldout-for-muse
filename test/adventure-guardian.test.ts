@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {registerShop,startServer} from './helpers.js';
+import {fight,forecast,parseTactics} from '../src/adventure/guardian.js';
+import {departure} from '../src/adventure/schedule.js';
+import {equip,generateLoot,collectLoot} from '../src/adventure/loot.js';
+import {seededRng} from '../src/engine/rng.js';
+import {bid,listItem,settleAuction} from '../src/adventure/auction.js';
+import rules from '../src/data/adventure.json' with {type:'json'};
+
+test('次回予告どおりに自動出発。下見の一行は主を飛ばさず帰り、同じ区切りに二重出発しない',async t=>{
+  let now=Date.parse('2026-12-10T12:00:00+09:00')/1000;
+  const {app,base,server,store}=await startServer({clock:()=>now});
+  t.after(()=>{server.close();store.db.close()});
+  const a=await registerShop(base,'下見堂','scout'),b=await registerShop(base,'星見堂','star');
+  const post=(data:unknown)=>fetch(base+'/api/v1/adventure/settings?format=json',{method:'POST',headers:a.auth,body:JSON.stringify(data)});
+  const read=async()=> (await fetch(base+'/api/v1/adventure?format=json',{headers:a.auth})).json();
+  const tactics=[{when:'opening',action:'guard'},{when:'danger',action:'potion'}];
+  assert.equal((await post({scout:true,tactics})).status,200);
+  assert.equal((await post({scout:false,tactics:[{when:'always',action:'buy'}]})).status,409);
+  app.tick();
+  const c=app.adventure.char(a.shopId);
+  c.lv=rules.level.max;
+  const dt=app.viewerGame().shopById(a.shopId)!;
+  dt.job='sword';
+  for(const [slot,no] of [['weapon',44],['armor',56],['shield',50]] as const){
+    dt.item[no-1]=1;equip(app.adventure,app.viewerGame(),dt,c,slot,no);
+  }
+  app.adventure.saveChar(c,now);
+  store.saveWorld(app.world,[],now,100);
+  const p=await read();
+  assert.deepEqual(p.tactics,tactics);
+  assert.equal(p.scout,true);
+  assert.deepEqual(p.forecast,forecast(departure(p.next_departure).slot));
+  now=p.next_departure;app.tick();app.tick();
+  const rows=app.adventure.runs(a.shopId,now);
+  assert.equal(rows.filter(x=>x.slot===departure(now).slot).length,1);
+  assert.equal(rows[0].floor,10);
+  assert.ok(rows[0].lines[0].includes(p.forecast.name));
+  assert.ok(rows[0].lines.some(x=>x.includes('キングスライム HP')&&x.includes('防御')));
+  assert.ok(!rows[0].party.some(m=>m.id===b.shopId));
+  assert.equal((await post({scout:false,tactics:[]})).status,200);
+  assert.deepEqual((await read()).tactics,[]);
+});
+
+test('作戦は上から実行できる最初の行。薬がなければ防御し、薬があれば実際に1本使う',()=>{
+  const tactics=parseTactics([{when:'danger',action:'potion'},{when:'always',action:'guard'}]);
+  const run=(drink:()=>number)=>fight([{name:'セラ',tactics}],[[6,6,6,6]],10,2,1,25,100,seededRng(1),drink);
+  assert.match(run(()=>0)[0].text,/防御/);
+  let calls=0;
+  const first=run(()=>{calls++;return 10})[0];
+  assert.equal(calls,1);
+  assert.match(first.text,/薬を使った/);
+  assert.doesNotMatch(first.text,/防御/);
+  assert.throws(()=>parseTactics([{when:'always',action:'attack',other:1}]));
+});
+
+test('魂の出品推奨・入札予約・落札時の枠を保ち、店の予備と分離する',async t=>{
+  const {app,base,server,store}=await startServer();
+  t.after(()=>{server.close();store.db.close()});
+  const a=await registerShop(base,'星見堂','store'),b=await registerShop(base,'こむぎ薬局','seller');
+  const g=app.viewerGame(),dt=g.shopById(a.shopId)!,seller=g.shopById(b.shopId)!,adv=app.adventure;
+  const rng=seededRng(35);
+  const drop=()=>adv.insert(generateLoot(dt,31,g.now,'rare',rng));
+  const view=async()=> (await fetch(base+'/api/v1/adventure/bag?format=json',{headers:a.auth})).json();
+  const c=adv.char(dt.id);
+  const artifact=drop();
+  assert.throws(()=>equip(adv,g,dt,c,'acc1',undefined,artifact.id));
+  equip(adv,g,dt,c,'art1',undefined,artifact.id);
+  dt.item[68-1]=1;
+  assert.throws(()=>equip(adv,g,dt,c,'art2',68));
+  equip(adv,g,dt,c,'acc1',68);
+  adv.saveChar(c,g.now);
+  assert.equal(adv.warehouse(dt.id).count,0);
+  for(let i=0;i<rules.gear.artifact_warn;i++)drop();
+  assert.equal((await view()).warehouse.recommend,false);
+  const lot=drop();
+  assert.equal((await view()).warehouse.recommend,true);
+  assert.equal(adv.item(lot.id)?.state,'bag');
+  listItem(adv,g,dt,lot.id,1);
+  assert.equal(adv.warehouse(dt.id).count,rules.gear.artifact_warn+1);
+  const free=adv.warehouse(dt.id).space;
+  for(let i=1;i<free;i++)drop();
+  const sale=adv.insert(generateLoot(seller,11,g.now,'rare',rng));
+  listItem(adv,g,seller,sale.id,1);
+  const next=g.periodAfter(g.now);
+  settleAuction(adv,g,next);
+  // 町の買い手の評価を超える入札で、店への受渡しを確かめる。
+  const offer=Number(store.db.prepare('SELECT valuation FROM auctions WHERE loot_id=?').get(sale.id)!.valuation)+1;
+  dt.money=offer*2;dt.moneystock=100000;
+  bid(adv,g,dt,sale.id,offer);
+  assert.equal(adv.warehouse(dt.id).space,0);
+  assert.equal(adv.warehouse(dt.id).reserved,1);
+  assert.equal(adv.bagSpace(dt.id),rules.gear.bag_max);
+  assert.throws(()=>equip(adv,g,dt,c,'art1'),/いっぱい/);
+  const lines:string[]=[];
+  assert.deepEqual(collectLoot(adv,g,dt,31,{next:()=>0},lines,'ルナ').loot,[]);
+  assert.match(lines.join(''),/満杯/);
+  settleAuction(adv,g,g.periodAfter(next));
+  assert.equal(adv.item(sale.id)?.ownerShop,dt.id);
+  assert.equal(adv.warehouse(dt.id).reserved,0);
+  assert.ok(adv.warehouse(dt.id).count<=rules.gear.artifact_max);
+  assert.equal(adv.item(artifact.id)?.state,'equipped');
+});

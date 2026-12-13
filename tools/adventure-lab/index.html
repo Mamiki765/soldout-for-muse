@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大穴探訪 ｜ SOLD OUT for Muse</title>
+<style>
+:root{--ink:#233444;--sub:#5a6b71;--edge:#dcd5c4;--paper:#fffdf6;--green:#12665b;--orange:#b44823;--gold:#f8c76b}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#efebdf;background-image:linear-gradient(90deg,#d5cbb333 1px,transparent 1px),linear-gradient(#d5cbb333 1px,transparent 1px);background-size:20px 20px;font:14px/1.55 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+button,select{font:inherit;cursor:pointer;color:inherit;font-weight:700}
+button,select,summary{touch-action:manipulation}
+button{border-radius:6px;background:#fffcf3;border:1px solid #c5c3b6;padding:6px 11px;box-shadow:0 2px #e6dfcf}
+button:hover:enabled,summary:hover,select:hover{filter:brightness(.94)}
+button:active:enabled{transform:translateY(1px);box-shadow:none}
+button:disabled{cursor:default;opacity:.5;box-shadow:none}
+button:focus-visible,summary:focus-visible{outline:3px solid #3fa1e8}
+button.primary{background:var(--green);border-color:#145047;box-shadow:0 3px #0a463d;color:#fff}
+button.gold{background:#ffda87;color:#4c3316;border-color:#dc9f41;box-shadow:0 2px #c39045}
+header{background:#16343b;color:#fff9ed;border-bottom:3px solid #d2a45f}
+nav,main,footer{width:min(1100px,96%);margin:auto}
+nav,.row,.flex,.section,.amount,.controls{display:flex;align-items:center;gap:10px}
+nav,.row,.section,.controls{justify-content:space-between}
+nav{min-height:67px}
+.brand{font:900 24px Georgia,"Yu Mincho",serif;letter-spacing:3px}
+.brand:before{content:"✦";color:var(--gold);margin-right:9px}
+.wordmark{font:13px Georgia;letter-spacing:1px;color:#eed5a0}
+nav button{color:#fff9ed;background:transparent;border-color:#567277;box-shadow:none}
+main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(367px,1fr);gap:17px;margin-top:19px;align-items:start}
+.panel,dialog{background:var(--paper);border:1px solid #cfc6af;border-radius:10px;box-shadow:0 3px #d9d2c0;overflow:hidden}
+section+section{margin-top:16px}
+h1,h2,h3,p{margin:0}
+h1{font-size:20px}h2{font-size:16px}h3{font-size:14px}
+small,.sub{color:var(--sub);font-size:12px}
+strong,.orange{color:var(--orange)}
+.teal{color:var(--green)}
+.pad{padding:14px 17px}
+.section{padding:11px 16px;border-bottom:1px solid var(--edge);background:#f7f3e7}
+#theater{background:#172639;color:white}
+#theater small{color:#c4d1e5}
+#theater .row{padding:10px 15px}
+#theater h1{font-size:19px}
+#theater b.accent{color:var(--gold)}
+#theater button{color:#ecf4ff;background:#23384d;border-color:#526782;box-shadow:none}
+.scene{position:relative;line-height:0}
+canvas,img{image-rendering:pixelated}
+canvas{width:100%;display:block}
+#hit{position:absolute;top:28%;right:29%;font:bold clamp(24px,3vw,40px)/1 Georgia;color:#ffda6d;text-shadow:2px 2px #391933,-2px 2px #391933,1px -2px #391933;animation:pop .48s ease-out both}
+@keyframes pop{from{transform:translateY(25px);opacity:0}35%{opacity:1}to{transform:translateY(-12px);opacity:0}}
+.bars{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:11px 16px}
+.barhead{font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap}
+.track{margin-top:5px;height:7px;background:#3a475b;overflow:hidden;border-radius:2px}
+.track i{display:block;height:100%;background:#50dbab}
+.foe i{background:#fa876c}
+.message{padding:9px 16px;font-size:13px;color:#fff0c9;border-top:1px solid #334358;background:#1f3145}
+.summary{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;text-align:center}
+.summary div+div{border-left:1px solid var(--edge)}
+.summary b{display:block;font-size:17px}
+.gem{display:grid;place-items:center;min-width:39px;height:39px;background:#243449;border-radius:9px;box-shadow:inset 0 -3px #142533}
+.gem i{width:17px;height:17px;display:block;background:var(--h);border:2px solid #ffffff66;box-shadow:0 0 8px var(--h),inset 3px 3px #ffffffa6,inset -4px -4px #101b4344;transform:rotate(45deg)}
+.line{display:flex;align-items:center;gap:11px;padding:10px 15px}
+.line+.line,details+details{border-top:1px dashed var(--edge)}
+.grow{flex:1;min-width:0}
+.rank0{color:#485a6b}.rank1{color:#14745f}.rank2{color:#7844a1}.rank3{color:#b05210}
+.tag{display:inline-block;border:1px solid currentColor;font-size:11px;border-radius:4px;padding:0 4px;vertical-align:2px;margin-right:6px}
+.right .row{flex-wrap:wrap}.line button,.compact,select{font-size:13px;padding:5px 10px}
+select{background:#fffaf1;border:1px solid #cfc9b9;border-radius:5px}
+.line img{object-fit:contain;height:32px;width:32px}
+.ledger{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:10px;text-align:center;background:#edf2ea;border:1px solid #dde5d7;border-radius:6px;padding:7px}
+.ledger b{margin-left:5px;font-size:15px;color:var(--green)}
+.coin{font-size:18px;color:#ffd480}
+.run{padding:12px 15px 16px;background:#f5f2e6;border-top:1px solid var(--edge)}
+.run button{width:100%;padding:11px 4px;font-size:16px}
+.tip{font-size:13px;padding:10px 14px;border-left:4px solid #c28a39;background:#fff2cc;color:#6d4a21}
+.right .line{padding:7px 15px}
+.right .section{padding:7px 15px}
+.right .section h2{font-size:14px}
+.right .line b{font-size:13px}
+summary{cursor:pointer;list-style:none;padding:10px 15px;font-size:13px}
+summary:before{content:'▸';margin-right:6px}details[open]>summary:before{content:'▾'}
+summary em{font-style:normal;font-weight:bold;color:var(--green);margin-right:8px}
+summary span{float:right;color:var(--sub)}
+.steps{margin:0 15px 12px 24px;font-size:13px}
+.steps div{border-left:2px solid #d5cba9;padding:3px 8px}
+.steps small{display:block}
+footer{text-align:center;color:#65716a;margin:20px auto;font-size:12px}
+dialog{padding:0;width:min(530px,95vw);max-height:85dvh;overflow-y:auto;border-color:#706a57;color:var(--ink)}
+dialog::backdrop{background:#0f2636a6}
+dialog>.section{position:sticky;top:0;z-index:1}
+dialog p+p{margin-top:10px}
+dialog .line{flex-wrap:wrap}
+dialog .line .grow{min-width:148px}
+.close{padding:2px 10px}
+#notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#193943;color:white;z-index:4;padding:9px 16px;border-radius:8px;max-width:95vw;width:max-content;pointer-events:none}
+#notice:empty{display:none}
+@media(max-width:860px){
+main{grid-template-columns:minmax(0,1fr);max-width:670px}
+nav{max-width:670px}.wordmark{display:none}.brand{font-size:20px}
+main>div{display:contents}#journal{grid-row:4}section+section{margin-top:0}.right{grid-row:3}.summary b{font-size:15px}
+.line,.pad{padding:10px 12px}.line{gap:8px}
+nav .flex{gap:5px}nav button{font-size:12px;padding:6px}
+#theater .row{padding:10px}.bars{gap:14px;padding:8px 12px}
+.coin{font-size:15px}main{margin-top:10px}
+#theater h1{font-size:16px}.barhead{font-size:12px}
+.message{padding:7px 11px}#log{overflow:auto}summary span{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){#hit{animation:none}}
+</style>
+<header><nav><div class="flex"><b class="brand">大穴探訪</b><span class="wordmark">SOLD OUT for Muse</span></div>
+<div class="flex"><b class="coin" id="cash"></b><button data-act="help">遊び方</button><button data-act="reset">最初から</button></div></nav></header>
+<main>
+<div>
+<section class="panel"><div id="theater"></div><div id="result"></div></section>
+<section class="panel" id="drops"></section>
+<section class="panel" id="journal"></section>
+</div>
+<section class="panel right" style="margin-top:0" id="prep"></section>
+</main>
+<footer>試遊版　／　架空の街での冒険です。実際のお店の在庫や資金には影響しません。<span id="saved"></span></footer>
+<dialog id="modal"></dialog><div role="status" id="notice"></div>
+<script type="module">
+// GAME
+</script>
+</html>

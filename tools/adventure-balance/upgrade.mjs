@@ -16,7 +16,7 @@ const town = Array.from({length:130}, (_,i) => {
 }).filter(m => m.id !== id);
 const pct = n => (100*n/N).toFixed(1)+'%';
 console.log('# 鋼鉄から買い替えた最初の冒険（各条件'+N+'回）');
-console.log('\n剣屋Lv25、装飾品なし、ポーション3本、エーテル6本。装備の消耗やLvの変化は除外。直前4回は鋼鉄一式。強化なしを含む全条件で同じ出発時刻を使う。\n');
+console.log('\n剣屋Lv25、店の装飾品・魂なし、ポーション3本、エーテル6本。装備の消耗やLvの変化は除外。直前4回は鋼鉄一式。強化なしを含む全条件で同じ出発時刻を使う。\n');
 for (const mode of ['自動編成（130店、段とLvの構成は収支試算と同じ）','同じ仲間（探鉱夫・薬屋・革細工屋、全員Lv25）','ソロ']) {
   const auto = mode.startsWith('自動');
   const solo = mode==='ソロ';
@@ -25,7 +25,7 @@ for (const mode of ['自動編成（130店、段とLvの構成は収支試算と
     return Array.from({length:N+4},(_,i) => {
       const slot = 80000+i;
       const pt = auto ? formParties(members,seededRng(slot)).find(p => p.includes(me)) : members;
-      return dive(pt,seededRng(slot*100003+pt[0].id)).floor;
+      return dive(pt,seededRng(slot*100003+pt[0].id),{slot,scout:false}).floor;
     });
   }
   console.log('## '+mode+'\n\n| 変更 | 平均 | 前回より5階以上深い | 前回以下 | 直前4回の最深を超える | 31階以上 |\n|---|---|---|---|---|---|');

@@ -649,7 +649,9 @@
     },
     "fav_bonus": 1.15,
     "wear_per_floor": 0.004,
-    "bag_max": 10
+    "bag_max": 10,
+    "artifact_max": 100,
+    "artifact_warn": 90
   },
   "loot": {
     "rolls": 3,

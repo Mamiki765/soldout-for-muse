@@ -77,7 +77,7 @@ test('全5層の試練・素材と装飾品の抽選表が揃い、武器・鎧�
   assert.deepEqual(rules.layers.map(l => l.key),Object.keys(rules.text.trials));
 });
 
-test('拾った装飾品は店の剣と併用でき、並品の抽選は素材になる', async t => {
+test('拾った魂は店の剣と併用でき、並品の抽選は素材になる', async t => {
   const { app,base,server,store } = await startServer();
   t.after(() => { server.close(); store.db.close(); });
   const {shopId} = await registerShop(base,'遺跡の店');
@@ -90,22 +90,22 @@ test('拾った装飾品は店の剣と併用でき、並品の抽選は素材�
   assert.equal(item.finder,'公開名');
   assert.equal(item.layer,'ruins');
   assert.throws(() => equip(app.adventure,g,dt,c,'weapon',undefined,item.id));
-  equip(app.adventure,g,dt,c,'acc1',undefined,item.id);
+  equip(app.adventure,g,dt,c,'art1',undefined,item.id);
   assert.equal(c.gear.weapon?.kind,'shop');
-  assert.equal(c.gear.acc1?.kind,'loot');
-  equip(app.adventure,g,dt,c,'acc1');
+  assert.equal(c.gear.art1?.kind,'loot');
+  equip(app.adventure,g,dt,c,'art1');
   assert.equal(app.adventure.item(item.id)!.used,true);
   assert.throws(() => listItem(app.adventure,g,dt,item.id,100),/未使用/);
   const view = bagView(app.adventure,g,dt);
   assert.ok(view.text.includes('壊れない・出品不可'));
   assert.ok(view.text.includes('装備すると出品不可'));
-  assert.equal(view.json.items[0].effects.length,item.affixes.length+1);
-  equip(app.adventure,g,dt,c,'acc4',undefined,item.id);
+  assert.equal(view.json.items[0].effects.length,item.affixes.length+2);
+  equip(app.adventure,g,dt,c,'art4',undefined,item.id);
   dt.item[68-1] = 1;
   equip(app.adventure,g,dt,c,'acc1',68);
   for (let i=0;i<100;i++) wear(app.adventure,g,c,41,[]);
   assert.equal(c.gear.weapon,undefined);
-  for (const ref of [c.gear.acc1!,c.gear.acc4!]) {
+  for (const ref of [c.gear.acc1!,c.gear.art4!]) {
     const kept = app.adventure.item(ref.lootId)!;
     assert.equal(kept.state,'equipped');
     assert.equal(kept.dur,rules.loot.durability);

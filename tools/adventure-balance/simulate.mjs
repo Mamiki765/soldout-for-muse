@@ -16,12 +16,11 @@ import { Game } from '../../dist/src/engine/game.js';
 import { AdventureStore } from '../../dist/src/adventure/store.js';
 import { listItem, settleAuction } from '../../dist/src/adventure/auction.js';
 import { newChar } from '../../dist/src/adventure/types.js';
-import { gears, gearSlots } from '../../dist/src/adventure/data.js';
 
 const N = Number(process.env.N ?? 3000);
 function depths(party, n = N, seed = 1) {
   const rng = seededRng(seed); const r = [];
-  for (let i = 0; i < n; i++) r.push(dive(party, rng).floor);
+  for (let i = 0; i < n; i++) r.push(dive(party, rng,{slot:i,scout:false}).floor);
   r.sort((a, b) => a - b);
   const mean = r.reduce((a, b) => a + b, 0) / n;
   return { mean, lo: r[Math.floor(n * 0.1)], hi: r[Math.floor(n * 0.9)] };
@@ -54,7 +53,7 @@ console.log('\n## くじ引きPT: その職が入ったPTの平均の深さ (段
   const pick = () => { let x = rng.next() * tot; for (let i = 0; i < names.length; i++) { x -= w[i]; if (x < 0) return names[i]; } return names.at(-1); };
   for (let t = 0; t < 6000; t++) {
     const m = [0, 1, 2, 3].map((i) => { const j = pick(); return explorer(j, i, { tier: 3, lv: 25, line: rng.next() < 0.5 ? 'phys' : 'magic' }); });
-    const f = dive(m, rng).floor; all.push(f);
+    const f = dive(m, rng,{slot:t,scout:false}).floor; all.push(f);
     for (const j of new Set(m.map((x) => x.job))) (acc[j] ??= []).push(f);
   }
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length; const M = mean(all);
@@ -63,19 +62,12 @@ console.log('\n## くじ引きPT: その職が入ったPTの平均の深さ (段
 }
 
 function crystalAccessories(job,id,count,gearRng) {
-  return Array.from({length: count}, (_,index) => {
-    for (let attempt=0;attempt<1000;attempt++) {
-      const item = generateLoot({id,name:job},35,0,'rare',gearRng);
-      if (count !== 4 || gearSlots(gears[item.baseItemNo]).includes('acc'+(index+1))) return item;
-    }
-    throw new Error('水晶洞の抽選表で装飾品の枠を埋められません');
-  });
+  return Array.from({length:count},()=>generateLoot({id,name:job},35,0,'rare',gearRng));
 }
 
-// 装飾品は未採用の枠数も含め、出発前の power にだけ仮の枠を渡す。
-console.log('\n## 装飾品の枠数の比較（試案）\n');
-console.log('探鉱夫・薬屋・本屋・革細工屋、Lv50。各自が水晶洞で拾った逸品を全枠に装備した仮定。4枠では専用枠に合う品を引くまで抽選。2・6枠は部位制限なしの比較用。効果の厳選なし。\n');
-console.log('| 武器・鎧・盾 | 装飾品 | 平均 | 41階以上 |\n|---|---|---|---|');
+console.log('\n## 魂の枠数の比較（試案）\n');
+console.log('探鉱夫・薬屋・本屋・革細工屋、Lv50。各自が水晶洞で拾った逸品を装備。厳選なし。6枠は比較専用。\n');
+console.log('| 武器・鎧・盾 | 魂 | 平均 | 41階以上 |\n|---|---|---|---|');
 for (const tier of [4,5]) {
   for (const count of [0,2,4,6]) {
     let total = 0, ruins = 0;
@@ -84,7 +76,7 @@ for (const tier of [4,5]) {
         const accessories = crystalAccessories(job,id,count,seededRng(10000+t*4+id));
         return explorer(job,id,{tier,lv:50,accessories});
       });
-      const f = dive(party,seededRng(40000+t)).floor;
+      const f = dive(party,seededRng(40000+t),{slot:t,scout:false}).floor;
       total += f;
       if (f >= 41) ruins++;
     }
@@ -102,10 +94,10 @@ console.log(`\n毎回25階、経験値補正なしならLv${rules.level.max}ま�
 
 // 実際の荷物と競売をインメモリDBで進める。決算ごとに全店分を合算。
 console.log('\n## お金（130店・準備4決算の後、40決算を集計）\n');
-console.log('浅・中・深は段1/Lv10、段3/Lv25、段5/Lv40の3:5:2。4回と5回の出発を交互に実施。新たに拾う装飾品は全て登録し、売れ残りを処分。最低額は価格帯の下半分から一様に選択。店同士の入札なし。');
+console.log('浅・中・深は段1/Lv10、段3/Lv25、段5/Lv40の3:5:2。4回と5回の出発を交互に実施。新たに拾う魂は全て登録し、売れ残りを処分。最低額は価格帯の下半分から一様に選択。店同士の入札なし。');
 console.log('収入は手数料控除後の落札代金と小銭。標準価格で消費した薬・エーテルと壊れた武器・鎧・盾を補充する想定。初期装備代と素材の売却益・維持費を除く。\n');
 for (const count of [0,4]) {
-  console.log(count ? '\n### 各店が水晶洞の逸品を4枠に装備済みの想定（入手費用を除く）\n' : '### 装飾品なし\n');
+  console.log(count ? '\n### 各店が水晶洞の逸品を4枠に装備済みの想定（入手費用を除く）\n' : '### 魂なし\n');
   const SHOPS = 130, PERIODS = 40;
   const names = Object.keys(POP);
   const rng = seededRng(11);
@@ -127,13 +119,15 @@ for (const count of [0,4]) {
   const drops = {magic:0,rare:0,legend:0};
   const spent = {rich:0,common:0};
   let mixed = 0, parties = 0;
+  let slot=0;
   for (let p = -4; p < PERIODS; p++) {
     const now = (p+5)*DEFAULT_CONFIG.oneDayTime;
     const g = new Game(world,DEFAULT_CONFIG,rng,now);
     const before = shops.map(s => s.dt.money);
     for (let r = 0; r < 4+Math.abs(p%2); r++) {
+      slot++;
       for (const party of formParties(shops.map(s => s.ex),rng)) {
-        const {floor,remaining} = dive(party,rng);
+        const {floor,remaining} = dive(party,rng,{slot,scout:false});
         if (p >= 0) {
           parties++;
           if (new Set(party.map(m => shops[m.id-1].kind)).size > 1) mixed++;

@@ -1,8 +1,9 @@
 import rules from '../data/adventure.json' with { type: 'json' };
 import { bid, listItem, publicListings } from '../adventure/auction.js';
-import { gears, gearSlots, jobOf, pillars, slotNames, slots } from '../adventure/data.js';
+import { artifactSlots, gears, gearSlots, jobOf, pillars, slotNames, slots } from '../adventure/data.js';
 import { equip, lootName } from '../adventure/loot.js';
 import { power } from '../adventure/power.js';
+import { forecast,parseTactics,soulName,soulEffect } from '../adventure/guardian.js';
 import { titleOf } from '../adventure/text.js';
 import { departure } from '../adventure/schedule.js';
 import type { AdventureStore } from '../adventure/store.js';
@@ -33,10 +34,11 @@ export function itemData(g: Game,item: LootItem) {
       const effect = rules.loot.affixes.find(e => e.key === a.key);
       return effect ? effectLabel(effect,a.value) : a.key;
     });
+  if(item.origin==='dungeon')effects.unshift(soulEffect(item.baseItemNo)+(item.legendKey?'（'+soulName(item.baseItemNo)+'）':''));
   const legend = rules.loot.legend_effects.find(e => e.key === item.legendKey);
   if (legend) effects.push(legend.special === 'fame' ? '救援時の名声 +'+legend.value : effectLabel(legend,legend.value));
   return { ...item, name: lootName(item,g), rarity_name: rules.names.rarity[item.rarity], effects,
-    slots: gearSlots(gear), unbreakable: gear.slot === 'acc' };
+    slots: item.origin==='dungeon'?[...artifactSlots]:gearSlots(gear), unbreakable: gear.slot === 'acc' };
 }
 function itemLine(item: ReturnType<typeof itemData>): string {
   const effects = item.effects.join('、');
@@ -59,7 +61,13 @@ export function summary(run: RunRecord & { personal?: PersonalRun }, shopId: num
 }
 export function lastSummary(store: AdventureStore,shopId: number,now: number) {
   const r = store.runs(shopId,now,undefined,true)[0];
-  return r ? summary(r,shopId) : null;
+  if(!r)return null;
+  const w=store.warehouse(shopId);
+  return summary(r,shopId)+((w.recommend||!w.space)?'　'+warehouseText(w):'');
+}
+function warehouseText(w:ReturnType<AdventureStore['warehouse']>){
+  return 'アーティファクト倉庫 '+w.count+'/'+w.capacity+'　空き '+w.space+'　入札予約 '+w.reserved+
+    (w.recommend?'　未使用品'+w.eligible+'個から不要な品の出品をおすすめします。':w.space?'':'　空きがありません。');
 }
 export function profile(store: AdventureStore, g: Game, dt: Shop) {
   const c=store.char(dt.id), job=jobOf(dt);
@@ -77,9 +85,12 @@ export function profile(store: AdventureStore, g: Game, dt: Shop) {
   const gear=Object.fromEntries(Object.entries(c.gear).map(([slot,r]) => [slot,itemData(g,bag.get(r.lootId)!)]));
   const json={ ...c, gear, job, role, stance_name: stance, title: titleOf(c),
     pillars: Object.fromEntries(pillars.map((p,i) => [p,stats.values[i]])), abilities,
+    forecast:forecast(departure(g.now).slot+1), warehouse:store.warehouse(dt.id),
     next_departure: departure(g.now).next, last_run: previous };
   const lines=[`${rules.names.dungeon}　${dt.shopname}　${json.title} ${role} Lv${c.lv}（経験値${c.exp}）`,
     `最深${c.deepest}階　名声${c.fame}　冒険${c.dives}回　次の出発 ${jst(json.next_departure)}`,
+    '次回予告 '+json.forecast.name+'　'+json.forecast.hint,
+    (c.scout?'10階まで下見':'通常遠征')+'　主戦の作戦 '+JSON.stringify(c.tactics),warehouseText(json.warehouse),
     pillars.map((p,i) => rules.names.pillars[p]+' '+stats.values[i].toFixed(2)).join('　'),
     Object.entries(abilities).map(([k,v]) => k+' '+v.toFixed(2)).join('　'),
     `構え ${stance}　${c.solo ? 'ソロ':'仲間と組む'}　帰還目安 ${c.retreat}%　旅人の系統 ${c.travelerLine}`,
@@ -92,7 +103,8 @@ function reply<T>(json: T, lines: string[]) { return { status: 200, json, text: 
 export function bagView(store: AdventureStore,g: Game,dt: Shop) {
   const items=store.items(dt.id).filter(i => i.state==='bag').map(i => itemData(g,i));
   const carried=store.char(dt.id).carried;
-  return reply({items,carried,space:Math.max(0,store.bagSpace(dt.id))},[...items.map(i => itemLine(i)), '持ち物 '+JSON.stringify(carried)]);
+  const warehouse=store.warehouse(dt.id);
+  return reply({items,carried,warehouse,space:Math.max(0,store.bagSpace(dt.id))},[warehouseText(warehouse),...items.map(i => itemLine(i)), '持ち物 '+JSON.stringify(carried)]);
 }
 export function runView(store: AdventureStore,g: Game,dt: Shop,id?: number) {
   const rows=store.runs(dt.id,g.now,id);
@@ -115,7 +127,7 @@ export function auctionView(store: AdventureStore,g: Game) {
 }
 export type Operation = 'settings'|'supplies'|'equip'|'discard'|'list'|'bid';
 const inputs: Record<Operation,readonly string[]> = {
-  settings:['stance','retreat','solo','traveler_line'], supplies:supplyKinds, equip:['slot','item_no','loot_id'],
+  settings:['scout','tactics','stance','retreat','solo','traveler_line'], supplies:supplyKinds, equip:['slot','item_no','loot_id'],
   discard:['loot_id'], list:['loot_id','min_price'], bid:['loot_id','amount'],
 };
 export function change(store: AdventureStore,g: Game,dt: Shop,op: Operation,b: Body) {
@@ -124,6 +136,11 @@ export function change(store: AdventureStore,g: Game,dt: Shop,op: Operation,b: B
   const c=store.char(dt.id);
   switch(op) {
     case 'settings': {
+      if (b.scout!==undefined) {
+        if(typeof b.scout!=='boolean')throw new GameError('scout は true または false です');
+        c.scout=b.scout;
+      }
+      if (b.tactics!==undefined)c.tactics=parseTactics(b.tactics);
       if (b.stance !== undefined) c.stance=integer(b.stance,'構え',1,2) as 1|2;
       if (b.retreat !== undefined) c.retreat=integer(b.retreat,'帰る目安',0,100);
       if (b.solo !== undefined) {

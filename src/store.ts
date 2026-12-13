@@ -65,6 +65,7 @@ export interface Owner {
   fairy_file: string | null;
   /** 店主のドット絵 96×96 (本人が投稿したもの。2.0.0-alpha) */
   chara_file: string | null;
+  adventure_file: string | null;
   /** 初期配置のドット絵 (ロット 000000。本人の投稿が無いときに使う。掃除で消さない) */
   chara_seed: string | null;
   /** 相棒 (妖精・ペット 48×48 か 双子など 96×96) のドット絵 */
@@ -80,7 +81,7 @@ export interface Owner {
 
 /** updateOwner で書き換えてよい列 */
 export type OwnerField = 'shop_id' | 'display_name' | 'name_source' | 'icon_file' | 'card_file' | 'card_json' | 'fairy_name' | 'fairy_file'
-  | 'chara_file' | 'chara_seed' | 'partner_file' | 'partner_seed' | 'partner_name';
+  | 'adventure_file' | 'chara_file' | 'chara_seed' | 'partner_file' | 'partner_seed' | 'partner_name';
 
 /** 部屋 (2.0.0-alpha) */
 export interface HomeRoom {
@@ -100,7 +101,7 @@ export interface StoredAsset {
   seq: number;
   file: string;
   som: string;
-  kind: 'icon' | 'card' | 'fairy' | 'chara' | 'partner';
+  kind: 'icon' | 'card' | 'fairy' | 'chara' | 'adventure' | 'partner';
   w: number;
   h: number;
   bytes: number;
@@ -234,7 +235,7 @@ export class Store {
     if (!columns.has('fairy_name')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_name TEXT');
     if (!columns.has('fairy_file')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_file TEXT');
     // 2.0.0-alpha: 部屋に立つドット絵 (店主と相棒)。初期配置 (000000) は別の列に持つ
-    for (const c of ['chara_file', 'chara_seed', 'partner_file', 'partner_seed', 'partner_name']) {
+    for (const c of ['adventure_file','chara_file', 'chara_seed', 'partner_file', 'partner_seed', 'partner_name']) {
       if (!columns.has(c)) this.db.exec(`ALTER TABLE owners ADD COLUMN ${c} TEXT`);
     }
     // 部屋 (2.0.0-alpha)。街のデータ (world) とは別の表で、開いたときだけ読む。鍵は som (閉店しても残る)

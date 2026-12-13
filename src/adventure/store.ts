@@ -1,3 +1,4 @@
+import { artifactSlots } from './data.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { newChar, type AdvChar, type LootItem, type RunRecord, type PersonalRun } from './types.js';
 import rules from '../data/adventure.json' with { type: 'json' };
@@ -64,13 +65,31 @@ export class AdventureStore {
       .run(item.ownerShop,item.state,JSON.stringify(item),item.id);
   }
   bagSpace(shopId: number): number {
-    const used = this.db.prepare("SELECT count(*) AS n FROM adv_loot WHERE owner_shop=? AND state IN ('bag','listed')").get(shopId)!;
-    const reserved = this.db.prepare('SELECT count(*) AS n FROM auction_holds WHERE shop_id=?').get(shopId)!;
-    return rules.gear.bag_max - Number(used.n) - Number(reserved.n);
+    const used = this.db.prepare(`SELECT count(*) AS n FROM adv_loot WHERE owner_shop=? AND state='bag'
+      AND json_extract(json,'$.origin')='shop'`).get(shopId)!;
+    return rules.gear.bag_max - Number(used.n);
+  }
+  warehouse(shopId: number) {
+    const counts = this.db.prepare(`SELECT count(*) AS n, sum(CASE WHEN state='bag' AND NOT json_extract(json,'$.used') THEN 1 ELSE 0 END) AS eligible
+      FROM adv_loot WHERE owner_shop=? AND state IN ('bag','listed') AND json_extract(json,'$.origin')='dungeon'`).get(shopId)!;
+    const reserved = Number(this.db.prepare('SELECT count(*) AS n FROM auction_holds WHERE shop_id=?').get(shopId)!.n);
+    const count=Number(counts.n), capacity=rules.gear.artifact_max, eligible=Number(counts.eligible??0);
+    const space=Math.max(0,capacity-count-reserved);
+    const recommend=count>rules.gear.artifact_warn && eligible>0;
+    return {count,capacity,reserved,space,eligible,recommend};
   }
   char(shopId: number): AdvChar {
     const row = this.db.prepare('SELECT json FROM adv_chars WHERE shop_id=?').get(shopId);
-    return row ? JSON.parse(String(row.json)) : newChar(shopId);
+    const c: AdvChar=row ? JSON.parse(String(row.json)) : newChar(shopId);
+    c.scout??=false;
+    c.tactics??=[];
+    // 旧版の発見品は同じ番号の魂枠に移す。店の商品には触れない。
+    for(const [i,slot] of artifactSlots.entries()){
+      const acc=('acc'+(i+1)) as keyof AdvChar['gear'];
+      const old=c.gear[acc];
+      if(old?.kind==='loot'&&!c.gear[slot]){c.gear[slot]=old;delete c.gear[acc];}
+    }
+    return c;
   }
   saveChar(c: AdvChar, now: number): void {
     this.db.prepare(`INSERT INTO adv_chars(shop_id,json,updated_at) VALUES(?,?,?)
