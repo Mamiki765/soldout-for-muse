@@ -3,7 +3,7 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityRank, minimumRank, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_OTHERS_STEP, VANITY_SELF_STEP, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
 /** 家具カタログ (1: 初期と工房、2「書斎」、3「くつろぎ」、4「縁側」、5「仕事場」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
@@ -101,17 +101,17 @@ export function fixedData(store: Store, som: string) {
     const target = list.reduce((a,[want,count]) => a + wantPrice(want) * count, 0);
     const progress = needs.reduce((a,n) => a + wantPrice(n.item) * n.delivered, 0);
     const effect = (n: number) => {
-      const effective = f.id === 'vanity' ? vanityRank({...ranks, vanity:n}) : n;
-      const value = Math.round(effective * f.step * 100) / 100;
-      let label = f.effect + ' ' + value + f.unit;
+      const value = f.id === 'vanity' ? vanityMinutes({...ranks, vanity:n}) : n * f.step;
+      let label = f.effect + ' ' + Math.round(value * 100) / 100 + f.unit;
       if (f.id === 'hearth') label += '／製作職 ' + (n*4/10) + '%';
       if (f.id === 'books') label += '、本業熟練 +' + (6*n) + '%';
-      // 鏡台は自分のランクでなく13家具の一番低いランクで効く。step の60分だけ見ると分かりにくい (12/13 リカさん)
-      if (f.id === 'vanity') {
-        const low = minimumRank({...ranks, vanity:n});
-        label += n ? ` (13家具の一番低いランク${low}×${f.step}${f.unit}${low ? '' : '。0のうちは0.5として数える'})` : ` (鏡台をランク1以上にすると、13家具の一番低いランク×${f.step}${f.unit})`;
-      }
       if (f.id === 'bed') label += '、熟練減少 −' + (10*n) + '%';
+      // 鏡台は内訳を出す (12/13 リカさん「その説明も残す」)。ほかの12家具の平均ランク×40分＋鏡台のランク×20分
+      if (f.id === 'vanity') {
+        const avg = Math.round(othersAverage(ranks) * 100) / 100;
+        label += n ? ` (ほかの12家具の平均ランク${avg}×${VANITY_OTHERS_STEP}分＋鏡台のランク${n}×${VANITY_SELF_STEP}分)`
+          : ` (ランク1から、ほかの12家具の平均ランク×${VANITY_OTHERS_STEP}分＋鏡台のランク×${VANITY_SELF_STEP}分)`;
+      }
       return label;
     };
     const open = level < HOUSING_OPEN.rank && list.length > 0;

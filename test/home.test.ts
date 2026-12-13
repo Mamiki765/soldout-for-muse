@@ -398,9 +398,9 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     for (const n of coffer.needs as Need[]) assert.equal(saved.item[n.item-1],3,'納めた数だけ倉庫から減る (余りは残る)');
     const next = up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id);
     assert.equal(next.rank,1);
-    // 鏡台は13家具の一番低いランクで効くことを、効き目の文に出す (2.11.2)
+    // 鏡台の効き目の文には内訳 (ほかの12家具の平均ランク・鏡台のランク) を出す (2.11.2、リカさん「その説明も残す」)
     const vanity = up.json.room.fixed.find((f: {id:string}) => f.id === 'vanity');
-    assert.match(vanity.next,/一番低いランク0/,'ほかが0のうちは鏡台を上げても一番低いのは0');
+    assert.match(vanity.next,/ほかの12家具の平均ランク[\d.]+×\d+分＋鏡台のランク1×\d+分/);
     // 納めと強化は明細に残る (2.11.2、12/13 納めたのを見失った件)。強化の行には次のランクで納める品も出る
     const log = await (await fetch(t.base + '/api/v1/log?limit=50',{headers:t.a.auth})).text();
     assert.equal(log.match(new RegExp(`${coffer.name}に.+を\\d+個納めました`,'g'))?.length,2 + rest.length,'納めた回数だけ行がある');
@@ -465,6 +465,11 @@ test('固定家具はゲームの課税、決算、取引、製作や持ち時�
   assert.ok(vanityOnly({vanity:1}) > vanityOnly({}),'鏡台を上げていれば、一番低いのが0でも少し効く');
   assert.ok(vanityOnly({vanity:1}) < vanityOnly(Object.fromEntries(FIXED.map(f => [f.id,1]))),'0のときは1より小さい');
   assert.equal(vanityOnly({larder:0,armor:3}),vanityOnly({}),'鏡台が0なら効かない');
+  // 2.11.2 (リカさん 12/13): 鏡台自身を上げても、ほかを上げても増える。全部5なら前の計算 (最低ランク5×60分) と同じ上限
+  assert.ok(vanityOnly({vanity:2}) > vanityOnly({vanity:1}),'鏡台自身を上げると増える (ほかが0でも)');
+  assert.ok(vanityOnly({vanity:1,armor:1}) > vanityOnly({vanity:1}),'ほかの家具を上げても増える');
+  const all = (n: number) => Object.fromEntries(FIXED.map(f => [f.id,n])) as Ranks;
+  assert.equal(vanityOnly(all(5)) - vanityOnly({...all(5),vanity:0}),5 * 60 * 60,'全部ランク5で5時間 (前と同じ上限)');
   assert.ok(g.couponMax(own) > g.couponMax(other),'食料棚と鏡台でクーポンが増える');
   const steel = BASE_ITEMS[5];
   enterShop(g,other,false);
