@@ -488,6 +488,8 @@ export function meData(g: Game, dt: Shop) {
     rank: g.shopIndex(dt.id) + 1,
     popularity: pct(dt.rank),
     point: dt.point,
+    /** 歴代最高点 (2.11.1): 決算で付いた点数のうち一番高いものと、その決算の時刻。まだ決算していなければ null */
+    best_point: dt.bestpoint ? { point: dt.bestpoint, at: dt.bestpointat ?? 0 } : null,
     money: dt.money,
     moneystock: dt.moneystock,
     deposit_max_now: maxDeposit(g, dt),
@@ -707,8 +709,21 @@ export function rankingData(g: Game) {
       popularity: pct(s.rank),
       yesterday: s.rankingyesterday,
       wins: s.rankingcount,
+      /** 歴代最高点と、その決算の時刻 (2.11.1)。まだ決算していない店は null */
+      best_point: s.bestpoint ?? null,
+      best_at: s.bestpoint ? (s.bestpointat ?? 0) : null,
     };
   });
+}
+
+/** 今の街の店で一番高い歴代最高点 (2.11.1)。同点なら先に付けた店。閉じた店は数えない。誰もまだなら null */
+export function bestRecord(d: ReturnType<typeof rankingData>): { id: number; shop: string; point: number; at: number } | null {
+  let best: { id: number; shop: string; point: number; at: number } | null = null;
+  for (const r of d) {
+    if (r.best_point === null || r.best_at === null) continue;
+    if (!best || r.best_point > best.point || (r.best_point === best.point && r.best_at < best.at)) best = { id: r.id, shop: r.shop, point: r.best_point, at: r.best_at };
+  }
+  return best;
 }
 
 export function rankingText(d: ReturnType<typeof rankingData>, periodLog: { msg: string }[]): string {
@@ -717,6 +732,8 @@ export function rankingText(d: ReturnType<typeof rankingData>, periodLog: { msg:
     const tag = (r.specialty ? r.specialty + '専門店:' : '') + (r.job ? `【${r.job}】` : '');
     lines.push(`${r.rank} ${r.id} ${tag}${r.shop} ${r.point} ${r.popularity} ${r.yesterday || '-'} ${r.wins}`);
   }
+  const rec = bestRecord(d);
+  if (rec) lines.push(`# 街の歴代最高点 ${rec.point}点 ${rec.shop} (id${rec.id}、${jst(rec.at)}の決算)`);
   const result = periodLog.filter((l) => l.msg.startsWith('「')).map((l) => l.msg);
   if (result.length) lines.push('# 前回の決算', ...result);
   return lines.join('\n') + '\n';

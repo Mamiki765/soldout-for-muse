@@ -1112,7 +1112,7 @@ export class App {
       method: 'GET', path: '/ranking',
       handle: ({ g }) => {
         const d = v.rankingData(g);
-        return { status: 200, text: v.rankingText(d, this.world.periodLog), json: { ranking: d, period: this.world.periodLog } };
+        return { status: 200, text: v.rankingText(d, this.world.periodLog), json: { ranking: d, period: this.world.periodLog, record: v.bestRecord(d) } };
       },
     },
     {
