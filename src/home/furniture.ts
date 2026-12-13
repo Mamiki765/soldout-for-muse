@@ -3,7 +3,7 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityRank, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityRank, minimumRank, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
 /** 家具カタログ (1: 初期と工房、2「書斎」、3「くつろぎ」、4「縁側」、5「仕事場」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
@@ -106,6 +106,11 @@ export function fixedData(store: Store, som: string) {
       let label = f.effect + ' ' + value + f.unit;
       if (f.id === 'hearth') label += '／製作職 ' + (n*4/10) + '%';
       if (f.id === 'books') label += '、本業熟練 +' + (6*n) + '%';
+      // 鏡台は自分のランクでなく13家具の一番低いランクで効く。step の60分だけ見ると分かりにくい (12/13 リカさん)
+      if (f.id === 'vanity') {
+        const low = minimumRank({...ranks, vanity:n});
+        label += n ? ` (13家具の一番低いランク${low}×${f.step}${f.unit}${low ? '' : '。0のうちは0.5として数える'})` : ` (鏡台をランク1以上にすると、13家具の一番低いランク×${f.step}${f.unit})`;
+      }
       if (f.id === 'bed') label += '、熟練減少 −' + (10*n) + '%';
       return label;
     };

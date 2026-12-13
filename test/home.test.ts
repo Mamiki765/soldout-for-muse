@@ -398,6 +398,9 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     for (const n of coffer.needs as Need[]) assert.equal(saved.item[n.item-1],3,'納めた数だけ倉庫から減る (余りは残る)');
     const next = up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id);
     assert.equal(next.rank,1);
+    // 鏡台は13家具の一番低いランクで効くことを、効き目の文に出す (2.11.2)
+    const vanity = up.json.room.fixed.find((f: {id:string}) => f.id === 'vanity');
+    assert.match(vanity.next,/一番低いランク0/,'ほかが0のうちは鏡台を上げても一番低いのは0');
     // 納めと強化は明細に残る (2.11.2、12/13 納めたのを見失った件)。強化の行には次のランクで納める品も出る
     const log = await (await fetch(t.base + '/api/v1/log?limit=50',{headers:t.a.auth})).text();
     assert.equal(log.match(new RegExp(`${coffer.name}に.+を\\d+個納めました`,'g'))?.length,2 + rest.length,'納めた回数だけ行がある');
