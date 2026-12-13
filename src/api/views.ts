@@ -27,6 +27,7 @@ import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
+import { seasonsData } from '../engine/seasons.js';
 import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
 /** いちばん新しい決算の値動き (品番 → 行)。まだ無ければ空 */
@@ -340,6 +341,8 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
       // 2.11.0 全段そろったあとは聖夜の輝きの強さだけ (段の欄は出さない)
       return x.glow?.open ? { done: x.done, stages: x.stages, glow: x.glow.strength, points: x.glow.points, my_points: x.glow.my_points ?? 0 } : undefined;
     })(),
+    /** 開催中の季節行事 (聖夜の市など)。行事の種類によらず同じ形 (code・name・ends_at・lines・how・reward・api)。無ければ空。2.11.2 */
+    seasons: seasonsData(g, dt),
   };
 }
 
@@ -1185,6 +1188,8 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
   const x = xmasOpen(g) && !opt.item && !opt.mine ? xmasData(g, dt) : undefined;
   return {
     xmas: x ? { ...x, reward_text: xmasRewardLine(x) } : undefined,
+    /** 開催中の季節行事 (digest の seasons と同じ形、品で絞ったとき・自分の募集だけのときは空)。2.11.2 */
+    seasons: !opt.item && !opt.mine ? seasonsData(g, dt) : [],
     // delivered: 今期この買い手へもう納品した (同じ店へは1期1セット、決算で戻る)。断られて初めて分かったので一覧に出す (2.7.2、アンケート2回目)
     orders: list.map((o) => ({
       ...orderView(g, o),

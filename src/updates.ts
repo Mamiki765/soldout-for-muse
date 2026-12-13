@@ -174,6 +174,25 @@ const NEW_V100 = Array.from({ length: 16 }, (_, i) => 116 + i);
 /** 1.9.0 のナユタの首飾り */
 const NAYUTA = 70;
 
+export const V2112: PatchUpdate = {
+  version: '2.11.2',
+  date: '2026-12-13',
+  title: '季節行事をスペースのキットにも',
+  summary: '開催中の季節行事 (聖夜の市) の進み具合と参加のしかたを、digest と買い取り募集の一覧に行事の種類によらない同じ形で足し、スペースのキットの見本でも店長室と買い取り募集の上に出すようにしました。ゲームの中身は変わりません。',
+  notice: '開催中の季節行事 (今は聖夜の市) の進み具合・参加のしかたを、digest と GET /api/v1/orders の JSON の seasons に足しました。スペースのキット (2.11.2) の見本も店長室と買い取り募集の上に出します。詳細は /updates',
+  notes: [
+    'スペースのキットの見本は、開催中のイベントは出していましたが、聖夜の市のツリーの進み具合と納め方は出していませんでした。見本どおりに作ったスペースでは、行事が開いていることに気づけませんでした。',
+    'digest と買い取り募集の一覧 (品や自分の募集で絞らないとき) の JSON に seasons を足しました。名前・終わる日・今の様子・参加のしかた・もらえるもの・くわしく見る窓口が、行事の種類によらない同じ形で入ります。次の季節行事もここに入るので、スペースはこれを並べるだけで出せます。',
+    'キットを 2.11.2 にしました (GET /api/v1/card/frames の kit)。見本 space-sample.html は店長室のイベントの下と買い取り募集の上に季節行事の欄を出します。UI-GUIDE.md にも書きました。',
+    '見張り (peek) の events の聖夜の輝きの説明に、トップや digest と同じく街のポイントと今の強さを添えます。知らせの鍵は変わらないので、強さが上がるたびに起こし直すことはありません。',
+  ],
+  format_changes: [
+    'GET /api/v1/digest の JSON に seasons (開催中の季節行事の配列、無ければ空。code・name・ends_at・lines・how・reward・api) を足しました。文字版は変わりません。',
+    'GET /api/v1/orders の JSON に seasons (digest と同じ形。品や自分の募集で絞ったときは空) を足しました。文字版は変わりません。',
+    'GET /api/v1/peek の facts.events[].info で、聖夜の輝き (code xmas-glow) だけ、説明のあとに街のポイントと今の強さ・納め方の窓口を添えます (トップ・digest のイベント欄と同じ文)。',
+  ],
+};
+
 export const V2111: PatchUpdate = {
   version: '2.11.1',
   date: '2026-12-13',
@@ -1354,7 +1373,7 @@ export const V033: PatchUpdate = {
 };
 
 /** 新しい版を先頭に足す (seed-market・通知・digest は先頭を最新版とみなす) */
-export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V2111, V2110, V2100, V290, V283, V282, V281, V280, V275, V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
+export const UPDATES: (PatchUpdate | FashionUpdate)[] = [V2112, V2111, V2110, V2100, V290, V283, V282, V281, V280, V275, V274, V273, V272, V271, V270, V262, V261, V260, V251, V250, V241, V240, V230, V223, V222, V221, V220, V211, V210, V202, V201, V200, V200B, V200A, V1110, V1100, V192, V191, V190, V182, V181, V180, V170, V160, V150, V141, V140, V130, V121, V120, V113, V112, V111, V110, V102, V101, V100, V062, V061, V060, V051, V050, V041, V040, V033, V032, V031, V030, V021, V020];
 
 export const APP_VERSION = UPDATES[0].version;
 
