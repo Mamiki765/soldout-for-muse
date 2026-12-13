@@ -18,7 +18,7 @@ export const FIXED = [
   { id: 'books', name: '書架', job: '本屋', effect: '本業作業時間', step: -0.6, unit: '%' },
   { id: 'sofa', name: 'ソファ', job: '革細工屋', effect: '他店棚購入時間', step: -8, unit: '%' },
   { id: 'desk', name: '帳簿机', job: '木工細工屋', effect: '出金時間', step: -8, unit: '%' },
-  { id: 'vanity', name: '鏡台', job: '装飾細工屋', effect: '週クーポン', step: 20, unit: '分' },
+  { id: 'vanity', name: '鏡台', job: '装飾細工屋', effect: '週クーポン', step: 30, unit: '分' },
 ] as const;
 export type FixedId = typeof FIXED[number]['id'];
 export type Ranks = Partial<Record<FixedId, number>>;
@@ -82,10 +82,10 @@ export const RANK_ITEMS: Record<FixedId, readonly (readonly RankItem[])[]> = {
 };
 export function rank(shop: Shop | undefined, id: FixedId) { return shop?.housingRanks?.[id] ?? 0; }
 export function minimumRank(ranks: Ranks) { return Math.min(...FIXED.map(f => ranks[f.id] ?? 0)); }
-/** 鏡台の週クーポン (分): ほかの12家具の平均ランク×40分＋鏡台自身のランク×20分。鏡台が0なら効かない。
- * 満タン (全部5) で5時間 (リカさん 12/13。前は13家具の最低ランク×60分で、鏡台を上げても伸びず分かりにくかった) */
-export const VANITY_OTHERS_STEP = 40;
-export const VANITY_SELF_STEP = 20;
+/** 鏡台の週クーポン (分): (ほかの12家具の平均ランク＋鏡台自身のランク)×30分。鏡台が0なら効かない。
+ * 全部同じランクなら前の「13家具の最低ランク×60分」と同じ値で、前より減る店はない (リカさん 12/13。
+ * 前の式は1つでもランク0があると鏡台を上げても30分のままで分かりにくかった) */
+export const VANITY_STEP = 30;
 export function othersAverage(ranks: Ranks) {
   const others = FIXED.filter(f => f.id !== 'vanity');
   return others.reduce((a,f) => a + (ranks[f.id] ?? 0), 0) / others.length;
@@ -93,7 +93,12 @@ export function othersAverage(ranks: Ranks) {
 export function vanityMinutes(ranks: Ranks) {
   const own = ranks.vanity ?? 0;
   if (!own) return 0;
-  return othersAverage(ranks) * VANITY_OTHERS_STEP + own * VANITY_SELF_STEP;
+  return (othersAverage(ranks) + own) * VANITY_STEP;
+}
+/** 2.11.2 より前の鏡台の式 (分)。新しい式がこれを下回らないことをテストで確かめる */
+export function vanityMinutesBefore(ranks: Ranks) {
+  if (!(ranks.vanity ?? 0)) return 0;
+  return (Math.min(...FIXED.map(f => ranks[f.id] ?? 0)) || 0.5) * 60;
 }
 export function couponBonus(shop: Shop) {
   return Math.round((96 * rank(shop, 'larder') + vanityMinutes(shop.housingRanks ?? {})) * 60);

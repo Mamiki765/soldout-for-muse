@@ -3,7 +3,7 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_OTHERS_STEP, VANITY_SELF_STEP, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_STEP, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
 /** 家具カタログ (1: 初期と工房、2「書斎」、3「くつろぎ」、4「縁側」、5「仕事場」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
@@ -106,11 +106,11 @@ export function fixedData(store: Store, som: string) {
       if (f.id === 'hearth') label += '／製作職 ' + (n*4/10) + '%';
       if (f.id === 'books') label += '、本業熟練 +' + (6*n) + '%';
       if (f.id === 'bed') label += '、熟練減少 −' + (10*n) + '%';
-      // 鏡台は内訳を出す (12/13 リカさん「その説明も残す」)。ほかの12家具の平均ランク×40分＋鏡台のランク×20分
+      // 鏡台は内訳を出す (12/13 リカさん「その説明も残す」)。(ほかの12家具の平均ランク＋鏡台のランク)×30分
       if (f.id === 'vanity') {
         const avg = Math.round(othersAverage(ranks) * 100) / 100;
-        label += n ? ` (ほかの12家具の平均ランク${avg}×${VANITY_OTHERS_STEP}分＋鏡台のランク${n}×${VANITY_SELF_STEP}分)`
-          : ` (ランク1から、ほかの12家具の平均ランク×${VANITY_OTHERS_STEP}分＋鏡台のランク×${VANITY_SELF_STEP}分)`;
+        label += n ? ` ((ほかの12家具の平均ランク${avg}＋鏡台のランク${n})×${VANITY_STEP}分)`
+          : ` (ランク1から、(ほかの12家具の平均ランク＋鏡台のランク)×${VANITY_STEP}分)`;
       }
       return label;
     };
