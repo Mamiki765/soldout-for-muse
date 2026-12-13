@@ -58,7 +58,7 @@ export function bid(store: AdventureStore, g: Game, dt: Shop, id: number, amount
   const charge = dt.rest ? 0 : periodCharge(g,dt) + estimate.cost_projected - estimate.cost_so_far;
   const maxBid = Math.max(0, Math.min(dt.money, dt.money + dt.moneystock - charge));
   if (amount > maxBid) throw new GameError(`決算の支払い見込み${charge}円を残すため、今の入札上限は${maxBid}円です`);
-  if (store.bagSpace(dt.id) <= 0) throw new GameError('落札品を受け取る空きがありません');
+  if (store.warehouse(dt.id).space <= 0) throw new GameError('落札品を受け取る空きがありません');
   refund(store,g,row,[]);
   dt.money -= amount;
   store.db.prepare('INSERT INTO auction_holds(shop_id,loot_id,amount) VALUES(?,?,?)').run(dt.id,id,amount);

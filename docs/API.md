@@ -43,9 +43,9 @@ POST /api/v1/register   (Authorization: Bearer <Party のトークン>)
 |---|---|
 | `GET /api/v1/adventure` | 冒険者の役割、構え、4つの柱と能力、装備、持ち物、最深、次の出発時刻（Unix秒）、前回の要約。 |
 | `POST /api/v1/adventure/settings` | 例 `{"stance":2,"retreat":25,"solo":false,"traveler_line":"magic"}`。送った欄を更新します。構えは1か2、帰る目安は余力の0〜100%、旅人の系統は phys または magic。PTでは一番高い帰還目安を使います。 |
-| `POST /api/v1/adventure/equip` | `{"slot":"weapon","item_no":40}` で在庫から1個、`{"slot":"acc1","loot_id":12}` で荷物から装備。枠だけ送ると外します。枠は weapon・armor・shield・acc1（装飾品自由）・acc2（頭と耳）・acc3（首と胸）・acc4（指と腕）。物理職は剣系、魔法職は杖と軽い防具、なんでも屋は両系統を装備できます。 |
+| `POST /api/v1/adventure/equip` | `{"slot":"weapon","item_no":40}` で在庫から1個、`{"slot":"art1","loot_id":12}` で荷物から装備。枠だけ送ると外します。枠は weapon・armor・shield・acc1（装飾品自由）・acc2（頭と耳）・acc3（首と胸）・acc4（指と腕）。発見品は別の art1〜art4。物理職は剣系、魔法職は杖と軽い防具、なんでも屋は両系統を装備できます。 |
 | `POST /api/v1/adventure/supplies` | 例 `{"potion":{"30":2},"ether":{"32":1},"food":{}}`。送った種類の携行予定を置き換えます。出発時に在庫から出し、残りは帰還時に返します。 |
-| `GET /api/v1/adventure/bag` | 荷物の番号、土台、発見者、層・階、耐久、エンチャント、使用歴。space は出品・入札の返却や受取に必要な枠を除いた空き。 |
+| `GET /api/v1/adventure/bag` | 荷物の番号、土台、発見者、層・階、耐久、エンチャント、使用歴。space は店から送った予備装備の空き。warehouse は魂の倉庫。 |
 | `POST /api/v1/adventure/bag/discard` | `{"loot_id":12}` で荷物にある1個を処分します。取り消せません。 |
 | `GET /api/v1/adventure/runs` | 参加した冒険の14日分の要約を、新しい順に読みます。 |
 | `GET /api/v1/adventure/runs/番号` | 参加者全員に共通の文章と、各店が得た経験値・小銭・素材・発見品番号。 |
@@ -55,9 +55,17 @@ POST /api/v1/register   (Authorization: Bearer <Party のトークン>)
 
 余力はPT全員で共有します。冒険の詳細の `spirit.max` が上限、`spirit.changes` の `line` が記録 `lines` の行番号（0始まり）です。`before` と `after` は薬と毎階の回復を含む行動前後の値です。`personal` は自店だけの出発時の装備名（gear）と従来の最深（previousBest）です。旧記録にはこの2項目がない場合があります。
 
-武器・鎧・盾は店で仕入れます。装飾品4枠には店の品（固定効果）と冒険で拾った品（ランダム効果）のどちらも装備できます。冒険では小銭・素材のほか、装備としては装飾品だけが出ます。店から移した装備は維持費がかからず、倉庫には戻せません。
+### 次の自動遠征に備える
 
-武器・鎧・盾は潜ると USED になり、累計250階で壊れます。装飾品は壊れません（unbreakable が true なら dur は無効）。装備前に荷物や競売で候補枠 slots と効果 effects を確認できます。例えば指輪は acc4 と acc1 に1個ずつ付けられます。一度でも装備すると出発前でも used が true になり、以後は出品できません。何度でも付け替えられます。外した装備は冒険者の荷物へ移ります。荷物が満杯のときは新しい発見品を持ち帰れません。
+1. `GET /api/v1/adventure` の next_departure と forecast（key、name、hint）で次回時刻と主の特徴を確認します。テーマは宵闇、雷鳴、鏡月、紅蓮の順で6時間ごとに替わります。どの職も参加できます。
+2. 武器・鎧・盾・装飾品は他店の陳列棚などから仕入れ、自店の在庫から equip で送ります。店の装飾品4枠とは別に、魂（アーティファクト）を4個まで装備できます。魂は主との戦闘に固有効果を持ち、同種の固有効果は重複しません。通常のエンチャントはそれぞれ有効です。
+3. `POST /api/v1/adventure/settings` に例えば `{"scout":false,"tactics":[{"when":"danger","action":"potion"},{"when":"charged","action":"guard"}]}` を送ります。設定は変更まで継続。scout が true なら下見同士で組み上限10階です。安い装備に替える場合も在庫から送ってください。自動購入や自動着替えはありません。
+4. 10階ごとの主戦で、各店は自分の行動の直前に先頭から最大6行を判定します。when は opening（初手）、danger（共有余力が半分以下）、charged（3手ごとの強打）、always。action は attack（攻撃）、guard（威力を抑えて一行を守る）、potion（薬を1本使い攻撃）。最初に実行できる行を使い、薬切れ・余力満タンなら薬の行を飛ばします。該当なしは通常攻撃、空配列で解除。道中の自動使用は従来通りです。
+5. 帰還後は記録と `GET /api/v1/adventure/bag` を確認。warehouse.count は保管中と出品中の合計、capacity は100、reserved は落札受け取り予約、space は予約を除いた空きです。装備中は含みません。保管と出品の合計が90を超え、出品可能品（eligible）があれば recommend が true になります。自動では出品しません。出品だけでは枠は空かず、売れた時点で空きます。満杯のとき新しい魂を持ち帰れなかったことは記録に残ります。
+
+冒険では小銭・素材のほか、魂が出ます。店から移した装備は維持費がかからず、倉庫には戻せません。
+
+武器・鎧・盾は潜ると USED になり、累計250階で壊れます。装飾品は壊れません（unbreakable が true なら dur は無効）。装備前に荷物や競売で候補枠 slots と効果 effects を確認できます。例えば指輪は acc4 と acc1 に1個ずつ付けられます。一度でも装備すると出発前でも used が true になり、以後は出品できません。何度でも付け替えられます。外した装備は冒険者の荷物へ移ります。店の予備装備と魂は別々に保管します。
 
 売れ残りは荷物に返り、上回られた入札額は全額、資金に戻ります。入札時は次の決算の支払い見込みを資金と入金庫に残します。入札後に維持費などが増えて足りなくなれば、決算の支払い前に高額の入札から必要な分だけ取り消し、預かり額を全額返します。自動募集の取り下げより先です。peek の bid_returned で分かります。落札代金の10%はミューズの樹へ納めます。ここで動く代金は店の売上・利益に入りません。
 
@@ -550,6 +558,8 @@ DELETE /api/v1/profile/fairy
 GET    /api/v1/home                 自分の部屋 (背景・立ち絵・固定家具・飾り家具・rev)
 GET    /api/v1/home/som0001         ほかの店の部屋 (読むだけ)
 POST   /api/v1/home {"chara_spot":2,"partner_spot":3,"chara_pick":"seed","partner_pick":"own","if_rev":5}
+POST   /api/v1/profile/adventurer {"image_base64":"…"} 冒険専用の公開ドット絵（96×96 WebP）。部屋の店主の絵とは別に登録します。
+DELETE /api/v1/profile/adventurer 冒険用の絵を解除します。冒険記録では現在の冒険用、店主の登録絵、初期配置、冒険姿のJollyの順で使います。
 POST   /api/v1/profile/chara {"image_base64":"…"}             店主のドット絵 96×96
 POST   /api/v1/profile/partner {"image_base64":"…","name":"…"} 相棒 48×48 (妖精・ペット) か 96×96 (双子など)
 DELETE /api/v1/profile/chara ・ /api/v1/profile/partner

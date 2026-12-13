@@ -21,8 +21,10 @@ export interface GearRule {
 export const jobs: Record<string, JobRule> = raw.jobs as Record<string, JobRule>;
 export const gears: Record<number, GearRule> = raw.gear.items as Record<number, GearRule>;
 export const tiers: Record<number, number> = raw.gear.tiers;
+export const artifactSlots = ['art1','art2','art3','art4'] as const;
 export const slotNames: Record<Slot,string> = {
   weapon:'武器', armor:'鎧', shield:'盾', acc1:'自由', acc2:'頭・耳', acc3:'首・胸', acc4:'指・腕',
+  art1:'魂1',art2:'魂2',art3:'魂3',art4:'魂4',
 };
 export const slots = Object.keys(slotNames) as Slot[];
 export function gearSlots(gear: GearRule): Slot[] {

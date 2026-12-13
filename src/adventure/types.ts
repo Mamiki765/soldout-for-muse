@@ -1,6 +1,11 @@
 export type Pillar = 'cope' | 'attack' | 'guard' | 'heal';
 export type Vec4 = [number, number, number, number];
-export type Slot = 'weapon' | 'armor' | 'shield' | 'acc1' | 'acc2' | 'acc3' | 'acc4';
+export type ArtifactSlot = 'art1' | 'art2' | 'art3' | 'art4';
+export interface Tactic {
+  when: 'opening' | 'danger' | 'charged' | 'always';
+  action: 'attack' | 'guard' | 'potion';
+}
+export type Slot = ArtifactSlot | 'weapon' | 'armor' | 'shield' | 'acc1' | 'acc2' | 'acc3' | 'acc4';
 export type Line = 'phys' | 'magic';
 export type Rarity = 'normal' | 'magic' | 'rare' | 'legend';
 export type Stock = Record<number, number>;
@@ -20,6 +25,8 @@ export interface AdvChar {
   travelerLine: Line;
   solo: boolean;
   retreat: number;
+  scout?: boolean;
+  tactics?: Tactic[];
   gear: Partial<Record<Slot, GearRef>>;
   supplies: Supplies;
   // 在庫が満杯なら、返せる次の支度までここで預かる。
@@ -69,5 +76,5 @@ export function emptySupplies(): Supplies {
 }
 export function newChar(shopId: number): AdvChar {
   return { shopId, lv: 1, exp: 0, stance: 1, travelerLine: 'phys', solo: false, retreat: 0,
-    gear: {}, supplies: emptySupplies(), carried: {}, deepest: 0, fame: 0, dives: 0, metCount: {} };
+    scout:false, tactics:[], gear: {}, supplies: emptySupplies(), carried: {}, deepest: 0, fame: 0, dives: 0, metCount: {} };
 }

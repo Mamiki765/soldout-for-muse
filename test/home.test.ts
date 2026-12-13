@@ -120,6 +120,13 @@ test('店主は 96×96、相棒は 48×48 か 96×96 の WebP だけ受け付け
     const c = await t.call(t.a.auth, 'POST', '/api/v1/profile/chara', { image_base64: b64(96, 96) });
     assert.equal(c.status, 201);
     assert.equal(c.json.chara.seed, false);
+    const adventure='/api/v1/profile/adventurer';
+    assert.equal((await t.call(t.a.auth,'POST',adventure,{image_base64:b64(48,48)})).status,409);
+    const special=await t.call(t.a.auth,'POST',adventure,{image_base64:b64(96,96)});
+    assert.equal(special.status,201);
+    assert.notEqual(special.json.sprite.file,c.json.chara.file);
+    assert.equal((await t.call(t.a.auth,'DELETE',adventure)).status,200);
+    assert.equal((await t.call(t.a.auth,'GET','/api/v1/home')).json.chara.file,c.json.chara.file);
     assert.equal((await t.call(t.a.auth, 'POST', '/api/v1/profile/partner', { image_base64: b64(64, 64) })).status, 409);
     for (const n of [48, 96]) {
       const p = await t.call(t.a.auth, 'POST', '/api/v1/profile/partner', { image_base64: b64(n, n), name: 'こもれび' });

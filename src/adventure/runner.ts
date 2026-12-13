@@ -6,6 +6,7 @@ import { jobOf, jobs, lineOf } from './data.js';
 import { addExperience, dive } from './dive.js';
 import { formParties } from './party.js';
 import { collectLoot, lootName, prepareGear, wear } from './loot.js';
+import { forecast, soulOf } from './guardian.js';
 import { power } from './power.js';
 import { departure } from './schedule.js';
 import { AdventureStore } from './store.js';
@@ -26,15 +27,19 @@ export function runDue(store: AdventureStore, g: Game, displayName?: (shopId: nu
     const equipment = Object.fromEntries(Object.entries(c.gear).map(([slot,ref]) =>
       [slot,lootName(gear.get(ref.lootId)!,g)]));
     const owner = displayName?.(dt.id);
-    return { notes, equipment, owner, id: dt.id, name: shopLabel(dt.shopname,owner), dt, c, job, power: stats.values, special: stats.special,
+    const worn=[...gear.values()].filter(x=>x.state==='equipped');
+    return { notes, equipment, owner, tactics:c.tactics,
+      souls:worn.filter(x=>x.origin==='dungeon').map(x=>soulOf(x.baseItemNo)),
+      ornaments:worn.filter(x=>x.origin==='shop').map(x=>x.baseItemNo), id: dt.id, name: shopLabel(dt.shopname,owner), dt, c, job, power: stats.values, special: stats.special,
       fameBonus: stats.fameBonus, solo: c.solo, fame: c.fame, retreat: c.retreat,
       magic: lineOf(job,c) === 'magic', supplies: packSupplies(g,dt,c) };
   });
-  for (const members of formParties(candidates, seededRng(slot))) {
+  const groups=[false,true].flatMap(scout=>formParties(candidates.filter(m=>!!m.c.scout===scout),seededRng(slot)));
+  for (const members of groups) {
     const rng = seededRng(slot * 100003 + members[0].id);
-    const result = dive(members, rng);
+    const result = dive(members, rng, {slot,scout:!!members[0].c.scout});
     const party = members.map(({id,name,c}) => ({ id, name: [titleOf(c),name].filter(Boolean).join(' ') }));
-    const lines = members.flatMap(m => m.notes);
+    const lines = [forecast(slot).name+(members[0].c.scout?'（下見）':''), ...members.flatMap(m => m.notes)];
     if (party.length > 1) lines.push(rules.text.meeting.replace('{names}', () => party.map(m => m.name).join('、')));
     const reunited = members.filter(m => members.some(other => m.c.metCount[other.id]));
     if (reunited.length > 1) lines.push(rules.text.again.replace('{names}', () => reunited.map(m => m.name).join('、')));

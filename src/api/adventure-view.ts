@@ -7,6 +7,8 @@ import { lootName } from '../adventure/loot.js';
 import { departure } from '../adventure/schedule.js';
 import type { AdventureStore } from '../adventure/store.js';
 import type { Game } from '../engine/game.js';
+import { forecast } from '../adventure/guardian.js';
+import { drawCostume } from '../adventure/costume.js';
 import { shopLabel, titleOf } from '../adventure/text.js';
 import { jst } from './views.js';
 import { esc } from './viewer.js';
@@ -43,7 +45,7 @@ export function adventurePage(store: AdventureStore,g: Game,inShop=false,display
 }
 
 /** 見学用リンクで入った自店の記録。参加店はセッションから決める。 */
-export function journalPage(store: AdventureStore,g: Game,shop: Shop,owner?: string) {
+export function journalPage(store: AdventureStore,g: Game,shop: Shop,owner?: string,portrait?:(id:number)=>string|undefined) {
   const runs = store.runs(shop.id,g.now);
   const c = store.char(shop.id);
   const header = `<h1>${esc(shopLabel(shop.shopname,owner))}の冒険の記録</h1>
@@ -93,10 +95,20 @@ export function journalPage(store: AdventureStore,g: Game,shop: Shop,owner?: str
       const label = esc(equipment[slot]!);
       return old && old!==equipment[slot] ? esc(old)+' → <strong>'+label+'</strong>' : label;
     });
+    const theme=forecast(run.slot);
+    const caption=run.lines[0]?.startsWith(theme.name)?esc(run.lines[0]):'';
+    const team=run.party.map((member,i)=>{
+      const url=portrait?.(member.id);
+      let layers='';
+      if(!url)drawCostume(i,(x,y,w,h,c)=>{layers+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;});
+      return `<span style="display:inline-block;position:relative;width:24%;max-width:96px" title="${esc(member.name)}">
+        <img loading="lazy" style="width:100%;display:block;image-rendering:pixelated" src="${esc(url??'/view/home/static/jolly-96.webp')}" alt="${esc(member.name)}">
+        ${url?'':'<svg style="position:absolute;inset:0;width:100%" viewBox="0 0 96 96" aria-hidden="true">'+layers+'</svg>'}</span>`;
+    }).join('');
     return `<details${index===0?' open':''}><summary>${jst(run.at)}
       <b>地下${run.floor}階　${esc(name)}</b> ${prev ? '（前回比 '+(diff>0?'+':'')+diff+'階）' : ''}
       ${mark ? '<strong>'+esc(mark)+'</strong>' : ''}</summary>
-      <div class="crew">${esc(run.party.map(m => m.name).join('・'))}
+      <div class="crew"><b>${caption}</b><div>${team}</div>${esc(run.party.map(m => m.name).join('・'))}
       ${run.spirit ? '　出発時の余力 '+run.spirit.max : ''}
       ${gear ? '<br>装備　'+(gear.join('、') || 'なし') : ''}</div>
       <ol>${events.filter((_,i) => !short || highlights.has(i)).join('')}</ol>

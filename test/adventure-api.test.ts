@@ -40,8 +40,9 @@ test('実際の入口で支度・再送・記録の参加者制限・出品・�
   const preview=bagBefore.items.find((x:{id:number}) => x.id===jewel.id);
   assert.equal(preview.used,false);
   assert.equal(preview.unbreakable,true);
-  assert.equal(preview.slots.length,2);
-  assert.ok(preview.effects.every((s:string) => s.includes('%')));
+  assert.deepEqual(preview.slots,['art1','art2','art3','art4']);
+  assert.match(preview.effects[0],/主戦/);
+  assert.ok(preview.effects.slice(1).every((s:string) => s.includes('%')));
   assert.equal((await post('adventure/equip',{slot:preview.slots[0],loot_id:jewel.id})).status,200);
   assert.equal((await post('adventure/equip',{slot:preview.slots[0]})).status,200);
   assert.equal((await post('auction/list',{loot_id:jewel.id,min_price:100})).status,409);
@@ -50,9 +51,9 @@ test('実際の入口で支度・再送・記録の参加者制限・出品・�
   assert.equal((await post('auction/list',{loot_id:lot.id,min_price:9999999})).status,200);
   const listings=(await (await get('auction')).json()).listings;
   const listed=listings.find((l:{loot_id:number}) => l.loot_id===lot.id).item;
-  assert.ok(listed.slots.includes('acc1') && listed.effects.length===lot.affixes.length);
+  assert.ok(listed.slots.includes('art1') && listed.effects.length===lot.affixes.length+1);
   const board=await (await fetch(base+'/view/adventure')).text();
-  assert.ok(board.includes(listed.effects[0]) && board.includes('自由'));
+  assert.ok(board.includes(listed.effects[0]) && board.includes('魂1'));
   const treasure=app.adventure.insert(generateLoot(dt,5,now,'normal',seededRng(1)));
   const price=rules.auction.bid_step;
   assert.equal((await post('auction/list',{loot_id:treasure.id,min_price:price})).status,200);
@@ -108,6 +109,8 @@ test('店長室から自店の冒険と余力を振り返れる。別の店の�
   const html=await r.text();
   assert.match(html,/夜明けの店（[^）]+）の冒険の記録/);
   assert.match(html,/月影の店（セラ）/);
+  assert.match(html,/jolly-96\.webp/);
+  assert.match(html,/viewBox="0 0 96 96"/);
   assert.doesNotMatch(html,/セラ改/);
   assert.match(html,/オリハルコンの剣/);
   assert.match(html,/余力 [0-9.]+→[0-9.]+/);
@@ -143,6 +146,6 @@ test('ステータスは見学中の店だけ。装備と能力はAPIと一致�
   assert.doesNotMatch(html,/privateLogin|セラ<test>|星見堂/);
   assert.ok(html.includes(p.gear.acc4.name) && html.includes(p.gear.acc4.effects[0]));
   assert.ok(html.includes(p.pillars.heal.toFixed(2)));
-  assert.equal(html.match(/class="gear"/g)?.length,7);
+  assert.equal(html.match(/class="gear"/g)?.length,11);
   assert.match(html,/壊れない/);
 });

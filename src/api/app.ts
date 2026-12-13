@@ -1330,6 +1330,7 @@ export class App {
     { method: 'DELETE', path: '/profile/icon', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeIcon(ow, now)) },
     { method: 'DELETE', path: '/profile/card', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeCard(ow, now)) },
     { method: 'DELETE', path: '/profile/fairy', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeFairy(ow, now)) },
+    { method: 'DELETE', path: '/profile/adventurer', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeAdventure(ow, now)) },
     { method: 'DELETE', path: '/profile/chara', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeChara(ow, now)) },
     { method: 'DELETE', path: '/profile/partner', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removePartner(ow, now)) },
   ];
@@ -1346,6 +1347,7 @@ export class App {
     { method: 'POST', path: '/profile', bodyLimit: 64 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
     { method: 'POST', path: '/profile/icon', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
     { method: 'POST', path: '/profile/card', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    { method: 'POST', path: '/profile/adventurer', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
     { method: 'POST', path: '/profile/chara', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
     { method: 'POST', path: '/profile/partner', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
     { method: 'POST', path: '/profile/fairy', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
@@ -2818,6 +2820,10 @@ export class App {
       const file = await this.owners.uploadCard(g, ow, body, now);
       const card = this.owners.cardData(g, this.owners.ownerOf(shopId));
       return { status: 201, text: `OK 許可証を登録しました ${file}\n${this.owners.url(file)}\n`, json: { ok: true, file, url: this.owners.url(file), card } };
+    }
+    if (p === '/profile/adventurer') {
+      const sprite=await this.owners.uploadChara(ow,body,now,'adventure');
+      return {status:201,text:'OK 冒険用のドット絵を登録しました '+sprite?.url+'\n',json:{ok:true,sprite}};
     }
     if (p === '/profile/chara') {
       const chara = await this.owners.uploadChara(ow, body, now);

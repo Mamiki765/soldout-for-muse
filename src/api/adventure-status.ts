@@ -64,6 +64,9 @@ function icon(g: Game, no:number) {
 export function statusPage(store:AdventureStore,g:Game,shop:Shop,owner?:string,sprite?:string|null) {
   const p=profile(store,g,shop).json;
   const need=levelCost(p.lv);
+  const conditions={danger:'余力半分以下',charged:'強打の手',opening:'初手',always:'常に'};
+  const actions={attack:'攻撃',guard:'防御',potion:'薬を使い攻撃'};
+  const plan=p.tactics?.map((r,i)=>(i+1)+'. '+conditions[r.when]+' → '+actions[r.action]).join('<br>');
   const colors={attack:'#ab4a3e',guard:'#3d66a4',heal:'#277b57',cope:'#78569d'};
   const labels={attack:'攻撃',guard:'防御',heal:'回復',cope:'対処'};
   const peak=Math.max(...Object.values(p.pillars));
@@ -76,7 +79,7 @@ export function statusPage(store:AdventureStore,g:Game,shop:Shop,owner?:string,s
   }).join('');
   const equipment=slots.map(slot=>{
     const item=p.gear[slot];
-    const start='<div class="gear"><small>'+slotNames[slot]+'</small>';
+    const start=(slot==='art1'?'<h2>アーティファクト</h2>':'')+'<div class="gear"><small>'+slotNames[slot]+'</small>';
     if (!item) return start+'<span></span><small>空き</small></div>';
     const gear=gears[item.baseItemNo];
     const fav=gear.fav?.includes(p.job);
@@ -87,7 +90,7 @@ export function statusPage(store:AdventureStore,g:Game,shop:Shop,owner?:string,s
     const grade=item.origin==='shop'?'':'【'+item.rarity_name+'】';
     const life=item.unbreakable?'<small>壊れない</small>':
       `<div class="life"><small>耐久 ${Math.ceil(100*item.dur/rules.loot.durability)}%</small>${meter(item.dur,rules.loot.durability)}</div>`;
-    return `${start}${icon(g,item.baseItemNo)}<div><b class="${item.rarity}">${esc(grade+item.name)}</b>
+    return `${start}${item.origin==='dungeon'?'<span style="color:#965bd2;font-size:22px">◆</span>':icon(g,item.baseItemNo)}<div><b class="${item.rarity}">${esc(grade+item.name)}</b>
       <small>${esc(effects.join('、'))}</small></div>${life}</div>`;
   }).join('');
   const supplies=supplyKinds.flatMap(k=>Object.entries(p.supplies[k])).map(([no,n])=>{
@@ -114,10 +117,14 @@ export function statusPage(store:AdventureStore,g:Game,shop:Shop,owner?:string,s
       <div><section><h2>4つの柱</h2><div class="pad stats">${stats}</div></section>
         <section><h2>次の冒険</h2><div class="pad">
           <b>${shop.rest?'改装中のため休み':jst(p.next_departure)+' 出発（日本時間）'}</b>
-          <p>${p.solo?'ソロ':'仲間と組む'}　${p.retreat?'余力'+p.retreat+'%未満で帰還希望':'余力が尽きるまで'}</p>
+          <p><b>${esc(p.forecast.name)}</b>　${esc(p.forecast.hint)}</p>
+          <p>${p.scout?'10階まで下見　':''}${p.solo?'ソロ':'仲間と組む'}　${p.retreat?'余力'+p.retreat+'%未満で帰還希望':'余力が尽きるまで'}</p>
+          <p style="margin:6px 0">主との戦い<br>${plan||'通常攻撃'}</p>
           <small>持ち物　準備できる数 / 予定数</small>${supplies||'<p>持ち物の指定なし</p>'}</div></section></div>
       <div><section><h2>装備</h2>${equipment}
-        <div class="bag">冒険の荷物　空き ${space} / ${rules.gear.bag_max}</div></section></div>
+        <div class="bag">冒険の荷物　空き ${space} / ${rules.gear.bag_max}<br>
+          魂の倉庫 ${p.warehouse.count} / ${p.warehouse.capacity}　空き ${p.warehouse.space}
+          ${p.warehouse.recommend?'<b class="warn">未使用品の出品をおすすめします</b>':''}</div></section></div>
     </div>
     ${last?`<section><h2>前回の冒険　${jst(last.at)}</h2><div class="pad">地下${last.floor}階　${esc(rules.names.layers[last.layer as keyof typeof rules.names.layers]??last.layer)}<br>
       ${party?'同行　'+party:'単独で冒険'}</div></section>`:''}

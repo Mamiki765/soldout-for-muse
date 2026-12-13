@@ -2,6 +2,8 @@ import rules from '../data/adventure.json' with { type: 'json' };
 import type { Rng } from '../engine/rng.js';
 import { drawIndex, partyPower, type Candidate } from './party.js';
 import { floorLine, trialLine, type Layer } from './text.js';
+import { fight } from './guardian.js';
+import type { Tactic } from './types.js';
 import { BASE_ITEMS } from '../data/catalog.js';
 import type { Stock, Supplies, Vec4, AdvChar, SpiritChange } from './types.js';
 
@@ -9,6 +11,9 @@ export interface Explorer extends Candidate {
   name: string;
   job: string;
   magic: boolean;
+  tactics?: Tactic[];
+  souls?: number[];
+  ornaments?: number[];
   retreat: number;
   supplies: Supplies;
   /** 試練の種類にだけ効く装備の倍率。 */
@@ -52,7 +57,7 @@ export function addExperience(c: AdvChar, gained: number): void {
 }
 
 /** 与えられた遠征分の荷物だけを消費する。在庫・DBは呼び出し側で一度に確定。 */
-export function dive(party: Explorer[], rng: Rng) {
+export function dive(party: Explorer[], rng: Rng, options?:{slot:number;scout:boolean}) {
   const d = rules.dive;
   const { food, potion, ether } = rules.supplies;
   const members = party.map(member => ({ ...member, supplies: structuredClone(member.supplies), charges: 0, empty: false }));
@@ -74,7 +79,8 @@ export function dive(party: Explorer[], rng: Rng) {
     }
     skipped = 0;
   }
-  while (floor < d.safety_floor_cap) {
+  const cap=options?.scout?10:d.safety_floor_cap;
+  while (floor < cap) {
     const previous = floor++;
     const layer = layerAt(floor);
     const key = layer.key as Layer;
@@ -85,7 +91,19 @@ export function dive(party: Explorer[], rng: Rng) {
     const ratio = partyPower(powers)[pillar] / difficulty(floor);
     const actor = members[powers.findIndex(p => p[pillar] === Math.max(...powers.map(v => v[pillar])))];
     const before = spirit;
-    if (ratio >= d.skip_ratio) {
+    const guardian=options&&floor%10===0;
+    if (guardian) {
+      flushSkipped();
+      const turns=fight(members,powers,floor,difficulty(floor),options.slot,spirit,maximum,rng,i=>{
+        const m=members[i];
+        return consume(m.supplies.potion,potion.items)*(m.job==='drug'?potion.drug_bonus:1);
+      });
+      for(const turn of turns){
+        changes.push({line:lines.length,before:turn.before,after:turn.after});
+        lines.push(floorLine(floor,turn.text));
+        spirit=turn.after;
+      }
+    } else if (ratio >= d.skip_ratio) {
       if (!skipped) beforeSkip = before;
       skipped = floor;
     } else {
@@ -95,8 +113,9 @@ export function dive(party: Explorer[], rng: Rng) {
       let event = trialLine(key, pillar, success, actor.name);
       if (success && ratio > 1) {
         if (extra) {
-          floor = Math.min(d.safety_floor_cap, floor + extra);
-          event += '　'+rules.text.shortcut+' 地下'+floor+'階へ！';
+          // 近道で主のいる階を飛び越さない。
+          floor = Math.min(cap, floor + extra, options ? Math.ceil(floor/10)*10-1 : cap);
+          if (floor>eventFloor) event += '　'+rules.text.shortcut+' 地下'+floor+'階へ！';
         }
       } else if (!success) {
         let mitigation = 0;
@@ -123,6 +142,10 @@ export function dive(party: Explorer[], rng: Rng) {
         if (!m.charges) { m.empty = true; break; }
         m.charges--;
       }
+    }
+    if (guardian) {
+      if (spirit<=0 || spirit*100<maximum*retreat) break;
+      continue;
     }
     spirit = Math.min(maximum, spirit + d.regen);
     if (!skipped) changes.push({ line:lines.length-1, before, after:Math.max(0,spirit) });

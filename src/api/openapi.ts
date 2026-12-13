@@ -6,6 +6,7 @@
 // - 返事の中身 (欄の意味・単位) は、いまはアイテム一覧 /items と1品の詳細 /items/{key} だけ書いてある。
 //   この2つの JSON に欄を足したら、ここの schemas にも足す (test/openapi.test.ts が、返事にあってここに無い欄を赤にする)。
 
+import { actions as tacticActions,conditions } from '../adventure/guardian.js';
 import { slots } from '../adventure/data.js';
 import type { RouteMethod } from './routes.js';
 
@@ -52,14 +53,17 @@ export const SCHEMAS: Record<string, Schema> = {
     personal:obj({previousBest:int('出発前の自己最深'),gear:{type:'object',additionalProperties:str('出発時の自店の装備名')}}),
     spirit:obj({max:num('PTの余力上限'),changes:arr(obj({line:int('linesの添字（0始まり）'),before:num('行動前の余力'),after:num('回復を含む行動後の余力')}))}),
     party:ref('AdvParty'),lines:arr(str('記録')),rewards:arr(obj({shopId:int('店番号'),coins:int('小銭'),exp:int('経験値'),loot:arr(int('荷物番号')),materials:ref('AdvStock')}))}),
-  Adventure: obj({shopId:int('店番号'),lv:int('冒険Lv'),exp:int('次のLvまでの現在の経験値'),stance:int('構え'),
+  AdvTactic:obj({when:{enum:conditions},action:{enum:tacticActions}},['when','action']),
+  AdvWarehouse:obj({capacity:int('魂の倉庫上限'),count:int('保管と出品中'),reserved:int('入札中'),space:int('空き'),eligible:int('出品可能数'),recommend:bool('出品を推奨')}),
+  Adventure: obj({forecast:obj({key:str('テーマ'),name:str('次回名'),hint:str('対策')}),warehouse:ref('AdvWarehouse'),
+    scout:bool('10階まで下見'),tactics:arr(ref('AdvTactic')),shopId:int('店番号'),lv:int('冒険Lv'),exp:int('次のLvまでの現在の経験値'),stance:int('構え'),
     travelerLine:str('旅人の系統'),solo:bool('ソロ'),retreat:int('帰還する余力の割合（%）'),
     gear:{type:'object',additionalProperties:ref('AdvItem')},supplies:ref('AdvSupplies'),carried:ref('AdvStock'),
     deepest:int('最深'),fame:int('名声'),dives:int('出発回数'),metCount:{type:'object',additionalProperties:int('同行回数')},
     job:str('職コード'),role:str('役割名'),stance_name:str('構えの名前'),title:str('二つ名'),
     pillars:{type:'object',additionalProperties:num('柱')},abilities:{type:'object',additionalProperties:num('能力')},
     next_departure:int('次の出発（Unix秒）'),last_run:{type:['string','null']}}),
-  AdvBag: obj({items:arr(ref('AdvItem')),carried:ref('AdvStock'),space:int('空き枠')}),
+  AdvBag: obj({warehouse:ref('AdvWarehouse'),items:arr(ref('AdvItem')),carried:ref('AdvStock'),space:int('空き枠')}),
   AdvListing: obj({loot_id:int('荷物番号'),seller:int('出品者の店番号'),min_price:int('最低価格（円）'),
     registered_period:int('登録した決算区切り'),opened_period:{type:['integer','null']},state:str('waiting または open'),
     top_bid:int('最高入札額（円、未入札なら0）'),item:ref('AdvItem')}),
@@ -258,8 +262,8 @@ const RESPONSES: Record<string, Schema> = {
 };
 
 const adventureBodies: Record<string, Schema> = {
-  '/adventure/settings': obj({ stance:{enum:[1,2]},solo:bool('単独で出発'),retreat:{type:'integer',minimum:0,maximum:100},traveler_line:{enum:['phys','magic']} }),
-  '/adventure/equip': obj({slot:{description:'acc1 自由・acc2 頭と耳・acc3 首と胸・acc4 指と腕。装飾品は初装備で出品不可。外して再装備できます',enum:slots},item_no:int('店の品番'),loot_id:int('荷物番号')},['slot']),
+  '/adventure/settings': obj({ scout:bool('10階まで下見'),tactics:{...arr(ref('AdvTactic')),maxItems:6},stance:{enum:[1,2]},solo:bool('単独で出発'),retreat:{type:'integer',minimum:0,maximum:100},traveler_line:{enum:['phys','magic']} }),
+  '/adventure/equip': obj({slot:{description:'art1〜art4 魂・acc1 自由・acc2 頭と耳・acc3 首と胸・acc4 指と腕。装飾品は初装備で出品不可。外して再装備できます',enum:slots},item_no:int('店の品番'),loot_id:int('荷物番号')},['slot']),
   '/adventure/supplies': ref('AdvSupplies'),
   '/adventure/bag/discard': obj({loot_id:int('荷物番号')},['loot_id']),
   '/auction/list': obj({loot_id:int('荷物番号'),min_price:int('最低価格')},['loot_id','min_price']),

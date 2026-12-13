@@ -24,8 +24,8 @@ export const FAIRY_SIZE = [600, 800] as const;
 const FAIRY_MAX_BYTES = 400 * 1024;
 const FAIRY_REPLACED_KEEP = 30 * 86400;
 type AssetKind = StoredAsset['kind'];
-const assetLabel: Record<AssetKind, string> = { icon: 'アイコン', card: '許可証', fairy: 'お手伝い妖精の立ち絵', chara: '店主のドット絵', partner: '相棒のドット絵' };
-const assetFileField = { icon: 'icon_file', card: 'card_file', fairy: 'fairy_file', chara: 'chara_file', partner: 'partner_file' } as const;
+const assetLabel: Record<AssetKind, string> = { icon: 'アイコン', card: '許可証', fairy: 'お手伝い妖精の立ち絵', chara: '店主のドット絵', adventure:'冒険用のドット絵', partner: '相棒のドット絵' };
+const assetFileField = { icon: 'icon_file', card: 'card_file', fairy: 'fairy_file', chara: 'chara_file', adventure:'adventure_file', partner: 'partner_file' } as const;
 const seedField = { chara: 'chara_seed', partner: 'partner_seed' } as const;
 
 /** 部屋に立つドット絵 (2.0.0-alpha)。店主は 96×96 (足もと 48,88)、相棒は 48×48 (妖精・ペット) か 96×96 (双子など) */
@@ -420,18 +420,20 @@ export class OwnerHub {
     return info;
   }
 
-  async uploadChara(ow: Owner, body: Record<string, unknown>, now: number) {
-    const info = this.inspectSprite(this.decode(body.image_base64, SPRITE_MAX_BYTES), [CHARA_SIZE], assetLabel.chara);
-    await this.withQuota(ow.som, 'chara', now, async () => {
+  async uploadChara(ow: Owner, body: Record<string, unknown>, now: number, kind:'adventure'|'chara'='chara') {
+    const info = this.inspectSprite(this.decode(body.image_base64, SPRITE_MAX_BYTES), [CHARA_SIZE], assetLabel[kind]);
+    await this.withQuota(ow.som, kind, now, async () => {
       const file = await this.write(ow.som, info.data);
       try {
-        this.publish(ow.som, 'chara', file, CHARA_SIZE, CHARA_SIZE, info.data.length, now);
+        this.publish(ow.som, kind, file, CHARA_SIZE, CHARA_SIZE, info.data.length, now);
       } catch (err) {
         await this.unlinkFile(file);
         throw err;
       }
     });
-    return this.charaData(this.store.ownerBySom(ow.som)!);
+    const current=this.store.ownerBySom(ow.som)!;
+    if(kind==='adventure'&&current.adventure_file)return {file:current.adventure_file,url:this.url(current.adventure_file),size:[CHARA_SIZE,CHARA_SIZE]};
+    return this.charaData(current);
   }
 
   async uploadPartner(g: Game, ow: Owner, body: Record<string, unknown>, now: number) {
@@ -456,6 +458,12 @@ export class OwnerHub {
   }
 
   /** 外す。初期配置 (000000) があればそれに戻る */
+  removeAdventure(ow:Owner,now:number){
+    if(!ow.adventure_file)return;
+    this.store.markAssetReplaced(ow.adventure_file,now);
+    this.store.updateOwner(ow.som,{adventure_file:null},now);
+  }
+
   removeChara(ow: Owner, now: number): void {
     if (!ow.chara_file) return;
     this.store.markAssetReplaced(ow.chara_file, now);
@@ -557,6 +565,7 @@ export class OwnerHub {
     if (ow?.icon_file === file) this.store.updateOwner(ow.som, { icon_file: null }, now);
     if (ow?.card_file === file) this.store.updateOwner(ow.som, { card_file: null, card_json: null }, now);
     if (ow?.fairy_file === file) this.store.updateOwner(ow.som, { fairy_file: null }, now);
+    if (ow?.adventure_file===file)this.store.updateOwner(ow.som,{adventure_file:null},now);
     if (ow?.chara_file === file) this.store.updateOwner(ow.som, { chara_file: null }, now);
     if (ow?.chara_seed === file) this.store.updateOwner(ow.som, { chara_seed: null }, now);
     if (ow?.partner_file === file) this.store.updateOwner(ow.som, { partner_file: null }, now);
@@ -659,9 +668,9 @@ export class OwnerHub {
     const removed = since ? this.store.assetsRemovedSince(since) : [];
     const touched = new Set([...added.map((a) => a.som), ...(since ? this.store.assetsReplacedSince(since) : [])]);
     for (const f of removed) touched.add(f.slice(0, f.indexOf('_')));
-    const current: Record<string, { icon: string | null; card: string | null; fairy: string | null; chara: string | null; partner: string | null }> = {};
+    const current: Record<string, { icon: string | null; card: string | null; fairy: string | null; chara: string | null; adventure:string|null; partner: string | null }> = {};
     const list = since ? [...touched].map((s) => this.store.ownerBySom(s)).filter((x): x is Owner => !!x) : this.store.ownersSince(0);
-    for (const ow of list) current[ow.som] = { icon: ow.icon_file, card: ow.card_file, fairy: ow.fairy_file, chara: ow.chara_file ?? ow.chara_seed, partner: ow.partner_file ?? ow.partner_seed };
+    for (const ow of list) current[ow.som] = { icon: ow.icon_file, card: ow.card_file, fairy: ow.fairy_file, chara: ow.chara_file ?? ow.chara_seed, adventure:ow.adventure_file, partner: ow.partner_file ?? ow.partner_seed };
     return {
       cursor: this.store.assetsCursor(),
       base: this.o.assetsBaseUrl + '/',
