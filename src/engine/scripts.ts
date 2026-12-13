@@ -51,6 +51,13 @@ function log(g: Game, mode: number, from: number, msg: string, news?: boolean): 
   g.writeLog(mode, from, 0, msg, news);
 }
 
+/** 盗まれた・手に入れた品の並び「革の鎧3個・銅の剣1本」(2.12.1、被害を当たった店の明細にも残す) */
+function itemsText(g: Game, list: [number, number][]): string {
+  const sum = new Map<number, number>();
+  for (const [no, n] of list) if (n > 0) sum.set(no, (sum.get(no) ?? 0) + n);
+  return [...sum].map(([no, n]) => `${g.items[no].name}${n}${g.items[no].scale}`).join('・');
+}
+
 function capRank(dt: Shop): void {
   if (dt.rank > 10000) dt.rank = 10000;
 }
@@ -283,8 +290,11 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     if (rate < 1.5) rate = 1.5;
     const proba = 1000 / rate;
     if (g.rand(1000) < proba) {
-      dts.rank -= Math.trunc(dts.rank / 4);
+      const down = Math.trunc(dts.rank / 4);
+      dts.rank -= down;
       ret = dts.shopname + 'の悪い噂を流す作戦が成功しました';
+      // 当たった店の明細にも残す (2.12.1)。誰の仕業かは街の出来事と同じく書かない
+      log(g, 0, dts.id, `悪い噂が広まり、人気が${Math.trunc(down / 100)}%下がりました`);
       log(g, 0, dt.id, ret);
       log(g, 3, 0, dts.shopname + 'の悪い噂が広まり人気が下がりました', true);
       if (u.arg.message) log(g, 2, 0, dt.shopname + 'からの犯行声明:「' + u.arg.message + '」');
@@ -312,11 +322,13 @@ export const USE_FUNCS: Record<string, UseFunc> = {
         if (g.rand(1000) < 700) {
           dts.item[robot - 1]--;
           log(g, 3, 0, `${dt.shopname}が${dts.shopname}へ万引きに入り${g.items[robot].name}を破壊しましたが結局捕まりました`, true);
+          log(g, 0, dts.id, `${dt.shopname}が万引きに入り、${g.items[robot].name}が1${g.items[robot].scale}壊れました (犯人は捕まりました)`);
         } else {
           log(g, 3, 0, `${dt.shopname}が${dts.shopname}へ万引きに入りましたが${g.items[robot].name}に捕まりました`, true);
         }
       } else {
         let manbikiCount = 0;
+        const taken: [number, number][] = [];
         for (let idx = 0; idx < dts.showcasecount; idx++) {
           const itemno = dts.showcase[idx];
           if (itemno) {
@@ -325,9 +337,16 @@ export const USE_FUNCS: Record<string, UseFunc> = {
             dts.item[itemno - 1] -= cnt;
             dt.item[itemno - 1] += cnt;
             manbikiCount += cnt * dts.price[idx];
+            taken.push([itemno, cnt]);
           }
         }
         ret = '万引きは成功しました';
+        // 動いた品を両方の明細に残す (2.12.1)。盗まれた側には誰の仕業かを書かない (街の出来事と同じ)
+        const what = itemsText(g, taken);
+        if (what) {
+          ret += ` (${what}を手に入れました)`;
+          log(g, 0, dts.id, `万引きに入られ、${what}を盗まれました (計￥${manbikiCount})`);
+        }
         if (manbikiCount) log(g, 2, 0, `${dts.shopname}が総額￥${manbikiCount}の万引き被害に遭いました`, true);
         if (u.arg.message && manbikiCount) log(g, 2, 0, dt.shopname + 'からの犯行声明:「' + u.arg.message + '」');
         if (!manbikiCount) log(g, 2, 0, dts.shopname + 'に入った万引き犯は何も取らずに逃げました', true);
@@ -612,16 +631,21 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
       if (dt.item[robot - 1]) {
         if (g.rand(1000) > Number(breakproba)) return [0, dt.shopname + 'へ万引きが入りましたが阻止されました'];
         dt.item[robot - 1]--;
+        log(g, 0, dt.id, `万引きが入り、${g.items[robot].name}が1${g.items[robot].scale}壊されました`);
         return [0, dt.shopname + 'へ万引きが入り' + g.items[robot].name + 'が破壊されました'];
       }
       let count = 0;
+      const taken: [number, number][] = [];
       for (let idx = 0; idx < dt.showcasecount; idx++) {
         const itemno = dt.showcase[idx];
         if (!itemno) continue;
         const cnt = Math.trunc(dt.item[itemno - 1] / 10);
         dt.item[itemno - 1] -= cnt;
         count += cnt * dt.price[idx];
+        taken.push([itemno, cnt]);
       }
+      // 当たった店の明細にも、どの品が何個減ったかを残す (2.12.1。前は街の出来事に総額だけ)
+      if (count) log(g, 0, dt.id, `万引きに入られ、${itemsText(g, taken)}を盗まれました (計￥${count})`);
       if (count) return [0, dt.shopname + 'が総額￥' + count + 'の万引き被害に遭いました'];
       return [0, dt.shopname + 'に入った万引き犯は何も取らずに逃げました'];
     }
@@ -634,17 +658,22 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
       if (g.rand(1000) > Number(hitproba)) continue;
       if (dt.item[robot - 1]) {
         dt.item[robot - 1]--;
+        log(g, 0, dt.id, `強盗が入り、${g.items[robot].name}が1${g.items[robot].scale}壊されました`);
         return [0, dt.shopname + 'へ強盗が入り' + g.items[robot].name + 'が破壊されました'];
       }
-      dt.rank -= Math.trunc(dt.rank / 5);
+      const down = Math.trunc(dt.rank / 5);
+      dt.rank -= down;
       let count = 0;
+      const taken: [number, number][] = [];
       for (let idx = 0; idx < dt.showcasecount; idx++) {
         const itemno = dt.showcase[idx];
         if (!itemno) continue;
         const cnt = Math.trunc(dt.item[itemno - 1] / 4);
         dt.item[itemno - 1] -= cnt;
         count += cnt * dt.price[idx];
+        taken.push([itemno, cnt]);
       }
+      log(g, 0, dt.id, `強盗に入られ、${count ? `${itemsText(g, taken)}を奪われ (計￥${count})、` : ''}人気が${Math.trunc(down / 100)}%下がりました`);
       if (count) return [0, dt.shopname + 'が総額￥' + count + 'の強盗被害に遭いました'];
       return [0, dt.shopname + 'に入った強盗犯は何も取らずに逃げました'];
     }
@@ -654,8 +683,10 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
   'getmoney:start'(g, [money]) {
     for (const dt of [...g.shops].reverse()) {
       if (g.rand(1000) > 300) continue;
+      const before = dt.money;
       dt.money += Number(money);
       if (dt.money > g.maxMoney) dt.money = g.maxMoney;
+      log(g, 0, dt.id, `補助金￥${dt.money - before}が資金に入りました`);
       return [0, dt.shopname + 'へ￥' + money + 'の補助金が支給されました'];
     }
     return [0];
@@ -664,8 +695,10 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
   'getpop:start'(g, [pop]) {
     for (const dt of [...g.shops].reverse()) {
       if (g.rand(1000) > 300) continue;
+      const before = dt.rank;
       dt.rank += Number(pop);
       capRank(dt);
+      log(g, 0, dt.id, `雑誌で紹介され、人気が${Math.trunc((dt.rank - before) / 100)}%上がりました`);
       return [0, dt.shopname + 'が雑誌で紹介され人気が上がったようです'];
     }
     return [0];

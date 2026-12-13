@@ -316,6 +316,8 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     (chargeTime ? `/${formatHms(usetime)}消費` : '/同じ取引の続き (時間は使いません)') +
     (fromCoupon > 0 ? `(うちクーポン${formatHms(fromCoupon)})` : '');
   g.writeLog(0, dt.id, 0, ret);
+  // 売り手の明細にも残す (2.12.1)。棚から自動買取で買われたときは前から残していたが、手で買われたときは何も無かった
+  if (dts) g.writeLog(0, dts.id, 0, `${dt.shopname}が棚の${item.name}を${num}${item.scale}@￥${price}(計￥${price * num}、税￥${tax})で買っていきました`);
   // 時間の長い取引を、頼んだ数だけ少なめに買ったとき: 同じ1回の時間であと何個買えたかを添える (2.1.1、本執筆キットを1個ずつ買った件)
   let more = 0;
   if (chargeTime && usetime >= BUY_MORE_HINT_SECONDS && num === asked) {

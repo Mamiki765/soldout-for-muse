@@ -169,6 +169,10 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
     const readyAt = g.now + design.seconds;
     return {pay: () => {
       for (const [no,n] of design.materials) shop.item[no-1] -= n;
+      // 材料が倉庫から減るので明細に残す (2.12.1、固定家具の納めと同じく、使ったのを忘れないように)
+      const mats = design.materials.map(([no,n]) => `${BASE_ITEMS[no].name}${n}${BASE_ITEMS[no].scale}`).join('・');
+      const h = Math.floor(design.seconds/3600), m = Math.round(design.seconds%3600/60);
+      g.writeLog(0,shop.id,0,`${design.name}を作り始めました (材料: ${mats || 'なし'}、できあがりまで${h ? `${h}時間` : ''}${m || !h ? `${m}分` : ''})`);
       if (g.rand(1000) < catalogWear * (100-5*rank(shop,'armor')) / 100) {
         shop.item[need-1]--;
         g.writeLog(1,shop.id,0,'家具を作るうちに' + BASE_ITEMS[need].name + 'がすり切れました');
