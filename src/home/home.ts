@@ -185,7 +185,7 @@ export class HomeService {
     if (!Number.isSafeInteger(body.if_rev)) throw new GameError('家具操作には現在の if_rev が必要です');
     if (body.if_rev !== cur.rev) return {conflict:true, room:this.data(ow,now)};
     const plan = body.action === 'contribute' || body.action === 'upgrade'
-      ? planUpgrade(this.store,ow.som,body,shop,now) : planFurniture(this.store,ow.som,body,shop,g);
+      ? planUpgrade(this.store,ow.som,body,shop,g) : planFurniture(this.store,ow.som,body,shop,g);
     if (!plan) return {conflict:false, room:this.data(ow,now)};
     const recent = this.recentWrites(ow.som,now);
     if (recent.length >= HOME_WRITES_PER_HOUR) return {limited:Math.max(1,recent[0]+3600-now)};

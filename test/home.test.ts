@@ -20,7 +20,7 @@ import { turnProc } from '../src/engine/turn.js';
 import { newWorld } from '../src/engine/types.js';
 import { meData } from '../src/api/views.js';
 import { itemUseTime, loadUses, useItemAction } from '../src/engine/use.js';
-import { FIXED, HOUSING_OPEN, shelfTime, type Ranks } from '../src/home/fixed.js';
+import { FIXED, HOUSING_OPEN, shelfTime, vanityMinutes, vanityMinutesBefore, type Ranks } from '../src/home/fixed.js';
 import { newerVersion } from '../src/updates.js';
 
 /** 形だけ正しい webp (VP8L の頭だけ。検品は頭しか見ない) */
@@ -398,6 +398,14 @@ test('固定家具の家財と工賃は一度だけ消費し、保存から効�
     for (const n of coffer.needs as Need[]) assert.equal(saved.item[n.item-1],3,'納めた数だけ倉庫から減る (余りは残る)');
     const next = up.json.room.fixed.find((f: {id:string}) => f.id === coffer.id);
     assert.equal(next.rank,1);
+    // 鏡台の効き目の文には内訳 (ほかの12家具の平均ランク・鏡台のランク) を出す (2.11.2、リカさん「その説明も残す」)
+    const vanity = up.json.room.fixed.find((f: {id:string}) => f.id === 'vanity');
+    assert.match(vanity.next,/\(ほかの12家具の平均ランク[\d.]+＋鏡台のランク1\)×\d+分/);
+    // 納めと強化は明細に残る (2.11.2、12/13 納めたのを見失った件)。強化の行には次のランクで納める品も出る
+    const log = await (await fetch(t.base + '/api/v1/log?limit=50',{headers:t.a.auth})).text();
+    assert.equal(log.match(new RegExp(`${coffer.name}に.+を\\d+個納めました`,'g'))?.length,2 + rest.length,'納めた回数だけ行がある');
+    assert.match(log,new RegExp(`${coffer.name}をランク1に強化しました`));
+    for (const n of next.needs as {name:string}[]) assert.ok(log.includes(n.name),'強化の行に次の納め先の品');
     assert.ok(next.needs.every((n: Need) => n.delivered === 0),'次のランクは0から');
     assert.ok(next.target > coffer.target,'上のランクほど多く要る');
     // いま上げられる上限 (2.0.0-beta はランク2、リカさん 11/30) に届いたら、家財も強化も受け付けない
@@ -457,6 +465,16 @@ test('固定家具はゲームの課税、決算、取引、製作や持ち時�
   assert.ok(vanityOnly({vanity:1}) > vanityOnly({}),'鏡台を上げていれば、一番低いのが0でも少し効く');
   assert.ok(vanityOnly({vanity:1}) < vanityOnly(Object.fromEntries(FIXED.map(f => [f.id,1]))),'0のときは1より小さい');
   assert.equal(vanityOnly({larder:0,armor:3}),vanityOnly({}),'鏡台が0なら効かない');
+  // 2.11.2 (リカさん 12/13): 鏡台自身を上げても、ほかを上げても増える。全部5なら前の計算 (最低ランク5×60分) と同じ上限
+  assert.ok(vanityOnly({vanity:2}) > vanityOnly({vanity:1}),'鏡台自身を上げると増える (ほかが0でも)');
+  assert.ok(vanityOnly({vanity:1,armor:1}) > vanityOnly({vanity:1}),'ほかの家具を上げても増える');
+  const all = (n: number) => Object.fromEntries(FIXED.map(f => [f.id,n])) as Ranks;
+  // 前の式 (最低ランク×60分) より減る店はない。全部同じランクなら同じ (リカさん「減るところがあるなら調整」)
+  for (const r of [{vanity:1},{vanity:3,armor:1},all(1),all(3),all(5),{...all(5),bed:0},{...all(2),vanity:5},{...all(4),vanity:1}] as Ranks[]) {
+    assert.ok(vanityMinutes(r) >= vanityMinutesBefore(r),'前より減らない ' + JSON.stringify(r));
+  }
+  for (const n of [1,2,3,4,5]) assert.equal(vanityMinutes(all(n)),vanityMinutesBefore(all(n)),'全部同じランクなら前と同じ');
+  assert.equal(vanityOnly(all(5)) - vanityOnly({...all(5),vanity:0}),vanityMinutes(all(5)) * 60,'鏡台の分だけクーポンが増える');
   assert.ok(g.couponMax(own) > g.couponMax(other),'食料棚と鏡台でクーポンが増える');
   const steel = BASE_ITEMS[5];
   enterShop(g,other,false);
