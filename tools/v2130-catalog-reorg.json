@@ -1,0 +1,306 @@
+{
+ "note": "2.13.0 家具カタログの中身の並べ替え (リカさん 2026-12-14、Codex案・5冊のまま23点を移す)。冊の名前は仮 (ミュートが決める)。家具の行は src/home/layout.json。今まで持っていたカタログは冊ごとに1冊まで家具カタログ引換券 (171) に置き換える (POST /api/v1/admin/catalog-swap)。引換券はタイムシガレット (ココア味) のような補填専用の品で、標準価格0・維持費0・市場に入らない・陳列不可 (s)・郵便で送れない (m)・他店から買えない (b)、アイテム一覧には出さない (item-ref.json の unlisted)。1枚で好きなカタログ1冊と引き換える (時間0)。家具を作るときにカタログが無く引換券があれば、その冊に替えて使う",
+ "items": {
+  "145": {
+   "name": "家具カタログ1「はじめての店先」",
+   "info": "相棒に看板・黒板・陳列ケースから客席・明かり・仕立ての棚まで、店先と客を迎える飾り家具17種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。"
+  },
+  "148": {
+   "name": "家具カタログ2「本と星の書斎」",
+   "info": "相棒に本棚・時計から望遠鏡・天球儀まで、本を開き夜空を眺める飾り家具16種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。"
+  },
+  "149": {
+   "name": "家具カタログ3「相棒のいる寝室」",
+   "info": "相棒にベッド・カーテンから妖精の小物・ぬいぐるみまで、相棒とくつろぐ飾り家具16種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。"
+  },
+  "159": {
+   "name": "家具カタログ4「縁側と喫茶室」",
+   "info": "相棒にこたつ・縁台からお茶会のテーブル・茶器棚まで、お茶を淹れてひと息つく飾り家具17種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。"
+  },
+  "170": {
+   "name": "家具カタログ5「仕事場」",
+   "info": "相棒に作業台・鍛冶の炉・調合台・牧場の道具まで、13職の仕事場の飾り家具16種を頼める図録。書架を育てる家財にも使う。家具1件につき3%の確率ですり切れる。"
+  }
+ },
+ "set_uses": {
+  "10": {
+   "10": {
+    "name": "『家具カタログ1「はじめての店先」』を執筆する",
+    "info": "家具カタログ1「はじめての店先」を1冊書く。",
+    "okmsg": "『家具カタログ1「はじめての店先」』を執筆する"
+   },
+   "11": {
+    "name": "『家具カタログ2「本と星の書斎」』を執筆する",
+    "info": "家具カタログ2「本と星の書斎」を1冊書く。",
+    "okmsg": "『家具カタログ2「本と星の書斎」』を執筆する"
+   },
+   "12": {
+    "name": "『家具カタログ3「相棒のいる寝室」』を執筆する",
+    "info": "家具カタログ3「相棒のいる寝室」を1冊書く。",
+    "okmsg": "『家具カタログ3「相棒のいる寝室」』を執筆する"
+   },
+   "14": {
+    "name": "『家具カタログ4「縁側と喫茶室」』を執筆する",
+    "info": "家具カタログ4「縁側と喫茶室」を1冊書く。",
+    "okmsg": "『家具カタログ4「縁側と喫茶室」』を執筆する"
+   },
+   "16": {
+    "name": "『家具カタログ5「仕事場」』を執筆する",
+    "info": "家具カタログ5「仕事場」を1冊書く。",
+    "okmsg": "『家具カタログ5「仕事場」』を執筆する"
+   }
+  }
+ },
+ "add_items": [
+  {
+   "code": "furniture-catalog-ticket",
+   "cost": 0,
+   "flag": "smb",
+   "func": null,
+   "funcbuy": null,
+   "funcsale": null,
+   "functurn": null,
+   "info": "家具カタログの中身を並べ替えたときに、持っていたカタログの代わりに管理人から届いた引換券です。1枚で好きな家具カタログ1冊と引き換えられます (時間はかかりません)。期限はなく、維持費もかかりません。家具を作るときにその家具のカタログが無ければ、引換券が自動でそのカタログに替わります。元の冊のままがよければ、同じ冊と引き換えれば元どおりです",
+   "limit": 5,
+   "local_func": null,
+   "local_funcbuy": null,
+   "local_funcsale": null,
+   "local_functurn": null,
+   "name": "家具カタログ引換券",
+   "no": 171,
+   "param": null,
+   "plus": 0,
+   "point": 0,
+   "popular": 0,
+   "price": 0,
+   "pricebase": 0,
+   "pricehalf": 0,
+   "scale": "枚",
+   "sort": 0,
+   "type": 10,
+   "uses": [
+    {
+     "action": "引き換え",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": null,
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 145,
+       "proba": 1000
+      }
+     ],
+     "info": "引換券1枚を家具カタログ1「はじめての店先」1冊に替えます。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "家具カタログ1「はじめての店先」と引き換え",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 0,
+     "okmsg": "家具カタログ1「はじめての店先」と引き換えました",
+     "params": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "scale": "枚",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 171,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "引き換え",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": null,
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 148,
+       "proba": 1000
+      }
+     ],
+     "info": "引換券1枚を家具カタログ2「本と星の書斎」1冊に替えます。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "家具カタログ2「本と星の書斎」と引き換え",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 1,
+     "okmsg": "家具カタログ2「本と星の書斎」と引き換えました",
+     "params": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "scale": "枚",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 171,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "引き換え",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": null,
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 149,
+       "proba": 1000
+      }
+     ],
+     "info": "引換券1枚を家具カタログ3「相棒のいる寝室」1冊に替えます。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "家具カタログ3「相棒のいる寝室」と引き換え",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 2,
+     "okmsg": "家具カタログ3「相棒のいる寝室」と引き換えました",
+     "params": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "scale": "枚",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 171,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "引き換え",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": null,
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 159,
+       "proba": 1000
+      }
+     ],
+     "info": "引換券1枚を家具カタログ4「縁側と喫茶室」1冊に替えます。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "家具カタログ4「縁側と喫茶室」と引き換え",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 3,
+     "okmsg": "家具カタログ4「縁側と喫茶室」と引き換えました",
+     "params": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "scale": "枚",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 171,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "引き換え",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": null,
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 170,
+       "proba": 1000
+      }
+     ],
+     "info": "引換券1枚を家具カタログ5「仕事場」1冊に替えます。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "家具カタログ5「仕事場」と引き換え",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 4,
+     "okmsg": "家具カタログ5「仕事場」と引き換えました",
+     "params": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "scale": "枚",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 171,
+       "proba": 1000
+      }
+     ]
+    }
+   ],
+   "wslimit": 0
+  }
+ ]
+}

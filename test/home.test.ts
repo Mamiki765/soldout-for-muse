@@ -278,7 +278,8 @@ test('家具カタログ1で相棒に製作を頼み、完成した家具を置�
     const home = await read();
     const dt = t.app.world.shops.find(s => s.id === t.a.shopId)!;
     const decor = home.decor;
-    assert.equal(BASE_ITEMS[decor.catalog_item].name,'家具カタログ1');
+    // 最初のカタログ (家具カタログ1)。名前は版で変わる (2.13.0 で「はじめての店先」) ので品の code で見る
+    assert.equal(BASE_ITEMS[decor.catalog_item].code,'furniture-catalog');
     // 初期の6種はカタログ1に載ったまま (家具が増えても外れない)
     const first = decor.catalog.filter((f: {catalog_item:number}) => f.catalog_item === decor.catalog_item).map((f: {id:string}) => f.id);
     for (const id of ['coffee-table','side-table','plant','table-lamp','wall-hanging','stone-bench']) assert.ok(first.includes(id), id);
