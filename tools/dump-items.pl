@@ -125,6 +125,8 @@ apply_diff('v2110-xmas-glow.json');
 apply_diff('v2110-wood.json');
 # 2.12.0: 固定家具の大理石・黒玉。要る数は変えず、石切り場の大理石・炭鉱の黒玉の取れ高を上げ、おまけの切り石・石炭を減らす (1時間の稼ぎは今と同じくらい)
 apply_diff('v2120-stone-jet.json');
+# 2.12.2: 本の説明に傷み方を書く。作業に使う本は何セットでも1回分、材料欄の道具の本はセット数に応じて (数字は変えない)
+apply_diff('v2122-book-wear.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

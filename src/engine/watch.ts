@@ -37,6 +37,7 @@ export const ALERT_TYPES = [
   'closing_soon',
   'shelf1_low',
   'shelves_empty',
+  'shelf_soldout',
   'period_soon',
   'coupon_expiring',
   'soldout_soon',
@@ -68,7 +69,8 @@ export const ALERT_MODES: Record<'save' | 'normal' | 'power' | 'off', readonly A
   // survey (受付中で未回答の店主アンケート、2.7.4) は答え損ねないよう、節約でも届ける。答えると消える
   // auto_stopped (自動募集・自動買取が予備時間・資金切れで止まった、2.8.0) は、動けない間も店を回すための仕組みが止まった知らせなので節約でも届ける
   save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey', 'auto_stopped'],
-  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey', 'auto_stopped', 'reserve_low', 'auto_delivered', 'shelf_auto_sold', 'auto_slots_full'],
+  // shelf_soldout (2番棚以降の1棚の売り切れ、2.12.2) はふつうから。節約は2棚以上の shelves_empty だけ
+  normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'shelf_soldout', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey', 'auto_stopped', 'reserve_low', 'auto_delivered', 'shelf_auto_sold', 'auto_slots_full'],
   power: ALERT_TYPES,
   off: [],
 };
@@ -354,6 +356,11 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   const emptyOthers = shelves.slice(1).filter((s) => !s.item || s.stock === 0);
   if (emptyOthers.length >= 2) {
     add({ type: 'shelves_empty', level: 'mid', key: `shelves:${emptyOthers.map((s) => s.slot).join(',')}:${nextPeriod}`, msg: `棚${emptyOthers.map((s) => s.slot).join('・')}が空/売切` });
+  }
+  // 2番棚以降で、品を並べていた棚が売り切れた (2.12.2)。1棚でも鳴らす。未使用の空棚 (品の割り当てなし) は数えない。
+  // 鍵は棚と品だけ: 売り切れのままなら決算をまたいでも鳴らし直さず、補充して並んだあとにまた売り切れたら新着になる
+  for (const s of shelves.slice(1)) {
+    if (s.item && s.stock === 0) add({ type: 'shelf_soldout', level: 'mid', key: `soldout:${s.slot}:${s.item}`, msg: `棚${s.slot}の${s.name}が売り切れ` });
   }
   if (nextPeriod - now <= WATCH_RULES.periodSoon) {
     const estimateLabel = periodPending ? '未反映の決算の見込み支払い' : '見込み支払い';

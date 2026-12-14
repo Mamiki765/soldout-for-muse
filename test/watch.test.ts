@@ -416,3 +416,34 @@ test('決算時刻をまだ保存していない店も、募集で使った期�
   g.refundTime(dt, 100, 0, 0, start);
   assert.equal(dt.timetoday, 200);
 });
+
+test('2番棚以降の売り切れ (shelf_soldout): ふつうなら1棚でも鳴る。未使用の空棚・節約・1番棚では鳴らず、売り切れのままなら決算をまたいでも鍵が同じ', () => {
+  const T = 1_800_000_000;
+  const world = newWorld(T, MAX_ITEM);
+  const g0 = new Game(world, DEFAULT_CONFIG, seededRng(1), T);
+  const dt = openShop(g0, { name: 'a', shopname: 'あ商店' });
+  dt.showcasecount = Math.max(dt.showcasecount, 3);
+  const no = 1;
+  for (let i = 0; i < dt.showcasecount; i++) dt.showcase[i] = 0;
+  dt.user._alerts = JSON.stringify({ mode: 'normal' });
+  const soldout = (now = T) => peekData(new Game(world, DEFAULT_CONFIG, seededRng(1), now), dt).alerts.filter((a) => a.type === 'shelf_soldout');
+  assert.equal(soldout().length, 0, '品を並べていない空棚では鳴らない');
+  // 2番棚に並べた品が売り切れた (棚の割り当ては残り、在庫が0)
+  dt.showcase[1] = no;
+  dt.item[no - 1] = 0;
+  const first = soldout();
+  assert.equal(first.length, 1, '1棚だけでも鳴る');
+  assert.equal(peekData(g0, dt).alerts.some((a) => a.type === 'shelves_empty' && a.msg.includes('棚2')), true, '2棚以上の空棚の知らせはそのまま');
+  const next = periodAfter(g0, T);
+  assert.equal(soldout(next + 60)[0]?.key, first[0].key, '売り切れのままなら決算をまたいでも同じ鍵 (鳴らし直さない)');
+  dt.item[no - 1] = 1;
+  assert.equal(soldout().length, 0, '補充すると消える');
+  dt.item[no - 1] = 0;
+  dt.showcase[0] = no;
+  dt.showcase[1] = 0;
+  assert.equal(soldout().length, 0, '1番棚は shelf1_low が受け持つ');
+  dt.showcase[0] = 0;
+  dt.showcase[1] = no;
+  dt.user._alerts = JSON.stringify({ mode: 'save' });
+  assert.equal(soldout().length, 0, '節約では鳴らない');
+});
