@@ -89,7 +89,7 @@
     {"id":"star-lamp","name":"星型のランプ","mount":"tabletop","size":[16,22],"feet":[8,21],"materials":[[99,1],[97,1],[150,1],[106,1]],"file":"art/star-lamp.png","seconds":1800,"catalog":149},
     {"id":"jellyfish-lamp","name":"クラゲのランプ","mount":"floor","size":[22,48],"feet":[11,47],"materials":[[59,1],[150,2],[98,1],[118,1]],"file":"art/jellyfish-lamp.png","seconds":7200,"catalog":149},
     {"id":"tea-wagon","name":"ティーワゴン","mount":"floor","size":[40,36],"feet":[26,34],"materials":[[99,4],[97,2],[146,3],[105,3],[26,18]],"file":"art/tea-wagon.png","seconds":3600,"catalog":159},
-    {"id":"coffee-set","name":"コーヒーの道具","mount":"tabletop","size":[24,22],"feet":[12,21],"materials":[[99,1],[97,1],[150,1],[104,2]],"file":"art/coffee-set.png","seconds":1800,"catalog":159},
+    {"id":"coffee-set","name":"コーヒーミルとポット","mount":"tabletop","size":[24,22],"feet":[12,21],"materials":[[99,1],[97,1],[150,1],[104,2]],"file":"art/coffee-set.png","seconds":1800,"catalog":159},
     {"id":"music-stand","name":"譜面台と楽譜の棚","mount":"floor","size":[40,48],"feet":[12,47],"materials":[[99,3],[10,1],[58,1],[94,2],[98,1]],"file":"art/music-stand.png","seconds":7200,"catalog":145},
     {"id":"trophy-shelf","name":"戦利品の飾り棚","mount":"floor","size":[40,50],"feet":[29,49],"materials":[[99,4],[116,1],[124,1],[8,3],[5,1]],"file":"art/trophy-shelf.png","seconds":3600,"catalog":145},
     {"id":"map-table","name":"地図を広げる大机","mount":"floor","size":[64,40],"feet":[40,39],"materials":[[99,8],[10,1],[95,5],[146,2],[97,1]],"file":"art/map-table.png","seconds":7200,"catalog":148},

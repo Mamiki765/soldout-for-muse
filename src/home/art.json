@@ -85,7 +85,7 @@
   {"id":"star-lamp","name":"星型のランプ","file":"star-lamp.png","mount":"tabletop","size":[16,22],"feet":[8,21]},
   {"id":"jellyfish-lamp","name":"クラゲのランプ","file":"jellyfish-lamp.png","mount":"floor","size":[22,48],"feet":[11,47]},
   {"id":"tea-wagon","name":"ティーワゴン","file":"tea-wagon.png","mount":"floor","size":[40,36],"feet":[26,34]},
-  {"id":"coffee-set","name":"コーヒーの道具","file":"coffee-set.png","mount":"tabletop","size":[24,22],"feet":[12,21]},
+  {"id":"coffee-set","name":"コーヒーミルとポット","file":"coffee-set.png","mount":"tabletop","size":[24,22],"feet":[12,21]},
   {"id":"music-stand","name":"譜面台と楽譜の棚","file":"music-stand.png","mount":"floor","size":[40,48],"feet":[12,47]},
   {"id":"trophy-shelf","name":"戦利品の飾り棚","file":"trophy-shelf.png","mount":"floor","size":[40,50],"feet":[29,49]},
   {"id":"map-table","name":"地図を広げる大机","file":"map-table.png","mount":"floor","size":[64,40],"feet":[40,39]},
