@@ -42,12 +42,15 @@ export function catalogTicketNote(g: Game, dt: Shop): string | null {
 
 /** 棚に並べている品か */
 const onShelf = (dt: Shop, no: number) => dt.showcase.some((x, i) => i < dt.showcasecount && x === no);
+/** 持っている冊数。予定 (dry_run) では、締める買取募集で倉庫に入る分 (extra) も足す */
+type Extra = Map<number, Map<number, number>>;
+const held = (dt: Shop, no: number, extra?: Extra) => (dt.item[no - 1] ?? 0) + (extra?.get(dt.id)?.get(no) ?? 0);
 /** 引換券に替えてよい冊: 持っていて、棚に並べているなら替えたあとも1冊残る (棚を売り切れにしない) */
-const swappable = (dt: Shop, no: number) => (dt.item[no - 1] ?? 0) > (onShelf(dt, no) ? 1 : 0);
+const swappable = (dt: Shop, no: number, extra?: Extra) => held(dt, no, extra) > (onShelf(dt, no) ? 1 : 0);
 
 /** 置き換えの相手: 営業中 (改装中も含む)・まだ置き換えていない・カタログを1冊でも持っている店 */
-function targets(g: Game): Shop[] {
-  return g.allShops.filter((dt) => dt.status && !dt.user[CATALOG_SWAP_KEY] && CATALOG_ITEMS.some((no) => (dt.item[no - 1] ?? 0) > 0));
+function targets(g: Game, extra?: Extra): Shop[] {
+  return g.allShops.filter((dt) => dt.status && !dt.user[CATALOG_SWAP_KEY] && CATALOG_ITEMS.some((no) => held(dt, no, extra) > 0));
 }
 
 /**
@@ -57,13 +60,25 @@ function targets(g: Game): Shop[] {
 export function swapCatalogs(g: Game, dryRun = false): CatalogSwapResult {
   const closing = orders(g).filter((o) => isCatalog(o.item));
   const closed = closing.map((o) => ({ id: o.id, shop: o.shop, item: o.item }));
-  if (!dryRun) {
+  // 予定では募集を締めないので、締めたときに倉庫へ入る分 (届いて預かり中の冊、所持上限まで) を足して数える (Codex レビュー #235)
+  let extra: Extra | undefined;
+  if (dryRun) {
+    extra = new Map();
+    for (const o of closing) {
+      const buyer = g.shopById(o.shop);
+      if (!buyer || o.keep) continue;
+      const m = extra.get(buyer.id) ?? new Map<number, number>();
+      const room = g.items[o.item].limit - buyer.item[o.item - 1] - (m.get(o.item) ?? 0);
+      m.set(o.item, (m.get(o.item) ?? 0) + Math.max(0, Math.min(o.count - o.left, room)));
+      extra.set(buyer.id, m);
+    }
+  } else {
     for (const o of closing) closeOrder(g, o, g.shopById(o.shop), '締めました (家具カタログの中身を並べ替えたため。預かり金はお返しします)');
   }
   const rows: CatalogSwapRow[] = [];
-  for (const dt of targets(g)) {
-    const catalogs = CATALOG_ITEMS.filter((no) => swappable(dt, no));
-    const kept = CATALOG_ITEMS.filter((no) => (dt.item[no - 1] ?? 0) > 0 && !swappable(dt, no));
+  for (const dt of targets(g, extra)) {
+    const catalogs = CATALOG_ITEMS.filter((no) => swappable(dt, no, extra));
+    const kept = CATALOG_ITEMS.filter((no) => held(dt, no, extra) > 0 && !swappable(dt, no, extra));
     if (!dryRun) {
       for (const no of catalogs) dt.item[no - 1]--;
       dt.item[CATALOG_TICKET - 1] = (dt.item[CATALOG_TICKET - 1] ?? 0) + catalogs.length;

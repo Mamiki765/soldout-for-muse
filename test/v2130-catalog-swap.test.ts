@@ -154,6 +154,22 @@ test('置き換え: 棚に並べている冊は、最後の1冊を替えない (
   assert.deepEqual(swapCatalogs(g).shops, []);
 });
 
+test('置き換えの予定 (dry_run) は、締める買取募集で届く冊も数え、実際に流したときと同じ相手・枚数になる', () => {
+  const { g, open } = town();
+  const buyer = open('pending');
+  buyer.money = 1_000_000;
+  buyer.showcasecount = 4;
+  createOrder(g, buyer, { itemno: CATALOG_ITEMS[2], price: g.items[CATALOG_ITEMS[2]].price, count: 2, hours: 48 });
+  const o = orders(g).find((x) => x.shop === buyer.id)!;
+  o.left = 1; // 1冊届いて預かり中 (倉庫にはまだ無い)
+  assert.equal(buyer.item[CATALOG_ITEMS[2] - 1], 0);
+  const plan = swapCatalogs(g, true);
+  const done = swapCatalogs(g);
+  assert.deepEqual(plan.shops.map((r) => [r.shop, r.tickets]), [[buyer.id, 1]]);
+  assert.deepEqual(done.shops.map((r) => [r.shop, r.tickets]), plan.shops.map((r) => [r.shop, r.tickets]));
+  assert.equal(buyer.item[CATALOG_TICKET - 1], 1);
+});
+
 test('引換券を持っている間は digest の注意に出る (持っていなければ出ない)', () => {
   const { g, open } = town();
   const dt = open('note');
