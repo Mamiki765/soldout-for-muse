@@ -6,8 +6,13 @@ import type { Store } from '../store.js';
 import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_STEP, type Ranks } from './fixed.js';
 
 const catalog = layout.furniture;
-/** 家具カタログ (1: 初期と工房、2「書斎」、3「くつろぎ」、4「縁側」、5「仕事場」)。家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える */
+/**
+ * 家具カタログ (2.13.0 で中身を並べ替え: 1「はじめての店先」、2「本と星の書斎」、3「相棒のいる寝室」、4「縁側と喫茶室」、5「仕事場」。名前は仮)。
+ * 家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える
+ */
 export const CATALOG_ITEMS = [145, 148, 149, 159, 170] as const;
+/** 家具カタログ引換券 (2.13.0)。1枚で好きなカタログ1冊と引き換える補填専用の品。書架の家財には数えない */
+export const CATALOG_TICKET = 171;
 const catalogItem = CATALOG_ITEMS[0];
 const catalogWear = 30;
 type Owned = ReturnType<Store['homeItems']>;
@@ -162,12 +167,19 @@ export function planFurniture(store: Store, som: string, body: Record<string,unk
     if (owned.some(i => i.ready_at > g.now)) throw new GameError('相棒が別の家具を製作中です');
     const need = design.catalog;
     if (!need) throw new GameError('この家具は作れません (記念品として配られます)');
-    if (!shop.item[need-1]) throw new GameError(BASE_ITEMS[need].name + 'が必要です');
+    // 2.13.0: カタログが無くても引換券があれば、その冊に替えて使う (並べ替えで替わった引換券に気づかなくても作れるように)
+    const fromTicket = !shop.item[need-1] && (shop.item[CATALOG_TICKET-1] ?? 0) > 0;
+    if (!shop.item[need-1] && !fromTicket) throw new GameError(BASE_ITEMS[need].name + 'が必要です');
     for (const [no,n] of design.materials) {
       if ((shop.item[no-1] ?? 0) < n) throw new GameError(BASE_ITEMS[no].name + 'が足りません');
     }
     const readyAt = g.now + design.seconds;
     return {pay: () => {
+      if (fromTicket) {
+        shop.item[CATALOG_TICKET-1]--;
+        shop.item[need-1]++;
+        g.writeLog(0,shop.id,0,`${BASE_ITEMS[CATALOG_TICKET].name}を${BASE_ITEMS[need].name}に引き換えました (${design.name}を作るため)`);
+      }
       for (const [no,n] of design.materials) shop.item[no-1] -= n;
       // 材料が倉庫から減るので明細に残す (2.12.1、固定家具の納めと同じく、使ったのを忘れないように)
       const mats = design.materials.map(([no,n]) => `${BASE_ITEMS[no].name}${n}${BASE_ITEMS[no].scale}`).join('・');
@@ -263,4 +275,21 @@ export function rankTableMarkdown() {
     return [head, sep, ...rows].join('\n');
   };
   return [table(0,2), table(2,5)];
+}
+
+/**
+ * ハウジングガイド (public/home/HOUSING-BETA.md) の「相棒に飾り家具を頼む」の、カタログごとの家具の表 (2.13.0)。layout.json から作る。
+ * ガイドの表はこれと同じでなければならない (test/home-furniture.test.ts)。直すときは tools/housing/rank-table.mjs で書き直す
+ */
+export function catalogTableMarkdown() {
+  const where: Record<string,string> = {floor:'床', wall:'壁', tabletop:'天板', surface:'床・天板'};
+  const time = (s: number) => s % 3600 ? `${Math.round(s/60)}分` : `${s/3600}時間`;
+  return CATALOG_ITEMS.map(no => [
+    `### ${BASE_ITEMS[no].name}`,
+    '',
+    '| 家具 | 材料 | 完成まで | 置ける場所 |',
+    '|---|---|---:|---|',
+    ...catalog.filter(f => f.catalog === no).map(f =>
+      `| ${f.name} | ${f.materials.map(([m,n]) => BASE_ITEMS[m].name + n).join('・')} | ${time(f.seconds)} | ${where[f.mount]} |`),
+  ].join('\n')).join('\n\n');
 }
