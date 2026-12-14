@@ -20,6 +20,8 @@ import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } f
 import * as sv from './survey-views.js';
 import { addItemSub } from '../engine/scripts.js';
 import { FREE_JOB_ITEM, giveFreeJobChange, type FreeJobRow } from '../engine/campaign.js';
+import { catalogTicketNote, swapCatalogs, type CatalogSwapResult } from '../home/catalog-swap.js';
+import { CATALOG_TICKET } from '../home/furniture.js';
 import { mathRandom, type Rng } from '../engine/rng.js';
 import { turn } from '../engine/turn.js';
 import { observePrices, PRICE_HISTORY_KEEP } from '../engine/prices.js';
@@ -1202,8 +1204,10 @@ export class App {
     },
     {
       method: 'GET', path: '/home',
-      handle: ({ dt }) => {
-        const d = this.home.data(this.owners.ownerOf(dt.id), this.clock());
+      handle: ({ g, dt }) => {
+        // 2.13.0: 家具カタログ引換券を持っていれば、枚数と使い方を添える (持っていなければ null)
+        const count = dt.item[CATALOG_TICKET - 1] ?? 0;
+        const d = { ...this.home.data(this.owners.ownerOf(dt.id), this.clock()), catalog_tickets: count > 0 ? { item: CATALOG_TICKET, count, note: catalogTicketNote(g, dt)! } : null };
         return { status: 200, text: homeText(d), json: d };
       },
     },
@@ -2715,6 +2719,24 @@ export class App {
         json: { ok: true, dry_run: dry, item: FREE_JOB_ITEM, shops: rows },
       };
     }
+    // 2.13.0 家具カタログの中身の並べ替えに合わせて、持っているカタログを冊ごとに1冊まで引換券に替える。{"dry_run":true} で相手だけ見る。
+    // 1店1回 (印のある店は飛ばす) なので、何度送っても二重にはならない。カタログの買取募集は締めて預かり金を返す
+    if (method === 'POST' && p === '/catalog-swap') {
+      const body = await this.body(req);
+      const dry = body.dry_run === true || body.dry_run === 'true';
+      let r: CatalogSwapResult = { shops: [], orders: [] };
+      if (dry) r = swapCatalogs(this.game().g, true);
+      else this.runAdmin((g) => { r = swapCatalogs(g); });
+      const tickets = r.shops.reduce((a, x) => a + x.tickets, 0);
+      const list = r.shops.map((x) => `${x.shop} ${x.shopname}: ${x.catalogs.join('・')} → 引換券${x.tickets}枚`);
+      const ords = r.orders.map((o) => `募集#${o.id} (店${o.shop}、品番${o.item})`);
+      return {
+        status: 200,
+        text: `${dry ? '替える予定' : '替えました'} ${r.shops.length}店・引換券${tickets}枚` + (ords.length ? ` / ${dry ? '締める予定の' : '締めた'}買取募集 ${ords.join(' ')}` : '') +
+          (list.length ? '\n' + list.join('\n') : '') + '\n',
+        json: { ok: true, dry_run: dry, item: CATALOG_TICKET, tickets, ...r },
+      };
+    }
     // 店主アンケートの集計 (1.6.0)。?csv=1 で1店1行の CSV
     if (method === 'GET' && p === '/surveys') {
       const now = this.clock();
@@ -3074,7 +3096,7 @@ function townText(d: { people: number; events: string[]; tree?: ReturnType<typeo
 }
 
 /** 部屋の様子 (文字) */
-function homeText(d: ReturnType<HomeService['data']>): string {
+function homeText(d: ReturnType<HomeService['data']> & { catalog_tickets?: { note: string } | null }): string {
   const who = (c: { kind: string; spot: number | null; size: [number, number] }, label: string) =>
     `${label}: ${{ own: '自分のドット絵', seed: '集合絵のドット', default: '既定の Jolly' }[c.kind] ?? c.kind} ${c.size[0]}×${c.size[1]} 立ち位置 ${c.spot ?? '店主のそば'}`;
   return [
@@ -3085,6 +3107,7 @@ function homeText(d: ReturnType<HomeService['data']>): string {
     `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
     `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
     `家具一覧・材料・枠は JSON、遊び方は ${d.housing_guide.furniture_guide}`,
+    ...(d.catalog_tickets ? [d.catalog_tickets.note] : []),
     `rev ${d.rev}`,
   ].join('\n') + '\n';
 }

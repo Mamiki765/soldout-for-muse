@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import layout from '../src/home/layout.json' with { type: 'json' };
 import { BASE_ITEMS } from '../src/data/catalog.js';
-import { CATALOG_ITEMS, giftDesigns, rankTableMarkdown } from '../src/home/furniture.js';
+import { CATALOG_ITEMS, catalogTableMarkdown, giftDesigns, rankTableMarkdown } from '../src/home/furniture.js';
 import { FIXED, HOUSING_OPEN, RANK_COST, RANK_ITEMS } from '../src/home/fixed.js';
 import { sha256, newToken } from '../src/store.js';
 import { registerShop, startServer } from './helpers.js';
@@ -101,4 +101,6 @@ test('固定家具に納める品は、どれも作るか採るか、市場に�
 test('ハウジングガイドの固定家具の表は、実際の納品リスト (RANK_ITEMS) と同じ (ずれたら node tools/housing/rank-table.mjs)', () => {
   const md = readFileSync('public/home/HOUSING-BETA.md', 'utf8');
   for (const table of rankTableMarkdown()) assert.ok(md.includes(table), table.split('\n')[0]);
+  // 2.13.0: カタログごとの家具の表も layout.json と同じ (並べ替えでガイドだけ古いままにならないように)
+  assert.ok(md.includes(catalogTableMarkdown()), 'カタログごとの家具の表');
 });

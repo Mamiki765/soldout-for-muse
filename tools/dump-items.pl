@@ -39,6 +39,7 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 #   add_items : [ 品 ]                            品を足す。品番は連番 (今の最後の品番 + 1)
 #   add_uses  : { 品番: [ 使い方 ] }              本・道具の uses の後ろに使い方を足す。no は連番
 #   add_events: [ イベント ]                       イベントを足す。code は今あるものと重ねない (2.3.0)
+#   set_uses  : { 品番: { 使い方番号: { 欄: 値 } } }  今ある使い方の欄 (name・info・okmsg など) を書き換える (2.13.0、カタログの名前の変更)
 sub apply_diff {
 	my ($file) = @_;
 	open(my $vf, '<:raw', "$FindBin::Bin/$file") or die "$file: $!";
@@ -80,6 +81,13 @@ sub apply_diff {
 		for my $u (@{ $v->{add_uses}{$no} }) {
 			die "$file: 品番 $no のレシピ番号は連番で足す" if $u->{no} != scalar @{ $it->{uses} };
 			push @{ $it->{uses} }, $u;
+		}
+	}
+	for my $no (keys %{ $v->{set_uses} // {} }) {
+		my $it = $by_no{$no} or die "$file: 品番 $no がありません";
+		for my $un (keys %{ $v->{set_uses}{$no} }) {
+			my $u = $it->{uses}[$un] or die "$file: 品番 $no に使い方 $un がありません";
+			$u->{$_} = $v->{set_uses}{$no}{$un}{$_} for keys %{ $v->{set_uses}{$no}{$un} };
 		}
 	}
 	for my $e (@{ $v->{add_events} // [] }) {
@@ -125,6 +133,8 @@ apply_diff('v2110-xmas-glow.json');
 apply_diff('v2110-wood.json');
 # 2.12.0: 固定家具の大理石・黒玉。要る数は変えず、石切り場の大理石・炭鉱の黒玉の取れ高を上げ、おまけの切り石・石炭を減らす (1時間の稼ぎは今と同じくらい)
 apply_diff('v2120-stone-jet.json');
+# 2.13.0: 家具カタログの中身の並べ替え (冊の名前・説明・執筆の名前) と、置き換え用の家具カタログ引換券 (171)
+apply_diff('v2130-catalog-reorg.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

@@ -2,6 +2,7 @@
 // 同じ内容を JSON でも返せるよう、まずデータ (オブジェクト) を作り、テキストはそこから作る。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { catalogTicketNote } from '../home/catalog-swap.js';
 import { shelfCost } from '../home/fixed.js';
 import { restInfo } from '../engine/rest.js';
 import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, isUnlistedItem, itemNote, itemVisibility, itemVisibilityVersion, makesHiddenItem } from '../data/catalog.js';
@@ -245,6 +246,9 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     if (poor.length) warnings.push(`⚠ 資金が足りず自動募集が開けません (${poor.join(' ')})`);
     if (autoBothOff(dt) && (reserveOf(dt) > 0 || orders(g).some((o) => o.shop === dt.id && o.keep))) warnings.push('⚠ 自動買取・自動納品がどちらもオフです (予備時間は自動募集を開くときだけ使われます。{"type":"auto","buy":true,"deliver":true} でオン)');
   }
+  // 2.13.0: 家具カタログ引換券を持っている間はずっと知らせる (並べ替えで替わったことに気づかないまま持ち続けないように)
+  const ticket = catalogTicketNote(g, dt);
+  if (ticket) warnings.push(ticket);
   // 改装中 (休業) の店は売れず決算もしないので、棚・倒産などの注意は出さず、休みの案内だけにする (1.1.0)
   const ri = restInfo(dt);
   if (ri) {
