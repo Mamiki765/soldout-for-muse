@@ -313,7 +313,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     })(),
     /** 欲しい品 (自分の募集の品・材料だけ足りない作り方の材料) がほかの店の棚にある (engine/onshelf.ts)。{"type":"tutorial","shelf":false} で出さない */
     on_shelves: shelfNoticeOn(dt) ? onShelf(g, dt, g.now) : [],
-    /** 足りない材料が棚にも市場にも無いが、ほかの店の倉庫にはある (品と店数。1.8.2、engine/surplus.ts)。on_shelves と同じスイッチ */
+    /** 足りない材料が棚にも市場にも無いが、ほかの店の倉庫にはある (品と店数。1.8.2、engine/surplus.ts)。他店の材料情報で、自店の在庫は /me の stock。on_shelves と同じスイッチ */
     in_warehouses: shelfNoticeOn(dt) ? inWarehouses(g, dt) : [],
     /** 手引きの次の段と、状況別のヒント (どちらも OFF にできる。engine/tutorial.ts) */
     tutorial: tutorialDigest(g, dt),

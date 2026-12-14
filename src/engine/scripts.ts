@@ -98,8 +98,10 @@ export function wearStep(g: Game, dt: Shop, itemno: number, wear: number): boole
   return true;
 }
 
-/** 1回に1セット (1往復) だけ使ったときに耐久の行へ添える一言 (1.8.2)。置き場の本・地図は何セットまとめても傷むのは1回分 */
+/** 1回に1セット (1往復) だけ使ったときに耐久の行へ添える一言 (1.8.2)。置き場の本・地図 (作業に使う本) は何セットまとめても傷むのは1回分 */
 export const BATCH_WEAR_TIP = 'count で回数をまとめると、何回分でも傷むのは1回分。1回ずつ送ると毎回傷みます';
+/** 材料欄の道具の本 (lostbooktool の params[1]) の耐久の行に添える一言 (2.12.2)。置き場の本と違い、まとめてもセット数に応じて傷む */
+export const TOOL_WEAR_TIP = 'この本は材料欄の道具なので、まとめてもセット数に応じて傷みます';
 
 /** 本・地図を wear だけ傷め、寿命に届いたら1冊破棄する。結果に耐久の%を出す。tip は耐久の行に添える一言 */
 function addBookWear(g: Game, dt: Shop, u: RtUse, itemno: number, wear: number, tip = ''): string {
@@ -143,7 +145,8 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     const lines = [USE_FUNCS.lostbook(g, dt, u, { dts: undefined, count })];
     const tool = Number(u.params[1]);
     const proba = Number(u.params[2]) / 1000;
-    if (tool && dt.item[tool - 1] > 0) lines.push(addBookWear(g, dt, u, tool, 1 - (1 - proba) ** count));
+    // 2.12.2: 置き場の本の「まとめても1回分」と取り違えないよう、道具の本の行には毎回ひとこと添える
+    if (tool && dt.item[tool - 1] > 0) lines.push(addBookWear(g, dt, u, tool, 1 - (1 - proba) ** count, TOOL_WEAR_TIP));
     return lines.filter(Boolean).join('<br>');
   },
 
