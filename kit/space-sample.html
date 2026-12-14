@@ -109,6 +109,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .home .spot { position: absolute; transform: translate(-50%, -50%); z-index: 9999; border: 2px solid var(--accent); background: rgba(255,255,255,.75); color: #2b2118; border-radius: 50%; width: 28px; height: 28px; font: bold 13px/24px var(--font); text-align: center; cursor: pointer; padding: 0; }
 .home .decor-spot { background: #decddd; border-color: #8b5d88; cursor: default; }
 .home-controls details { margin: 6px 0; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.furniture-row { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.furniture-row .thumb { flex: none; width: 96px; height: 72px; display: flex; align-items: flex-end; justify-content: center; }
+.furniture-row .thumb img { image-rendering: pixelated; max-width: 96px; max-height: 72px; width: auto; height: auto; }
 .home-controls form { margin-block: 6px; }
 .home .spot.on { background: var(--accent); color: var(--accent-ink); }
 .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; z-index: 20; }
@@ -145,6 +148,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 
   <section data-view="room"></section>
   <section data-view="home" class="hidden"></section>
+  <section data-view="furniture" class="hidden"></section>
   <section data-view="town" class="hidden"></section>
   <section data-view="tree" class="hidden"></section>
   <section data-view="market" class="hidden"></section>
@@ -289,9 +293,10 @@ async function homeSave(body) {
   homeBusy = true;
   try {
     const r = await api('/home', {method:'POST', body:{...body,if_rev:shownHome.rev}});
-    $('[data-view="home"]').innerHTML = homeView(r.room);
+    const panel = current === 'furniture' ? 'furniture' : 'home';
+    $(`[data-view="${panel}"]`).innerHTML = panel === 'furniture' ? furnitureView(r.room) : homeView(r.room);
   } catch (e) {
-    if (e.status === 409) await show('home');
+    if (e.status === 409) await show(current === 'furniture' ? 'furniture' : 'home');
     throw e;
   } finally {
     homeBusy = false;
@@ -302,6 +307,9 @@ async function homeSave(body) {
 const views = {
   async home() {
     return homeView(await api('/home'));
+  },
+  async furniture() {
+    return furnitureView(await api('/home'));
   },
   async room() {
     const [me, dg, items, od] = await Promise.all([api('/me'), api('/digest'), api('/items'), api('/orders?mine=1').catch(() => null)]);
@@ -476,15 +484,10 @@ function townCards() {
 
 function decorControls(d, write) {
   if (!d) return '';
-  const list = d.catalog.map(f => {
-    const own = d.owned.find(i => i.design === f.id);
-    if (!own) {
-      // 記念品 (gift) は作れず、配られた店だけが持つ。持っていなければ出さない
-      if (f.gift) return '';
-      const recipe = f.materials.map(m => `${esc(m.name)} ×${m.count}`).join('、');
-      return `<details><summary>${esc(f.name)}</summary><p>${f.catalog_name ? esc(f.catalog_name) + ' ／ ' : ''}${recipe} ／ ${hm(f.seconds)}</p>
-        ${write ? `<button class="btn" data-home-craft="${esc(f.id)}" ${d.work ? 'disabled' : ''}>相棒に頼む</button>` : ''}</details>`;
-    }
+  // 私室には持っている家具だけ (配られた記念品も含む)。作れる家具は「家具一覧」の画面へ (2.13.0)
+  const list = d.owned.map(own => {
+    const f = d.catalog.find(c => c.id === own.design);
+    if (!f) return '';
     if (own.ready_at > d.now) return `<p>${esc(f.name)}を製作中。完成 ${when(own.ready_at)}</p>`;
     const options = d.slots.filter(s => f.fits.includes(s.no) && !d.owned.some(i => i.slot === s.no && i.design !== f.id))
       .map(s => `<option value="${s.no}" ${own.slot === s.no ? 'selected' : ''}>${s.no}　${esc(s.name)}</option>`).join('');
@@ -495,7 +498,32 @@ function decorControls(d, write) {
         <option value="across" ${own.direction === 'across' ? 'selected' : ''}>横向き</option></select></label>` : ''}
         <button class="btn">配置を保存</button></form>` : ''}</details>`;
   }).join('');
-  return `<section class="home-controls"><h3>飾り家具</h3><p class="muted">家具ごとのカタログ (1〜3) と材料があれば、相棒に1件ずつ頼めます。記念品は作れません。</p>${list}</section>`;
+  const craftable = d.catalog.filter(f => !f.gift).length;
+  return `<section class="home-controls"><h3>飾り家具</h3>
+    <p><button class="btn ghost" data-goto="furniture">家具一覧はこちら (作れる家具${craftable}種)</button></p>
+    ${list || '<p class="muted">まだ家具を持っていません。家具一覧から相棒に頼めます。</p>'}</section>`;
+}
+// 家具一覧 (タブには出さず、私室のリンクから開く)。カタログごとに作れる家具を並べる
+function furnitureView(h) {
+  shownHome = h;
+  const d = h.decor;
+  if (!d) return '<div class="panel"><p class="muted">家具はまだ使えません。</p></div>';
+  const write = CONNECTED;
+  const groups = d.catalog_items.map(no => {
+    const rows = d.catalog.filter(f => f.catalog_item === no).map(f => {
+      const own = d.owned.find(i => i.design === f.id);
+      const recipe = f.materials.map(m => `${esc(m.name)} ×${m.count}`).join('、');
+      const state = own ? (own.ready_at > d.now ? `製作中 (完成 ${when(own.ready_at)})` : '持っています') : '';
+      return `<div class="furniture-row"><span class="thumb"><img src="${esc(f.url)}" alt="" width="${f.size[0]}" height="${f.size[1]}" loading="lazy"></span>
+        <div><b>${esc(f.name)}</b> ${state ? `<small class="muted">${state}</small>` : ''}<br><small>${recipe} ／ ${hm(f.seconds)}${f.fits_note ? ' ／ ' + esc(f.fits_note) : ''}</small>
+        ${write && !own ? `<br><button class="btn" data-home-craft="${esc(f.id)}" ${d.work ? 'disabled' : ''}>相棒に頼む</button>` : ''}</div></div>`;
+    }).join('');
+    const name = d.catalog.find(f => f.catalog_item === no)?.catalog_name ?? `品番${no}`;
+    return rows ? `<details open><summary><b>${esc(name)}</b></summary>${rows}</details>` : '';
+  }).join('');
+  return `<div class="panel"><p><button class="btn ghost" data-goto="home">← 私室に戻る</button></p>
+    <h2>家具一覧</h2><p class="muted">家具ごとのカタログと材料があれば、相棒に1件ずつ頼めます。カタログが無くても家具カタログ引換券があれば、作るときに自動で引き換えます。${d.work ? '<br>いまは製作中なので、完成してから頼めます。' : ''}</p>
+    <div class="home-controls">${groups}</div></div>`;
 }
 function fixedControls(fixed, write) {
   if (!fixed) return '';
@@ -535,7 +563,7 @@ function homeView(h) {
 let current = 'room';
 async function show(tab) {
   current = tab;
-  document.querySelectorAll('nav.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  document.querySelectorAll('nav.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === (tab === 'furniture' ? 'home' : tab))));
   document.querySelectorAll('[data-view]').forEach((s) => s.classList.toggle('hidden', s.dataset.view !== tab));
   if (!CONNECTED && !cfg.key) { $('#need-setup').classList.remove('hidden'); return; }
   $('#need-setup').classList.add('hidden');
@@ -561,9 +589,18 @@ const homePanel = $('[data-view="home"]');
 function sendHome(body) {
   homeSave(body).catch(e => toast(e.message));
 }
+// 私室 ⇄ 家具一覧
+for (const panel of [homePanel, $('[data-view="furniture"]')]) panel.addEventListener('click', ev => {
+  const g = ev.target.closest('button[data-goto]');
+  if (g) { ev.preventDefault(); show(g.dataset.goto); }
+});
+$('[data-view="furniture"]').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-home-craft]');
+  if (b && shownHome) sendHome({action:'craft',id:b.dataset.homeCraft});
+});
 homePanel.addEventListener('click', ev => {
   const b = ev.target.closest('button');
-  if (!b || !shownHome) return;
+  if (!b || !shownHome || b.dataset.goto) return;
   if (b.dataset.homeMode) {
     homeEdit = homeEdit === b.dataset.homeMode ? '' : b.dataset.homeMode;
     homePanel.innerHTML = homeView(shownHome);
