@@ -226,8 +226,13 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
     store.touchOwner(som, now);
   });
   // 消した行が DB ファイルの空きページに残らないように詰める
-  store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-  store.db.exec('VACUUM');
+  // 詰めるときの一時ファイルは /tmp (コンテナでは小さい tmpfs) に作られて足りなくなるので、メモリで行う。
+  // 消すのはもう確定しているので、詰めるのに失敗しても消した結果は返す (詰めるのは vacuum でやり直せる)
+  try {
+    vacuumStore(store);
+  } catch (e) {
+    result.kept.push(`DB を詰めるのに失敗しました (消すのは済んでいます。止めて vacuum を流し直してください): ${e instanceof Error ? e.message : String(e)}`);
+  }
   if (opts.assetsDir) {
     for (const f of files) {
       const p = join(opts.assetsDir, f);
@@ -235,4 +240,12 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
     }
   }
   return result;
+}
+
+/** 消した行がファイルの空きページに残らないように詰める。サーバーを止めて行う */
+export function vacuumStore(store: Store): void {
+  store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  store.db.exec('PRAGMA temp_store = MEMORY');
+  store.db.exec('VACUUM');
+  store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
 }
