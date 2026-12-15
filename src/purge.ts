@@ -8,7 +8,9 @@ import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GameConfig } from './config.js';
 import { Game, GameError } from './engine/game.js';
+import type { World } from './engine/types.js';
 import type { Store } from './store.js';
+import { readLegacyWorldJson } from './world-split.js';
 
 /** 他の人の文に残る、この店主の店名・名前の置き換え先 */
 export const PURGED_SHOP_LABEL = '退会したお店';
@@ -126,6 +128,36 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
     addRewrite('mail', 'body', n, PURGED_SHOP_LABEL, 'from_som <> ?', som);
   }
   if (ownerName) addRewrite('mail', 'body', ownerName, PURGED_OWNER_LABEL, 'from_som <> ?', som);
+  // 相手の手紙が残る会話の件名 (自分の手紙しか無い会話は消える)
+  for (const n of shopnames) addRewrite('mail_threads', 'subject', n, PURGED_SHOP_LABEL, '1 = 1');
+  if (ownerName) addRewrite('mail_threads', 'subject', ownerName, PURGED_OWNER_LABEL, '1 = 1');
+
+  // 文字列の中の店名・名前を置き換える (JSON の中に書くときは JSON の書き方のまま)
+  const pairs: [string, string][] = [...shopnames.map((n): [string, string] => [n, PURGED_SHOP_LABEL]), ...(ownerName ? [[ownerName, PURGED_OWNER_LABEL] as [string, string]] : [])];
+  const scrub = (text: string, json = false) => {
+    let t = text;
+    for (const [from, to] of pairs) {
+      const f = json ? JSON.stringify(from).slice(1, -1) : from;
+      const r = json ? JSON.stringify(to).slice(1, -1) : to;
+      t = t.split(f).join(r);
+    }
+    return t;
+  };
+  // 街の「前回の決算」の知らせ (world.periodLog)。この店のものは外し、他の店のものは名前を置き換える
+  const periodHits = world.periodLog.filter((l) => shopIds.has(l.from) || shopIds.has(l.to) || scrub(l.msg) !== l.msg).length;
+  if (periodHits) rewritten.periodLog = periodHits;
+  // 2.0.1 の移し替え前の街 (world_legacy、export-world で戻すための写し)。この店を外し、名前を置き換える
+  const legacyJson = readLegacyWorldJson(store.db, 'world_legacy');
+  let legacyOut: string | undefined;
+  if (legacyJson !== undefined) {
+    const lw = JSON.parse(legacyJson) as World;
+    lw.shops = lw.shops.filter((x) => !shopIds.has(x.id));
+    if (lw.orders) lw.orders = lw.orders.filter((o) => !shopIds.has(o.shop));
+    if (lw.periodLog) lw.periodLog = lw.periodLog.filter((l) => !shopIds.has(l.from) && !shopIds.has(l.to));
+    legacyOut = scrub(JSON.stringify(lw), true);
+    if (legacyOut !== legacyJson) rewritten.world_legacy = 1;
+    else legacyOut = undefined;
+  }
   // 手紙のやりとりのうち、この店主の手紙しか無かったもの
   const threadWhere = `(a_som = ? OR b_som = ?) AND id NOT IN (SELECT thread_id FROM mail WHERE from_som <> ?)`;
   if (hasTable(store, 'mail_threads')) deleted.mail_threads = count(store, `SELECT COUNT(*) AS n FROM mail_threads WHERE ${threadWhere}`, som, som, som);
@@ -148,7 +180,11 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
     g.closedShops.length = 0;
     world.orders = (world.orders ?? []).filter((o) => o.shop !== open.id);
   }
+  world.periodLog = world.periodLog
+    .filter((l) => !shopIds.has(l.from) && !shopIds.has(l.to))
+    .map((l) => ({ ...l, msg: scrub(l.msg) }));
   store.saveWorld(world, [], now, config.logExpireTime * 2, () => {
+    if (legacyOut !== undefined) store.db.prepare('UPDATE world_legacy SET json = ? WHERE id = 1').run(legacyOut);
     for (const d of del) store.db.prepare(`DELETE FROM ${d.table} WHERE ${d.where}`).run(...d.args);
     for (const r of rewrites) {
       store.db.prepare(`UPDATE ${r.table} SET ${r.col} = replace(${r.col}, ?, ?) WHERE instr(${r.col}, ?) > 0`).run(r.from, r.to, r.from);

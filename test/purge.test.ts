@@ -34,7 +34,7 @@ async function town() {
   const mail = new MailBox(store);
   const me = store.ownerBySom(som)!;
   const you = store.ownerBySom(other)!;
-  const th = mail.send(me, 'しろい雑貨店', you, 'こんにちは', 'しろい雑貨店です。よろしく', T0);
+  const th = mail.send(me, 'しろい雑貨店', you, 'しろい雑貨店からのご案内', 'しろい雑貨店です。よろしく', T0);
   mail.reply(you, 'くろい道具屋', th.thread, 'しろい雑貨店さん、こちらこそ', T0 + 60);
   mail.send(me, 'しろい雑貨店', you, 'もう一通', '返事のない手紙', T0 + 120);
   // 店主ごとの記録
@@ -45,6 +45,12 @@ async function town() {
   const log = store.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
   log.run(T0, 0, stayer, 0, 'しろい雑貨店から獣の革を買いました');
   log.run(T0, 0, leaver, 0, '獣の革を仕入れました');
+  // 前回の決算の知らせ (街の保存に入る) と、2.0.1 の移し替え前の街の写し
+  const w = store.loadWorld(T0);
+  w.periodLog.push({ time: T0, mode: 2, from: 0, to: 0, msg: '前回の決算で しろい雑貨店 が一番売れました' });
+  store.saveWorld(w, [], T0, 3600);
+  store.db.exec('CREATE TABLE world_legacy (id INTEGER PRIMARY KEY, json TEXT NOT NULL, saved_at INTEGER NOT NULL)');
+  store.db.prepare('INSERT INTO world_legacy VALUES (1, ?, ?)').run(JSON.stringify(w), T0);
   // 画像
   const assets = join(dir, 'assets');
   mkdirSync(assets);
@@ -117,6 +123,12 @@ test('他の人の記録は消さず、店名と名前だけ置き換える', as
   assert.ok(PURGED_OWNER_LABEL.length > 0);
   // 相手の手紙がある会話は残り、自分の手紙しか無い会話は消える
   assert.equal(Number((db.prepare('SELECT COUNT(*) n FROM mail_threads').get() as { n: number }).n), 1);
+  assert.equal((db.prepare('SELECT subject FROM mail_threads').get() as { subject: string }).subject, `${PURGED_SHOP_LABEL}からのご案内`);
+  // 前回の決算の知らせは残して名前だけ置き換え、前の形の写しからは店を外す
+  assert.ok(s.store.loadWorld(T0 + 300).periodLog.some((l) => l.msg.includes(PURGED_SHOP_LABEL)));
+  const legacy = JSON.parse((db.prepare('SELECT json FROM world_legacy').get() as { json: string }).json) as { shops: { id: number }[] };
+  assert.ok(!legacy.shops.some((x) => x.id === s.leaver));
+  assert.ok(legacy.shops.some((x) => x.id === s.stayer));
   // 残る店は変わらない
   const after = s.store.loadWorld(T0 + 300).shops.find((x) => x.id === s.stayer)!;
   assert.equal(after.money, before.money);
