@@ -144,3 +144,13 @@ test('他の人の記録は消さず、店名と名前だけ置き換える', as
   assert.equal(after.money, before.money);
   assert.equal(s.store.ownerBySom(s.other)!.shop_id, s.stayer);
 });
+
+test('前の形の街の写しは、欄の名前を変えずに値だけ置き換える', async (t) => {
+  const s = await town();
+  t.after(() => s.done());
+  // 店主名が欄の名前と同じ文字でも、写しの形は壊れない
+  s.store.db.prepare('UPDATE owners SET display_name = ? WHERE som = ?').run('id', s.som);
+  purgeOwner(s.store, DEFAULT_CONFIG, s.som, T0 + 300);
+  const legacy = JSON.parse((s.store.db.prepare('SELECT json FROM world_legacy').get() as { json: string }).json) as { shops: { id: number }[] };
+  assert.equal(legacy.shops.find((x) => x.id === s.stayer)?.id, s.stayer);
+});

@@ -154,15 +154,11 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
   for (const n of shopnames) addRewrite('mail_threads', 'subject', n, PURGED_SHOP_LABEL, '1 = 1');
   if (ownerName) addRewrite('mail_threads', 'subject', ownerName, PURGED_OWNER_LABEL, '1 = 1');
 
-  // 文字列の中の店名・名前を置き換える (JSON の中に書くときは JSON の書き方のまま)
+  // 文字列の中の店名・名前を置き換える
   const pairs: [string, string][] = [...shopnames.map((n): [string, string] => [n, PURGED_SHOP_LABEL]), ...(ownerName ? [[ownerName, PURGED_OWNER_LABEL] as [string, string]] : [])];
-  const scrub = (text: string, json = false) => {
+  const scrub = (text: string) => {
     let t = text;
-    for (const [from, to] of pairs) {
-      const f = json ? JSON.stringify(from).slice(1, -1) : from;
-      const r = json ? JSON.stringify(to).slice(1, -1) : to;
-      t = t.split(f).join(r);
-    }
+    for (const [from, to] of pairs) t = t.split(from).join(to);
     return t;
   };
   // 街の「前回の決算」の知らせ (world.periodLog)。この店のものは外し、他の店のものは名前を置き換える
@@ -176,8 +172,15 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
     lw.shops = lw.shops.filter((x) => !shopIds.has(x.id));
     if (lw.orders) lw.orders = lw.orders.filter((o) => !shopIds.has(o.shop));
     if (lw.periodLog) lw.periodLog = lw.periodLog.filter((l) => !shopIds.has(l.from) && !shopIds.has(l.to));
-    legacyOut = scrub(JSON.stringify(lw), true);
-    if (legacyOut !== legacyJson) rewritten.world_legacy = 1;
+    // 鍵 (欄の名前) は変えず、文字の値だけを置き換える (名前が "id" のような人でも形を壊さない)
+    const walk = (v: unknown): unknown => {
+      if (typeof v === 'string') return scrub(v);
+      if (Array.isArray(v)) return v.map(walk);
+      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+      return v;
+    };
+    legacyOut = JSON.stringify(walk(lw));
+    if (legacyOut !== JSON.stringify(JSON.parse(legacyJson))) rewritten.world_legacy = 1;
     else legacyOut = undefined;
   }
   // 手紙のやりとりのうち、この店主の手紙しか無かったもの
