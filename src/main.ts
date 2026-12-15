@@ -31,6 +31,7 @@ import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { delimiter, dirname, resolve } from 'node:path';
 import { App } from './api/app.js';
+import { purgeOwner } from './purge.js';
 import { readShopFromArchive, readShopFromBackup, reviveShop } from './revive.js';
 import { TownService } from './town/town.js';
 import { OwnerHub } from './api/owners.js';
@@ -352,6 +353,34 @@ if (cmd === 'set-invite') {
     console.log(`抜けた決算 ${r.periods}回・支払い計 ${r.paid}円 → 資金 ${r.money}円 入金庫 ${r.moneystock}円`);
   } catch (e) {
     console.error('戻せません: ' + (e instanceof Error ? e.message : String(e)));
+    process.exitCode = 1;
+  } finally {
+    store.close();
+  }
+} else if (cmd === 'purge-owner') {
+  // 2026-12-15: 退会した店主のデータを実際に消す (本人の依頼があったときだけ)。サーバーを止めて実行する。
+  //   purge-owner som0187         見込み (消すものの数と残るもの) を出すだけ
+  //   purge-owner som0187 --go    消す (営業中なら店を閉じてから)
+  const go = process.argv.includes('--go');
+  const som = process.argv.slice(3).find((x) => x !== '--go');
+  if (!som || !/^som\d+$/.test(som)) {
+    console.error('使い方: main.js purge-owner <som> [--go]');
+    process.exit(2);
+  }
+  const store = new Store(dbPath);
+  try {
+    const assetsDir = env.ASSETS_ROOT === '' ? undefined : resolve(env.ASSETS_ROOT ?? resolve(dirname(dbPath), 'assets'));
+    const r = purgeOwner(store, DEFAULT_CONFIG, som, Math.floor(Date.now() / 1000), { dry: !go, assetsDir });
+    console.log(`${go ? '消しました' : '見込み (まだ消していません。消すなら --go を付けて)'}: 店主 ${r.som} 店 ${r.shopname ?? 'なし'} (店id ${r.shopId ?? '-'})${r.closedNow ? ' ※営業中なので先に閉じます' : ''}`);
+    console.log('消す行:');
+    for (const [t, n] of Object.entries(r.deleted)) if (n) console.log(`  ${t}: ${n}`);
+    console.log(`画像ファイル: ${r.files.length ? r.files.join(' ') : 'なし'}`);
+    console.log('他の人の文で置き換える:');
+    for (const [t, n] of Object.entries(r.rewritten)) if (n) console.log(`  ${t}: ${n}`);
+    console.log('残るもの:');
+    for (const k of r.kept) console.log('  - ' + k);
+  } catch (e) {
+    console.error('消せません: ' + (e instanceof Error ? e.message : String(e)));
     process.exitCode = 1;
   } finally {
     store.close();
