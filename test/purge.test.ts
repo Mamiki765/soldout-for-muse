@@ -45,6 +45,9 @@ async function town() {
   const log = store.db.prepare('INSERT INTO logs(time,mode,from_id,to_id,msg) VALUES(?,?,?,?,?)');
   log.run(T0, 0, stayer, 0, 'しろい雑貨店から獣の革を買いました');
   log.run(T0, 0, leaver, 0, '獣の革を仕入れました');
+  // 前の店名 (改名の出来事は街全体の行に残る)
+  log.run(T0 - 60, 1, 0, 0, 'もとの雑貨店が「しろい雑貨店」へ改名しました');
+  log.run(T0, 0, stayer, 0, 'もとの雑貨店さんとは前に取引しました');
   // 前回の決算の知らせ (街の保存に入る) と、2.0.1 の移し替え前の街の写し
   const w = store.loadWorld(T0);
   w.periodLog.push({ time: T0, mode: 2, from: 0, to: 0, msg: '前回の決算で しろい雑貨店 が一番売れました' });
@@ -56,6 +59,8 @@ async function town() {
   mkdirSync(assets);
   writeFileSync(join(assets, 'icon-x.webp'), 'x');
   store.updateOwner(som, { icon_file: 'icon-x.webp' }, T0);
+  store.db.prepare("INSERT INTO assets(seq,file,som,kind,w,h,bytes,created_at) VALUES(1,'icon-x.webp',?,'icon',1,1,1,?)").run(som, T0);
+  store.setSetting('assets_seq', '1');
   return { dir, store, som, other, leaver, stayer, assets, done: () => { store.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -85,12 +90,17 @@ test('消すと、退会する店主の店・記録・手紙・画像が残ら�
   }
   assert.equal(n('SELECT COUNT(*) n FROM party_links WHERE shop_id = ?', s.leaver), 0);
   assert.ok(!existsSync(join(s.assets, 'icon-x.webp')), '画像ファイルも消す');
-  // どこにも店名・名前が残らない
+  // 画像を持っていたスペース (カーソル 1 まで読んだ) にも「消えた」と届く
+  assert.ok(s.store.assetsCursor() > 1, '差分のカーソルが進む');
+  assert.deepEqual(s.store.assetsRemovedSince(1), ['icon-x.webp']);
+  // どこにも店名・名前 (前の店名も) が残らない
   const all = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
   for (const { name } of all) {
     const cols = (db.prepare(`PRAGMA table_info(${name})`).all() as { name: string; type: string }[]).filter((c) => /TEXT/i.test(c.type));
     for (const c of cols) {
-      assert.equal(n(`SELECT COUNT(*) n FROM ${name} WHERE instr(${c.name}, ?) > 0`, 'しろい雑貨店'), 0, `${name}.${c.name} に店名が残っている`);
+      for (const nm of ['しろい雑貨店', 'もとの雑貨店']) {
+        assert.equal(n(`SELECT COUNT(*) n FROM ${name} WHERE instr(${c.name}, ?) > 0`, nm), 0, `${name}.${c.name} に ${nm} が残っている`);
+      }
     }
   }
 });

@@ -68,6 +68,27 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
     const s = JSON.parse(r.json) as { shopname?: string };
     if (s.shopname) names.add(s.shopname);
   }
+  // 前の店名：決算記録の写し (shop_history) と、街の出来事の改名の行「前が「後」へ改名しました」をさかのぼる
+  for (const r of store.db.prepare(`SELECT DISTINCT json_extract(json, '$.shopname') AS n FROM shop_history WHERE som = ? OR shop_id IN (${[...shopIds].join(',') || '-1'})`).all(som) as { n: string | null }[]) {
+    if (r.n) names.add(r.n);
+  }
+  const renameRows = (name: string) => [
+    ...(store.db.prepare("SELECT msg FROM logs WHERE msg LIKE '%へ改名しました' AND substr(msg, -length(?1)) = ?1").all(`が「${name}」へ改名しました`) as { msg: string }[]),
+    ...(store.db.prepare("SELECT msg FROM logs_archive WHERE msg LIKE '%へ改名しました' AND substr(msg, -length(?1)) = ?1").all(`が「${name}」へ改名しました`) as { msg: string }[]),
+  ];
+  for (const n of [...names]) {
+    const queue = [n];
+    while (queue.length) {
+      const cur = queue.shift()!;
+      for (const r of renameRows(cur)) {
+        const before = r.msg.slice(0, r.msg.length - `が「${cur}」へ改名しました`.length);
+        if (before && !names.has(before)) {
+          names.add(before);
+          queue.push(before);
+        }
+      }
+    }
+  }
   // 店名が短すぎると他の文の普通の言葉まで置き換えてしまうので、4文字以上の店名だけ置き換える (店名は全角2文字以上の決まり)
   const shopnames = [...names].filter((n) => n.length >= 4);
   const ownerName = owner.display_name && owner.display_name.length >= 2 ? owner.display_name : undefined;
@@ -107,8 +128,9 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
   add('mail_keeps', 'som = ?', som);
   add('mail_blocks', 'som = ? OR blocked = ?', som, som);
   // 画像 (アイコン・許可証・立ち絵など)。ファイルも消す
+  // 画像の行は消さず「消えた」印を付ける (スペースが差分 /assets?since= で手元の画像を消せるように)。ファイルは消す
   const assetRows = hasTable(store, 'assets') ? (store.db.prepare('SELECT file FROM assets WHERE som = ?').all(som) as { file: string }[]) : [];
-  add('assets', 'som = ?', som);
+  if (assetRows.length) deleted.assets = assetRows.length;
   for (const f of [owner.icon_file, owner.card_file, owner.fairy_file, owner.chara_file, owner.partner_file, ...assetRows.map((a) => a.file)]) {
     if (f && !files.includes(f)) files.push(f);
   }
@@ -167,6 +189,7 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
     `店主番号 ${som} (ほかの人に使い回さないため。名前・画像・Party とのつながりは空にする)`,
     `他の人の明細・手紙に出てくる店名と名前 (他の人の記録なので消さずに「${PURGED_SHOP_LABEL}」「${PURGED_OWNER_LABEL}」に置き換える)`,
     '相手が書いた手紙 (相手の記録。こちらの手紙は消す)',
+    '画像の「消えた」印 (ファイル名と店主番号だけ。ほかのスペースが手元の画像を消すため。画像そのものは消す)',
     'サーバーのバックアップと決算前の写し (古いものから順に消える。手で消すものはデプロイ前のバックアップ)',
   ];
   const result: PurgeResult = { som, shopId: owner.shop_id, shopname: open?.shopname ?? [...names][0] ?? null, closedNow: !!open, deleted, rewritten, files, kept };
@@ -186,6 +209,7 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
   store.saveWorld(world, [], now, config.logExpireTime * 2, () => {
     if (legacyOut !== undefined) store.db.prepare('UPDATE world_legacy SET json = ? WHERE id = 1').run(legacyOut);
     for (const d of del) store.db.prepare(`DELETE FROM ${d.table} WHERE ${d.where}`).run(...d.args);
+    for (const a of assetRows) store.removeAsset(a.file, now);
     for (const r of rewrites) {
       store.db.prepare(`UPDATE ${r.table} SET ${r.col} = replace(${r.col}, ?, ?) WHERE instr(${r.col}, ?) > 0`).run(r.from, r.to, r.from);
     }
