@@ -308,6 +308,9 @@ export function addReserveAction(g: Game, dt: Shop, mins: number | 'max' | undef
 
 export interface AutoSettingRequest {
   buy?: boolean;
+  /** 自分の棚をほかの店の自動買取に出すか (shelfItem があればその品だけ) */
+  shelf?: boolean;
+  shelfItem?: number;
   deliver?: boolean;
   market?: boolean;
   mode?: string;
@@ -332,11 +335,56 @@ export function autoSetting(g: Game, dt: Shop, req: AutoSettingRequest): string[
       else delete a.mode;
     }
   }
+  const out: string[] = [];
+  if (req.shelf !== undefined) out.push(setShelfAuto(g, dt, req.shelf, req.shelfItem));
+  else if (req.shelfItem !== undefined) throw new GameError('item は shelf (自分の棚をほかの店の自動買取に出すか true / false) と組みで指定してください');
   if (req.ack) {
     delete dt.autounread;
-    return ['未確認の自動取引を確認しました', reserveLine(dt)];
+    return [...out, '未確認の自動取引を確認しました', reserveLine(dt, g)];
   }
-  return [reserveLine(dt)];
+  return [...out, reserveLine(dt, g)];
+}
+
+/** 自分の棚の品 itemno を、ほかの店の自動買取に出すか (目安箱#61) */
+export function shelfAutoAllowed(dt: Shop, itemno: number): boolean {
+  const n = dt.shelfNoAuto;
+  return !n || (!n.all && !(n.items ?? []).includes(itemno));
+}
+
+/** 自分の棚をほかの店の自動買取に出す・出さない。itemno なしなら店の棚すべて (時間はかからない) */
+function setShelfAuto(g: Game, dt: Shop, allow: boolean, itemno?: number): string {
+  const n = dt.shelfNoAuto ?? {};
+  let msg: string;
+  if (itemno === undefined) {
+    if (allow) delete n.all;
+    else n.all = true;
+    msg = allow
+      ? `自分の棚をほかの店の自動買取に出します${n.items?.length ? ' (品ごとに出さないと決めた品は、そのまま出しません)' : ''}`
+      : '自分の棚の品は、どれもほかの店の自動買取には出しません (棚に来たお客さん・手で棚から買う店には今までどおり売れます)';
+  } else {
+    const no = Math.trunc(itemno);
+    const item = g.items[no];
+    if (!item?.price) throw new GameError('そんなアイテムはないです。');
+    const set = new Set(n.items ?? []);
+    if (allow) set.delete(no);
+    else set.add(no);
+    if (set.size) n.items = [...set].sort((a, b) => a - b);
+    else delete n.items;
+    msg = allow
+      ? `${item.name}を棚からほかの店の自動買取に出します${n.all ? ' (ただし今は店の棚すべてを出さない設定です。{"type":"auto","shelf":true} で戻せます)' : ''}`
+      : `${item.name}は、棚に並べていてもほかの店の自動買取には出しません (お客さん・手で棚から買う店には今までどおり売れます)`;
+  }
+  if (n.all || n.items?.length) dt.shelfNoAuto = n;
+  else delete dt.shelfNoAuto;
+  return msg;
+}
+
+/** 自分の棚を自動買取に出すかの1行の後半 */
+function shelfAutoText(g: Game, dt: Shop): string {
+  const n = dt.shelfNoAuto;
+  if (!n) return '自分の棚はほかの店の自動買取に出す';
+  if (n.all) return '自分の棚はほかの店の自動買取に出さない';
+  return `自分の棚はほかの店の自動買取に出す (出さない品: ${(n.items ?? []).map((no) => `${g.items[no]?.name ?? '?'}(${no})`).join('・')})`;
 }
 
 /** 自動買取・自動納品がどちらもオフ (設定を作ったことがある店だけ。digest の注意) */
@@ -345,12 +393,13 @@ export function autoBothOff(dt: Shop): boolean {
 }
 
 /** 予備時間と自動の設定の1行 */
-export function reserveLine(dt: Shop): string {
+export function reserveLine(dt: Shop, g?: Game): string {
   const a = dt.auto;
   const onoff = (b: boolean | undefined) => (b ? 'オン' : 'オフ');
   return (
     `予備時間 残り${minutes(reserveOf(dt))} (上限${AUTO_RULES.reserveMax / 3600}時間、引き出せない)。` +
-    `自動買取${onoff(a?.buy)}・自動納品${onoff(a?.deliver)}。自動買取は${a?.mode === 'price' ? '値段重視 (安い棚から)' : '数量重視 (在庫の多い棚から)'}、仕入先は${a?.market ? 'ほかの店の棚・市場・掘り出し物' : 'ほかの店の棚だけ'}`
+    `自動買取${onoff(a?.buy)}・自動納品${onoff(a?.deliver)}。自動買取は${a?.mode === 'price' ? '値段重視 (安い棚から)' : '数量重視 (在庫の多い棚から)'}、仕入先は${a?.market ? 'ほかの店の棚・市場・掘り出し物' : 'ほかの店の棚だけ'}` +
+    (g && dt.shelfNoAuto ? `。${shelfAutoText(g, dt)}` : '')
   );
 }
 
@@ -524,7 +573,7 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
   const item = g.items[o.item];
   const sources: Source[] = [];
   for (const sh of shelves) {
-    if (sh.shop === buyer || sh.price > o.price || isKept(sh.shop, o.item)) continue;
+    if (sh.shop === buyer || sh.price > o.price || isKept(sh.shop, o.item) || !shelfAutoAllowed(sh.shop, o.item)) continue;
     const avail = sh.shop.item[o.item - 1] - 1;
     if (avail > 0) sources.push({ shop: sh.shop, price: sh.price, avail, market: false, bargain: false, tie: g.rand(1) });
   }

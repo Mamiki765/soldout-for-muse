@@ -777,6 +777,8 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
     const onoff = (b: boolean | undefined) => (b ? 'オン' : 'オフ');
     s += `<tr>${td('取引予備時間<br><small>(自動の取引用)</small>', formatHms(reserveOf(dt)))}${td('自動買取<br>自動納品', `${onoff(dt.auto?.buy)}<br>${onoff(dt.auto?.deliver)}`)}</tr>`;
   }
+  // 自分の棚をほかの店の自動買取に出さない設定 (2.13.1、目安箱#61)。設定した店だけ
+  if (dt.shelfNoAuto) s += `<tr>${td('棚を自動買取に', dt.shelfNoAuto.all ? '出さない' : `出さない品: ${esc((dt.shelfNoAuto.items ?? []).map((no) => g.items[no]?.name ?? String(no)).join('・'))}`)}<td>　</td><td>　</td></tr>`;
   s += `<tr>${td('今期維持費<br><small>(決算時徴収)</small>', `￥${Math.trunc(dt.costtoday)}+￥${shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0)}`)}${td('前期維持費', '￥' + dt.costyesterday)}</tr>`;
   s += `<tr>${td('今期税金<br><small>(決算時徴収)</small>', `￥${tax}<br><small>${taxrate ? '税率:' + taxrate + '%' : '免税'}</small>`)}${td('前期税金', '￥' + dt.taxyesterday)}</tr>`;
   s += `<tr>${td('支払済売却税', '￥' + dt.taxtoday)}${td('基本売却税率', g.userTaxRate(dt) + '%')}</tr>`;

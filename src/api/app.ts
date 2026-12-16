@@ -1876,6 +1876,8 @@ export class App {
         const yes = (k: string) => (a[k] === undefined || a[k] === null || a[k] === '' ? undefined : isYes(a[k]));
         return auto.autoSetting(g, dt, {
           buy: yes('buy'), deliver: yes('deliver'), market: yes('market'), ack: yes('ack'),
+          // 自分の棚をほかの店の自動買取に出すか (2.13.1、目安箱#61)。item があればその品だけ
+          shelf: yes('shelf'), shelfItem: a.item === undefined || a.item === null || a.item === '' ? undefined : item('item'),
           mode: a.mode === undefined || a.mode === null || a.mode === '' ? undefined : String(a.mode),
         });
       }
