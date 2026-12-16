@@ -1218,6 +1218,9 @@ export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; 
           autodeliver: Object.entries(dt.autodeliver ?? {})
             .map(([k, r]) => ({ item: Number(k), name: g.items[Number(k)]?.name ?? '', sell_above: r.keep, min_price: r.min }))
             .sort((a, b) => a.item - b.item),
+          /** 自分の棚をほかの店の自動買取に出すか (店の棚すべて) と、品ごとに出さない品 (2.13.1、目安箱#61) */
+          shelf_auto: !dt.shelfNoAuto?.all,
+          shelf_auto_off: (dt.shelfNoAuto?.items ?? []).map((no) => ({ item: no, name: g.items[no]?.name ?? '' })),
           filled: stats.filled[dt.id] ?? 0,
           fills_max: ORDER_RULES.fillsPerDay,
           delivered_to: Object.keys(stats.pairs)

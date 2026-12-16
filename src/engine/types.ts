@@ -124,6 +124,11 @@ export interface Shop {
   auto?: { buy: boolean; deliver: boolean; market?: boolean; mode?: 'count' | 'price' };
   /** 自動納品の決まり (2.8.0)。品番 → 放出ライン (手持ちがこれを超えた分を納品、欄名 sell_above) と、この単価以上の募集にだけ納める */
   autodeliver?: Record<string, { keep: number; min: number }>;
+  /**
+   * 自分の棚をほかの店の自動買取に出さない設定 (2.13.1、目安箱#61)。無い = 今までどおり出す。
+   * all: 棚の品すべてを出さない / items: この品番だけ出さない (品番ごとなので、同じ品を2つの棚に並べていればどちらも)
+   */
+  shelfNoAuto?: { all?: true; items?: number[] };
   /** 今期の自動の記録 (2.8.0、digest 用)。period が今の期でなければ0から */
   autolog?: { period: number; bought: number; boughtYen: number; sold: number; soldYen: number; delivered: number; deliveredYen: number; time: number };
   /** 未確認の自動取引。決算では持ち越し、確認したら消す (2.8.0) */
