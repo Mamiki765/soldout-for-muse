@@ -68,6 +68,8 @@ export const esc = (s: string | number) =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** 原作のデータは書き込み時に HTML エスケープ済み (店名・コメント・掲示板)。二重にしないよう & だけは戻さない */
 const raw = (s: string) => s.replace(/<(?!\/?(br|BR)>)/g, '&lt;');
+/** 3桁ごとにカンマ (いいねは10進文字列のまま。桁の大きい数も丸めない) */
+const comma = (n: string | number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 const STYLE = `
 body{background:#ffffff;color:#000033;font-family:"MS PGothic","Hiragino Kaku Gothic ProN",sans-serif;font-size:14px;margin:8px}
@@ -620,7 +622,7 @@ function topPage(app: App, g: Game): string {
       ? shelves.map((x) => `<li>${itemIcon(g, x.item)}<span class="nm">${esc(x.name)}</span><span class="pr">￥${x.price} ×${x.stock}</span></li>`).join('')
       : '<li><span class="nm">(棚は空)</span></li>';
     const signs = specialtySign(g, dt) + jobSign(dt);
-    main += `<a class="cell" href="${href}"><div class="hd">${avatar(app, ow, dt.shopname)}<div><div class="rk">${i + 1}位 · ${dt.point}点<span class="likes">今期 ${periodEarned(g, dt)}いいね</span></div><div class="sn"><b>${raw(dt.shopname)}</b>${signs ? ` <span class="signs">${signs}</span>` : ''}</div><div class="on">${esc(ow?.display_name ?? dt.name)}</div></div></div><div class="pt">人気 ${rankBar(dt.rank)}</div><ul>${goods}</ul></a>`;
+    main += `<a class="cell" href="${href}"><div class="hd">${avatar(app, ow, dt.shopname)}<div><div class="rk">${i + 1}位 · <span title="点数">🏆${comma(dt.point)}</span><span class="likes" title="今期の納品いいね">👍${comma(periodEarned(g, dt))}</span></div><div class="sn"><b>${raw(dt.shopname)}</b>${signs ? ` <span class="signs">${signs}</span>` : ''}</div><div class="on">${esc(ow?.display_name ?? dt.name)}</div></div></div><div class="pt">人気 ${rankBar(dt.rank)}</div><ul>${goods}</ul></a>`;
   });
   main += '</div>';
   // 改装中 (休業) の店は順位の外。名前だけ並べる (1.1.0)
@@ -642,7 +644,7 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
   const live = ow.shop_id === null ? undefined : g.shopById(ow.shop_id);
   if (live) {
     const a = likeData(g, live);
-    s += `納品いいね：今期 ${a.period} / 今月 ${a.month} / 累計 ${a.total}${a.flowers !== '0' ? ` / ✿ 花印 ${a.flowers}個` : ''}<br>`;
+    s += `納品いいね：今期 ${comma(a.period)} / 今月 ${comma(a.month)} / 累計 ${comma(a.total)}${a.flowers !== '0' ? ` / ✿ 花印 ${comma(a.flowers)}個` : ''}<br>`;
   }
   s += `許可年月日 ${esc(d.licensed_on)}`;
   // 住所と、お店のまわりの地図 (1.2.0)
@@ -677,7 +679,7 @@ function rankingPage(app: App, g: Game): string {
   let s = `●納品いいね <small>決算ごとに今期の1位へ記念の ✿ 花印、上位${LIKE_RULES.winners}店へ賞品。交換しても順位は変わりません。</small><div class="like-podium">`;
   for (const [span, title] of [['period', '今期'], ['month', '今月'], ['total', '累計']] as const) {
     const rows = likeRanking(g, span);
-    s += `<section><b>${title}</b>${rows.length ? `<ol>${rows.map((r) => `<li>${raw(r.shop)} <small>${r.likes}いいね</small></li>`).join('')}</ol>` : '　まだありません'}</section>`;
+    s += `<section><b>${title}</b>${rows.length ? `<ol>${rows.map((r) => `<li>${raw(r.shop)} <small>${comma(r.likes)}いいね</small></li>`).join('')}</ol>` : '　まだありません'}</section>`;
   }
   s += '</div>●ランキング<hr><table><tr><td>順位</td><td>店主</td><td>店名</td><td>点数</td><td>最高点</td><td>人気</td><td>前期</td><td>優勝</td><td title="納品いいねで1位になった回数">✿</td><td>コメント</td></tr>';
   g.shops.forEach((dt, i) => {
@@ -685,7 +687,7 @@ function rankingPage(app: App, g: Game): string {
     const tag = specialtySign(g, dt) + (job ? `【${esc(job)}】` : '');
     const ow = app.store.ownerByShop(dt.id);
     const who = `${avatar(app, ow, dt.shopname, 's')}${ow ? `<a href="/view/owner/${ow.som}">${esc(ow.display_name)}</a>` : esc(dt.name)}`;
-    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${dt.bestpoint ? `<span title="${esc(jst(dt.bestpointat ?? 0))}の決算">${dt.bestpoint}</span>` : '-'}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${dt.likes && dt.likes.flowers !== '0' ? dt.likes.flowers : '-'}</td><td>${raw(dt.comment)}</td></tr>`;
+    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${dt.bestpoint ? `<span title="${esc(jst(dt.bestpointat ?? 0))}の決算">${dt.bestpoint}</span>` : '-'}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${dt.likes && dt.likes.flowers !== '0' ? comma(dt.likes.flowers) : '-'}</td><td>${raw(dt.comment)}</td></tr>`;
   });
   s += '</table>';
   // 街の歴代最高点 (2.11.1)。今いる店の最高点のうち一番高いもの

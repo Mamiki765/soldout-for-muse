@@ -197,7 +197,7 @@ test('HTTP: 倉庫に入った数×標準価格。失敗・DB巻戻し・再送�
   assert.match(await (await fetch(base + '/api/v1/likes', { headers: seller.auth })).text(), /自動交換オフ/);
   const cookie = (await fetch(base + '/?k=key')).headers.get('set-cookie')!.split(';')[0];
   const page = async (path: string) => (await fetch(base + path, { headers: { cookie } })).text();
-  assert.match(await page('/'), new RegExp('点<span class="likes">今期 ' + earned + 'いいね'));
+  assert.match(await page('/'), new RegExp('<span class="likes" title="今期の納品いいね">👍' + earned.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '</span>'));
   assert.match(await page('/view/ranking'), /納品いいね.*花印/);
   assert.doesNotMatch(await page('/view/owner/' + som), /所持いいね|自動交換オフ/);
   assert.ok((await send({ type: 'close', confirm: 'closeshop' })).results[0].ok);
