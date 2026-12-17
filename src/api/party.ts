@@ -67,6 +67,19 @@ export class PartyAuth {
     this.cache.delete(sha256(token));
   }
 
+  /**
+   * 覚えている結果が minAgeMs より古ければ捨てる (捨てたら true)。
+   * トークンの持ち主が Party 側で付け替えられたとき (chatctl move-token)、6時間待たずに聞き直すため。
+   * 若い結果は捨てないので、同じトークンで何度呼ばれても Party への問い合わせは minAgeMs に1回まで
+   */
+  forgetIfOlder(token: string, minAgeMs: number, clock: () => number = Date.now): boolean {
+    const key = sha256(token);
+    const hit = this.cache.get(key);
+    if (!hit || clock() - hit.checkedAt < minAgeMs) return false;
+    this.cache.delete(key);
+    return true;
+  }
+
   async who(token: string, strict = false, clock: () => number = Date.now): Promise<PartyWho | undefined> {
     const key = sha256(token);
     const now = clock();

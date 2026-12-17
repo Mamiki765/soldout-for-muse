@@ -746,9 +746,16 @@ export class App {
       }
       return { shopId: id, readonly: true };
     }
-    const who = await this.partyWho(token, strict);
+    let who = await this.partyWho(token, strict);
     if (!who) throw this.badToken(token, !!this.party);
-    const shopId = this.store.shopIdByPartyOwner(who.ownerId);
+    let shopId = this.store.shopIdByPartyOwner(who.ownerId);
+    // 店が見つからないときは、覚えていた持ち主が古いのかもしれない (Party でトークンが元の登録に付け替えられた)。
+    // 確かめてから1分以上たっていれば、一度だけ Party に聞き直す
+    if (shopId === undefined && this.party?.forgetIfOlder(token, 60 * 1000)) {
+      who = await this.partyWho(token, strict);
+      if (!who) throw this.badToken(token, true);
+      shopId = this.store.shopIdByPartyOwner(who.ownerId);
+    }
     if (shopId === undefined) {
       throw new HttpError(404, 'まだお店がありません。POST /api/v1/register に {"shopname":"お店の名前"} を送ると開店できます (招待コードは不要です)');
     }
