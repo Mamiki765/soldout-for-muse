@@ -1,0 +1,760 @@
+{
+ "note": "2.14.0 職業袋 (仮名、リカさん案 2026-12-17)。納品いいね2位・3位の賞品の当たり枠。開けたときの職で中身が変わる14種類 (13職と、職なし・なんでも屋)。中身は職の道具・素材を標準価格の合計でだいたい30,000円。家具カタログ引換券と同じく標準価格0・維持費0・市場に入らない・陳列不可 (s)・郵便で送れない (m)・他店から買えない (b)、アイテム一覧には出さない (item-ref.json の unlisted)。中身の表 soldout/likes/2026-12-17-job-bag-draft.md",
+ "add_items": [
+  {
+   "code": "job-bag",
+   "cost": 0,
+   "flag": "smb",
+   "func": null,
+   "funcbuy": null,
+   "funcsale": null,
+   "functurn": null,
+   "info": "納品いいねの上位に贈られる袋です。開けたときのお店の職に合わせて、その職の道具や素材が出てきます (職なし・なんでも屋はタイムシガレット（ハッカ味）)。中身は標準価格でだいたい3万円ぶん。時間はかからず、維持費もかかりません。入りきらない品があるときは開ける前に確かめます",
+   "limit": 10,
+   "local_func": null,
+   "local_funcbuy": null,
+   "local_funcsale": null,
+   "local_functurn": null,
+   "name": "職業袋",
+   "no": 172,
+   "param": null,
+   "plus": 0,
+   "point": 0,
+   "popular": 0,
+   "price": 0,
+   "pricebase": 0,
+   "pricehalf": 0,
+   "scale": "袋",
+   "sort": 0,
+   "type": 10,
+   "uses": [
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 9,
+       "proba": 1000
+      },
+      {
+       "count": 1,
+       "item_no": 142,
+       "proba": 1000
+      }
+     ],
+     "info": "探鉱夫が開けると 近くの鉱山への地図1・山師のツルハシ1 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "探鉱夫として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 0,
+     "okmsg": "袋を開けました (探鉱夫の中身)",
+     "params": [
+      "mine",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 12,
+       "proba": 1000
+      },
+      {
+       "count": 1,
+       "item_no": 143,
+       "proba": 1000
+      }
+     ],
+     "info": "木こりが開けると 近くの山への地図1・木こりのオノ1 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "木こりとして開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 1,
+     "okmsg": "袋を開けました (木こりの中身)",
+     "params": [
+      "wood",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 3,
+       "item_no": 14,
+       "proba": 1000
+      }
+     ],
+     "info": "行商人が開けると 剣市への地図3 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "行商人として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 2,
+     "okmsg": "袋を開けました (行商人の中身)",
+     "params": [
+      "peddle",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 1,
+       "item_no": 25,
+       "proba": 1000
+      },
+      {
+       "count": 1,
+       "item_no": 131,
+       "proba": 1000
+      }
+     ],
+     "info": "酪農家が開けると ミノタウロス♀1・飼い葉桶1 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "酪農家として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 3,
+     "okmsg": "袋を開けました (酪農家の中身)",
+     "params": [
+      "cow",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 100,
+       "item_no": 2,
+       "proba": 1000
+      },
+      {
+       "count": 50,
+       "item_no": 95,
+       "proba": 1000
+      },
+      {
+       "count": 30,
+       "item_no": 91,
+       "proba": 1000
+      },
+      {
+       "count": 10,
+       "item_no": 96,
+       "proba": 1000
+      }
+     ],
+     "info": "革細工屋が開けると 獣の革100・樹皮50・樹脂30・繊維草10 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "革細工屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 4,
+     "okmsg": "袋を開けました (革細工屋の中身)",
+     "params": [
+      "leather",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 20,
+       "item_no": 4,
+       "proba": 1000
+      },
+      {
+       "count": 20,
+       "item_no": 91,
+       "proba": 1000
+      }
+     ],
+     "info": "木工細工屋が開けると 丸太20・樹脂20 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "木工細工屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 5,
+     "okmsg": "袋を開けました (木工細工屋の中身)",
+     "params": [
+      "woodwork",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 30,
+       "item_no": 93,
+       "proba": 1000
+      },
+      {
+       "count": 12,
+       "item_no": 89,
+       "proba": 1000
+      },
+      {
+       "count": 9,
+       "item_no": 8,
+       "proba": 1000
+      }
+     ],
+     "info": "装飾細工屋が開けると 宝石原石30・ミスリル原石12・魔石9 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "装飾細工屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 6,
+     "okmsg": "袋を開けました (装飾細工屋の中身)",
+     "params": [
+      "deco",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 24,
+       "item_no": 5,
+       "proba": 1000
+      },
+      {
+       "count": 20,
+       "item_no": 88,
+       "proba": 1000
+      },
+      {
+       "count": 15,
+       "item_no": 92,
+       "proba": 1000
+      }
+     ],
+     "info": "剣屋が開けると 鉄塊24・鉄鉱石20・砂鉄15 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "剣屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 7,
+     "okmsg": "袋を開けました (剣屋の中身)",
+     "params": [
+      "sword",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 20,
+       "item_no": 8,
+       "proba": 1000
+      },
+      {
+       "count": 10,
+       "item_no": 5,
+       "proba": 1000
+      }
+     ],
+     "info": "杖屋が開けると 魔石20・鉄塊10 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "杖屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 8,
+     "okmsg": "袋を開けました (杖屋の中身)",
+     "params": [
+      "staff",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 20,
+       "item_no": 5,
+       "proba": 1000
+      },
+      {
+       "count": 8,
+       "item_no": 99,
+       "proba": 1000
+      },
+      {
+       "count": 28,
+       "item_no": 2,
+       "proba": 1000
+      }
+     ],
+     "info": "盾屋が開けると 鉄塊20・製材板8・獣の革28 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "盾屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 9,
+     "okmsg": "袋を開けました (盾屋の中身)",
+     "params": [
+      "shield",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 20,
+       "item_no": 5,
+       "proba": 1000
+      },
+      {
+       "count": 5,
+       "item_no": 101,
+       "proba": 1000
+      },
+      {
+       "count": 10,
+       "item_no": 91,
+       "proba": 1000
+      }
+     ],
+     "info": "鎧屋が開けると 鉄塊20・なめし革5・樹脂10 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "鎧屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 10,
+     "okmsg": "袋を開けました (鎧屋の中身)",
+     "params": [
+      "mail",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 2,
+       "item_no": 10,
+       "proba": 1000
+      },
+      {
+       "count": 10,
+       "item_no": 99,
+       "proba": 1000
+      },
+      {
+       "count": 5,
+       "item_no": 101,
+       "proba": 1000
+      },
+      {
+       "count": 4,
+       "item_no": 5,
+       "proba": 1000
+      }
+     ],
+     "info": "本屋が開けると 本執筆キット2・製材板10・なめし革5・鉄塊4 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "本屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 11,
+     "okmsg": "袋を開けました (本屋の中身)",
+     "params": [
+      "book",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 500,
+       "item_no": 1,
+       "proba": 1000
+      },
+      {
+       "count": 10,
+       "item_no": 105,
+       "proba": 1000
+      },
+      {
+       "count": 10,
+       "item_no": 94,
+       "proba": 1000
+      },
+      {
+       "count": 20,
+       "item_no": 32,
+       "proba": 1000
+      }
+     ],
+     "info": "薬屋が開けると 薬草500・霊草10・香木10・エーテル20 が入っています (標準価格で計30,000円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "薬屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 12,
+     "okmsg": "袋を開けました (薬屋の中身)",
+     "params": [
+      "drug",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    },
+    {
+     "action": "開ける",
+     "arg": null,
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": null,
+     "func_before": "job_bag",
+     "func_info": null,
+     "get": [
+      {
+       "count": 16,
+       "item_no": 144,
+       "proba": 1000
+      }
+     ],
+     "info": "職なし・なんでも屋が開けると タイムシガレット（ハッカ味）16 が入っています (標準価格で計28,800円)。時間はかかりません",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "職なし・なんでも屋として開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 13,
+     "okmsg": "袋を開けました (職なし・なんでも屋の中身)",
+     "params": [
+      ",handy",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 172,
+       "proba": 1000
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
