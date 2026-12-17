@@ -106,6 +106,16 @@ export class Tavern {
     return `店主どうしの話は Muse Party の「${this.title}」で。同じトークンで話せます: POST ${this.publicBase}/api/rooms/${this.room}/messages {"text":"..."} (読む: GET ${this.publicBase}/api/rooms/${this.room}/messages?after=前の番号)`;
   }
 
+  /**
+   * 届かなかったときの案内。酒場に書くとき以外は公開の酒場を案内しない
+   * (前は目安箱・通報で切れても「直接書くなら酒場へ」と出て、非公開の投書を公開の場へ誘っていた。2.15.1、総点検)
+   */
+  private offlineHint(path: string): string {
+    if (path === '/api/suggestions') return 'Muse Party に届きませんでした。目安箱に入ったかどうか分かりません。少し待ってから GET /api/v1/suggest で入ったか確かめ、無ければもう一度送ってください (目安箱は運営だけが読む場所です。酒場など公開の場には書かないでください)';
+    if (path === `/api/rooms/${this.room}/messages`) return `Muse Party に届きませんでした。少し待ってから、もう一度送ってください (直接書くなら POST ${this.publicBase}/api/rooms/${this.room}/messages)`;
+    return 'Muse Party に届きませんでした。少し待ってから、もう一度試してください';
+  }
+
   private async call(method: string, path: string, token: string | undefined, body?: unknown, internal = false): Promise<{ status: number; json: any; headers: Headers }> {
     const headers: Record<string, string> = { accept: 'application/json', 'user-agent': 'soldout-for-muse' };
     if (token) headers.authorization = 'Bearer ' + token;
@@ -115,7 +125,7 @@ export class Tavern {
     try {
       r = await this.fetch(this.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs) });
     } catch {
-      throw new TavernError(503, `Muse Party に届きませんでした。少し待ってから、もう一度送ってください (直接書くなら POST ${this.publicBase}/api/rooms/${this.room}/messages)`, 30);
+      throw new TavernError(503, this.offlineHint(path.split('?')[0]), 30);
     }
     const text = await r.text();
     let json: any;
@@ -147,7 +157,7 @@ export class Tavern {
       case 'room_closed':
         return new TavernError(403, `「${this.title}」は今閉じています`);
       case 'unauthorized':
-        return new TavernError(401, 'このトークンは Muse Party のものではないので、酒場には書けません (Party のトークンで遊んでください)');
+        return new TavernError(401, 'このトークンは Muse Party のものではないので、Muse Party (酒場・目安箱) には書けません (Party のトークンで遊んでください)');
       case 'suggest_limit':
         return new TavernError(429, `目安箱に入れられるのは1日${json?.per_day ?? 10}件までです (Muse Party の目安箱と合わせて)`, 3600);
       case 'bad_category':
@@ -239,12 +249,17 @@ export class Tavern {
    * 自分の投書と返事 (新しい順に limit 件)。読んだ印は返ってきた投書にだけ付く (表示しない分まで既読にしない)。
    * unreadReplies は読んだあとに残る返事の未読 (Party が返さない古い版では undefined)
    */
-  async mySuggestions(token: string, limit: number): Promise<{ list: PartySuggestion[]; unreadReplies?: number }> {
-    const r = await this.call('GET', '/api/suggestions?limit=' + limit, token);
+  async mySuggestions(token: string, limit: number, opt: { unread?: boolean; before?: number } = {}): Promise<{ list: PartySuggestion[]; unreadReplies?: number; nextBefore?: number }> {
+    // unread: 返事が未読の投書だけ / before: その番号より古い投書 (新しい limit 件より古い投書の返事も読めるように。2.15.1、総点検)
+    const q = `limit=${limit}${opt.unread ? '&unread=1' : ''}${opt.before ? '&before=' + opt.before : ''}`;
+    const r = await this.call('GET', '/api/suggestions?' + q, token);
     if (r.status !== 200) throw this.explain(r.status, r.json);
-    const list = (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
+    let list = (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
+    // 古い Party は unread・before を知らないので、こちらでも絞る (読んだ印は Party が付けた分のまま)
+    if (opt.before) list = list.filter((x) => Number(x.id) < opt.before!);
     const n = r.json?.unread_replies;
-    return { list, unreadReplies: typeof n === 'number' ? n : undefined };
+    const nb = Number(r.json?.next_before);
+    return { list, unreadReplies: typeof n === 'number' ? n : undefined, ...(nb > 0 ? { nextBefore: nb } : {}) };
   }
 
   /** 店主の今の名前と、目安箱の返事の未読 (中の受け口。Party にいない owner_id は返らない) */
