@@ -16,6 +16,7 @@ import { turnPeriod } from './period.js';
 import { wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
 import { specialtyOf } from './specialty.js';
+import { peopleDownShare } from './population.js';
 import { popPoint } from './popularity.js';
 import { giveXmasEve, openXmasSeason, startXmasGlow, XMAS_EVENT } from './xmas.js';
 import { XMAS_GLOW_EVENT } from './xmas-glow.js';
@@ -104,6 +105,8 @@ export function turnProc(g: Game): void {
     let peopledown = 0;
     const peopleupsalerate = (w.people / 100000) ** 1.5;
     const shopCount = g.shops.length;
+    // 2.16.0 店が増えても、街全体の自然減は一定の店数ぶんで止める (engine/population.ts)
+    const downShare = peopleDownShare(shopCount);
     for (const dt of g.shops) {
       let rankdown = 0;
       let rankup = 0;
@@ -173,7 +176,7 @@ export function turnProc(g: Game): void {
       rankdown +=
         ((Math.sqrt(timespan) * (dt.rank / 1000) ** cfg.popDownRate) / (5 ** cfg.popDownRate * 20)) * dt.showcasecount;
       // 時間経過による無条件人口DOWN
-      peopledown += g.rand(((w.people / 10000) * timespan) / 3600);
+      peopledown += g.rand((((w.people / 10000) * timespan) / 3600) * downShare);
 
       // rankdown と rankup による人気UP/DOWN処理
       let rankupdown = Math.abs(rankup - rankdown);
