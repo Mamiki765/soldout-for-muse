@@ -31,7 +31,7 @@ import { averageJoblvYield } from '../engine/joblv.js';
 import { applyFairyBackfill, planFairyBackfill, type FairyBackfillSnapshot } from '../engine/fairy-backfill.js';
 import { loadUses, useItemAction, useResultMessages, type RtUse } from '../engine/use.js';
 import * as ord from '../engine/orders.js';
-import { changeLikes, legacyLikes, likeData, likeRanking } from '../engine/likes.js';
+import { buyLikeShop, changeLikes, legacyLikes, likeData, likeRanking, likeShopData, likeShopText } from '../engine/likes.js';
 import * as auto from '../engine/autoorders.js';
 import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
@@ -1143,6 +1143,13 @@ export class App {
       },
     },
     {
+      method: 'GET', path: '/likes/shop', viewKey: 'deny',
+      handle: ({ g, dt }) => {
+        const d = likeShopData(g, dt);
+        return { status: 200, text: likeShopText(d), json: d };
+      },
+    },
+    {
       method: 'GET', path: '/orders',
       handle: ({ g, dt, q }) => {
         const item = q.get('item') ? Number(q.get('item')) : undefined;
@@ -1845,6 +1852,9 @@ export class App {
       case 'likes':
         this.requireParty(dt);
         return changeLikes(g, dt, a.auto, a.count);
+      case 'likes_buy':
+        this.requireParty(dt);
+        return buyLikeShop(g, dt, a.item, a.count ?? 1);
       case 'deliver': {
         this.requireParty(dt);
         const raw = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [{ order: a.order, count: a.count }];
@@ -1989,7 +1999,7 @@ export class App {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
           (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
-            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver likes cancel_order renew_order reprice_order set_order reserve auto (ack:true で未確認の自動取引を確認) autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
+            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver likes likes_buy cancel_order renew_order reprice_order set_order reserve auto (ack:true で未確認の自動取引を確認) autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
         );
       }
     }
@@ -2975,7 +2985,7 @@ const ACTION_ALIASES: Record<string, string> = {
 };
 
 /** doAction が受け付ける行動 (改装中の確認は、知らない行動には行わない。知らない行動の案内を先に出すため) */
-const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'likes', 'cancel_order', 'renew_order', 'reprice_order', 'set_order', 'reserve', 'auto', 'autodeliver', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
+const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'likes', 'likes_buy', 'cancel_order', 'renew_order', 'reprice_order', 'set_order', 'reserve', 'auto', 'autodeliver', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
 
 /** 別名にはしないが、送られがちな名前への案内 */
 /** renew の値。日本語の名前でも受ける */

@@ -39,7 +39,7 @@ async function town() {
   mail.send(me, 'しろい雑貨店', you, 'もう一通', '返事のない手紙', T0 + 120);
   // 店主ごとの記録
   store.db.prepare('INSERT INTO owner_tax_totals(som,sales,deposit) VALUES(?,?,?) ON CONFLICT(som) DO UPDATE SET sales=excluded.sales').run(som, 100, 0);
-  store.db.prepare(`INSERT INTO owner_likes VALUES(?,1,1,0,1,0,'',1,1,0)`).run(som);
+  store.db.prepare(`INSERT INTO owner_likes(som,total,balance,period,period_earned,exchanged,month,month_earned,auto,flowers) VALUES(?,1,1,0,1,0,'',1,1,0)`).run(som);
   store.putHomeItem(som, 'chair', null, 0);
   store.db.prepare("INSERT INTO survey_answers VALUES('s1',?,?,?,'',?,?,?)").run(som, leaver, 'しろい雑貨店', '{}', T0, T0);
   // 他店の明細に出てくる店名と、この店の明細
