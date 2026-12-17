@@ -272,9 +272,13 @@ function monthEnd(g: Game, month: string): number {
   return Date.UTC(y, m, 1) / 1000 - g.config.tzOffset;
 }
 
-export interface LikeShopLine {
+export interface LikeShopOffer {
   slot: string; span: Span; item: number; name: string; count: number; scale: string;
-  likes: number; limit: number | null; left: number | null; resets_at: number | null;
+  likes: number; limit: number | null; resets_at: number | null;
+}
+
+export interface LikeShopLine extends LikeShopOffer {
+  left: number | null;
 }
 
 /** 1回ぶんの値段 (いいね)。切り上げ */
@@ -283,19 +287,28 @@ export function slotLikes(g: Game, s: LikeShopSlot, item: number, count: number)
   return Math.ceil((s.yen ?? g.items[item].price) * count * (s.rate ?? LIKE_SHOP_RATE[s.span]));
 }
 
-/** その期・その月の品ぞろえ。乱数を使わず、期と月の番号だけで決まる (どの店にも同じ品が見える) */
-function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
+/** 今の品ぞろえは全店共通。購入履歴・残高を読まず、期と月の番号だけで決める。 */
+export function likeShopLineup(g: Game): LikeShopOffer[] {
+  const period = g.periodAt(g.now);
+  const month = monthAt(g, g.now);
   const periodEnd = g.periodAfter(g.now);
   return LIKE_SHOP.map((s) => {
-    const key = s.span === 'month' ? monthIndex(a.month) : a.period;
+    const key = s.span === 'month' ? monthIndex(month) : period;
     const [item, count] = s.rotation[((key * (s.step ?? 1) + (s.offset ?? 0)) % s.rotation.length + s.rotation.length) % s.rotation.length];
     const it = g.items[item];
-    const used = s.span === 'free' ? 0 : (s.span === 'period' ? a.bought.p : a.bought.m)[s.slot] ?? 0;
     return {
       slot: s.slot, span: s.span, item, name: it.name, count, scale: it.scale, likes: slotLikes(g, s, item, count),
-      limit: s.limit ?? null, left: s.limit === undefined ? null : Math.max(0, s.limit - used),
-      resets_at: s.span === 'free' ? null : s.span === 'period' ? periodEnd : monthEnd(g, a.month),
+      limit: s.limit ?? null,
+      resets_at: s.span === 'free' ? null : s.span === 'period' ? periodEnd : monthEnd(g, month),
     };
+  });
+}
+
+/** 店ごとの残り回数は認証済みの表示・購入でだけ使う。 */
+function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
+  return likeShopLineup(g).map(({ resets_at, ...offer }) => {
+    const used = offer.span === 'free' ? 0 : (offer.span === 'period' ? a.bought.p : a.bought.m)[offer.slot] ?? 0;
+    return { ...offer, left: offer.limit === null ? null : Math.max(0, offer.limit - used), resets_at };
   });
 }
 
