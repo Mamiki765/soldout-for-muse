@@ -1669,8 +1669,7 @@ export class App {
     const hash = sha256(JSON.stringify(rest)).slice(0, 16);
     const dt = this.world.shops.find((x) => x.id === shopId && x.status);
     const list = dt ? readRequests(dt, this.clock()) : [];
-    const key = requestIdHash(id);
-    const found = list.find((x) => sameRequest(x, id, key));
+    const found = list.find((x) => x.id === id);
     if (found && found.h !== hash) throw new HttpError(409, `request_id「${id}」は別の内容で使われています。新しい行動には新しい request_id を付けてください`);
     // 覚えきれないときは、新しい request_id を断る (覚えずに実行すると、送り直しで二重になりうる。2.15.1)
     if (!found && list.length >= REQUEST_MAX) {
@@ -1683,14 +1682,13 @@ export class App {
 
   private writeRequestRecord(dt: Shop, id: string, hash: string, n: number, results: unknown[], stopped: boolean): void {
     const now = this.clock();
-    const key = requestIdHash(id);
-    const list = readRequests(dt, now).filter((x) => !sameRequest(x, id, key));
+    const list = readRequests(dt, now).filter((x) => x.id !== id);
     list.push({ id, h: hash, at: now, n, r: results.slice(), ...(stopped ? { stopped: true } : {}) });
     // 24時間は「済んだ」を覚える (説明書どおり)。数で消すことはしない (天井は requestRecord で新しい id を断る)。
-    // 結果の控えまで持つのは新しいほうから REQUEST_KEEP 件だけで、それより古いものは id のハッシュ・中身のハッシュ・済んだ件数・成否だけにして軽くする
+    // 結果の控えまで持つのは新しいほうから REQUEST_KEEP 件だけで、それより古いものは id・中身のハッシュ・済んだ件数・成否だけにして軽くする
     // (2.6.2 で21件目に消えるのを直したが、200件で消えていた。2.15.1、総点検)
     const cut = list.length - REQUEST_KEEP;
-    dt.user[REQUESTS] = JSON.stringify(list.map((x, i) => (i < cut ? slimRequest(x) : x)));
+    dt.user[REQUESTS] = JSON.stringify(list.map((x, i) => (i < cut ? { ...x, r: x.r.map(slimResult) } : x)));
   }
 
   /** 失敗した行動のあと、記録だけを保存する */
@@ -2983,31 +2981,29 @@ const REQUESTS = '_requests';
 const REQUEST_KEEP = 20;
 /**
  * 24時間の間に覚えられる request_id の数の天井。ここまで来たら新しい request_id は断る (429)。
- * 前は200件を超えると古い記録から消していたので、24時間以内でも送り直しが二重に通りえた (2.15.1、総点検)。
- * 古い記録は id のハッシュ・中身のハッシュ・成否だけにして軽くしてある
+ * 前は200件を超えると古い記録から消していたので、24時間以内でも送り直しが二重に通りえた (2.15.1、総点検)
  */
-const REQUEST_MAX = 2000;
+const REQUEST_MAX = 1000;
 const SLIM_NOTE = '(前に済んだ行動です。古い送信なので結果の文は残っていません。今の状態は digest で確かめてください)';
-/** 古い記録の結果を、成否と type だけにする (文は読むときに SLIM_NOTE を付け直す) */
+/**
+ * 古い記録の結果の文の印。記録の形 (id・h・at・n・r[].ok/type/msg) は 2.15.0 と同じにしておく
+ * (版を戻しても前の版が同じ記録を読めて、送り直しが二重にならないように。2.15.1、レビュー)。文は読むときに SLIM_NOTE に戻す
+ */
+const SLIM_MARK = '(済み)';
+/** 古い記録の結果を、成否と type と印だけにする */
 function slimResult(x: unknown): unknown {
   const r = (x ?? {}) as { ok?: unknown; type?: unknown };
-  return { ok: r.ok === true, type: String(r.type ?? '') };
+  return { ok: r.ok === true, type: String(r.type ?? ''), msg: [SLIM_MARK] };
 }
-/** 軽くした結果に、読むときだけ SLIM_NOTE を付ける (2.15.1 より前の、文を持った軽い記録もそのまま読める) */
+/** 軽くした結果の文を SLIM_NOTE に戻す (2.6.2〜2.15.0 の、SLIM_NOTE を持った記録もそのまま) */
 function expandResult(x: unknown): unknown {
   const r = (x ?? {}) as { ok?: unknown; type?: unknown; msg?: unknown };
-  return Array.isArray(r.msg) ? x : { ok: r.ok === true, type: String(r.type ?? ''), msg: [SLIM_NOTE] };
-}
-/** 軽くした記録で id の代わりに持つハッシュ */
-function requestIdHash(id: string): string {
-  return sha256('rid:' + id).slice(0, 16);
+  if (Array.isArray(r.msg) && !(r.msg.length === 1 && r.msg[0] === SLIM_MARK)) return x;
+  return { ok: r.ok === true, type: String(r.type ?? ''), msg: [SLIM_NOTE] };
 }
 const REQUEST_TTL = 86400;
 interface RequestRec {
-  /** 送られた request_id (軽くした記録では無く、代わりに k を持つ) */
-  id?: string;
-  /** request_id のハッシュ (軽くした記録だけ) */
-  k?: string;
+  id: string;
   /** 送った中身 (request_id を除く) のハッシュ */
   h: string;
   at: number;
@@ -3025,16 +3021,6 @@ function readRequests(dt: Shop, now: number): RequestRec[] {
   } catch {
     return [];
   }
-}
-
-/** 古い記録を軽くする: request_id はハッシュだけ、結果は成否と type だけ */
-function slimRequest(x: RequestRec): RequestRec {
-  const { id, ...rest } = x;
-  return { ...rest, ...(id !== undefined ? { k: requestIdHash(id) } : {}), r: x.r.map(slimResult) };
-}
-
-function sameRequest(x: RequestRec, id: string, key: string): boolean {
-  return x.id !== undefined ? x.id === id : x.k === key;
 }
 
 /** AI が思いつきやすい別名 → 正式な type (0.3.0)。正式な名前はそのまま使える */

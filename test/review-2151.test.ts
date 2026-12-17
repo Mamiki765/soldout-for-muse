@@ -122,3 +122,29 @@ test('閉店の片付けが途中で落ちても、店主の行は閉じた店�
     t.server.close();
   }
 });
+
+test('request_id の記録は 2.15.0 と同じ形のまま (版を戻しても前の版が読めて、送り直しが二重にならない)', async () => {
+  const { t, shop, send, tick } = await setup();
+  try {
+    shop()!.item[LEATHER - 1] = 5;
+    for (let i = 0; i < 30; i++) {
+      tick(1);
+      await send({ request_id: 'r' + i, actions: [{ type: 'shelf', slot: 1, item: LEATHER, price: 100 + (i % 2) }] });
+    }
+    const list = JSON.parse(shop()!.user._requests) as { id: unknown; h: unknown; at: unknown; n: unknown; r: { ok: unknown; type: unknown; msg: unknown }[] }[];
+    assert.equal(list.length, 30, '24時間のうちは全部覚えている');
+    for (const x of list) {
+      assert.equal(typeof x.id, 'string', 'request_id そのものを持つ (前の版は id で探す)');
+      assert.equal(typeof x.h, 'string');
+      assert.equal(typeof x.at, 'number');
+      assert.equal(typeof x.n, 'number');
+      for (const r of x.r) assert.ok(Array.isArray(r.msg), '結果の文は配列 (前の版はそのまま並べる)');
+    }
+    // 古い記録の送り直しには、成否と説明の文を返す
+    const again = await send({ request_id: 'r0', actions: [{ type: 'shelf', slot: 1, item: LEATHER, price: 100 }] });
+    assert.equal(again.json.replayed, 1);
+    assert.ok(again.json.results[0].msg[0].length > 10, '印のままではなく説明の文');
+  } finally {
+    t.server.close();
+  }
+});

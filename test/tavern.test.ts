@@ -578,3 +578,18 @@ test('2.15.1 目安箱: unread・before を知らない古い Party では、返
     assert.match(t, /絞れませんでした/);
   });
 });
+
+test('2.15.1 目安箱: Party が 200 で投書の返事でないもの (メンテ画面など) を返したら、入った・空だとは言わない', async () => {
+  await withApp((c) => {
+    if (c.path === '/api/suggestions' && c.method === 'POST') return { status: 200, json: undefined };
+    if (c.path.startsWith('/api/suggestions?')) return { status: 200, json: { ok: true } };
+    return { status: 200, json: { ok: true } };
+  }, async ({ base }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    const r = await post(base, '/api/v1/suggest', 'mct_a', { category: 'bug', text: '困っています' });
+    assert.equal(r.status, 503);
+    assert.doesNotMatch(await r.text(), /#0/);
+    const l = await fetch(base + '/api/v1/suggest', { headers: { authorization: 'Bearer mct_a' } });
+    assert.equal(l.status, 503, '空の一覧にしない');
+  });
+});

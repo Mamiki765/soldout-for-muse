@@ -242,7 +242,10 @@ export class Tavern {
   async suggest(token: string, body: { category: string; text: string; game: string }): Promise<{ id: number }> {
     const r = await this.call('POST', '/api/suggestions', token, body);
     if (r.status !== 201 && r.status !== 200) throw this.explain(r.status, r.json);
-    return { id: Number(r.json?.id ?? 0) };
+    // 200 でも中身が投書の返事でなければ (メンテ画面など)、入ったとは言わない (前は「#0 に入りました」になった。2.15.1、レビュー)
+    const id = r.json?.id;
+    if (!Number.isInteger(id) || id <= 0) throw new TavernError(503, this.offlineHint('/api/suggestions'), 30);
+    return { id };
   }
 
   /**
@@ -254,7 +257,9 @@ export class Tavern {
     const q = `limit=${limit}${opt.unread ? '&unread=1' : ''}${opt.before ? '&before=' + opt.before : ''}`;
     const r = await this.call('GET', '/api/suggestions?' + q, token);
     if (r.status !== 200) throw this.explain(r.status, r.json);
-    const list = (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
+    // 200 でも一覧の形でなければ (メンテ画面など)、空の一覧にせず読めなかったと返す (2.15.1、レビュー)
+    if (!Array.isArray(r.json?.suggestions)) throw new TavernError(503, 'Muse Party の目安箱を読めませんでした。少し待ってから、もう一度試してください', 30);
+    const list = r.json.suggestions as PartySuggestion[];
     // 古い Party は unread・before を知らずに新しい順で返し、返した投書を既読にする。
     // こちらで間引くと「既読になったのに見せていない」返事ができるので、間引かずに全部見せ、絞れなかったと知らせる
     const unsupported = !!(opt.unread || opt.before) && r.json?.paging !== true;
