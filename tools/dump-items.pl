@@ -137,7 +137,7 @@ apply_diff('v2120-stone-jet.json');
 apply_diff('v2122-book-wear.json');
 # 2.13.0: 家具カタログの中身の並べ替え (冊の名前・説明・執筆の名前) と、置き換え用の家具カタログ引換券 (171)
 apply_diff('v2130-catalog-reorg.json');
-# 2.14.0: 職業袋 (納品いいね2位・3位の賞品の当たり枠)。開けたときの職で中身が変わる
+# 2.14.0: おしごと福袋 (納品いいね2位・3位の賞品の当たり枠)。開けたときの職で中身が変わる
 apply_diff('v2140-job-bag.json');
 
 binmode STDOUT, ':raw';

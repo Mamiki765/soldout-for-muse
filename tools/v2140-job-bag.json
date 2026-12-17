@@ -1,5 +1,5 @@
 {
- "note": "2.14.0 職業袋 (仮名、リカさん案 2026-12-17)。納品いいね2位・3位の賞品の当たり枠。開けたときの職で中身が変わる14種類 (13職と、職なし・なんでも屋)。中身は職の道具・素材を標準価格の合計でだいたい30,000円。家具カタログ引換券と同じく標準価格0・維持費0・市場に入らない・陳列不可 (s)・郵便で送れない (m)・他店から買えない (b)、アイテム一覧には出さない (item-ref.json の unlisted)。中身の表 soldout/likes/2026-12-17-job-bag-draft.md",
+ "note": "2.14.0 おしごと福袋 (リカさん案 2026-12-17、名前・説明はミュート案③をリカさんが選んだ)。納品いいね2位・3位の賞品の当たり枠。開けたときの職で中身が変わる14種類 (13職と、職なし・なんでも屋)。中身は職の道具・素材を標準価格の合計でだいたい30,000円。家具カタログ引換券と同じく標準価格0・維持費0・市場に入らない・陳列不可 (s)・郵便で送れない (m)・他店から買えない (b)、アイテム一覧には出さない (item-ref.json の unlisted)。中身の表 soldout/likes/2026-12-17-job-bag-draft.md",
  "add_items": [
   {
    "code": "job-bag",
@@ -9,13 +9,13 @@
    "funcbuy": null,
    "funcsale": null,
    "functurn": null,
-   "info": "納品いいねの上位に贈られる袋です。開けたときのお店の職に合わせて、その職の道具や素材が出てきます (職なし・なんでも屋はタイムシガレット（ハッカ味）)。中身は標準価格でだいたい3万円ぶん。時間はかからず、維持費もかかりません。入りきらない品があるときは開ける前に確かめます",
+   "info": "開けると、今の仕事に役立つ品が入っている福袋。職ごとに中身が違い、職がなければ別の品が入っている。",
    "limit": 10,
    "local_func": null,
    "local_funcbuy": null,
    "local_funcsale": null,
    "local_functurn": null,
-   "name": "職業袋",
+   "name": "おしごと福袋",
    "no": 172,
    "param": null,
    "plus": 0,
@@ -60,7 +60,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 0,
-     "okmsg": "袋を開けました (探鉱夫の中身)",
+     "okmsg": "福袋を開けました (探鉱夫の中身)",
      "params": [
       "mine",
       null,
@@ -109,7 +109,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 1,
-     "okmsg": "袋を開けました (木こりの中身)",
+     "okmsg": "福袋を開けました (木こりの中身)",
      "params": [
       "wood",
       null,
@@ -153,7 +153,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 2,
-     "okmsg": "袋を開けました (行商人の中身)",
+     "okmsg": "福袋を開けました (行商人の中身)",
      "params": [
       "peddle",
       null,
@@ -202,7 +202,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 3,
-     "okmsg": "袋を開けました (酪農家の中身)",
+     "okmsg": "福袋を開けました (酪農家の中身)",
      "params": [
       "cow",
       null,
@@ -261,7 +261,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 4,
-     "okmsg": "袋を開けました (革細工屋の中身)",
+     "okmsg": "福袋を開けました (革細工屋の中身)",
      "params": [
       "leather",
       null,
@@ -310,7 +310,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 5,
-     "okmsg": "袋を開けました (木工細工屋の中身)",
+     "okmsg": "福袋を開けました (木工細工屋の中身)",
      "params": [
       "woodwork",
       null,
@@ -364,7 +364,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 6,
-     "okmsg": "袋を開けました (装飾細工屋の中身)",
+     "okmsg": "福袋を開けました (装飾細工屋の中身)",
      "params": [
       "deco",
       null,
@@ -418,7 +418,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 7,
-     "okmsg": "袋を開けました (剣屋の中身)",
+     "okmsg": "福袋を開けました (剣屋の中身)",
      "params": [
       "sword",
       null,
@@ -467,7 +467,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 8,
-     "okmsg": "袋を開けました (杖屋の中身)",
+     "okmsg": "福袋を開けました (杖屋の中身)",
      "params": [
       "staff",
       null,
@@ -521,7 +521,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 9,
-     "okmsg": "袋を開けました (盾屋の中身)",
+     "okmsg": "福袋を開けました (盾屋の中身)",
      "params": [
       "shield",
       null,
@@ -575,7 +575,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 10,
-     "okmsg": "袋を開けました (鎧屋の中身)",
+     "okmsg": "福袋を開けました (鎧屋の中身)",
      "params": [
       "mail",
       null,
@@ -634,7 +634,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 11,
-     "okmsg": "袋を開けました (本屋の中身)",
+     "okmsg": "福袋を開けました (本屋の中身)",
      "params": [
       "book",
       null,
@@ -693,7 +693,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 12,
-     "okmsg": "袋を開けました (薬屋の中身)",
+     "okmsg": "福袋を開けました (薬屋の中身)",
      "params": [
       "drug",
       null,
@@ -737,7 +737,7 @@
      "needexp": null,
      "ngmsg": null,
      "no": 13,
-     "okmsg": "袋を開けました (職なし・なんでも屋の中身)",
+     "okmsg": "福袋を開けました (職なし・なんでも屋の中身)",
      "params": [
       ",handy",
       null,

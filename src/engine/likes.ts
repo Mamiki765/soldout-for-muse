@@ -16,7 +16,7 @@ const gift = (c: number): Prize => ({ name: `ギフト券${c}枚`, pick: [[itemN
 const mints = (c: number): Prize => ({ name: `タイムシガレット（ハッカ味）${c}本`, pick: [[itemNoByName('タイムシガレット（ハッカ味）'), c]] });
 const celebrate: Prize = { name: 'お祝いグッズ', pick: ['七面鳥の丸焼き', 'こだわりのラム酒', 'おしゃれブーツ'].map((n): [number, number] => [itemNoByName(n), 1]) };
 /** 当たり枠: 開けたときの職で中身が変わる袋 (2.14.0) */
-const jobBag: Prize = { name: '職業袋', pick: [[itemNoByName('職業袋'), 1]] };
+const jobBag: Prize = { name: 'おしごと福袋', pick: [[itemNoByName('おしごと福袋'), 1]] };
 /** 納品いいね上位3店の景品 (12/17 リカさん決定)。各順位の一覧からランダムに1つ */
 export const LIKE_PRIZES: Prize[][] = [
   [gift(5), gift(3), mints(6), celebrate, { name: '家具カタログ引換券', pick: [[itemNoByName('家具カタログ引換券'), 1]] }],

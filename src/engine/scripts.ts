@@ -556,7 +556,7 @@ export function scaleUseMaterials(dt: Shop, u: RtUse): void {
 
 export type UseBeforeFunc = (g: Game, dt: Shop, u: RtUse) => number;
 
-/** 2.14.0 職業袋: params[0] はその開け方で開けられる職コード (カンマ区切り、空=職なし)。分ける前の親の職ならどの子の開け方でもよい */
+/** 2.14.0 おしごと福袋: params[0] はその開け方で開けられる職コード (カンマ区切り、空=職なし)。分ける前の親の職ならどの子の開け方でもよい */
 export function jobBagFits(dt: Shop, u: RtUse): boolean {
   const codes = String(u.params[0] ?? '').split(',');
   return codes.includes(dt.job) || codes.some((c) => JOB_PARENT[c] === dt.job);

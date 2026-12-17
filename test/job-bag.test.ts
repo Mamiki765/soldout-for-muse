@@ -1,4 +1,4 @@
-// 2.14.0 職業袋: 開けたときの職の開け方だけが使え、中身は時間を使わずに倉庫へ入る。
+// 2.14.0 おしごと福袋: 開けたときの職の開け方だけが使え、中身は時間を使わずに倉庫へ入る。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { newWorld } from '../src/engine/types.js';
 import { checkUses, loadUses, useItemAction } from '../src/engine/use.js';
 
 const T0 = 1_800_000_000;
-const BAG = itemNoByName('職業袋');
+const BAG = itemNoByName('おしごと福袋');
 /** 今の13職と、職なし (親の職は分ける前の古い店だけ) */
 const JOBS = ['', ...Object.keys(CATALOG.jobTypes).filter((j) => !Object.values(JOB_PARENT).includes(j))];
 
