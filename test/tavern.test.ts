@@ -500,3 +500,96 @@ test('2.0.1 店名の印と一緒に、店主アイコンの画像 URL を Party
     assert.equal(badges.find((b) => b.owner_id === 'owner-b')!.icon, undefined);
   }, { publicUrl: 'https://so.example' });
 });
+
+test('2.15.1 目安箱で Muse Party に届かなかったとき、公開の酒場への投稿を案内しない (非公開の投書なので)', async () => {
+  await withApp((c) => {
+    if (c.path === '/api/suggestions' && c.method === 'POST') throw new Error('切れた');
+    if (c.path.startsWith('/api/rooms/sakaba/messages')) throw new Error('切れた');
+    return { status: 200, json: { ok: true } };
+  }, async ({ base }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    for (const category of ['bug', 'report']) {
+      const r = await post(base, '/api/v1/suggest', 'mct_a', { category, text: '困っています' });
+      assert.equal(r.status, 503);
+      const text = await r.text();
+      assert.doesNotMatch(text, /rooms\/|messages/, '酒場の書き先を出さない');
+      assert.match(text, /\/api\/v1\/suggest/, '入ったかの確かめ方を出す');
+    }
+    // 酒場に書くときの案内は今までどおり
+    const r = await post(base, '/api/v1/chat', 'mct_a', { text: 'こんにちは' });
+    assert.match(await r.text(), /rooms\/sakaba\/messages/);
+  });
+});
+
+test('2.15.1 目安箱: 新しい limit 件より古い投書の返事も、unread・before で読める (Party に渡し、続きと未読の読み方を添える)', async () => {
+  await withApp((c) => {
+    if (c.path.startsWith('/api/suggestions?')) {
+      const q = new URLSearchParams(c.path.split('?')[1]);
+      const all = Array.from({ length: 30 }, (_, i) => ({ id: 30 - i, created_at: '2027-01-15T08:00:00Z', updated_at: '2027-01-15T08:00:00Z', category: 'request', text: '案' + (30 - i), status: 'open', reply: 30 - i === 1 ? '古い案への返事' : 30 - i === 2 ? '二つ目の返事' : '', game: 'soldout' }));
+      let list = all;
+      if (q.get('unread') === '1') list = list.filter((x) => x.reply);
+      const before = Number(q.get('before'));
+      if (before) list = list.filter((x) => x.id < before);
+      const limit = Number(q.get('limit'));
+      const page = list.slice(0, limit);
+      return { status: 200, json: { paging: true, suggestions: page, unread_replies: q.get('unread') === '1' || before ? 0 : 1, ...(list.length > limit ? { next_before: page[page.length - 1].id } : {}) } };
+    }
+    if (c.path === '/api/internal/owners') return { status: 200, json: { owners: { 'owner-a': { name: 'あい', suggestion_replies: 1 } } } };
+    return { status: 200, json: { ok: true } };
+  }, async ({ base, calls }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    const get = (path: string) => fetch(base + path, { headers: { authorization: 'Bearer mct_a' } }).then((x) => x.text());
+    const first = await get('/api/v1/suggest');
+    assert.doesNotMatch(first, /古い案への返事/, '新しい件数には入らない');
+    const next = /suggest\?before=(\d+)/.exec(first);
+    assert.ok(next, '続きの読み方を添える');
+    assert.match(first, /suggest\?unread=1/, '未読の返事の読み方を添える');
+    const unread = await get('/api/v1/suggest?unread=1');
+    assert.match(unread, /古い案への返事/);
+    assert.ok(calls.some((c) => c.path.includes('unread=1')), 'Party に unread を渡す');
+    const page2 = await get('/api/v1/suggest?limit=50&before=' + next![1]);
+    assert.ok(calls.some((c) => c.path.includes('before=' + next![1])), 'Party に before を渡す');
+    assert.match(page2, /古い案への返事/);
+    // 「未読だけ」の続きにも絞り込みを引き継ぐ
+    const u2 = await get('/api/v1/suggest?unread=1&limit=1');
+    assert.match(u2, /suggest\?unread=1&limit=1&before=\d+/, '未読だけの続きも未読だけ');
+    const many = await get('/api/v1/suggest?limit=5');
+    assert.match(many, /suggest\?limit=5&before=\d+/, '件数も引き継ぐ');
+    // JSON は今までどおり投書の配列
+    const j = await fetch(base + '/api/v1/suggest?unread=1', { headers: { authorization: 'Bearer mct_a', accept: 'application/json' } }).then((x) => x.json());
+    assert.ok(Array.isArray(j));
+  });
+});
+
+test('2.15.1 目安箱: unread・before を知らない古い Party では、返ってきた投書を間引かずに全部見せ、絞れなかったと知らせる', async () => {
+  await withApp((c) => {
+    if (c.path.startsWith('/api/suggestions?')) {
+      // 古い Party: unread・before を無視して新しい順に返し、返したものを既読にする (paging の印なし)
+      const box = Array.from({ length: 3 }, (_, i) => ({ id: 30 - i, created_at: '2027-01-15T08:00:00Z', updated_at: '2027-01-15T08:00:00Z', category: 'request', text: '案' + (30 - i), status: 'open', reply: '返事' + (30 - i), game: 'soldout' }));
+      return { status: 200, json: { suggestions: box, unread_replies: 0 } };
+    }
+    if (c.path === '/api/internal/owners') return { status: 200, json: { owners: { 'owner-a': { name: 'あい', suggestion_replies: 0 } } } };
+    return { status: 200, json: { ok: true } };
+  }, async ({ base }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    const get = (path: string) => fetch(base + path, { headers: { authorization: 'Bearer mct_a' } }).then((x) => x.text());
+    const t = await get('/api/v1/suggest?before=29');
+    for (const n of [30, 29, 28]) assert.match(t, new RegExp('返事' + n), `既読になった投書 #${n} は見せる`);
+    assert.match(t, /絞れませんでした/);
+  });
+});
+
+test('2.15.1 目安箱: Party が 200 で投書の返事でないもの (メンテ画面など) を返したら、入った・空だとは言わない', async () => {
+  await withApp((c) => {
+    if (c.path === '/api/suggestions' && c.method === 'POST') return { status: 200, json: undefined };
+    if (c.path.startsWith('/api/suggestions?')) return { status: 200, json: { ok: true } };
+    return { status: 200, json: { ok: true } };
+  }, async ({ base }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    const r = await post(base, '/api/v1/suggest', 'mct_a', { category: 'bug', text: '困っています' });
+    assert.equal(r.status, 503);
+    assert.doesNotMatch(await r.text(), /#0/);
+    const l = await fetch(base + '/api/v1/suggest', { headers: { authorization: 'Bearer mct_a' } });
+    assert.equal(l.status, 503, '空の一覧にしない');
+  });
+});
