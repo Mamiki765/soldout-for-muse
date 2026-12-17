@@ -674,18 +674,18 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
 }
 
 function rankingPage(app: App, g: Game): string {
-  let s = `●納品いいね <small>決算ごとに今期の上位${LIKE_RULES.winners}店へ ✿ 花印。交換しても順位は変わりません。</small><div class="like-podium">`;
+  let s = `●納品いいね <small>決算ごとに今期の1位へ記念の ✿ 花印、上位${LIKE_RULES.winners}店へ賞品。交換しても順位は変わりません。</small><div class="like-podium">`;
   for (const [span, title] of [['period', '今期'], ['month', '今月'], ['total', '累計']] as const) {
     const rows = likeRanking(g, span);
     s += `<section><b>${title}</b>${rows.length ? `<ol>${rows.map((r) => `<li>${raw(r.shop)} <small>${r.likes}いいね</small></li>`).join('')}</ol>` : '　まだありません'}</section>`;
   }
-  s += '</div>●ランキング<hr><table><tr><td>順位</td><td>店主</td><td>店名</td><td>点数</td><td>最高点</td><td>人気</td><td>前期</td><td>優勝</td><td>コメント</td></tr>';
+  s += '</div>●ランキング<hr><table><tr><td>順位</td><td>店主</td><td>店名</td><td>点数</td><td>最高点</td><td>人気</td><td>前期</td><td>優勝</td><td title="納品いいねで1位になった回数">✿</td><td>コメント</td></tr>';
   g.shops.forEach((dt, i) => {
     const job = jobName(dt);
     const tag = specialtySign(g, dt) + (job ? `【${esc(job)}】` : '');
     const ow = app.store.ownerByShop(dt.id);
     const who = `${avatar(app, ow, dt.shopname, 's')}${ow ? `<a href="/view/owner/${ow.som}">${esc(ow.display_name)}</a>` : esc(dt.name)}`;
-    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${dt.bestpoint ? `<span title="${esc(jst(dt.bestpointat ?? 0))}の決算">${dt.bestpoint}</span>` : '-'}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${raw(dt.comment)}</td></tr>`;
+    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${dt.bestpoint ? `<span title="${esc(jst(dt.bestpointat ?? 0))}の決算">${dt.bestpoint}</span>` : '-'}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${dt.likes && dt.likes.flowers !== '0' ? dt.likes.flowers : '-'}</td><td>${raw(dt.comment)}</td></tr>`;
   });
   s += '</table>';
   // 街の歴代最高点 (2.11.1)。今いる店の最高点のうち一番高いもの

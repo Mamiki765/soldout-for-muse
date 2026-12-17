@@ -9,7 +9,7 @@ import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import {
-  awardLikes, changeLikes, earnLikes, exchangeCarried, LIKE_RULES, likeData, likeRanking, standardLikes,
+  awardLikes, changeLikes, earnLikes, exchangeCarried, LIKE_PRIZES, LIKE_RULES, likeData, likeRanking, standardLikes,
 } from '../src/engine/likes.js';
 import { orderStats } from '../src/engine/orders.js';
 import { seededRng } from '../src/engine/rng.js';
@@ -85,15 +85,39 @@ test('決算の表彰は1回だけ。境界ぴったりの納品は新しい期�
   earnLikes(g, last, cost * 2n, end);
   awardLikes(g, end);
   awardLikes(g, end);
-  for (const [i, s] of shops.entries()) assert.equal(likeData(g, s).flowers, i < winners ? '1' : '0');
+  // 花印は1位だけの名誉 (12/17 リカさん)
+  for (const [i, s] of shops.entries()) assert.equal(likeData(g, s).flowers, i === 0 ? '1' : '0');
   const next = new Game(g.world, cfg, seededRng(1), end);
   assert.deepEqual(likeRanking(next, 'period').map((r) => r.shop_id), [last.id, shops[0].id]);
   assert.equal(likeRanking(next, 'total')[0].shop_id, last.id);
   awardLikes(next, end);
   assert.equal(likeData(next, shops[0]).flowers, '1');
   awardLikes(next, end + cfg.oneDayTime);
-  assert.equal(likeData(next, shops[0]).flowers, '2');
-  assert.equal(likeData(next, shops[1]).flowers, '1', '累計で表彰しない');
+  assert.equal(likeData(next, last).flowers, '1', '次の期の1位');
+  assert.equal(likeData(next, shops[0]).flowers, '1', '2位には花印なし');
+  assert.equal(likeData(next, shops[1]).flowers, '0', '累計で表彰しない');
+});
+
+test('上位3店に順位ごとの一覧から賞品を1つずつ、4位以下と獲得なしには無し。決算は1回だけ', () => {
+  const prized = (i: number) => new Set(LIKE_PRIZES[i].flatMap((p) => p.pick.map(([no]) => no)));
+  for (let seed = 1; seed <= 20; seed++) {
+    const now = T0;
+    const g = new Game(newWorld(now, MAX_ITEM), cfg, seededRng(seed), now);
+    const shops = Array.from({ length: winners + 2 }, (_, i) => openShop(g, { name: 'n' + i, shopname: 'お店' + i }));
+    // 自動交換を止め、交換で増えるハッカ味と賞品を分ける
+    for (const s of shops) changeLikes(g, s, false, undefined);
+    shops.slice(0, winners + 1).forEach((s, i) => earnLikes(g, s, cost * BigInt(winners + 1 - i)));
+    const before = shops.map((s) => [...s.item]);
+    const end = g.nextPeriodTime();
+    awardLikes(g, end);
+    awardLikes(g, end);
+    shops.forEach((s, i) => {
+      const diff = s.item.map((v, k) => [k + 1, v - before[i][k]] as const).filter(([, d]) => d > 0);
+      if (i >= winners) return assert.deepEqual(diff, [], `${i + 1}位には賞品なし`);
+      assert.equal(diff.length, 1, `${i + 1}位は1種類だけ`);
+      assert.ok(prized(i).has(diff[0][0]), `${i + 1}位の一覧の品`);
+    });
+  }
 });
 
 test('日本時間の月が替わっても所持・累計には影響しない', () => {

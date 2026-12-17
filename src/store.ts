@@ -451,9 +451,10 @@ export class Store {
         auto=excluded.auto, flowers=excluded.flowers
     `);
     for (const [id, a] of changes) {
+      // 店主が見つからない店は飛ばす (いいねのために街の保存ごと止めない)
       if (put.run(BigInt(a.total), BigInt(a.balance), a.period, BigInt(a.periodEarned), a.exchanged,
         a.month, BigInt(a.monthEarned), Number(a.auto), BigInt(a.flowers), id).changes !== 1) {
-        throw new Error(`いいねを記録する店主を特定できません (店id: ${id})`);
+        console.warn(`いいねを記録する店主を特定できません (店id: ${id})`);
       }
     }
   }
