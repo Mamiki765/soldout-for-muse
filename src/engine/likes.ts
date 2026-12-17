@@ -9,6 +9,20 @@ import type { Shop } from './types.js';
 export const LIKE_RULES = {
   price: 5000, perPeriod: 2, winners: 3, mint: itemNoByName('タイムシガレット（ハッカ味）'),
 };
+
+/** 景品の1つ: 表示名と [品番, 数] の組 (複数あればそのうち1つをランダム)。 */
+type Prize = { name: string; pick: [number, number][] };
+const gift = (c: number): Prize => ({ name: `ギフト券${c}枚`, pick: [[itemNoByName('ギフト券'), c]] });
+const mints = (c: number): Prize => ({ name: `タイムシガレット（ハッカ味）${c}本`, pick: [[itemNoByName('タイムシガレット（ハッカ味）'), c]] });
+const celebrate: Prize = { name: 'お祝いグッズ', pick: ['七面鳥の丸焼き', 'こだわりのラム酒', 'おしゃれブーツ'].map((n): [number, number] => [itemNoByName(n), 1]) };
+/** 当たり枠: 開けたときの職で中身が変わる袋 (2.14.0) */
+const jobBag: Prize = { name: 'おしごと福袋', pick: [[itemNoByName('おしごと福袋'), 1]] };
+/** 納品いいね上位3店の景品 (12/17 リカさん決定)。各順位の一覧からランダムに1つ */
+export const LIKE_PRIZES: Prize[][] = [
+  [gift(5), gift(3), mints(6), celebrate, { name: '家具カタログ引換券', pick: [[itemNoByName('家具カタログ引換券'), 1]] }],
+  [gift(3), gift(2), mints(4), celebrate, jobBag],
+  [gift(2), mints(3), mints(2), celebrate, jobBag],
+];
 const COST = BigInt(LIKE_RULES.price);
 const MAX = (1n << 63n) - 1n;
 
@@ -161,7 +175,7 @@ export function likeRanking(g: Game, span: 'period' | 'month' | 'total', at = g.
   return rows;
 }
 
-/** 全店の決算だけで呼ぶ (改装開始時の店ごとの仮決算では表彰しない)。 */
+/** 全店の決算だけで呼ぶ (改装開始時の店ごとの仮決算では表彰しない)。1位に花印 (名誉)、3位まで景品。 */
 export function awardLikes(g: Game, at: number): void {
   const period = g.periodAt(at - 1);
   if (period <= (g.world.likesSettledThrough ?? -Infinity)) return;
@@ -170,8 +184,17 @@ export function awardLikes(g: Game, at: number): void {
   g.closingLikes.clear();
   for (const [i, row] of top.entries()) {
     const s = g.shopById(row.shop_id)!;
-    const old = s.likes!;
-    save(g, s, { ...old, flowers: String(BigInt(old.flowers) + 1n) });
-    g.writeLog(1, 0, 0, `納品いいね第${i + 1}位：${s.shopname}さん (${row.likes}いいね) に記念の花印を贈りました。`);
+    if (i === 0) {
+      const old = s.likes!;
+      save(g, s, { ...old, flowers: String(BigInt(old.flowers) + 1n) });
+    }
+    const list = LIKE_PRIZES[i];
+    const prize = list[Math.trunc(g.rand(list.length))];
+    const [itemno, count] = prize.pick[Math.trunc(g.rand(prize.pick.length))];
+    const item = g.items[itemno];
+    const got = g.addItem(s, itemno, count);
+    g.writeLog(1, 0, 0, `納品いいね第${i + 1}位：${s.shopname}さん (${row.likes}いいね)${i === 0 ? ' に記念の花印と' : ' に'}${prize.name}を贈りました。`);
+    g.writeLog(0, s.id, 0, `納品いいね第${i + 1}位の賞品として${item.name}を${count}${item.scale}獲得しました` +
+      (got < count ? ` (最大所持数を超えた${count - got}${item.scale}は破棄)` : ''));
   }
 }

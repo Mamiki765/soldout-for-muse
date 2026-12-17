@@ -29,7 +29,8 @@ function fixture(rand: number) {
 }
 
 /** 新しい品を作る USE (本・ミノ牛乳・本執筆キット) */
-const productionUses = BASE_ITEMS.flatMap((it) => it ? it.uses.filter((u) => u.get.some((l) => NEW.includes(l.item_no)) && u.use.length).map((u) => ({ book: it.no, u })) : []);
+// 作り方 = 時間を使う作業。時間0で中身が出るだけのもの (2.14.0 おしごと福袋など) は作り方に数えない
+const productionUses = BASE_ITEMS.flatMap((it) => it ? it.uses.filter((u) => u.get.some((l) => NEW.includes(l.item_no)) && u.use.length && u.time > 0).map((u) => ({ book: it.no, u })) : []);
 
 test('v0.3.0: 新しい品の作り方8件は、熟練・道具・材料がそろえば作れ、道具は減らず、職業ボーナスで時間が半分', () => {
   assert.equal(productionUses.length, 8);

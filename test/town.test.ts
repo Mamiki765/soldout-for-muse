@@ -278,7 +278,7 @@ test('観戦画面: 色見本と絵は合言葉なし、地図のページは合
     assert.ok(html.includes('aki商店'));
     // 2.14.0: トップは今期いいね。店主ページには引き続き住所
     const top = await (await fetch(base + '/', { headers: { cookie } })).text();
-    assert.match(top, /点<span class="likes">今期 0いいね</);
+    assert.match(top, /<span class="likes" title="今期の納品いいね">👍0</);
     assert.doesNotMatch(top, /class="adr">/);
     assert.ok(top.includes('id="town-mini"'));
     const owner = await (await fetch(base + '/view/owner/som0001', { headers: { cookie } })).text();
