@@ -439,7 +439,7 @@ export class App {
     if (turned) {
       this.save(g);
       // 不在閉店・倒産した店のトークン・合鍵・Party のつながり・管理の許可を、保存と同じときに片付ける (監査 A04)
-      for (const id of before) if (!g.shopById(id)) this.onShopClosed(id);
+      for (const id of before) if (!g.shopById(id)) this.closeAfterSave(id);
     }
     return { g: turned ? new Game(this.world, this.config, this.rng, now) : g, turned };
   }
@@ -560,17 +560,29 @@ export class App {
     const dt = g.shopById(shopId);
     if (!dt) throw new HttpError(401, '店が見つかりません (閉店した可能性があります)');
     act.enterShop(g, dt, true);
+    let r: T;
     try {
-      const r = fn(g, dt);
+      r = fn(g, dt);
       g.sortShops();
       // 棚・値段・市場在庫が変わったかもしれないので、今期の最安・最高を更新する (0.6.0)
       observePrices(g);
       this.save(g);
-      if (!g.shopById(shopId)) this.onShopClosed(shopId);
-      return r;
     } catch (e) {
       this.world = snapshot;
       throw e;
+    }
+    // 保存のあとの片付けで落ちても、メモリの街は保存したほうのまま (巻き戻さない)。
+    // 前は閉店を保存したあと片付けで落ちると、メモリだけ閉店前に戻り、次の保存で店と店主の行がずれえた (2.15.1、総点検)
+    if (!g.shopById(shopId)) this.closeAfterSave(shopId);
+    return r;
+  }
+
+  /** 保存済みの閉店の片付け。落ちても投げない (残りは起動時の repairClosedOwners と、次にその店を開いたときに続ける) */
+  private closeAfterSave(shopId: number): void {
+    try {
+      this.onShopClosed(shopId);
+    } catch (e) {
+      console.error(`閉店の片付けに失敗しました (店id ${shopId})。次の起動時に続きをします:`, e);
     }
   }
 
@@ -593,7 +605,6 @@ export class App {
     // 住所は空き家として猶予を残す (店主の行から店を外す前に som を読む)
     const som = this.store.ownerByShop(shopId)?.som;
     if (som) this.town.onClosed(som, this.clock());
-    this.owners.onClosed(shopId, this.clock());
     this.store.deleteViewKeysOf(shopId);
     this.store.unlinkPartyShop(shopId);
     dropViewSessions(shopId);
@@ -601,6 +612,9 @@ export class App {
     const admins = this.localAdminShops();
     if (admins.includes(shopId)) this.store.setSetting('admin_shops', admins.filter((x) => x !== shopId).join(',') || undefined);
     this.partyAdminShops.delete(shopId);
+    // 店主の行から店を外すのは最後。途中で落ちても店主の行が閉じた店を指したままなので、起動時の repairClosedOwners が続きを拾える
+    // (前は2番目に外していて、そのあとで落ちると続きを拾えなかった。どの片付けも2度目は何もしない。2.15.1、レビュー)
+    this.owners.onClosed(shopId, this.clock());
   }
 
   // ---------------------------------------------------------------------------
@@ -1279,7 +1293,13 @@ export class App {
     {
       method: 'GET', path: '/suggest', viewKey: 'deny',
       handle: ({ dt, q, req }) => {
-        if (this.tavern?.internalReady) return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10));
+        if (this.tavern?.internalReady) {
+          const before = Math.trunc(Number(q.get('before')));
+          return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10), {
+            unread: q.get('unread') === '1' || q.get('unread') === 'true',
+            ...(before > 0 ? { before } : {}),
+          });
+        }
         const list = this.store.suggestionsOf(dt.id, clampNum(q.get('limit'), 1, 50, 10));
         const latest = Math.max(0, ...list.map((s) => s.updated_at));
         if (latest > Number(dt.user[SEEN_SUGGEST] ?? 0)) {
@@ -1648,8 +1668,15 @@ export class App {
     void _drop;
     const hash = sha256(JSON.stringify(rest)).slice(0, 16);
     const dt = this.world.shops.find((x) => x.id === shopId && x.status);
-    const rec = dt ? readRequests(dt, this.clock()).find((x) => x.id === id) : undefined;
-    if (rec && rec.h !== hash) throw new HttpError(409, `request_id「${id}」は別の内容で使われています。新しい行動には新しい request_id を付けてください`);
+    const list = dt ? readRequests(dt, this.clock()) : [];
+    const found = list.find((x) => x.id === id);
+    if (found && found.h !== hash) throw new HttpError(409, `request_id「${id}」は別の内容で使われています。新しい行動には新しい request_id を付けてください`);
+    // 覚えきれないときは、新しい request_id を断る (覚えずに実行すると、送り直しで二重になりうる。2.15.1)
+    if (!found && list.length >= REQUEST_MAX) {
+      const wait = Math.max(60, REQUEST_TTL - (this.clock() - Math.min(...list.map((x) => x.at))));
+      throw new HttpError(429, `request_id を付けた送信は、24時間に${REQUEST_MAX}回までしか覚えられません。約${Math.ceil(wait / 60)}分待つか、request_id を付けずに送ってください (付けなければ送るたびに実行します)`, wait);
+    }
+    const rec = found ? { ...found, r: found.r.map(expandResult) } : undefined;
     return { id, hash, rec };
   }
 
@@ -1657,11 +1684,11 @@ export class App {
     const now = this.clock();
     const list = readRequests(dt, now).filter((x) => x.id !== id);
     list.push({ id, h: hash, at: now, n, r: results.slice(), ...(stopped ? { stopped: true } : {}) });
-    // 24時間は「済んだ」を覚える (説明書どおり)。結果の控えまで持つのは新しいほうから REQUEST_KEEP 件だけで、
-    // それより古いものは id・中身のハッシュ・済んだ件数だけにして軽くする。前は21件目で記録ごと消え、24時間以内の送り直しが二重に実行されえた (2.6.2)
-    const kept = list.slice(-REQUEST_MAX);
-    const cut = kept.length - REQUEST_KEEP;
-    dt.user[REQUESTS] = JSON.stringify(kept.map((x, i) => (i < cut ? { ...x, r: x.r.map(slimResult) } : x)));
+    // 24時間は「済んだ」を覚える (説明書どおり)。数で消すことはしない (天井は requestRecord で新しい id を断る)。
+    // 結果の控えまで持つのは新しいほうから REQUEST_KEEP 件だけで、それより古いものは id・中身のハッシュ・済んだ件数・成否だけにして軽くする
+    // (2.6.2 で21件目に消えるのを直したが、200件で消えていた。2.15.1、総点検)
+    const cut = list.length - REQUEST_KEEP;
+    dt.user[REQUESTS] = JSON.stringify(list.map((x, i) => (i < cut ? { ...x, r: x.r.map(slimResult) } : x)));
   }
 
   /** 失敗した行動のあと、記録だけを保存する */
@@ -2523,11 +2550,13 @@ export class App {
   }
 
   /** GET /suggest: Party の目安箱の自分の投書と返事 (表示した投書の返事だけが既読になる) */
-  private async suggestList(dt: Shop, token: string, limit: number): Promise<Reply> {
+  private async suggestList(dt: Shop, token: string, limit: number, opt: { unread?: boolean; before?: number } = {}): Promise<Reply> {
     let list: PartySuggestion[];
     let unreadReplies: number | undefined;
+    let nextBefore: number | undefined;
+    let unsupported = false;
     try {
-      ({ list, unreadReplies } = await this.tavern!.mySuggestions(token, limit));
+      ({ list, unreadReplies, nextBefore, unsupported } = await this.tavern!.mySuggestions(token, limit, opt));
     } catch (e) {
       throw this.tavernHttp(e);
     }
@@ -2546,7 +2575,14 @@ export class App {
       updated_at: Math.floor(Date.parse(x.updated_at ?? x.created_at) / 1000) || 0,
       game: x.game ?? '',
     }));
-    return { status: 200, text: v.suggestionsText(rows), json: rows };
+    // 新しい limit 件より古い投書の返事も読めるように、続きと未読の読み方を添える (文字版だけ。JSON は今までどおり投書の配列。2.15.1)
+    const more: string[] = [];
+    // 続きの読み方には、今の絞り込み (unread) と件数をそのまま引き継ぐ
+    if (nextBefore) more.push(`続き (もっと古い投書): GET /api/v1/suggest?${opt.unread ? 'unread=1&' : ''}${limit !== 10 ? `limit=${limit}&` : ''}before=${nextBefore}`);
+    if (unsupported) more.push('(Muse Party が古い版のため unread・before で絞れませんでした。新しい投書から表示しています)');
+    if (unreadReplies) more.push(`まだ読んでいない返事が${unreadReplies}件あります: GET /api/v1/suggest?unread=1`);
+    const body = opt.unread && !unsupported && !rows.length ? 'まだ読んでいない返事はありません\n' : v.suggestionsText(rows);
+    return { status: 200, text: body + more.map((x) => x + '\n').join(''), json: rows };
   }
 
   // ---------------------------------------------------------------------------
@@ -2941,14 +2977,28 @@ const ADMIN_SHOP_WORDS = ['が新装開店しました', 'が閉店しました'
 
 /** request_id の記録 (店の user に JSON で持つ。監査 A05) */
 const REQUESTS = '_requests';
+/** 結果の文まで控えるのは新しいほうからこの件数だけ。それより古いものは成否と type だけにする */
 const REQUEST_KEEP = 20;
-/** 24時間の間に覚える request_id の数の天井 (結果の控えなし。保存が膨らみすぎないように) */
-const REQUEST_MAX = 200;
+/**
+ * 24時間の間に覚えられる request_id の数の天井。ここまで来たら新しい request_id は断る (429)。
+ * 前は200件を超えると古い記録から消していたので、24時間以内でも送り直しが二重に通りえた (2.15.1、総点検)
+ */
+const REQUEST_MAX = 1000;
 const SLIM_NOTE = '(前に済んだ行動です。古い送信なので結果の文は残っていません。今の状態は digest で確かめてください)';
-/** 古い記録の結果を、成否と type だけにする */
+/**
+ * 古い記録の結果の文の印。記録の形 (id・h・at・n・r[].ok/type/msg) は 2.15.0 と同じにしておく
+ * (版を戻しても前の版が同じ記録を読めて、送り直しが二重にならないように。2.15.1、レビュー)。文は読むときに SLIM_NOTE に戻す
+ */
+const SLIM_MARK = '(済み)';
+/** 古い記録の結果を、成否と type と印だけにする */
 function slimResult(x: unknown): unknown {
+  const r = (x ?? {}) as { ok?: unknown; type?: unknown };
+  return { ok: r.ok === true, type: String(r.type ?? ''), msg: [SLIM_MARK] };
+}
+/** 軽くした結果の文を SLIM_NOTE に戻す (2.6.2〜2.15.0 の、SLIM_NOTE を持った記録もそのまま) */
+function expandResult(x: unknown): unknown {
   const r = (x ?? {}) as { ok?: unknown; type?: unknown; msg?: unknown };
-  if (Array.isArray(r.msg) && r.msg.length === 1 && r.msg[0] === SLIM_NOTE) return x;
+  if (Array.isArray(r.msg) && !(r.msg.length === 1 && r.msg[0] === SLIM_MARK)) return x;
   return { ok: r.ok === true, type: String(r.type ?? ''), msg: [SLIM_NOTE] };
 }
 const REQUEST_TTL = 86400;
