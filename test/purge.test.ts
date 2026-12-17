@@ -39,6 +39,7 @@ async function town() {
   mail.send(me, 'しろい雑貨店', you, 'もう一通', '返事のない手紙', T0 + 120);
   // 店主ごとの記録
   store.db.prepare('INSERT INTO owner_tax_totals(som,sales,deposit) VALUES(?,?,?) ON CONFLICT(som) DO UPDATE SET sales=excluded.sales').run(som, 100, 0);
+  store.db.prepare(`INSERT INTO owner_likes VALUES(?,1,1,0,1,0,'',1,1,0)`).run(som);
   store.putHomeItem(som, 'chair', null, 0);
   store.db.prepare("INSERT INTO survey_answers VALUES('s1',?,?,?,'',?,?,?)").run(som, leaver, 'しろい雑貨店', '{}', T0, T0);
   // 他店の明細に出てくる店名と、この店の明細
@@ -85,7 +86,7 @@ test('消すと、退会する店主の店・記録・手紙・画像が残ら�
   assert.equal(n('SELECT COUNT(*) n FROM closed_shops WHERE som = ? OR shop_id = ?', s.som, s.leaver), 0);
   assert.equal(n('SELECT COUNT(*) n FROM logs WHERE from_id = ? OR to_id = ?', s.leaver, s.leaver), 0);
   assert.equal(n('SELECT COUNT(*) n FROM mail WHERE from_som = ?', s.som), 0);
-  for (const tbl of ['owner_tax_totals', 'home_items', 'survey_answers', 'town_homes']) {
+  for (const tbl of ['owner_tax_totals', 'owner_likes', 'home_items', 'survey_answers', 'town_homes']) {
     assert.equal(n(`SELECT COUNT(*) n FROM ${tbl} WHERE som = ?`, s.som), 0, tbl);
   }
   assert.equal(n('SELECT COUNT(*) n FROM party_links WHERE shop_id = ?', s.leaver), 0);

@@ -276,9 +276,10 @@ test('観戦画面: 色見本と絵は合言葉なし、地図のページは合
     assert.equal(held.shop, null);
     assert.ok(!html.includes('mute商店'));
     assert.ok(html.includes('aki商店'));
-    // トップと店主ページに住所
+    // 2.14.0: トップは今期いいね。店主ページには引き続き住所
     const top = await (await fetch(base + '/', { headers: { cookie } })).text();
-    assert.match(top, /class="adr">1区[12]-\d+</);
+    assert.match(top, /点<span class="likes">今期 0いいね</);
+    assert.doesNotMatch(top, /class="adr">/);
     assert.ok(top.includes('id="town-mini"'));
     const owner = await (await fetch(base + '/view/owner/som0001', { headers: { cookie } })).text();
     assert.match(owner, /住所 第1区[12]丁目\d+番地/);

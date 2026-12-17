@@ -16,7 +16,7 @@ const PART_KEYS = ['wholestore', 'mstat', 'periodLog', 'resale'] as const;
 /** World にあって head に入れないもの */
 const NOT_HEAD = new Set<string>(['shops', 'orders', ...PART_KEYS]);
 /** 店の JSON に入れないもの (保存しない値と、別の表に持つ値) */
-const NOT_SHOP = new Set<string>(['housingRanks', 'point', 'status', 'costreports']);
+const NOT_SHOP = new Set<string>(['housingRanks', 'likes', 'point', 'status', 'costreports']);
 /** head に置く「募集の一覧があった」印。空の一覧と、一覧が無いのを区別する */
 const HAS_ORDERS = '_orders';
 

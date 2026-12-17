@@ -72,6 +72,9 @@ export class Game {
   readonly newLogs: LogEntry[] = [];
   /** この処理で発生した税額。保存側で店idをsomに解決して街と一緒に確定する */
   readonly newTaxes = new Map<number, { sales: bigint; deposit: bigint }>();
+  /** この処理で変わった店主のいいねだけを、街とまとめて書く。 */
+  readonly changedLikes = new Map<number, import('./likes.js').LikeAccount>();
+  readonly closingLikes = new Map<number, { period: number; earned: string }>();
   /** このリクエストの決算で記録した値動き (1期1行)。保存側が market_history に書く (engine/prices.ts) */
   readonly newPriceRows: PeriodPriceRow[] = [];
   /** このリクエストの決算で記録した店ごとの締め (1期1店1行、2.1.0)。保存側が shop_history に書く (engine/shop-history.ts) */
@@ -486,7 +489,12 @@ export class Game {
     return ex;
   }
 
-  /** 次回決算の時刻 */
+  /** 買い取り募集・いいね共通の期番号。境界ちょうどは新しい期。 */
+  periodAt(t: number): number {
+    const cfg = this.config;
+    return Math.floor((t + cfg.tzOffset - cfg.dateReviseTime) / cfg.oneDayTime);
+  }
+
   /** 時刻 t のあとに来る決算の時刻 */
   periodAfter(t: number): number {
     const offset = this.config.tzOffset - this.config.dateReviseTime;

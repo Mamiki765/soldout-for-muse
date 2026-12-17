@@ -119,6 +119,7 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
   add('suggestions', `shop_id IN (${idList})`);
   // 店主ごとのもの (som)
   add('owner_tax_totals', 'som = ?', som);
+  add('owner_likes', 'som = ?', som);
   add('survey_answers', 'som = ?', som);
   add('home_items', 'som = ?', som);
   add('home_fixed', 'som = ?', som);

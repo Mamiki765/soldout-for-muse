@@ -288,7 +288,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     keep: keepList(g, dt),
     /** 自分が持っている品の買い取り募集のうち、今納品できるもの (GET /api/v1/orders で詳しく)。left は残りの合計 (1.7.0) */
     wanted: wantedFor(g, dt),
-    /** wanted に添える納品のお礼の一言 (今期まだもらえるときだけ。1.7.0 試験運用) */
+    /** wanted に添える納品いいねとハッカ味の交換枠 */
     wanted_bonus: thanksHint(g, dt).trim(),
     my_orders: myOrders,
     /** 募集の枠 (2.8.0): 手動の掲示中/上限・今期出した回数/上限・自動募集/上限・予備時間 (秒) */

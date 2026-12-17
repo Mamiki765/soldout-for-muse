@@ -11,6 +11,8 @@ import type { XmasState } from './xmas.js';
 export interface Shop {
   /** SQLiteで保持し、街のJSONからは除く。 */
   housingRanks?: import('../home/fixed.js').Ranks;
+  /** owner_likes から読み込む。街のJSONには含めない。 */
+  likes?: import('./likes.js').LikeAccount;
   id: number;
   /** 最後に行動した時刻 (秒) */
   lastlogin: number;
@@ -238,6 +240,8 @@ export interface World {
   autoHour?: number;
   /** 募集・納品の今日の回数 (決算で空になる) */
   orderStats?: OrderStats;
+  /** 花印を配った最後の決算の期。 */
+  likesSettledThrough?: number;
   /** 今期に改装中 (休業) へ入った店の、入る前の今期の売れ数 (品番 → 個数)。決算の値動きの記録に足して空にする (1.1.0) */
   restsold?: Record<number, number>;
   /** 2.2.0 前の決算のあとに納められた税 (売上税・入金庫の税) の合計。払われたときに足し、次の決算でミューズの樹に入れて0に戻す */
@@ -325,7 +329,7 @@ export interface OrderStats {
   filled: Record<string, number>;
   /** "売り手>買い手" → 今日納品したか */
   pairs: Record<string, number>;
-  /** 店id → 今期受け取った納品のお礼の数 (1.7.0。古い保存データには無い) */
+  /** 旧版の今期配布済みハッカ数 (2.14.0以降はowner_likes.exchanged) */
   thanked?: Record<string, number>;
 }
 
