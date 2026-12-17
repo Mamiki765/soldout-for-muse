@@ -1085,10 +1085,15 @@ export class App {
     },
     {
       method: 'GET', path: '/me',
-      handle: ({ g, dt, readonly }) => {
+      handle: ({ g, dt, q, readonly }) => {
         if (!readonly && tut.onTutorialRead(dt, 'me')) this.persist([], this.clock());
         const ow = this.store.ownerByShop(dt.id);
         const d = { ...v.meData(g, dt), som: ow?.som ?? null, owner_name: ow?.display_name ?? dt.name, icon: ow?.icon_file ?? null, fairy: ow ? this.owners.fairyData(ow) : null };
+        // 自店のキット向け。いつもの /me は変えず、ランキングも計算しない。
+        if (q.get('include') === 'likes') {
+          const { balance, total } = likeData(g, dt);
+          return { status: 200, text: v.meText(d), json: { ...d, likes: { balance, total } } };
+        }
         return { status: 200, text: v.meText(d), json: d };
       },
     },

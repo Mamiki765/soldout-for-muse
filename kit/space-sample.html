@@ -225,6 +225,9 @@ const CONNECTED = false;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const yen = (n) => (n ?? 0).toLocaleString('ja-JP') + '円';
+// いいねは10進文字列。Number に直すと大きな数の下の桁が変わる。
+const likeCount = (n) => typeof n === 'string' && /^[0-9]+$/.test(n)
+  ? n.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : null;
 const pct = (n) => `${n ?? 0}%`;
 // 人気ゲージ (原作の人気の棒グラフ)。数字だけより、店どうしを見比べやすい
 const gauge = (n) => `<div class="gauge" title="人気 ${pct(n)}"><span>人気</span><i><b style="width:${Math.max(0, Math.min(100, n ?? 0))}%"></b></i><span>${pct(n)}</span></div>`;
@@ -312,7 +315,7 @@ const views = {
     return furnitureView(await api('/home'));
   },
   async room() {
-    const [me, dg, items, od] = await Promise.all([api('/me'), api('/digest'), api('/items'), api('/orders?mine=1').catch(() => null)]);
+    const [me, dg, items, od] = await Promise.all([api('/me?include=likes'), api('/digest'), api('/items'), api('/orders?mine=1').catch(() => null)]);
     base = base || cfg.server.replace(/\/+$/, '') + '/assets/';
     $('#me-av').innerHTML = avatar(me.icon, me.som, me.owner_name, 's');
     $('#title').innerHTML = `${esc(me.shop)} <small>${esc(me.owner_name)} · ${esc(me.som ?? '')}</small>`;
@@ -333,6 +336,8 @@ const views = {
     const ordersPanel = orderRows.length ? `<div class="panel scroll"><h2>買い取り募集 <small class="muted">掲示中 ${odt.open}/${odt.open_max}件 (今期 ${odt.posted}/${odt.posts_max}回) · 自動 ${odt.auto}/${odt.auto_max}件</small></h2>
       <table><tr><th>品</th><th>種類</th><th class="n">単価</th><th class="n">届いた/総数</th><th class="n" title="手持ちがこれを下回ったら募集 (買う)">補充ライン</th><th class="n" title="手持ちがこれを超えた分を納品 (売る)">放出ライン</th><th class="n">手持ち</th><th>締め・状態</th></tr>${orderRows.join('')}</table>
       <p class="muted">補充ライン = 下回ったら募集 (買う) / 放出ライン = 超えた分を納品 (売る)</p></div>` : '';
+    const likeBalance = likeCount(me.likes?.balance);
+    const likeTotal = likeCount(me.likes?.total);
     const merchant = me.merchant || { lv: 0, point: 0, next: null };
     const fairy = me.fairy;
     const untilNext = (progress) => progress.next === null || progress.next === undefined
@@ -363,6 +368,8 @@ const views = {
       <div class="panel"><h2>お店</h2><div class="stats">
         <div class="stat"><span>順位</span><b>${me.rank}位</b></div>
         <div class="stat"><span>資金</span><b>${yen(me.money)}</b></div>
+        ${likeBalance !== null && likeTotal !== null ? `<div class="stat"><span>所持いいね</span><b>${likeBalance}</b></div>
+        <div class="stat"><span>累計いいね</span><b>${likeTotal}</b></div>` : ''}
         <div class="stat"><span>持ち時間</span><b>${hm(me.time)}</b></div>
         ${odt && (odt.reserve > 0 || odt.auto_buy || odt.auto_deliver) ? `<div class="stat" title="自動募集・自動買取・自動納品の取引時間だけに使う (引き出せない)"><span>取引予備時間</span><b>${hm(odt.reserve)}</b><small class="muted">自動買取${odt.auto_buy ? 'オン' : 'オフ'}・自動納品${odt.auto_deliver ? 'オン' : 'オフ'}</small></div>` : ''}
         <div class="stat"><span>人気</span><b>${pct(me.popularity)}</b>${gauge(me.popularity)}</div>

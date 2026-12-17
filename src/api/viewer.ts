@@ -1,5 +1,5 @@
 // SOLD OUT for Muse — 人間向けの観戦ページ。原作の画面 (inc-html-*.cgi) の見た目を参考にした読み取り専用の HTML。
-// ・誰でも見られた部分 (ランキング・他店・市場・最近の出来事・井戸端・掲示板) は観戦合言葉で見られる
+// ・誰でも見られた部分 (ランキング・他店・市場・いいねショップ・最近の出来事・井戸端・掲示板) は観戦合言葉で見られる
 // ・店の中 (店長室・倉庫・陳列棚) は、その店の Muse が発行した見学用リンクで見られる
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
@@ -9,7 +9,7 @@ import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
-import { LIKE_RULES, likeData, likeRanking, periodEarned } from '../engine/likes.js';
+import { LIKE_RULES, likeData, likeRanking, likeShopLineup, periodEarned } from '../engine/likes.js';
 import { isKept } from '../engine/keep.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
@@ -153,7 +153,7 @@ function menuBar(app: App, g: Game, inShop: boolean): string {
   const boards = app.tavern?.internalReady
     ? ` <a href="${esc(app.tavern.viewUrl())}">[${esc(app.tavern.title)}]</a>`
     : ' <a href="/view/chat">[井戸端]</a> <a href="/view/bbs">[掲示板]</a>';
-  return `${esc(title)}${party} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/items">[アイテム一覧]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
+  return `${esc(title)}${party} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[アイテム一覧]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
 <br>[次回決算 ${jst(next)} まであと${formatHms(Math.trunc((next - g.now) / 60) * 60 + 59)}]`;
 }
 
@@ -300,6 +300,10 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     case '/view/market':
       title = '市場';
       body = marketPage(g);
+      break;
+    case '/view/likes/shop':
+      title = 'いいねショップ';
+      body = likesShopPage(g);
       break;
     case '/view/items':
       title = 'アイテム一覧';
@@ -732,6 +736,27 @@ export function marketPage(g: Game): string {
     s += `<tr><td>${itemIcon(g, no)}${name}</td><td>${stock}</td><td>${price}</td><td>￥${it.price}</td><td>${it.marketprice ? '￥' + it.marketprice : '　'}</td><td>${balanceWord(it.uppoint)}</td></tr>`;
   }
   return s + '</table>' + (bargain.size ? '在庫の「+」のあとは掘り出し物 (お客に売れた素材から戻った分。卸値は別)' : '');
+}
+
+/** 観戦用。品ぞろえは実際のいいねショップと同じで、店ごとの残高・残り回数は見せない。 */
+function likesShopPage(g: Game): string {
+  const items = likeShopLineup(g);
+  const heading = { free: 'いつでも', period: '決算ごと', month: '月ごと' };
+  let s = '●いいねショップ<hr><p>観戦用の品ぞろえです。利用上限は1店あたりの回数です。ハッカ味の交換は別枠です。</p>';
+  for (const span of ['free', 'period', 'month'] as const) {
+    const lines = items.filter((x) => x.span === span);
+    if (!lines.length) continue;
+    s += `<h2>${heading[span]}</h2>`;
+    const reset = lines[0].resets_at;
+    if (reset !== null) s += `<p>次の枠の更新: ${jst(reset)} (日本時間)</p>`;
+    s += '<div class="wrap"><table><thead><tr><th scope="col">商品</th><th scope="col">1回分</th><th scope="col">必要いいね</th><th scope="col">利用上限</th></tr></thead><tbody>';
+    for (const x of lines) {
+      s += `<tr><td><span class="no">${x.item}</span> ${itemIcon(g, x.item)}${esc(x.name)}</td><td class="nw">${x.count}${esc(x.scale)}</td>` +
+        `<td class="nw">${x.likes.toLocaleString('ja-JP')}いいね</td><td class="nw">${x.limit === null ? '所持上限まで' : `${x.limit}回`}</td></tr>`;
+    }
+    s += '</tbody></table></div>';
+  }
+  return s;
 }
 
 /** 買い取り募集の一覧 (原作にない追加) */
