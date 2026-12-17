@@ -40,9 +40,14 @@ test('request_id は、24時間のうちはほかの送信が何件あっても�
     const first = { request_id: 'first', actions: [{ type: 'shelf', slot: 1, item: LEATHER, price: 100 }] };
     assert.ok((await send(first)).json.results[0].ok);
     // 間に、前は覚えきれなかったほどの数の送信
-    fill(1000);
+    fill(200);
     tick(1);
-    assert.ok((await send({ request_id: 'later', actions: [{ type: 'shelf', slot: 1, item: LEATHER, price: 200 }] })).status !== 500);
+    const later = await send({ request_id: 'later', actions: [{ type: 'shelf', slot: 1, item: LEATHER, price: 200 }] });
+    assert.equal(later.status, 200, '新しい操作を断るだけでは保持を検証できない');
+    assert.equal(later.json.results[0].ok, true);
+    assert.equal(shop()!.price[0], 200, '新しい操作が実際に反映される');
+    const records = JSON.parse(shop()!.user._requests) as { id: string }[];
+    assert.ok(records.some((r) => r.id === 'later'), '新しい操作の記録が保存される');
     const price = shop()!.price[0];
     const again = await send(first);
     assert.equal(again.status, 200);
