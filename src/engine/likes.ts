@@ -37,7 +37,11 @@ export interface LikeAccount {
   monthEarned: string;
   auto: boolean;
   flowers: string;
+  /** いいねショップで買った回数。p は今期、m は今月の枠ごと (2.15.0) */
+  bought: LikeBought;
 }
+
+export interface LikeBought { p: Record<string, number>; m: Record<string, number> }
 
 function monthAt(g: Game, at: number): string {
   return new Date((at + g.config.tzOffset) * 1000).toISOString().slice(0, 7);
@@ -49,7 +53,7 @@ export function legacyLikes(g: Game, s: Shop): LikeAccount | undefined {
   const used = stats?.thanked?.[s.id];
   if (!stats || !used) return undefined;
   return { total: '0', balance: '0', period: stats.period, periodEarned: '0', exchanged: used,
-    month: '', monthEarned: '0', auto: true, flowers: '0' };
+    month: '', monthEarned: '0', auto: true, flowers: '0', bought: { p: {}, m: {} } };
 }
 
 /** 時間を追いかける計算では g.now でなく実際の納品時刻。読むだけでは保存対象にしない。 */
@@ -63,6 +67,10 @@ function account(g: Game, s: Shop, at: number): LikeAccount {
     exchanged: old?.period === period ? old.exchanged : 0,
     month, monthEarned: old?.month === month ? old.monthEarned : '0',
     auto: old?.auto ?? true, flowers: old?.flowers ?? '0',
+    bought: {
+      p: old?.period === period ? { ...old.bought?.p } : {},
+      m: old?.month === month ? { ...old.bought?.m } : {},
+    },
   };
 }
 
@@ -197,4 +205,146 @@ export function awardLikes(g: Game, at: number): void {
     g.writeLog(0, s.id, 0, `納品いいね第${i + 1}位の賞品として${item.name}を${count}${item.scale}獲得しました` +
       (got < count ? ` (最大所持数を超えた${count - got}${item.scale}は破棄)` : ''));
   }
+}
+
+// ---- いいねショップ (2.15.0) ----
+// 1いいね = 0.2円相当 (12/17 リカさん決定)。値段は「品の標準価格 × 数 × 1円あたりのいいね」で出し、品ごとに手で書かない。
+// 縛りのない品は基準どおり。決算ごと・月ごとに戻る枠の品は基準より安く (ハッカ味と同じ考え)。
+
+/** 1円あたりのいいね。free=0.2円、period=0.4円、month=0.5円相当 */
+export const LIKE_SHOP_RATE = { free: 5, period: 2.5, month: 2 } as const;
+type Span = keyof typeof LIKE_SHOP_RATE;
+
+/** 品ぞろえの1枠。rotation が2つ以上なら期 (period) か月 (month) ごとに順に入れ替わる */
+export interface LikeShopSlot {
+  slot: string;
+  span: Span;
+  /** [品番, 1回に買う数] の並び */
+  rotation: [number, number][];
+  /** 入れ替えの歩幅とずらし (同じ並びを2枠で分けるとき) */
+  step?: number;
+  offset?: number;
+  /** 1期・1か月に買える回数 (free は所持上限だけ) */
+  limit?: number;
+  /** 標準価格を持たない品の1個あたりの値打ち (円) */
+  yen?: number;
+  /** 値段をこのいいねに固定 (ココア味はハッカ味と同じ値段) */
+  likes?: number;
+  /** この枠だけの1円あたりのいいね */
+  rate?: number;
+}
+
+const n = itemNoByName;
+const fixed = (name: string, count = 1): [number, number][] => [[n(name), count]];
+/** 月がわりの技術書 (市場で足りない上の本) */
+const MONTH_BOOKS = ['剣の鍛え方', '盾の作り方', '鎧の作り方', '杖の作り方', '調香の手引き', '乳菓のレシピ', '装飾細工の図案集']
+  .map((x): [number, number] => [n(x), 1]);
+/** 日替わり素材: 市場に出にくい・足りないと声が出た品を、標準価格でだいたい1万円ぶん */
+const DAILY_MATERIALS: [string, number][] = [
+  ['黒玉の原石', 7], ['大理石', 4], ['宝石原石', 20], ['魔石', 10], ['銘木', 2], ['舶来の織物', 1], ['研磨宝石', 4], ['ミスリル線', 3],
+];
+const CATALOGS = ['家具カタログ1「はじめての店先」', '家具カタログ2「本と星の書斎」', '家具カタログ3「相棒のいる寝室」', '家具カタログ4「縁側と喫茶室」', '家具カタログ5「仕事場」'];
+
+export const LIKE_SHOP: LikeShopSlot[] = [
+  // 縛りなし: プレイヤーが作らない (市場から来る)、所持上限の小さい道具・消耗品だけ
+  ...['解体/梱包キット', '本執筆キット', '修行キット', '広告パック', '近くの鉱山への地図', '近くの山への地図', '剣市への地図', 'ミノタウロス♀']
+    .map((x, i): LikeShopSlot => ({ slot: `free${i + 1}`, span: 'free', rotation: fixed(x) })),
+  // 決算ごと
+  { slot: 'cocoa', span: 'period', rotation: fixed('タイムシガレット（ココア味）'), limit: 2, likes: LIKE_RULES.price },
+  { slot: 'daily', span: 'period', rotation: DAILY_MATERIALS.map(([x, c]): [number, number] => [n(x), c]), limit: 1 },
+  // 月ごと
+  { slot: 'book1', span: 'month', rotation: MONTH_BOOKS, step: 2, offset: 0, limit: 1 },
+  { slot: 'book2', span: 'month', rotation: MONTH_BOOKS, step: 2, offset: 1, limit: 1 },
+  { slot: 'catalog', span: 'month', rotation: CATALOGS.map((x): [number, number] => [n(x), 1]), limit: 1 },
+  { slot: 'bag', span: 'month', rotation: fixed('おしごと福袋'), limit: 1, yen: 30000 },
+  { slot: 'gift', span: 'month', rotation: fixed('ギフト券'), limit: 5, rate: LIKE_SHOP_RATE.period },
+];
+
+/** 日本時間の暦月を通し番号に (入れ替えの順番用) */
+function monthIndex(month: string): number {
+  const [y, m] = month.split('-').map(Number);
+  return y * 12 + m - 1;
+}
+
+/** 次の月の始まり (日本時間0時) */
+function monthEnd(g: Game, month: string): number {
+  const [y, m] = month.split('-').map(Number);
+  return Date.UTC(y, m, 1) / 1000 - g.config.tzOffset;
+}
+
+export interface LikeShopLine {
+  slot: string; span: Span; item: number; name: string; count: number; scale: string;
+  likes: number; limit: number | null; left: number | null; resets_at: number | null;
+}
+
+/** 1回ぶんの値段 (いいね)。切り上げ */
+export function slotLikes(g: Game, s: LikeShopSlot, item: number, count: number): number {
+  if (s.likes !== undefined) return s.likes;
+  return Math.ceil((s.yen ?? g.items[item].price) * count * (s.rate ?? LIKE_SHOP_RATE[s.span]));
+}
+
+/** その期・その月の品ぞろえ。乱数を使わず、期と月の番号だけで決まる (どの店にも同じ品が見える) */
+function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
+  const periodEnd = g.periodAfter(g.now);
+  return LIKE_SHOP.map((s) => {
+    const key = s.span === 'month' ? monthIndex(a.month) : a.period;
+    const [item, count] = s.rotation[((key * (s.step ?? 1) + (s.offset ?? 0)) % s.rotation.length + s.rotation.length) % s.rotation.length];
+    const it = g.items[item];
+    const used = s.span === 'free' ? 0 : (s.span === 'period' ? a.bought.p : a.bought.m)[s.slot] ?? 0;
+    return {
+      slot: s.slot, span: s.span, item, name: it.name, count, scale: it.scale, likes: slotLikes(g, s, item, count),
+      limit: s.limit ?? null, left: s.limit === undefined ? null : Math.max(0, s.limit - used),
+      resets_at: s.span === 'free' ? null : s.span === 'period' ? periodEnd : monthEnd(g, a.month),
+    };
+  });
+}
+
+/** GET /likes/shop。読むだけでは保存しない */
+export function likeShopData(g: Game, s: Shop) {
+  const a = account(g, s, g.now);
+  return { balance: a.balance, yen_per_like: 1 / LIKE_SHOP_RATE.free, month_key: a.month, items: lineup(g, a) };
+}
+
+export function likeShopText(d: ReturnType<typeof likeShopData>): string {
+  const head = { free: '■ いつでも (所持上限まで)', period: '■ 決算ごとに戻る枠', month: `■ 月がわり (${d.month_key})` };
+  const out = [`所持${d.balance}いいね。1いいね = ${d.yen_per_like}円相当。買う {"type":"likes_buy","item":品番,"count":回数} (時間はかかりません)`];
+  for (const span of ['free', 'period', 'month'] as const) {
+    out.push(head[span]);
+    for (const x of d.items.filter((l) => l.span === span)) {
+      out.push(`${x.item} ${x.name}×${x.count}${x.scale} ${x.likes}いいね` + (x.left === null ? '' : ` 残り${x.left}/${x.limit}回`));
+    }
+  }
+  out.push('ハッカ味の交換は GET /api/v1/likes (自動交換をオフにすると、いいねを貯めてここで使えます)');
+  return out.join('\n') + '\n';
+}
+
+/** いいねで買う。回数は枠の残り・所持いいね・所持上限 (1回ぶんが丸ごと入る数) のうち少ないほうまで */
+export function buyLikeShop(g: Game, s: Shop, item: unknown, count: unknown = 1): string[] {
+  if (typeof item !== 'number' || !Number.isSafeInteger(item)) throw new GameError('likes_buy は item (品番) を指定してください。品ぞろえは GET /api/v1/likes/shop');
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1 || count > 999) throw new GameError('count は 1〜999 (回数) で指定してください');
+  const a = account(g, s, g.now);
+  const line = lineup(g, a).find((x) => x.item === item);
+  if (!line) throw new GameError(`品番${item}は今のいいねショップにありません。品ぞろえは GET /api/v1/likes/shop`);
+  let times = count;
+  if (line.left !== null) {
+    if (!line.left) throw new GameError(`${line.name}は今の枠を買い切りました (${line.span === 'period' ? '次の決算' : '来月'}に戻ります)`);
+    times = Math.min(times, line.left);
+  }
+  const afford = BigInt(a.balance) / BigInt(line.likes);
+  if (afford < BigInt(times)) times = Number(afford);
+  if (!times) throw new GameError(`いいねが足りません (${line.name}×${line.count}${line.scale}は${line.likes}いいね、所持${a.balance})`);
+  const it = g.items[item];
+  times = Math.min(times, Math.floor((it.limit - s.item[item - 1]) / line.count));
+  if (times <= 0) throw new GameError(`${it.name}は所持上限のため入りません`);
+  addItemSub(g, s, item, times * line.count);
+  const spent = BigInt(line.likes) * BigInt(times);
+  a.balance = String(BigInt(a.balance) - spent);
+  if (line.span !== 'free') {
+    const box = line.span === 'period' ? a.bought.p : a.bought.m;
+    box[line.slot] = (box[line.slot] ?? 0) + times;
+  }
+  save(g, s, a);
+  const msg = `いいねショップで${it.name}を${times * line.count}${it.scale}買いました (${spent}いいね)`;
+  g.writeLog(0, s.id, 0, msg);
+  return [msg + `。残り${a.balance}いいね` + (line.left === null ? '' : `、この枠は残り${line.left - times}回`)];
 }

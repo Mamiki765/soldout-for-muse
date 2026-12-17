@@ -21,11 +21,12 @@ import { WORLD_FORMAT_SETTING, WORLD_FORMAT_SPLIT, WORLD_SPLIT_SCHEMA, readLegac
 const LIKES_SELECT = `
   SELECT o.shop_id, CAST(l.total AS TEXT) AS total, CAST(l.balance AS TEXT) AS balance,
     l.period, CAST(l.period_earned AS TEXT) AS periodEarned, l.exchanged,
-    l.month, CAST(l.month_earned AS TEXT) AS monthEarned, l.auto, CAST(l.flowers AS TEXT) AS flowers
+    l.month, CAST(l.month_earned AS TEXT) AS monthEarned, l.auto, CAST(l.flowers AS TEXT) AS flowers, l.bought
   FROM owners o JOIN owner_likes l ON l.som = o.som`;
-type LikeRow = Omit<LikeAccount, 'auto'> & { shop_id: number | null; auto: number };
-function readLikes({ shop_id, auto, ...a }: LikeRow): LikeAccount {
-  return { ...a, auto: !!auto };
+type LikeRow = Omit<LikeAccount, 'auto' | 'bought'> & { shop_id: number | null; auto: number; bought: string };
+function readLikes({ shop_id, auto, bought, ...a }: LikeRow): LikeAccount {
+  const b = JSON.parse(bought || '{}') as Partial<LikeAccount['bought']>;
+  return { ...a, auto: !!auto, bought: { p: b.p ?? {}, m: b.m ?? {} } };
 }
 
 const TOWN_EPOCH_SETTING = 'town_epoch';
@@ -218,7 +219,8 @@ export class Store {
         period INTEGER NOT NULL, period_earned INTEGER NOT NULL CHECK(period_earned BETWEEN 0 AND total),
         exchanged INTEGER NOT NULL CHECK(exchanged >= 0),
         month TEXT NOT NULL, month_earned INTEGER NOT NULL CHECK(month_earned BETWEEN 0 AND total),
-        auto INTEGER NOT NULL CHECK(auto IN (0,1)), flowers INTEGER NOT NULL CHECK(flowers >= 0)
+        auto INTEGER NOT NULL CHECK(auto IN (0,1)), flowers INTEGER NOT NULL CHECK(flowers >= 0),
+        bought TEXT NOT NULL DEFAULT '{}'
       ) STRICT;
       CREATE TABLE IF NOT EXISTS assets (
         seq INTEGER PRIMARY KEY, file TEXT NOT NULL UNIQUE, som TEXT NOT NULL, kind TEXT NOT NULL,
@@ -251,6 +253,10 @@ export class Store {
         PRIMARY KEY (survey_id, som)
       );
     `);
+    // 2.15.0: いいねショップで今期・今月に買った回数 {"p":{枠:回数},"m":{…}}
+    if (!new Set(this.db.prepare('PRAGMA table_info(owner_likes)').all().map((row) => row.name)).has('bought')) {
+      this.db.exec("ALTER TABLE owner_likes ADD COLUMN bought TEXT NOT NULL DEFAULT '{}'");
+    }
     const columns = new Set(this.db.prepare('PRAGMA table_info(owners)').all().map((row) => row.name));
     if (!columns.has('fairy_name')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_name TEXT');
     if (!columns.has('fairy_file')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_file TEXT');
@@ -443,17 +449,17 @@ export class Store {
   /** saveWorld のトランザクション内、閉店処理前。店id→som は owners_shop で引く。 */
   saveLikes(changes: ReadonlyMap<number, LikeAccount>): void {
     const put = this.db.prepare(`
-      INSERT INTO owner_likes(som,total,balance,period,period_earned,exchanged,month,month_earned,auto,flowers)
-      SELECT som,?,?,?,?,?,?,?,?,? FROM owners WHERE shop_id = ?
+      INSERT INTO owner_likes(som,total,balance,period,period_earned,exchanged,month,month_earned,auto,flowers,bought)
+      SELECT som,?,?,?,?,?,?,?,?,?,? FROM owners WHERE shop_id = ?
       ON CONFLICT(som) DO UPDATE SET
         total=excluded.total, balance=excluded.balance, period=excluded.period, period_earned=excluded.period_earned,
         exchanged=excluded.exchanged, month=excluded.month, month_earned=excluded.month_earned,
-        auto=excluded.auto, flowers=excluded.flowers
+        auto=excluded.auto, flowers=excluded.flowers, bought=excluded.bought
     `);
     for (const [id, a] of changes) {
       // 店主が見つからない店は飛ばす (いいねのために街の保存ごと止めない)
       if (put.run(BigInt(a.total), BigInt(a.balance), a.period, BigInt(a.periodEarned), a.exchanged,
-        a.month, BigInt(a.monthEarned), Number(a.auto), BigInt(a.flowers), id).changes !== 1) {
+        a.month, BigInt(a.monthEarned), Number(a.auto), BigInt(a.flowers), JSON.stringify(a.bought ?? { p: {}, m: {} }), id).changes !== 1) {
         console.warn(`いいねを記録する店主を特定できません (店id: ${id})`);
       }
     }
