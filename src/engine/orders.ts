@@ -13,7 +13,7 @@ import { CATALOG } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { assertNotKept, isKept } from './keep.js';
 import { addMerchantYen } from './merchant.js';
-import { addItemSub } from './scripts.js';
+import { earnLikes, likeData, LIKE_RULES, standardLikes } from './likes.js';
 import { AUTO_UNREAD_LOG, type BuyOrder, type LogEntry, type OrderRenew, type OrderStats, type Shop } from './types.js';
 
 /** 募集まわりの決まり。数値はリカさん決定 (2026-11-14) */
@@ -33,10 +33,8 @@ export const ORDER_RULES = {
   fillsPerDay: 10,
   /** 1セット (1回の deliver) に入れられる募集の数 */
   linesPerSet: 8,
-  /** 納品のお礼 (1.7.0、リカさん案 2026-11-26): 1回の納品 (1セット) が標準価格の合計でこれ以上なら、納品した側にタイムシガレット（ハッカ味）1本 */
-  thanksMinStd: 5000,
-  /** 納品のお礼をもらえる回数 (1期に)。試験運用 (リカさん 2026-11-26「後から回数制限外せる」) */
-  thanksPerPeriod: 2,
+  /** 自動納品だけの下限。ハッカ味の交換価格とは独立。 */
+  autoMinStd: 5000,
   /** 回数を決めた自動再掲 (repost) の回数の上限 (int32 の最大) */
   maxRepeat: 2_147_483_647,
 };
@@ -81,7 +79,7 @@ export const AUTO_RULES_LINE =
   `自分の棚を自動買取に出したくなければ {"type":"auto","shelf":false} (品ごとなら "item" も付ける)。` +
   `数量重視 (既定、在庫の多い棚から) か値段重視 (安い棚から)、市場・掘り出し物も含めるかは店ごとに選ぶ。1回ごとに実際の購入単価で取引時間を計算し、予備時間から払う。1個も届いていない募集が1回で埋まるときは募集時の先払いを充て、不足分だけ払う。予備時間が足りない仕入先は飛ばす。` +
   `自動納品 (autodeliver に sell_above): 品ごとに放出ライン (超えた分を納品) と最低単価を決めると、超えた分を、00分を${AUTO_RULES.staleHours}回またいだ募集のうち単価の高いものへ納める (自分の棚に並べている品は最後の1個を残す。放出ライン0なら作った分を全部回せる)。` +
-  `1回が標準価格の合計${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円以上のときだけ、同じ店へ1期1セットの制限なし、お礼のハッカ味あり (1期${ORDER_RULES.thanksPerPeriod}回まで)、1回ごとに陳列1回ぶんの時間を予備時間から。` +
+  `1回が標準価格の合計${ORDER_RULES.autoMinStd.toLocaleString('en-US')}円以上のときだけ、同じ店へ1期1セットの制限なし、いいねは手動と同じ、1回ごとに陳列1回ぶんの時間を予備時間から。` +
   `予備時間は店に1つ、{"type":"reserve","minutes":60} で持ち時間から入れる (上限${AUTO_RULES.reserveMax / 3600}時間、引き出せない)。自動買取・自動納品のオン・オフは {"type":"auto","buy":true,"deliver":false} など。`;
 
 /** 決まりの一文。ヘルプ・告知・一覧の先頭に同じ文を置く (Museが迷わないように。リカさん 2026-11-14) */
@@ -90,7 +88,7 @@ export const ORDER_RULES_LINE =
   `募集は同時に棚の数まで・1期に棚の数×${ORDER_RULES.postsPerShelf}回まで (取り下げても回数は戻らない)、` +
   `標準価格の${ORDER_RULES.warnPercent}%を超える単価は出せるが採算に注意 (納品する側の売却税も上がる)、` +
   `納品は同じ店へ1期1セットまで (その店の募集なら${ORDER_RULES.linesPerSet}種類まで1セットにまとめて届けられる)・応じられるのは全部で1期${ORDER_RULES.fillsPerDay}種類まで、受け取るとき所持上限を超えた分は破棄。` +
-  `1セットが標準価格の合計で${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円ぶん以上なら、納品した側にお礼のタイムシガレット（ハッカ味）1本 (試験運用、1期${ORDER_RULES.thanksPerPeriod}回まで)。回数は決算で戻る (1期=決算から次の決算まで)。`;
+  `少額でも納品した側に標準価格×納品数のいいね。${LIKE_RULES.price.toLocaleString('en-US')}いいねでハッカ味1本 (自動交換が初期設定、1期${LIKE_RULES.perPeriod}本まで)。回数は決算で戻る (1期=決算から次の決算まで)。`;
 
 /** 期限切れのときの自動の張り直しの一文。一覧ではきまりの後ろに続ける */
 export const ORDER_RENEW_LINE =
@@ -105,8 +103,7 @@ export function orders(g: Game): BuyOrder[] {
 
 /** 今の「期」(決算の区切り) の番号 */
 export function periodNo(g: Game): number {
-  const cfg = g.config;
-  return Math.floor((g.now + cfg.tzOffset - cfg.dateReviseTime) / cfg.oneDayTime);
+  return g.periodAt(g.now);
 }
 
 /** 今期の回数表。決算をまたいだら空にする */
@@ -121,12 +118,7 @@ export function orderStats(g: Game): OrderStats {
 function statsAt(g: Game, no: number): OrderStats {
   const s = g.world.orderStats;
   if (s && s.period >= no) return s;
-  return (g.world.orderStats = { period: no, posted: {}, filled: {}, pairs: {}, thanked: {} });
-}
-
-function periodAt(g: Game, t: number): number {
-  const cfg = g.config;
-  return Math.floor((t + cfg.tzOffset - cfg.dateReviseTime) / cfg.oneDayTime);
+  return (g.world.orderStats = { period: no, posted: {}, filled: {}, pairs: {} });
 }
 
 function bump(map: Record<string, number>, key: string | number, n = 1): void {
@@ -296,7 +288,7 @@ function extendOrder(g: Game, o: BuyOrder, upTo: number): boolean {
 function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
   const t = o.expires;
   const item = g.items[o.item];
-  const stats = statsAt(g, periodAt(g, t));
+  const stats = statsAt(g, g.periodAt(t));
   const maxPosts = buyer.showcasecount * ORDER_RULES.postsPerShelf;
   if ((stats.posted[buyer.id] ?? 0) >= maxPosts) return '今期の募集回数を使い切ったため再掲せず';
   // 届いていた分を倉庫へ入れたあとに、残りが所持上限に入るか (ほかの募集の残りと預かり分も数える)
@@ -580,9 +572,6 @@ export function sweepOrders(g: Game, upTo: number = g.now): boolean {
 
 const RENEW_LOOP = 1000;
 
-/** 納品のお礼の品 (タイムシガレット（ハッカ味）、1本で持ち時間+30分) */
-const THANKS_ITEM = 144;
-
 export interface WantedItem {
   item: number;
   name: string;
@@ -652,17 +641,9 @@ export function shelfOrderHint(g: Game, dt: Shop, itemno: number, price: number)
   return `その売値 (￥${price}) より高い買い取り募集があります: ${parts.join(' / ')} → GET /api/v1/orders?item=${itemno} を見て deliver で納品できます${thanksHint(g, dt)}`;
 }
 
-/** 今期あと何回、納品のお礼をもらえるか */
-export function thanksLeft(g: Game, dt: Shop): number {
-  const stats = g.world.orderStats;
-  const used = stats && stats.period >= periodNo(g) ? (stats.thanked?.[dt.id] ?? 0) : 0;
-  return Math.max(0, ORDER_RULES.thanksPerPeriod - used);
-}
-
-/** 募集の案内に添える、お礼のおまけの一言 (今期まだもらえるときだけ) */
 export function thanksHint(g: Game, dt: Shop): string {
-  const left = thanksLeft(g, dt);
-  return left > 0 ? ` (1セットの標準価格合計が${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと${left}回)` : '';
+  const { auto, left } = likeData(g, dt);
+  return ` (標準価格ぶんのいいね。ハッカ味の自動交換${auto ? 'オン' : 'オフ'}・今期あと${left}本)`;
 }
 
 /** 採取・生産から戻ったときの1行 (できた品を欲しがっている募集があるときだけ) */
@@ -696,7 +677,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
   }
   const seen = new Set<number>();
   const msgs: string[] = [];
-  let stdValue = 0;
+  let stdValue = 0n;
   for (const line of lines) {
     const id = Math.trunc(line.order);
     if (seen.has(id)) throw new GameError(`募集#${id}が2回入っています`);
@@ -726,13 +707,13 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
 
     // 売り手: 陳列1回ぶんの手間と、棚で売れたのと同じ売却税
     g.useTime(doorTime(dt, CATALOG.timeEditShowcase));
-    stdValue += num * item.price;
+    stdValue += standardLikes(item.price, num);
     bump(stats.filled, dt.id);
-    msgs.push(fillOrder(g, dt, buyer, o, num, ''));
+    // 1セットの末尾でだけ合算し、納品者の既存の記録に追記する。
+    const credit = msgs.length + 1 === lines.length ? stdValue : undefined;
+    msgs.push(fillOrder(g, dt, buyer, o, num, '', credit));
   }
   stats.pairs[pair] = 1;
-  const thanks = giveThanks(g, dt, stdValue);
-  if (thanks) msgs.push(thanks);
   return msgs;
 }
 
@@ -741,7 +722,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
  * 売り手: 棚で売れたのと同じ売却税・売上 (売り切れの人気減は掛けない)。買い手: 預かり金から払う。
  * 自動募集なら品はすぐ倉庫へ、手動の募集は締めるまで預かり、全部届いたら締める。tag は記録に添える言葉 (自動納品など)
  */
-export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: number, tag: string): string {
+export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: number, tag: string, credit?: bigint, at = g.now): string {
   const item = g.items[o.item];
   const amount = num * o.price;
   const [, tax] = g.saleTax(o.item, num, amount, g.userTaxRate(dt));
@@ -757,7 +738,8 @@ export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: numb
   addMerchantYen(buyer, amount);
   o.escrow -= amount;
   o.left -= num;
-  const msg = `${buyer.shopname}の${o.keep ? '自動' : ''}募集#${o.id}に${item.name}を${num}${item.scale}@￥${o.price}(計￥${amount}、税￥${tax})で納品しました${tag}`;
+  const note = credit === undefined ? '' : '。' + earnLikes(g, dt, credit, at);
+  const msg = `${buyer.shopname}の${o.keep ? '自動' : ''}募集#${o.id}に${item.name}を${num}${item.scale}@￥${o.price}(計￥${amount}、税￥${tax})で納品しました${tag}${note}`;
   g.writeLog(0, dt.id, 0, msg);
   if (o.keep) {
     // 自動募集 (2.8.0): 届いた品はすぐ倉庫へ。締めずに、次の時間の進みで補充ラインに合わせて縮む・休む
@@ -769,26 +751,6 @@ export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: numb
   }
   g.writeLog(0, buyer.id, 0, `${dt.shopname}から募集#${o.id}の${item.name}が${num}${item.scale}届きました${tag} (￥${amount}、残り${o.left}${item.scale}。締めたときにまとめて倉庫へ)`);
   if (!o.left) closeOrder(g, o, buyer, '集め終わりました');
-  return msg;
-}
-
-/**
- * 納品のお礼 (1.7.0): 1セットが標準価格の合計で thanksMinStd 円以上なら、1期 thanksPerPeriod 回までタイムシガレット（ハッカ味）1本。
- * 1本だけ投げてお礼をもらう遊び方にならないよう、額は買い手が決める単価ではなく標準価格で数える。自動納品 (2.8.0) も同じ回数の中。
- * もらえたら結果の文、もらえなければ null
- */
-export function giveThanks(g: Game, dt: Shop, stdValue: number, at?: number): string | null {
-  if (stdValue < ORDER_RULES.thanksMinStd) return null;
-  // 自動納品は、時間の進みを追いかけている時刻 at の期で数える (決算をまたいで追いかけたとき、前の期の分が今期の回数を使わないように)
-  const stats = at === undefined ? orderStats(g) : statsAt(g, periodAt(g, at));
-  const thanked = (stats.thanked ??= {});
-  if ((thanked[dt.id] ?? 0) >= ORDER_RULES.thanksPerPeriod) return null;
-  const got = addItemSub(g, dt, THANKS_ITEM, 1);
-  if (!(got > 0)) return null;
-  bump(thanked, dt.id);
-  const left = ORDER_RULES.thanksPerPeriod - thanked[dt.id];
-  const msg = `納品のお礼に${g.items[THANKS_ITEM].name}を1本受け取りました (今期あと${left}回)`;
-  g.writeLog(0, dt.id, 0, msg);
   return msg;
 }
 

@@ -12,6 +12,7 @@ import { HANDY, HANDY_EXP_SUM_MAX } from './jobs.js';
 import { collectPeriodSales } from './prices.js';
 import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
+import { awardLikes, exchangeCarried } from './likes.js';
 import { cancelOrdersToPay } from './orders.js';
 import { closePeriodShops } from './shop-history.js';
 import { settleTree, treeExpDownCut } from './tree.js';
@@ -37,12 +38,14 @@ export function turnPeriod(g: Game, at: number = g.now): void {
     g.writeLog(1, 0, 0, msg);
   }
 
+  awardLikes(g, at);
   updateResetBefore(g);
 
   let dtcount = 0;
   for (const dt of g.shops) {
     dtcount++;
     settleShop(g, dt, at, dtcount);
+    exchangeCarried(g, dt, at);
   }
   // 2.2.0 ミューズの樹: この決算に街が納めた税で育つ
   settleTree(g, at);

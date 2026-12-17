@@ -7,6 +7,7 @@ import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
+import { LIKE_RULES, likeData } from '../src/engine/likes.js';
 import { createOrder, deliver, ORDER_RULES, orderPriceWarning, shelfOrderHint, wantedFor, wantedLine } from '../src/engine/orders.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld, type Shop, type World } from '../src/engine/types.js';
@@ -89,10 +90,9 @@ test('1.7.0: 募集の単価は標準価格の上限%まで、注意の%を超�
   });
 });
 
-test('1.7.0: 納品のお礼は標準価格の合計がきまり以上の1セットに1本、1期にきまりの回数まで (1本だけ投げてももらえない)', () => {
+test('納品額をまたいで標準価格で貯まり、交換枠は決算ごとに戻る', () => {
   const { world, buyer, buyer2, buyer3, buyer4, seller } = setup();
-  const { thanksMinStd: min, thanksPerPeriod } = ORDER_RULES;
-  assert.equal(thanksPerPeriod, 2, 'このテストは1期2回で組んである');
+  const { price: min, perPeriod: thanksPerPeriod } = LIKE_RULES;
   const big = Math.ceil(min / std(LEATHER)); // 革だけで標準価格の合計がちょうど足りる枚数
   // 薬草1本を高値で: 標準価格の合計はわずかなのでお礼なし
   const tiny = act(world, buyer, T0, (g, me) => createOrder(g, me, { itemno: HERB, price: at(HERB, 300), count: 1, hours: 24 }));
@@ -106,24 +106,27 @@ test('1.7.0: 納品のお礼は標準価格の合計がきまり以上の1セッ
     const short = Math.floor((min - std(HERB) - 1) / std(LEATHER));
     const m1 = deliver(g, me, buyer.id, [{ order: tiny.id, count: 1 }, { order: o4.id, count: short }]);
     assert.equal(cig(), 0, '標準価格の合計がきまりに届かない');
-    assert.ok(!m1.some((m) => m.includes('お礼')));
+    const small = std(HERB) + short * std(LEATHER);
+    assert.equal(likeData(g, me).balance, String(small));
+    assert.ok(m1.some((m) => m.includes(`＋${small}いいね`)));
     const m2 = deliver(g, me, buyer2.id, [{ order: o2.id, count: herbs }]);
     assert.equal(cig(), 1);
-    assert.ok(m2.some((m) => m.includes('納品のお礼にタイムシガレット（ハッカ味）を1本受け取りました (今期あと1回)')), m2.join('\n'));
+    assert.ok(m2.some((m) => m.includes(`タイムシガレット（ハッカ味）を1本交換 (今期あと${thanksPerPeriod - 1}本)`)), m2.join('\n'));
     deliver(g, me, buyer3.id, [{ order: o3.id, count: big }]);
-    assert.equal(cig(), 2);
+    assert.equal(cig(), thanksPerPeriod);
   });
   // 今期3回目の大きな納品にはお礼なし
   const o5 = act(world, buyer4, T0 + 120, (g, me) => createOrder(g, me, { itemno: LEATHER, price: std(LEATHER), count: big, hours: 24 }));
   const m5 = act(world, seller, T0 + 180, (g, me) => deliver(g, me, buyer4.id, [{ order: o5.id, count: big }]));
-  assert.equal(cig(), 2);
-  assert.ok(!m5.some((m) => m.includes('お礼')));
-  assert.equal(world.orderStats!.thanked![seller.id], 2);
+  assert.equal(cig(), thanksPerPeriod);
+  assert.ok(!m5.some((m) => m.includes('本交換')));
+  assert.equal(seller.likes!.exchanged, thanksPerPeriod);
+  assert.ok(BigInt(seller.likes!.balance) >= BigInt(min));
   // 次の期は戻る
   const next = T0 + DEFAULT_CONFIG.oneDayTime + 60;
   const o6 = act(world, buyer, next, (g, me) => createOrder(g, me, { itemno: LEATHER, price: std(LEATHER), count: big, hours: 24 }));
   act(world, seller, next + 60, (g, me) => deliver(g, me, buyer.id, [{ order: o6.id, count: big }]));
-  assert.equal(cig(), 3);
+  assert.equal(cig(), 2 * thanksPerPeriod, '繰り越し分も交換する');
 });
 
 test('1.7.0: 自分の在庫を欲しがる募集は、今納品できるものだけ数え、採取の戻りの1行にする', () => {
@@ -135,7 +138,7 @@ test('1.7.0: 自分の在庫を欲しがる募集は、今納品できるもの�
     const all = wantedFor(g, me);
     assert.deepEqual(all.map((w) => [w.name, w.orders, w.price, w.left]), [['薬草', 2, 30, 150], ['獣の革', 1, 100, 5]]);
     assert.deepEqual(wantedFor(g, me, [HERB]).map((w) => w.item), [HERB]);
-    assert.equal(wantedLine(g, me, wantedFor(g, me, [HERB])), '募集中: 薬草 2件 (最高￥30・残り150本) → GET /api/v1/orders?item=品番 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと2回)');
+    assert.equal(wantedLine(g, me, wantedFor(g, me, [HERB])), '募集中: 薬草 2件 (最高￥30・残り150本) → GET /api/v1/orders?item=品番 を見て deliver で納品できます' + ` (標準価格ぶんのいいね。ハッカ味の自動交換オン・今期あと${LIKE_RULES.perPeriod}本)`);
     assert.equal(wantedLine(g, me, []), null);
     // その店へ今期もう納品したら、その店の募集は数えない
     const lv = world.orders!.find((o) => o.shop === buyer2.id && o.item === LEATHER)!;
@@ -166,7 +169,7 @@ test('1.7.0: 棚の売値より高い募集があれば、単価がいちばん�
   act(world, seller, T0 + 60, (g, me) => {
     assert.equal(
       shelfOrderHint(g, me, HERB, 20),
-      'その売値 (￥20) より高い買い取り募集があります: 最高￥40 (残り30本) / 最多 残り300本 (￥25) → GET /api/v1/orders?item=1 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと2回)',
+      'その売値 (￥20) より高い買い取り募集があります: 最高￥40 (残り30本) / 最多 残り300本 (￥25) → GET /api/v1/orders?item=1 を見て deliver で納品できます' + ` (標準価格ぶんのいいね。ハッカ味の自動交換オン・今期あと${LIKE_RULES.perPeriod}本)`,
       '￥18の募集は売値より安いので数えない',
     );
     assert.match(shelfOrderHint(g, me, HERB, 30)!, /: 最高￥40 \(残り30本\) → /, '高い募集が1件だけなら1つ');

@@ -31,6 +31,7 @@ import { averageJoblvYield } from '../engine/joblv.js';
 import { applyFairyBackfill, planFairyBackfill, type FairyBackfillSnapshot } from '../engine/fairy-backfill.js';
 import { loadUses, useItemAction, useResultMessages, type RtUse } from '../engine/use.js';
 import * as ord from '../engine/orders.js';
+import { changeLikes, legacyLikes, likeData, likeRanking } from '../engine/likes.js';
 import * as auto from '../engine/autoorders.js';
 import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
@@ -459,6 +460,13 @@ export class App {
     }
     // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
     const closed = g.closedShops.splice(0);
+    // 更新後、最初の納品よりも前に建て直しても、旧版の今期配布済み枠を戻さない。
+    for (const shop of closed) {
+      if (shop.likes) continue;
+      const old = legacyLikes(g, shop);
+      if (old) g.changedLikes.set(shop.id, old);
+    }
+    if (g.changedLikes.size) writes.push(() => this.store.saveLikes(g.changedLikes));
     this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
       // 店の決算記録は閉じた店の som を切り離す前に (調べもの用、2.1.0)
@@ -470,6 +478,7 @@ export class App {
     if (rows.length) this.prevPrices = undefined;
     rows.length = 0;
     g.newTaxes.clear();
+    g.changedLikes.clear();
     g.newLogs.length = 0;
   }
 
@@ -1119,6 +1128,21 @@ export class App {
       },
     },
     {
+      method: 'GET', path: '/likes', viewKey: 'deny',
+      handle: ({ g, dt }) => {
+        const d = likeData(g, dt);
+        const ranking = { period: likeRanking(g, 'period'), month: likeRanking(g, 'month'), total: likeRanking(g, 'total') };
+        const top = (rows: typeof ranking.period) => rows.map((r) => `${r.shop} ${r.likes}`).join(' / ') || 'なし';
+        const text = [
+          `所持${d.balance}いいね / 今期 ${d.period} / 今月 (${d.month_key}) ${d.month} / 累計 ${d.total} / 花印 ${d.flowers}個`,
+          `ハッカ味1本${d.price}いいね、今期あと${d.left}本 (自動交換${d.auto ? 'オン' : 'オフ'})`,
+          '設定 {"type":"likes","auto":false} / 手動交換 {"type":"likes","count":1}',
+          `今期上位: ${top(ranking.period)}`, `月間上位: ${top(ranking.month)}`, `累計上位: ${top(ranking.total)}`,
+        ].join('\n') + '\n';
+        return { status: 200, text, json: { ...d, ranking } };
+      },
+    },
+    {
       method: 'GET', path: '/orders',
       handle: ({ g, dt, q }) => {
         const item = q.get('item') ? Number(q.get('item')) : undefined;
@@ -1469,6 +1493,7 @@ export class App {
       this.store.linkPartyOwner(who.ownerId, id, g.now);
       // 店主の som は人ごと。建て直しでも同じ som を引き継ぐ
       const ow = this.owners.onOpen(g.shopById(id)!, who.ownerId, who.name, g.now);
+      if (prevOwner) g.shopById(id)!.likes = this.store.ownerLikes(ow.som);
       this.town.onOpen(ow.som, g.now);
     }, carryFrom);
     // 閉じている間に家財の数が減っていたら、ここで直す (2.1.0)
@@ -1817,6 +1842,9 @@ export class App {
         const col = from ? `自動買取オン: ${v.jst(from)} までに埋まらなければ、ほかの店の棚から買い取ります (取引時間は予備時間から。残り${Math.round(auto.reserveOf(dt) / 60)}分)` : null;
         return [`募集#${o.id}を出しました${o.renew ? ` (期限切れのとき: ${ord.renewLabel(o)})` : ''}。届いた品は預かり中になり、締めるか再掲すると倉庫に入ります`, ...(col ? [col] : []), ...(warn ? [warn] : []), ...(pay ? [pay] : [])];
       }
+      case 'likes':
+        this.requireParty(dt);
+        return changeLikes(g, dt, a.auto, a.count);
       case 'deliver': {
         this.requireParty(dt);
         const raw = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [{ order: a.order, count: a.count }];
@@ -1961,7 +1989,7 @@ export class App {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(
           (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
-            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver cancel_order renew_order reprice_order set_order reserve auto (ack:true で未確認の自動取引を確認) autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
+            ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver likes cancel_order renew_order reprice_order set_order reserve auto (ack:true で未確認の自動取引を確認) autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
         );
       }
     }
@@ -2947,7 +2975,7 @@ const ACTION_ALIASES: Record<string, string> = {
 };
 
 /** doAction が受け付ける行動 (改装中の確認は、知らない行動には行わない。知らない行動の案内を先に出すため) */
-const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'cancel_order', 'renew_order', 'reprice_order', 'set_order', 'reserve', 'auto', 'autodeliver', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
+const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'likes', 'cancel_order', 'renew_order', 'reprice_order', 'set_order', 'reserve', 'auto', 'autodeliver', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
 
 /** 別名にはしないが、送られがちな名前への案内 */
 /** renew の値。日本語の名前でも受ける */

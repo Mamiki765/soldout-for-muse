@@ -12,7 +12,7 @@ import { formatHms, itemUseTime, type RtUse } from './use.js';
 
 /** 1.0.0 の飼い葉桶 (干し草を与えて搾るの牛乳が 頭数×1本 増える) */
 import { giveJobGift } from './campaign.js';
-import { HANDY } from './jobs.js';
+import { HANDY, JOB_PARENT } from './jobs.js';
 import { joblvName } from './joblv.js';
 import { xmasDisplayTurn, xmasOpen } from './xmas.js';
 import { XMAS_GLOW_EVENT, glowStrength } from './xmas-glow.js';
@@ -556,7 +556,16 @@ export function scaleUseMaterials(dt: Shop, u: RtUse): void {
 
 export type UseBeforeFunc = (g: Game, dt: Shop, u: RtUse) => number;
 
+/** 2.14.0 おしごと福袋: params[0] はその開け方で開けられる職コード (カンマ区切り、空=職なし)。分ける前の親の職ならどの子の開け方でもよい */
+export function jobBagFits(dt: Shop, u: RtUse): boolean {
+  const codes = String(u.params[0] ?? '').split(',');
+  return codes.includes(dt.job) || codes.some((c) => JOB_PARENT[c] === dt.job);
+}
+
 export const USE_BEFORE_FUNCS: Record<string, UseBeforeFunc> = {
+  job_bag(_g, dt, u) {
+    return jobBagFits(dt, u) ? 0 : 1;
+  },
   // 2.3.0 聖夜の市の季節の行き先・作り方: 期間中 (毎年12/1〜12/25) だけ
   xmas_season(g) {
     return xmasOpen(g) ? 0 : 1;

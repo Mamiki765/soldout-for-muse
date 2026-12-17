@@ -7,7 +7,8 @@ import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
-import { AUTO_RULES, ORDER_RULES, autoSlots, cancelOrder, createOrder, deliver, orderStats, orders, staleAt } from '../src/engine/orders.js';
+import { LIKE_RULES, likeData } from '../src/engine/likes.js';
+import { AUTO_RULES, ORDER_RULES, autoSlots, cancelOrder, createOrder, deliver, orders, staleAt } from '../src/engine/orders.js';
 import { addReserveAction, autoOrdersTick, autoSetting, createAutoOrder, editAutoDeliver, setOrder } from '../src/engine/autoorders.js';
 import { startRest } from '../src/engine/rest.js';
 import { turn } from '../src/engine/turn.js';
@@ -27,7 +28,7 @@ const LEATHER = itemNoByName('獣の革');
 const STD = BASE_ITEMS[LEATHER].price;
 const THANKS = itemNoByName('タイムシガレット（ハッカ味）');
 /** 自動納品の1回の最低数 (標準価格の合計が決まりの額以上) */
-const MIN_DELIVER = Math.ceil(ORDER_RULES.thanksMinStd / STD);
+const MIN_DELIVER = Math.ceil(ORDER_RULES.autoMinStd / STD);
 
 function setup() {
   const world = newWorld(T0, MAX_ITEM);
@@ -368,8 +369,9 @@ test('自動納品: 放出ラインを超えた分を、新鮮でない募集の
   assert.equal(s.autounread?.time, r0 - s.reserve!);
   assert.ok(s.reserve! < r0, '納品の時間は予備時間から');
   const thanks = s.item[THANKS - 1];
-  assert.equal(thanks, Math.min(2, ORDER_RULES.thanksPerPeriod), 'お礼は1回ごと (1期の上限まで)');
+  assert.equal(thanks, Math.min(Math.floor(3 * m * STD / LIKE_RULES.price), LIKE_RULES.perPeriod), '標準価格ぶんを交換 (1期の上限まで)');
 
+  assert.equal(s.likes!.total, String(3 * m * STD));
   // 同じ店へ同じ期にもう一度 (1期1セットの制限なし)。お礼は上限で止まる
   s.item[LEATHER - 1] = 10 + m;
   tick(world, STALE + HOUR);
@@ -381,6 +383,7 @@ test('自動納品: 放出ラインを超えた分を、新鮮でない募集の
   const more = act(world, buyer, STALE + HOUR, (g, me) => createOrder(g, me, { itemno: LEATHER, price: STD * 2, count: m, hours: 48 }));
   tick(world, staleAt(STALE + HOUR));
   assert.equal(left(more.id), m);
+  assert.equal(s.likes!.total, String(4 * m * STD), '下限に届かない分には付かない');
 });
 
 test('決算をまたいで追いかけたときの自動納品のお礼は、納めた時刻の期で数える (今期の回数を使わない)', () => {
@@ -397,7 +400,9 @@ test('決算をまたいで追いかけたときの自動納品のお礼は、�
   autoOrdersTick(new Game(world, CFG, seededRng(3), later), STALE - 60, STALE);
   assert.ok(s.item[THANKS - 1] > 0, '前の期の分のお礼は出る');
   const now = new Game(world, CFG, seededRng(3), later);
-  assert.equal(orderStats(now).thanked?.[seller.id] ?? 0, 0, '今期のお礼の回数は使っていない');
+  assert.equal(likeData(now, s).left, LIKE_RULES.perPeriod, '今期のお礼の回数は使っていない');
+  assert.equal(likeData(now, s).period, '0');
+  assert.equal(likeData(now, s).total, String(3 * m * STD));
 });
 
 test('自動納品は自分の棚に並べている品の最後の1個を残す (放出ライン0でも棚は空にしない)', () => {
@@ -641,6 +646,8 @@ test('未確認の自動取引は決算・ログ期限を越えて保存し、�
     flushTick(STALE);
     const first = (await request<Digest>('/digest')).auto_unread!;
     assert.equal(first.count, 1);
+    assert.equal(s().likes, undefined, '棚からの自動買取は納品ではない');
+    assert.equal(b().likes, undefined);
     assert.equal(first.since, STALE, '確認後の取引は新しく積む');
     assert.deepEqual(first.bought, [{ item: LEATHER, name: BASE_ITEMS[LEATHER].name, count: keep }]);
     assert.equal(first.bought_yen, keep * STD);

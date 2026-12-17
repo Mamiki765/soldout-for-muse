@@ -14,6 +14,7 @@ import { enterShop } from './actions.js';
 import { GameError, type Game } from './game.js';
 import { isKept } from './keep.js';
 import { getWholeStore } from './market.js';
+import { canEarn, standardLikes } from './likes.js';
 import { addMerchantYen } from './merchant.js';
 import {
   AUTO_EXPIRES,
@@ -22,7 +23,6 @@ import {
   closeOrder,
   collectFrom,
   fillOrder,
-  giveThanks,
   ORDER_RULES,
   orders,
   pauseAutoOrder,
@@ -424,9 +424,9 @@ export function editAutoDeliver(g: Game, dt: Shop, req: { item?: number; keep?: 
   const auto = autoOrdersOf(g, dt).find((o) => o.item === itemno);
   if (auto && keep < (auto.keep ?? 0)) throw new GameError(`${item.name}の自動募集の補充ライン (${auto.keep}) より下の放出ラインにはできません (自分で買って自分で納める往復になるため)`);
   (dt.autodeliver ??= {})[itemno] = { keep, min };
-  const need = Math.ceil(ORDER_RULES.thanksMinStd / item.price);
+  const need = Math.ceil(ORDER_RULES.autoMinStd / item.price);
   const msgs = [
-    `${item.name}の自動納品: 手持ちが${keep}${item.scale}を超えた分を、単価￥${min}以上の募集へ納めます (1回${need}${item.scale}以上=標準価格の合計${ORDER_RULES.thanksMinStd.toLocaleString('en-US')}円以上のときだけ)`,
+    `${item.name}の自動納品: 手持ちが${keep}${item.scale}を超えた分を、単価￥${min}以上の募集へ納めます (1回${need}${item.scale}以上=標準価格の合計${ORDER_RULES.autoMinStd.toLocaleString('en-US')}円以上のときだけ)`,
   ];
   if (isKept(dt, itemno)) msgs.push(`${item.name}は大事なもの (★) なので、外すまで自動納品しません`);
   if (!dt.auto?.deliver) msgs.push('自動納品は今オフです ({"type":"auto","deliver":true} でオン。予備時間を初めて入れたときもオンになります)');
@@ -515,7 +515,7 @@ function autoDeliverFor(g: Game, s: Shop, h: number, stale: BuyOrder[], active: 
     const itemno = Number(key);
     const item = g.items[itemno];
     if (!item?.price || isKept(s, itemno)) continue;
-    const minNum = Math.ceil(ORDER_RULES.thanksMinStd / item.price);
+    const minNum = Math.ceil(ORDER_RULES.autoMinStd / item.price);
     const cands = stale
       .filter((o) => o.item === itemno && o.shop !== s.id && o.price >= rule.min)
       .sort((a, b) => b.price - a.price || a.created - b.created || a.id - b.id);
@@ -530,8 +530,10 @@ function autoDeliverFor(g: Game, s: Shop, h: number, stale: BuyOrder[], active: 
       const held = orders(g).filter((x) => x.shop === buyer.id && x.item === itemno).reduce((a, x) => a + x.count - x.left, 0);
       const room = item.limit - buyer.item[itemno - 1] - held;
       const num = Math.min(excess, o.left, room);
-      // 1回が標準価格の合計 thanksMinStd 円以上のときだけ (リカさん)。最低納品数も守る
+      // 1回が標準価格の合計 autoMinStd 円以上のときだけ (リカさん)。最低納品数も守る
       if (num < minNum || num < Math.min(o.min || 1, o.left)) continue;
+      const likes = standardLikes(item.price, num);
+      if (!canEarn(s, likes)) continue;
       const cost = doorTime(s, CATALOG.timeEditShowcase);
       if (reserveOf(s) < cost) {
         if (!s.autoStopAt) {
@@ -548,9 +550,8 @@ function autoDeliverFor(g: Game, s: Shop, h: number, stale: BuyOrder[], active: 
       lg.deliveredYen += amount;
       lg.time += cost;
       const logIndex = g.newLogs.length;
-      fillOrder(g, s, buyer, o, num, ` (自動納品、予備時間から${minutes(cost)})`);
+      fillOrder(g, s, buyer, o, num, ` (自動納品、予備時間から${minutes(cost)})`, likes, h);
       recordAutoUnread(s, h, g.newLogs[logIndex], cost, { kind: 'delivered', item: itemno, count: num, yen: amount });
-      giveThanks(g, s, num * item.price, h);
       n++;
     }
   }

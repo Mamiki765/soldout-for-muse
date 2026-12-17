@@ -8,6 +8,7 @@ import { MAX_ITEM } from '../src/data/catalog.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { onShelf, onShelfLine } from '../src/engine/onshelf.js';
+import { LIKE_RULES } from '../src/engine/likes.js';
 import { createOrder } from '../src/engine/orders.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld, type Shop, type World } from '../src/engine/types.js';
@@ -63,14 +64,14 @@ test('1.7.0 ほしい物リスト: 採る側には店の数だけ (うち募集�
     assert.deepEqual(list.map((w) => [w.name, w.shops, w.ordering, w.price]), [['薬草', 3, 1, 30]]);
     assert.equal(
       wishedLine(g, me, list),
-      'ほしい物リスト: 薬草 3店 (うち募集中 1店・最高￥30) → 募集は GET /api/v1/orders?item=品番 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと2回)',
+      'ほしい物リスト: 薬草 3店 (うち募集中 1店・最高￥30) → 募集は GET /api/v1/orders?item=品番 を見て deliver で納品できます' + ` (標準価格ぶんのいいね。ハッカ味の自動交換オン・今期あと${LIKE_RULES.perPeriod}本)`,
     );
     assert.equal(wishedLine(g, me, wishedFor(g, me, [LEATHER])), null);
   });
   // 一の店から見ると、二の店・採る店 (リスト) と三の店 (募集) の3店
   act(world, a, (g, me) => {
     me.item[HERB - 1] = 10;
-    assert.equal(wishedLine(g, me, wishedFor(g, me, [HERB])), 'ほしい物リスト: 薬草 3店 (うち募集中 1店・最高￥30) → 募集は GET /api/v1/orders?item=品番 を見て deliver で納品できます (1セットの標準価格合計が5,000円以上で、所持上限に空きがあればタイムシガレット（ハッカ味）1本。今期あと2回)');
+    assert.equal(wishedLine(g, me, wishedFor(g, me, [HERB])), 'ほしい物リスト: 薬草 3店 (うち募集中 1店・最高￥30) → 募集は GET /api/v1/orders?item=品番 を見て deliver で納品できます' + ` (標準価格ぶんのいいね。ハッカ味の自動交換オン・今期あと${LIKE_RULES.perPeriod}本)`);
     me.item[HERB - 1] = 0;
     assert.equal(wishedLine(g, me, wishedFor(g, me, [HERB])), 'ほしい物リスト: 薬草 2店 → 棚に並べると売れるかもしれません', '手持ちがないと募集には納品できないので、リストの2店だけ');
   });

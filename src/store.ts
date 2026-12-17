@@ -10,11 +10,23 @@ import { createHash, randomBytes } from 'node:crypto';
 import { MAX_ITEM } from './data/catalog.js';
 import { DEFAULT_CONFIG } from './config.js';
 import { AUTO_UNREAD_LOG, newWorld, type LogEntry, type Shop, type World } from './engine/types.js';
+import type { LikeAccount } from './engine/likes.js';
 import type { PeriodPriceRow } from './engine/prices.js';
 import type { ShopPeriodRow } from './engine/shop-history.js';
 import { splitJob } from './engine/jobs.js';
 import { isTownEpoch, townPeriodAt } from './town-calendar.js';
 import { WORLD_FORMAT_SETTING, WORLD_FORMAT_SPLIT, WORLD_SPLIT_SCHEMA, readLegacyWorldJson, readWorldRows, writeWorldRows } from './world-split.js';
+
+// CAST で int64 を10進文字列のまま読む。安全整数を超えた値を Number に通さない。
+const LIKES_SELECT = `
+  SELECT o.shop_id, CAST(l.total AS TEXT) AS total, CAST(l.balance AS TEXT) AS balance,
+    l.period, CAST(l.period_earned AS TEXT) AS periodEarned, l.exchanged,
+    l.month, CAST(l.month_earned AS TEXT) AS monthEarned, l.auto, CAST(l.flowers AS TEXT) AS flowers
+  FROM owners o JOIN owner_likes l ON l.som = o.som`;
+type LikeRow = Omit<LikeAccount, 'auto'> & { shop_id: number | null; auto: number };
+function readLikes({ shop_id, auto, ...a }: LikeRow): LikeAccount {
+  return { ...a, auto: !!auto };
+}
 
 const TOWN_EPOCH_SETTING = 'town_epoch';
 
@@ -199,6 +211,15 @@ export class Store {
         sales INTEGER NOT NULL CHECK (typeof(sales) = 'integer'),
         deposit INTEGER NOT NULL CHECK (typeof(deposit) = 'integer')
       );
+      CREATE TABLE IF NOT EXISTS owner_likes (
+        som TEXT PRIMARY KEY REFERENCES owners(som),
+        total INTEGER NOT NULL CHECK(total >= 0),
+        balance INTEGER NOT NULL CHECK(balance BETWEEN 0 AND total),
+        period INTEGER NOT NULL, period_earned INTEGER NOT NULL CHECK(period_earned BETWEEN 0 AND total),
+        exchanged INTEGER NOT NULL CHECK(exchanged >= 0),
+        month TEXT NOT NULL, month_earned INTEGER NOT NULL CHECK(month_earned BETWEEN 0 AND total),
+        auto INTEGER NOT NULL CHECK(auto IN (0,1)), flowers INTEGER NOT NULL CHECK(flowers >= 0)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS assets (
         seq INTEGER PRIMARY KEY, file TEXT NOT NULL UNIQUE, som TEXT NOT NULL, kind TEXT NOT NULL,
         w INTEGER NOT NULL, h INTEGER NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL,
@@ -301,7 +322,7 @@ export class Store {
   exportLegacyWorld(now: number): number {
     const w = this.loadWorld(now);
     const json = JSON.stringify({ ...w, shops: w.shops.filter((s) => s.status) }, (k, v) =>
-      k === 'housingRanks' || k === 'point' || k === 'status' ? undefined : v,
+      k === 'housingRanks' || k === 'likes' || k === 'point' || k === 'status' ? undefined : v,
     );
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -413,11 +434,39 @@ export class Store {
     return row && { ...row, total: row.sales + row.deposit };
   }
 
+  /** 店の建て直しでも、残高・今期使用済みの枠・表彰は店主についてくる。 */
+  ownerLikes(som: string): LikeAccount | undefined {
+    const row = this.db.prepare(LIKES_SELECT + ' WHERE o.som = ?').get(som) as LikeRow | undefined;
+    return row && readLikes(row);
+  }
+
+  /** saveWorld のトランザクション内、閉店処理前。店id→som は owners_shop で引く。 */
+  saveLikes(changes: ReadonlyMap<number, LikeAccount>): void {
+    const put = this.db.prepare(`
+      INSERT INTO owner_likes(som,total,balance,period,period_earned,exchanged,month,month_earned,auto,flowers)
+      SELECT som,?,?,?,?,?,?,?,?,? FROM owners WHERE shop_id = ?
+      ON CONFLICT(som) DO UPDATE SET
+        total=excluded.total, balance=excluded.balance, period=excluded.period, period_earned=excluded.period_earned,
+        exchanged=excluded.exchanged, month=excluded.month, month_earned=excluded.month_earned,
+        auto=excluded.auto, flowers=excluded.flowers
+    `);
+    for (const [id, a] of changes) {
+      // 店主が見つからない店は飛ばす (いいねのために街の保存ごと止めない)
+      if (put.run(BigInt(a.total), BigInt(a.balance), a.period, BigInt(a.periodEarned), a.exchanged,
+        a.month, BigInt(a.monthEarned), Number(a.auto), BigInt(a.flowers), id).changes !== 1) {
+        console.warn(`いいねを記録する店主を特定できません (店id: ${id})`);
+      }
+    }
+  }
+
   loadWorld(now: number): World {
     const w = readWorldRows(this.db, this.worldRows);
     if (!w) return newWorld(now, MAX_ITEM);
     // 商品が増えた場合に備えて配列の長さを合わせる
     while (w.wholestore.length < MAX_ITEM) w.wholestore.push(0);
+    const likes = new Map<number, LikeAccount>();
+    const rows = this.db.prepare(LIKES_SELECT + ' WHERE o.shop_id IS NOT NULL').all() as LikeRow[];
+    for (const row of rows) likes.set(row.shop_id!, readLikes(row));
     const ranksByShop = new Map<number, Ranks>();
     const furniture = this.db.prepare(`SELECT o.shop_id,f.design,f.rank FROM home_fixed f
       JOIN owners o USING (som) WHERE o.shop_id IS NOT NULL AND f.rank > 0`).all() as { shop_id: number; design: FixedId; rank: number }[];
@@ -432,6 +481,7 @@ export class Store {
       // 1.3.0 道具屋・武器屋・防具屋・山師を13職の職コードに分ける (熟練のいちばん高い本・地図の職へ。ボーナスは同じ)
       splitJob(s);
       s.housingRanks = ranksByShop.get(s.id);
+      if (likes.has(s.id)) s.likes = likes.get(s.id);
     }
     this.fillBestPoint(w.shops);
     return w;
@@ -725,7 +775,7 @@ export class Store {
   archiveShop(shop: Shop, som: string | null): void {
     const closed = shop.closed ?? { at: 0, reason: '' };
     this.db.prepare('INSERT INTO closed_shops(shop_id,som,closed_at,reason,json) VALUES(?,?,?,?,?)')
-      .run(shop.id, som, closed.at, closed.reason, JSON.stringify(shop, (k, v) => (k === 'housingRanks' || k === 'point' ? undefined : v)));
+      .run(shop.id, som, closed.at, closed.reason, JSON.stringify(shop, (k, v) => (k === 'housingRanks' || k === 'likes' || k === 'point' ? undefined : v)));
   }
 
   /** その店主がいちばん最後に閉じた店 (無ければ undefined) */

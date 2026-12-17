@@ -9,6 +9,7 @@ import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
+import { LIKE_RULES, likeData, likeRanking, periodEarned } from '../engine/likes.js';
 import { isKept } from '../engine/keep.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
@@ -67,6 +68,8 @@ export const esc = (s: string | number) =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** 原作のデータは書き込み時に HTML エスケープ済み (店名・コメント・掲示板)。二重にしないよう & だけは戻さない */
 const raw = (s: string) => s.replace(/<(?!\/?(br|BR)>)/g, '&lt;');
+/** 3桁ごとにカンマ (いいねは10進文字列のまま。桁の大きい数も丸めない) */
+const comma = (n: string | number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 const STYLE = `
 body{background:#ffffff;color:#000033;font-family:"MS PGothic","Hiragino Kaku Gothic ProN",sans-serif;font-size:14px;margin:8px}
@@ -110,6 +113,11 @@ small{font-size:11px}
 .cell li .pr{white-space:nowrap}
 a.cell:hover{background:#ddeeff;text-decoration:none;color:inherit}
 .cell .rk{font-size:11px;color:#666699}
+.cell .likes{display:inline-block;color:#934168;margin-left:.6em}
+.like-podium{display:flex;flex-wrap:wrap;gap:.6em;margin:.6em 0 1em}
+.like-podium section{flex:1 1 13em;padding:.6em;background:#fff7f9;border:1px solid #d8c0c9}
+.like-podium ol{margin:.4em 0 0;padding-left:1.6em}
+.like-podium small{display:inline-block;color:#934168}
 .cell .on{font-size:12px;color:#444}
 .cell .sn{font-size:14px}
 .cell .signs{display:inline-flex;gap:3px;align-items:center;vertical-align:middle;color:#556}
@@ -602,13 +610,11 @@ function topPage(app: App, g: Game): string {
   let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors(g)}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
   if (g.eventMessages.length) s += '●街の様子<br>' + g.eventMessages.map(esc).join('<br>') + '<hr>';
   s += xmasProgress(g);
-  // 街の地図の小窓 (押すとその地区の地図へ) と、カードの住所 (1.2.0)
-  const ad = townAddresses(app, g);
+  // 住所は店主ページへ。カードには点数と今期のいいねを並べる。
   let main = `●街の地図 <a href="/view/town">[大きく見る]</a> <a href="/view/tree">[ミューズの樹]</a><div id="town-mini" class="town-mini"></div>${townEmbed(app, g)}<hr>`;
   main += `●街のお店 (人口 ${shownPeople(g.world)}人 / ${g.shops.length}店・順位順) <a href="/view/ranking">[ランキング]</a><div class="grid">`;
   g.shops.forEach((dt, i) => {
     const ow = app.store.ownerByShop(dt.id);
-    const at = ow ? ad.of(ow.som) : undefined;
     const href = ow ? `/view/owner/${ow.som}` : '/view/shops';
     // 街で見たいのは何を売っているか: 棚の品・値段・在庫をカードの主役に (アイコンと店主は見出し)
     const shelves = shelfData(g, dt).filter((x) => x.item && x.stock);
@@ -616,7 +622,7 @@ function topPage(app: App, g: Game): string {
       ? shelves.map((x) => `<li>${itemIcon(g, x.item)}<span class="nm">${esc(x.name)}</span><span class="pr">￥${x.price} ×${x.stock}</span></li>`).join('')
       : '<li><span class="nm">(棚は空)</span></li>';
     const signs = specialtySign(g, dt) + jobSign(dt);
-    main += `<a class="cell" href="${href}"><div class="hd">${avatar(app, ow, dt.shopname)}<div><div class="rk">${i + 1}位 · ${dt.point}点${at ? `<span class="adr">${esc(at.short)}</span>` : ''}</div><div class="sn"><b>${raw(dt.shopname)}</b>${signs ? ` <span class="signs">${signs}</span>` : ''}</div><div class="on">${esc(ow?.display_name ?? dt.name)}</div></div></div><div class="pt">人気 ${rankBar(dt.rank)}</div><ul>${goods}</ul></a>`;
+    main += `<a class="cell" href="${href}"><div class="hd">${avatar(app, ow, dt.shopname)}<div><div class="rk">${i + 1}位 · <span title="点数">🏆${comma(dt.point)}</span><span class="likes" title="今期の納品いいね">👍${comma(periodEarned(g, dt))}</span></div><div class="sn"><b>${raw(dt.shopname)}</b>${signs ? ` <span class="signs">${signs}</span>` : ''}</div><div class="on">${esc(ow?.display_name ?? dt.name)}</div></div></div><div class="pt">人気 ${rankBar(dt.rank)}</div><ul>${goods}</ul></a>`;
   });
   main += '</div>';
   // 改装中 (休業) の店は順位の外。名前だけ並べる (1.1.0)
@@ -635,6 +641,11 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
   s += d.shop
     ? `${raw(d.shop.shopname)}【${esc(d.shop.job)}】 ${d.shop.resting ? `改装中 (${jst(d.shop.resting.until)}まで)` : `RANK ${d.shop.rank}`} / ${d.shop.point}点 / 人気 ${d.shop.popularity}%<br>${d.shop.comment ? 'コメント: ' + raw(d.shop.comment) + '<br>' : ''}`
     : '閉店中<br>';
+  const live = ow.shop_id === null ? undefined : g.shopById(ow.shop_id);
+  if (live) {
+    const a = likeData(g, live);
+    s += `納品いいね：今期 ${comma(a.period)} / 今月 ${comma(a.month)} / 累計 ${comma(a.total)}${a.flowers !== '0' ? ` / ✿ 花印 ${comma(a.flowers)}個` : ''}<br>`;
+  }
   s += `許可年月日 ${esc(d.licensed_on)}`;
   // 住所と、お店のまわりの地図 (1.2.0)
   const ad = d.shop ? townAddresses(app, g) : undefined;
@@ -665,13 +676,18 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
 }
 
 function rankingPage(app: App, g: Game): string {
-  let s = '●ランキング<hr><table><tr><td>順位</td><td>店主</td><td>店名</td><td>点数</td><td>最高点</td><td>人気</td><td>前期</td><td>優勝</td><td>コメント</td></tr>';
+  let s = `●納品いいね <small>決算ごとに今期の1位へ記念の ✿ 花印、上位${LIKE_RULES.winners}店へ賞品。交換しても順位は変わりません。</small><div class="like-podium">`;
+  for (const [span, title] of [['period', '今期'], ['month', '今月'], ['total', '累計']] as const) {
+    const rows = likeRanking(g, span);
+    s += `<section><b>${title}</b>${rows.length ? `<ol>${rows.map((r) => `<li>${raw(r.shop)} <small>${comma(r.likes)}いいね</small></li>`).join('')}</ol>` : '　まだありません'}</section>`;
+  }
+  s += '</div>●ランキング<hr><table><tr><td>順位</td><td>店主</td><td>店名</td><td>点数</td><td>最高点</td><td>人気</td><td>前期</td><td>優勝</td><td title="納品いいねで1位になった回数">✿</td><td>コメント</td></tr>';
   g.shops.forEach((dt, i) => {
     const job = jobName(dt);
     const tag = specialtySign(g, dt) + (job ? `【${esc(job)}】` : '');
     const ow = app.store.ownerByShop(dt.id);
     const who = `${avatar(app, ow, dt.shopname, 's')}${ow ? `<a href="/view/owner/${ow.som}">${esc(ow.display_name)}</a>` : esc(dt.name)}`;
-    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${dt.bestpoint ? `<span title="${esc(jst(dt.bestpointat ?? 0))}の決算">${dt.bestpoint}</span>` : '-'}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${raw(dt.comment)}</td></tr>`;
+    s += `<tr><td>${i + 1}</td><td class="nw">${who}</td><td>${tag}${raw(dt.shopname)}</td><td>${dt.point}</td><td>${dt.bestpoint ? `<span title="${esc(jst(dt.bestpointat ?? 0))}の決算">${dt.bestpoint}</span>` : '-'}</td><td>${rankBar(dt.rank)}</td><td>${dt.rankingyesterday || '-'}</td><td>${dt.rankingcount}回</td><td>${dt.likes && dt.likes.flowers !== '0' ? comma(dt.likes.flowers) : '-'}</td><td>${raw(dt.comment)}</td></tr>`;
   });
   s += '</table>';
   // 街の歴代最高点 (2.11.1)。今いる店の最高点のうち一番高いもの

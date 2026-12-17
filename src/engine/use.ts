@@ -7,7 +7,7 @@ import { harvestRecipe, isJobRecipe, rank } from '../home/fixed.js';
 import { CATALOG, HIDDEN_NAME, isPublicItem, makesHiddenItem, type UseDef } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { checkWholeStore } from './market.js';
-import { durabilityLine, USE_BEFORE_FUNCS, USE_CANCEL_CHECKS, USE_FUNCS, wearStep } from './scripts.js';
+import { durabilityLine, jobBagFits, USE_BEFORE_FUNCS, USE_CANCEL_CHECKS, USE_FUNCS, wearStep } from './scripts.js';
 import { gatherToolFor } from './gather-tools.js';
 import type { Shop } from './types.js';
 import { hasJobBonus, isHandyRecipe } from './jobs.js';
@@ -175,6 +175,7 @@ function checkUseItem(g: Game, dt: Shop, u: RtUse): number {
 /** 使えない理由を短く (熟練 → 材料・道具の順。どちらでもなければ条件) */
 function useNgReason(g: Game, dt: Shop, u: RtUse): string {
   if (u.def.func_before === 'xmas_season' && !xmasOpen(g)) return '聖夜の市の期間 (毎年12/1〜12/25) だけ使えます';
+  if (u.def.func_before === 'job_bag' && !jobBagFits(dt, u)) return `今の職 (${dt.job ? CATALOG.jobTypes[dt.job] ?? dt.job : '職なし'}) の開け方ではありません。今の職の開け方を選んでください`;
   const exp = dt.exp[u.expno] ?? 0;
   if (exp < u.needexp) return `熟練が足りません (${isPublicItem(u.expno) ? g.items[u.expno].name : HIDDEN_NAME}の熟練が要${u.needexp / 10}%、今${exp / 10}%)`;
   const short = u.use.filter((l) => dt.item[l.no - 1] < l.count).map((l) => `${isPublicItem(l.no) ? g.items[l.no].name : HIDDEN_NAME}x${l.count}${l.proba === 0 ? '(道具)' : ''}(あと${l.count - dt.item[l.no - 1]})`);
