@@ -101,3 +101,24 @@ test('閉店を保存したあとの片付けで落ちても、メモリの街�
     t.server.close();
   }
 });
+
+test('閉店の片付けが途中で落ちても、店主の行は閉じた店を指したまま (起動時に続きを拾える)', async () => {
+  const { t, shop, send } = await setup();
+  try {
+    const id = shop()!.id;
+    const store = (t.app as unknown as { store: { unlinkPartyShop: (id: number) => void; ownerByShop: (id: number) => { shop_id: number | null } | undefined } }).store;
+    const orig = store.unlinkPartyShop.bind(store);
+    store.unlinkPartyShop = () => {
+      throw new Error('途中で落ちた');
+    };
+    const r = await send({ type: 'close', confirm: 'closeshop' });
+    store.unlinkPartyShop = orig;
+    assert.equal(r.status, 200);
+    assert.ok(store.ownerByShop(id), '店主の行は閉じた店を指したまま');
+    // 起動時の片付けで続きをする
+    (t.app as unknown as { repairClosedOwners: () => void }).repairClosedOwners();
+    assert.equal(store.ownerByShop(id), undefined, '続きが済むと店主の行から外れる');
+  } finally {
+    t.server.close();
+  }
+});

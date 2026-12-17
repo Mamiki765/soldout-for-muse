@@ -249,17 +249,18 @@ export class Tavern {
    * 自分の投書と返事 (新しい順に limit 件)。読んだ印は返ってきた投書にだけ付く (表示しない分まで既読にしない)。
    * unreadReplies は読んだあとに残る返事の未読 (Party が返さない古い版では undefined)
    */
-  async mySuggestions(token: string, limit: number, opt: { unread?: boolean; before?: number } = {}): Promise<{ list: PartySuggestion[]; unreadReplies?: number; nextBefore?: number }> {
+  async mySuggestions(token: string, limit: number, opt: { unread?: boolean; before?: number } = {}): Promise<{ list: PartySuggestion[]; unreadReplies?: number; nextBefore?: number; unsupported: boolean }> {
     // unread: 返事が未読の投書だけ / before: その番号より古い投書 (新しい limit 件より古い投書の返事も読めるように。2.15.1、総点検)
     const q = `limit=${limit}${opt.unread ? '&unread=1' : ''}${opt.before ? '&before=' + opt.before : ''}`;
     const r = await this.call('GET', '/api/suggestions?' + q, token);
     if (r.status !== 200) throw this.explain(r.status, r.json);
-    let list = (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
-    // 古い Party は unread・before を知らないので、こちらでも絞る (読んだ印は Party が付けた分のまま)
-    if (opt.before) list = list.filter((x) => Number(x.id) < opt.before!);
+    const list = (Array.isArray(r.json?.suggestions) ? r.json.suggestions : []) as PartySuggestion[];
+    // 古い Party は unread・before を知らずに新しい順で返し、返した投書を既読にする。
+    // こちらで間引くと「既読になったのに見せていない」返事ができるので、間引かずに全部見せ、絞れなかったと知らせる
+    const unsupported = !!(opt.unread || opt.before) && r.json?.paging !== true;
     const n = r.json?.unread_replies;
     const nb = Number(r.json?.next_before);
-    return { list, unreadReplies: typeof n === 'number' ? n : undefined, ...(nb > 0 ? { nextBefore: nb } : {}) };
+    return { list, unreadReplies: typeof n === 'number' ? n : undefined, ...(nb > 0 ? { nextBefore: nb } : {}), unsupported };
   }
 
   /** 店主の今の名前と、目安箱の返事の未読 (中の受け口。Party にいない owner_id は返らない) */

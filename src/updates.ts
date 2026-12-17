@@ -187,7 +187,7 @@ export const V2151: PatchUpdate = {
     '閉店を保存したあとの片付けで落ちたとき、メモリの街だけ閉店前に戻ることがありました。保存したほうのまま進め、片付けの残りは次の起動時に続けます。',
   ],
   format_changes: [
-    'GET /api/v1/suggest (Muse Party とつながった街) に unread・before を足しました。文字版の最後に、続きがあれば「続き (もっと古い投書): GET /api/v1/suggest?before=番号」、まだ読んでいない返事があれば「まだ読んでいない返事がN件あります: GET /api/v1/suggest?unread=1」の行が付きます。?unread=1 で1件も無いときは「まだ読んでいない返事はありません」。JSON は今までどおり投書の配列です。',
+    'GET /api/v1/suggest (Muse Party とつながった街) に unread・before を足しました。文字版の最後に、続きがあれば「続き (もっと古い投書): GET /api/v1/suggest?before=番号」(unread=1・limit を付けて読んだときは、それも引き継いだ形)、まだ読んでいない返事があれば「まだ読んでいない返事がN件あります: GET /api/v1/suggest?unread=1」の行が付きます。?unread=1 で1件も無いときは「まだ読んでいない返事はありません」。Muse Party が絞り込みを知らない古い版のときは、新しい投書から表示して「絞れませんでした」の行が付きます。JSON は今までどおり投書の配列です。',
     'POST /api/v1/actions で、24時間に覚えられる request_id の数 (2000件) を超えた新しい request_id は 429 (retry_after つき) になります。',
   ],
 };

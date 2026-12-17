@@ -605,7 +605,6 @@ export class App {
     // 住所は空き家として猶予を残す (店主の行から店を外す前に som を読む)
     const som = this.store.ownerByShop(shopId)?.som;
     if (som) this.town.onClosed(som, this.clock());
-    this.owners.onClosed(shopId, this.clock());
     this.store.deleteViewKeysOf(shopId);
     this.store.unlinkPartyShop(shopId);
     dropViewSessions(shopId);
@@ -613,6 +612,9 @@ export class App {
     const admins = this.localAdminShops();
     if (admins.includes(shopId)) this.store.setSetting('admin_shops', admins.filter((x) => x !== shopId).join(',') || undefined);
     this.partyAdminShops.delete(shopId);
+    // 店主の行から店を外すのは最後。途中で落ちても店主の行が閉じた店を指したままなので、起動時の repairClosedOwners が続きを拾える
+    // (前は2番目に外していて、そのあとで落ちると続きを拾えなかった。どの片付けも2度目は何もしない。2.15.1、レビュー)
+    this.owners.onClosed(shopId, this.clock());
   }
 
   // ---------------------------------------------------------------------------
@@ -2554,8 +2556,9 @@ export class App {
     let list: PartySuggestion[];
     let unreadReplies: number | undefined;
     let nextBefore: number | undefined;
+    let unsupported = false;
     try {
-      ({ list, unreadReplies, nextBefore } = await this.tavern!.mySuggestions(token, limit, opt));
+      ({ list, unreadReplies, nextBefore, unsupported } = await this.tavern!.mySuggestions(token, limit, opt));
     } catch (e) {
       throw this.tavernHttp(e);
     }
@@ -2576,9 +2579,11 @@ export class App {
     }));
     // 新しい limit 件より古い投書の返事も読めるように、続きと未読の読み方を添える (文字版だけ。JSON は今までどおり投書の配列。2.15.1)
     const more: string[] = [];
-    if (nextBefore) more.push(`続き (もっと古い投書): GET /api/v1/suggest?before=${nextBefore}`);
+    // 続きの読み方には、今の絞り込み (unread) と件数をそのまま引き継ぐ
+    if (nextBefore) more.push(`続き (もっと古い投書): GET /api/v1/suggest?${opt.unread ? 'unread=1&' : ''}${limit !== 10 ? `limit=${limit}&` : ''}before=${nextBefore}`);
+    if (unsupported) more.push('(Muse Party が古い版のため unread・before で絞れませんでした。新しい投書から表示しています)');
     if (unreadReplies) more.push(`まだ読んでいない返事が${unreadReplies}件あります: GET /api/v1/suggest?unread=1`);
-    const body = opt.unread && !rows.length ? 'まだ読んでいない返事はありません\n' : v.suggestionsText(rows);
+    const body = opt.unread && !unsupported && !rows.length ? 'まだ読んでいない返事はありません\n' : v.suggestionsText(rows);
     return { status: 200, text: body + more.map((x) => x + '\n').join(''), json: rows };
   }
 
