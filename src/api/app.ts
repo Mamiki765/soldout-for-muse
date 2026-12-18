@@ -1162,7 +1162,7 @@ export class App {
       },
     },
     {
-      method: 'GET', path: '/likes/shop', viewKey: 'deny',
+      method: 'GET', path: '/likes/shop',
       handle: ({ g, dt }) => {
         const d = likeShopData(g, dt);
         return { status: 200, text: likeShopText(d), json: d };
