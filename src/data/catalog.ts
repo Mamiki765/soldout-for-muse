@@ -164,6 +164,8 @@ export const CATALOG = {
   popPriceBase: num('poppricebase'),
   /** 2.10.0 人気の上がり方の値段補正の指数 (千分率、500 = 平方根) */
   popPriceExp: num('poppriceexp'),
+  /** 2.16.0 人口の自然減を止める店数。営業中の店がこれを超えたら、街全体の自然減をこの店数ぶんにする。0 なら原作どおり1軒ごと */
+  peopleDownShops: num('peopledownshops'),
   /** 資金送信時間 ($TIME_SEND_MONEY) */
   timeSendMoney: num('timesendmoney'),
   /** 入金所要時間計算用金額 ($TIME_SEND_MONEY_PLUS) */

@@ -139,6 +139,8 @@ apply_diff('v2122-book-wear.json');
 apply_diff('v2130-catalog-reorg.json');
 # 2.14.0: おしごと福袋 (納品いいね2位・3位の賞品の当たり枠)。開けたときの職で中身が変わる
 apply_diff('v2140-job-bag.json');
+# 2.16.0: 人口の自然減を peopledownshops 店ぶんで止める (店が増えるだけで人口が下がらないように)
+apply_diff('v2160-people-down.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
