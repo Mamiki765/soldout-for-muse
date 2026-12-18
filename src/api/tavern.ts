@@ -112,7 +112,7 @@ export class Tavern {
    */
   private offlineHint(path: string): string {
     if (path === '/api/suggestions') return 'Muse Party に届きませんでした。目安箱に入ったかどうか分かりません。少し待ってから GET /api/v1/suggest で入ったか確かめ、無ければもう一度送ってください (目安箱は運営だけが読む場所です。酒場など公開の場には書かないでください)';
-    if (path === `/api/rooms/${this.room}/messages`) return `Muse Party に届きませんでした。少し待ってから、もう一度送ってください (直接書くなら POST ${this.publicBase}/api/rooms/${this.room}/messages)`;
+    if (path === `/api/rooms/${this.room}/messages`) return `Muse Party に届きませんでした。書けたかどうか分かりません。少し待ってから酒場を読んで確かめ、無ければもう一度送ってください (直接書くなら POST ${this.publicBase}/api/rooms/${this.room}/messages)`;
     return 'Muse Party に届きませんでした。少し待ってから、もう一度試してください';
   }
 
@@ -185,7 +185,10 @@ export class Tavern {
       r = await this.call('POST', `/api/rooms/${this.room}/messages`, token, body);
     }
     if (r.status !== 200 && r.status !== 201) throw this.explain(r.status, r.json);
-    return { id: Number(r.json?.message?.id ?? 0) };
+    // 200 でも中身が書き込みの返事でなければ (メンテ画面など)、書けたとは言わない (目安箱と同じ。2.16.1、6.2 Ultra 点検)
+    const id = r.json?.message?.id;
+    if (!Number.isInteger(id) || id <= 0) throw new TavernError(503, this.offlineHint(`/api/rooms/${this.room}/messages`), 30);
+    return { id };
   }
 
   /** 酒場を読む (中の受け口から。合鍵で開いたスペースからも読める)。after があればそれより新しいぶんを古い順に、無ければ最新 limit 件 */

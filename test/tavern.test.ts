@@ -593,3 +593,17 @@ test('2.15.1 目安箱: Party が 200 で投書の返事でないもの (メン�
     assert.equal(l.status, 503, '空の一覧にしない');
   });
 });
+
+test('2.16.1 酒場: Party が 200 で書き込みの返事でないもの (メンテ画面など) を返したら、書けたとは言わない', async () => {
+  await withApp((c) => {
+    if (c.path === '/api/rooms/sakaba/messages' && c.method === 'POST') return { status: 200, json: undefined };
+    return { status: 200, json: { ok: true } };
+  }, async ({ base }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    for (const path of ['/api/v1/bbs', '/api/v1/chat']) {
+      const r = await post(base, path, 'mct_a', { text: 'こんにちは' });
+      assert.equal(r.status, 503, `${path}: 書けたことにしない`);
+      assert.doesNotMatch(await r.text(), /"id":0/);
+    }
+  });
+});
