@@ -607,3 +607,24 @@ test('2.16.1 酒場: Party が 200 で書き込みの返事でないもの (メ�
     }
   });
 });
+
+test('2.16.1 街の噂: Party が保存に失敗した (500) ら列に戻し、「ほか N 件」も同じ client_id で送り直す', async () => {
+  let fail = false;
+  const p = fakeParty(() => (fail ? { status: 500, json: { error: 'db', posted: 1, failed: 1 } } : { status: 200, json: { ok: true } }));
+  const t = new Tavern({ partyUrl: 'http://party', publicUrl: 'https://party.example', internalKey: 'k', fetchImpl: p.fetchImpl, newsPerHour: 3 });
+  const hour = 3600_000;
+  const now = 1_800_000_000_000;
+  t.onLogs(Array.from({ length: 5 }, (_, i) => log(2, `噂${i}`, { time: 100 + i })));
+  assert.equal(await t.flushNews(now), 3);
+  assert.deepEqual(t.pending, { queued: 0, held: 2 });
+  fail = true;
+  await t.flushNews(now + hour + 1);
+  const tried = p.calls.at(-1)!.body.items as { text: string; client_id: string }[];
+  assert.match(tried[0].text, /^ほか2件/);
+  assert.deepEqual(t.pending, { queued: 0, held: 2 }, '届かなかったぶんは戻す');
+  fail = false;
+  await t.flushNews(now + hour + 60_000);
+  const sent = p.calls.at(-1)!.body.items as { text: string; client_id: string }[];
+  assert.equal(sent[0].client_id, tried[0].client_id, '同じ「ほか」は同じ client_id (一部入っていても二重に出ない)');
+  await t.flushNews(now + 3 * hour);
+});

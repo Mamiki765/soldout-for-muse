@@ -78,6 +78,8 @@ export class Tavern {
   private readonly key: string | undefined;
   private queue: { text: string; id: string }[] = [];
   private held = 0;
+  /** 「ほか N 件」の client_id。届かなかったら同じ番号で送り直す (Party に一部だけ入っていても二重に出さない。2.16.1) */
+  private heldId: string | null = null;
   private sentHour: number[] = [];
   private flushing = false;
   private lastBadges = '';
@@ -360,7 +362,7 @@ export class Tavern {
       this.held = 0;
       const items: { text: string; client_id: string }[] = [];
       if (heldBefore > 0) {
-        items.push({ text: `ほか${heldBefore}件の噂がありました (SOLD OUT の GET /api/v1/log?scope=town で読めます)`, client_id: 'news-held-' + nowMs });
+        items.push({ text: `ほか${heldBefore}件の噂がありました (SOLD OUT の GET /api/v1/log?scope=town で読めます)`, client_id: (this.heldId ??= 'news-held-' + nowMs) });
         room--;
       }
       const take = batch.slice(0, Math.max(0, room));
@@ -374,6 +376,7 @@ export class Tavern {
         ok = true;
       } finally {
         if (ok) {
+          if (heldBefore > 0) this.heldId = null;
           for (let i = 0; i < items.length; i++) this.sentHour.push(nowMs);
           this.held += rest;
         } else {
