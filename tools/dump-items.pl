@@ -141,6 +141,8 @@ apply_diff('v2130-catalog-reorg.json');
 apply_diff('v2140-job-bag.json');
 # 2.16.0: 人口の自然減を peopledownshops 店ぶんで止める (店が増えるだけで人口が下がらないように)
 apply_diff('v2160-people-down.json');
+# 2.16.1: 住民 (お客) が買わない品の説明に、店どうしの取引で動く品だと書く (目安箱#54)
+apply_diff('v2161-residents.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
