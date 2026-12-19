@@ -550,4 +550,18 @@ export function highPriceWarning(g: Game, dt: Shop, slot: number): string | null
   );
 }
 
+/**
+ * 陳列した値段で1個売れたときの売上税と手取りの目安 (2.16.1、目安箱#55)。標準価格の3倍を超える値段は
+ * highPriceWarning が同じ数字を出すので、ここは null。税率は最近の利益で上がるので「今の税率なら」の目安
+ */
+export function salePriceNote(g: Game, dt: Shop, slot: number): string | null {
+  const itemno = dt.showcase[slot] ?? 0;
+  const price = dt.price[slot] ?? 0;
+  if (!itemno || !price) return null;
+  const item = g.items[itemno];
+  if (item.price > 0 && price > item.price * HIGH_PRICE_WARN_RATE) return null;
+  const [rate, tax] = g.saleTax(itemno, 1, price, g.userTaxRate(dt));
+  return `(今の税率なら、売れたときの売上税は${rate}%、1${item.scale}で手元に残るのは￥${price - tax}です)`;
+}
+
 export { escapeHtml };

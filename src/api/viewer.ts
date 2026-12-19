@@ -623,7 +623,7 @@ function topPage(app: App, g: Game): string {
     // 街で見たいのは何を売っているか: 棚の品・値段・在庫をカードの主役に (アイコンと店主は見出し)
     const shelves = shelfData(g, dt).filter((x) => x.item && x.stock);
     const goods = shelves.length
-      ? shelves.map((x) => `<li>${itemIcon(g, x.item)}<span class="nm">${esc(x.name)}</span><span class="pr">￥${x.price} ×${x.stock}</span></li>`).join('')
+      ? shelves.map((x) => `<li>${itemIcon(g, x.item)}<span class="nm">${esc(x.name)}</span><span class="pr">￥${comma(x.price)} ×${x.stock}</span></li>`).join('')
       : '<li><span class="nm">(棚は空)</span></li>';
     const signs = specialtySign(g, dt) + jobSign(dt);
     main += `<a class="cell" href="${href}"><div class="hd">${avatar(app, ow, dt.shopname)}<div><div class="rk">${i + 1}位 · <span title="点数">🏆${comma(dt.point)}</span><span class="likes" title="今期の納品いいね">👍${comma(periodEarned(g, dt))}</span></div><div class="sn"><b>${raw(dt.shopname)}</b>${signs ? ` <span class="signs">${signs}</span>` : ''}</div><div class="on">${esc(ow?.display_name ?? dt.name)}</div></div></div><div class="pt">人気 ${rankBar(dt.rank)}</div><ul>${goods}</ul></a>`;
@@ -672,7 +672,7 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
     for (let k = 0; k < dt.showcasecount; k++) {
       const no = dt.showcase[k] ?? 0;
       const stock = no ? dt.item[no - 1] : 0;
-      s += no && stock ? `<tr><td>棚${k + 1}</td><td>${itemIcon(g, no)}${esc(g.items[no].name)}</td><td>￥${dt.price[k]}</td><td>在庫${stock}</td></tr>` : `<tr><td>棚${k + 1}</td><td colspan="3">－</td></tr>`;
+      s += no && stock ? `<tr><td>棚${k + 1}</td><td>${itemIcon(g, no)}${esc(g.items[no].name)}</td><td>￥${comma(dt.price[k])}</td><td>在庫${stock}</td></tr>` : `<tr><td>棚${k + 1}</td><td colspan="3">－</td></tr>`;
     }
     s += '</table>';
   }
@@ -711,7 +711,7 @@ function shopsPage(app: App, g: Game): string {
       const no = dt.showcase[k] ?? 0;
       const stock = no ? dt.item[no - 1] : 0;
       s += no && stock
-        ? `<tr><td>棚${k + 1}</td><td>${itemIcon(g, no)}${esc(g.items[no].name)}</td><td>￥${dt.price[k]}</td><td>在庫${stock}</td></tr>`
+        ? `<tr><td>棚${k + 1}</td><td>${itemIcon(g, no)}${esc(g.items[no].name)}</td><td>￥${comma(dt.price[k])}</td><td>在庫${stock}</td></tr>`
         : `<tr><td>棚${k + 1}</td><td colspan="3">－</td></tr>`;
     }
     s += '</table><br>';
@@ -731,9 +731,9 @@ export function marketPage(g: Game): string {
     const n = normal.get(no);
     const r = bargain.get(no);
     const stock = n && r ? `${n.stock}+${r.stock}` : `${(n ?? r)!.stock}`;
-    const price = n ? `￥${n.price}${r ? ` (掘り出し物￥${r.price})` : ''}` : `￥${r!.price}`;
+    const price = n ? `￥${comma(n.price)}${r ? ` (掘り出し物￥${comma(r.price)})` : ''}` : `￥${comma(r!.price)}`;
     const name = `${esc(it.name)}${n ? '' : ' (掘り出し物)'}`;
-    s += `<tr><td>${itemIcon(g, no)}${name}</td><td>${stock}</td><td>${price}</td><td>￥${it.price}</td><td>${it.marketprice ? '￥' + it.marketprice : '　'}</td><td>${balanceWord(it.uppoint)}</td></tr>`;
+    s += `<tr><td>${itemIcon(g, no)}${name}</td><td>${stock}</td><td>${price}</td><td>￥${comma(it.price)}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${balanceWord(it.uppoint)}</td></tr>`;
   }
   return s + '</table>' + (bargain.size ? '在庫の「+」のあとは掘り出し物 (お客に売れた素材から戻った分。卸値は別)' : '');
 }
@@ -766,7 +766,7 @@ function ordersPage(g: Game): string {
   if (!d.orders.length) return s + '募集はありません';
   s += '<table><tr><td>番号</td><td>商品</td><td>単価</td><td>残り/募集</td><td>最低納品数</td><td>募集した店</td><td>締切</td></tr>';
   for (const o of d.orders) {
-    s += `<tr><td>#${o.id}</td><td>${itemIcon(g, o.item)}${esc(o.name)}</td><td>￥${o.price} (${o.percent}%)</td><td>${o.left}/${o.count}${esc(o.scale)}</td><td>${o.min || '　'}</td><td>${esc(o.shopname)}</td><td>${o.restock_below ? '自動募集 (期限なし)' : jst(o.expires) + (o.renew !== 'none' ? ` (${esc(renewLabel(o))})` : '')}</td></tr>`;
+    s += `<tr><td>#${o.id}</td><td>${itemIcon(g, o.item)}${esc(o.name)}</td><td>￥${comma(o.price)} (${o.percent}%)</td><td>${o.left}/${o.count}${esc(o.scale)}</td><td>${o.min || '　'}</td><td>${esc(o.shopname)}</td><td>${o.restock_below ? '自動募集 (期限なし)' : jst(o.expires) + (o.renew !== 'none' ? ` (${esc(renewLabel(o))})` : '')}</td></tr>`;
   }
   return s + '</table>';
 }
@@ -806,9 +806,9 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   const ow = app.store.ownerByShop(dt.id);
   s += `<tr>${td('店主', ow ? `${esc(ow.display_name)} <small>${ow.som}</small>` : esc(dt.name))}${td('店名', raw(dt.shopname))}</tr>`;
   s += `<tr>${td('RANK', String(g.shopIndex(dt.id) + 1))}${td('TOP', dt.rankingcount + '回')}</tr>`;
-  s += `<tr>${td('人気', rankBar(dt.rank))}${td('資金/入金庫', `￥${dt.money}/￥${dt.moneystock}`)}</tr>`;
-  s += `<tr>${td('今期売上', '￥' + dt.saletoday)}${td('前期売上', '￥' + dt.saleyesterday)}</tr>`;
-  s += `<tr>${td('今期支払', '￥' + dt.paytoday)}${td('前期支払', '￥' + dt.payyesterday)}</tr>`;
+  s += `<tr>${td('人気', rankBar(dt.rank))}${td('資金/入金庫', `￥${comma(dt.money)}/￥${comma(dt.moneystock)}`)}</tr>`;
+  s += `<tr>${td('今期売上', '￥' + comma(dt.saletoday))}${td('前期売上', '￥' + comma(dt.saleyesterday))}</tr>`;
+  s += `<tr>${td('今期支払', '￥' + comma(dt.paytoday))}${td('前期支払', '￥' + comma(dt.payyesterday))}</tr>`;
   s += `<tr>${td('持ち時間', tmText)}${td('点数', String(dt.point))}</tr>`;
   if (g.config.couponTime > 0) {
     s += `<tr>${td('時間クーポン', formatHms(g.couponTime(dt)) + (g.couponFirst(dt) ? '<br><small>(クーポンから先に使う)</small>' : ''))}${td('次の配布', jst(g.nextCouponTime()))}</tr>`;
@@ -820,9 +820,9 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   }
   // 自分の棚をほかの店の自動買取に出さない設定 (2.13.1、目安箱#61)。設定した店だけ
   if (dt.shelfNoAuto) s += `<tr>${td('棚を自動買取に', dt.shelfNoAuto.all ? '出さない' : `出さない品: ${esc((dt.shelfNoAuto.items ?? []).map((no) => g.items[no]?.name ?? String(no)).join('・'))}`)}<td>　</td><td>　</td></tr>`;
-  s += `<tr>${td('今期維持費<br><small>(決算時徴収)</small>', `￥${Math.trunc(dt.costtoday)}+￥${shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0)}`)}${td('前期維持費', '￥' + dt.costyesterday)}</tr>`;
-  s += `<tr>${td('今期税金<br><small>(決算時徴収)</small>', `￥${tax}<br><small>${taxrate ? '税率:' + taxrate + '%' : '免税'}</small>`)}${td('前期税金', '￥' + dt.taxyesterday)}</tr>`;
-  s += `<tr>${td('支払済売却税', '￥' + dt.taxtoday)}${td('基本売却税率', g.userTaxRate(dt) + '%')}</tr>`;
+  s += `<tr>${td('今期維持費<br><small>(決算時徴収)</small>', `￥${comma(Math.trunc(dt.costtoday))}+￥${comma(shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0))}`)}${td('前期維持費', '￥' + comma(dt.costyesterday))}</tr>`;
+  s += `<tr>${td('今期税金<br><small>(決算時徴収)</small>', `￥${comma(tax)}<br><small>${taxrate ? '税率:' + taxrate + '%' : '免税'}</small>`)}${td('前期税金', '￥' + comma(dt.taxyesterday))}</tr>`;
+  s += `<tr>${td('支払済売却税', '￥' + comma(dt.taxtoday))}${td('基本売却税率', g.userTaxRate(dt) + '%')}</tr>`;
   s += `<tr>${td('熟練度合計', Math.trunc(expsum / 10) + '%')}<td>　</td><td>　</td></tr>`;
   s += `<tr>${td('創業', formatHms(g.now - dt.foundation))}${td('職業', esc(job))}</tr></table>`;
   s += fairySection(app, dt, ow);
@@ -845,7 +845,7 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   for (let k = 0; k < dt.showcasecount; k++) {
     const no = dt.showcase[k] ?? 0;
     s += no
-      ? `<tr><td>${k + 1}</td><td>${itemIcon(g, no)}${esc(g.items[no].name)}</td><td>￥${dt.price[k]}</td><td>${dt.item[no - 1]}</td><td>${g.items[no].marketprice ? '￥' + g.items[no].marketprice : '　'}</td></tr>`
+      ? `<tr><td>${k + 1}</td><td>${itemIcon(g, no)}${esc(g.items[no].name)}</td><td>￥${comma(dt.price[k])}</td><td>${dt.item[no - 1]}</td><td>${g.items[no].marketprice ? '￥' + comma(g.items[no].marketprice) : '　'}</td></tr>`
       : `<tr><td>${k + 1}</td><td colspan="4">－</td></tr>`;
   }
   s += '</table>';
@@ -859,9 +859,9 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   for (const no of list) {
     const it = g.items[no];
     const shelves = [];
-    for (let k = 0; k < dt.showcasecount; k++) if (dt.showcase[k] === no) shelves.push(`棚${k + 1}￥${dt.price[k]}`);
+    for (let k = 0; k < dt.showcasecount; k++) if (dt.showcase[k] === no) shelves.push(`棚${k + 1}￥${comma(dt.price[k])}`);
     const sold = dt.itemtoday[no] || dt.itemyesterday[no] ? `${dt.itemtoday[no] ?? 0}/${dt.itemyesterday[no] ?? 0}` : '　';
-    s += `<tr><td>${itemIcon(g, no)}${isKept(dt, no) ? '★' : ''}${esc(it.name)}</td><td>￥${it.price}</td><td>￥${it.cost}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + it.marketprice : '　'}</td><td>${balanceWord(it.uppoint || 10)}</td></tr>`;
+    s += `<tr><td>${itemIcon(g, no)}${isKept(dt, no) ? '★' : ''}${esc(it.name)}</td><td>￥${comma(it.price)}</td><td>￥${comma(it.cost)}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${balanceWord(it.uppoint || 10)}</td></tr>`;
   }
   s += '</table>';
   s += myOrdersTable(g, dt);
@@ -881,11 +881,11 @@ function myOrdersTable(g: Game, dt: Shop): string {
     const r = sellAbove.get(o.item);
     const auto = !!o.restock_below;
     const state = o.stopped === 'reserve' ? '<b>止まっています (予備時間切れ)</b>' : o.stopped === 'money' ? '<b>止まっています (資金不足)</b>' : auto ? (o.left > 0 ? '募集中' : '休み (足りている)') : jst(o.expires);
-    s += `<tr><td>${itemIcon(g, o.item)}${esc(o.name)}</td><td>${auto ? '自動' : '手動'}</td><td>￥${o.price}</td><td>${o.received}/${o.total}</td><td>${auto ? o.restock_below : '　'}</td><td>${r ? `${r.sell_above}<br><small>￥${r.min_price}以上へ</small>` : '　'}</td><td>${o.have ?? 0}</td><td>${state}${o.collect_from ? `<br><small>自動買取 ${jst(o.collect_from)}から</small>` : ''}</td></tr>`;
+    s += `<tr><td>${itemIcon(g, o.item)}${esc(o.name)}</td><td>${auto ? '自動' : '手動'}</td><td>￥${comma(o.price)}</td><td>${o.received}/${o.total}</td><td>${auto ? o.restock_below : '　'}</td><td>${r ? `${r.sell_above}<br><small>￥${comma(r.min_price)}以上へ</small>` : '　'}</td><td>${o.have ?? 0}</td><td>${state}${o.collect_from ? `<br><small>自動買取 ${jst(o.collect_from)}から</small>` : ''}</td></tr>`;
     sellAbove.delete(o.item);
   }
   for (const r of sellAbove.values()) {
-    s += `<tr><td>${itemIcon(g, r.item)}${esc(r.name)}</td><td>自動納品</td><td>　</td><td>　</td><td>　</td><td>${r.sell_above}<br><small>￥${r.min_price}以上へ</small></td><td>${dt.item[r.item - 1] ?? 0}</td><td>　</td></tr>`;
+    s += `<tr><td>${itemIcon(g, r.item)}${esc(r.name)}</td><td>自動納品</td><td>　</td><td>　</td><td>　</td><td>${r.sell_above}<br><small>￥${comma(r.min_price)}以上へ</small></td><td>${dt.item[r.item - 1] ?? 0}</td><td>　</td></tr>`;
   }
   const t = d.today!;
   s += `</table><small>掲示中 ${t.open}/${t.open_max}件 (今期 ${t.posted}/${t.posts_max}回)・自動 ${t.auto}/${t.auto_max}件・取引予備時間 ${formatHms(t.reserve)}</small><br>`;
@@ -912,7 +912,7 @@ function itemsPage(g: Game): string {
     const d = itemDetailData(g, row.item);
     const how: string[] = d.made_by.map(
       (r) =>
-        `${esc(r.tool)}「${esc(r.name)}」: ${mats(r.needs)} → ${gets(r.gets)} (${dur(r.time)}→${dur(r.time_skilled)}${r.money ? `、￥${r.money}` : ''}${r.needexp ? `、要熟練${r.needexp}%` : ''}${r.skill_item.item !== r.item ? `、熟練は${esc(r.skill_item.name)}` : ''}${r.jobs.length ? '、' + esc(r.jobs.join('、')) : ''})`,
+        `${esc(r.tool)}「${esc(r.name)}」: ${mats(r.needs)} → ${gets(r.gets)} (${dur(r.time)}→${dur(r.time_skilled)}${r.money ? `、￥${comma(r.money)}` : ''}${r.needexp ? `、要熟練${r.needexp}%` : ''}${r.skill_item.item !== r.item ? `、熟練は${esc(r.skill_item.name)}` : ''}${r.jobs.length ? '、' + esc(r.jobs.join('、')) : ''})`,
     );
     if (d.market) how.push('市場に入ってくる');
     if (d.note) how.push(esc(d.note));
@@ -920,7 +920,7 @@ function itemsPage(g: Game): string {
     const byTool = new Map<string, string[]>();
     for (const u of d.used_in) byTool.set(u.tool, [...(byTool.get(u.tool) ?? []), u.name]);
     const used = [...byTool].map(([tool, names]) => `${esc(tool)}: ${names.map(esc).join('・')}`).join(' ／ ');
-    s += `<div class="ic"><div><span class="no">${row.item}</span> ${itemIcon(g, row.item)}<b>${esc(d.name)}</b> <small><span class="nw">${esc(d.type)}</span> ／ <span class="nw">標準￥${d.price}</span> ／ <span class="nw">維持費￥${d.cost}</span> ／ <span class="nw">上限${d.limit}</span></small></div>`;
+    s += `<div class="ic"><div><span class="no">${row.item}</span> ${itemIcon(g, row.item)}<b>${esc(d.name)}</b> <small><span class="nw">${esc(d.type)}</span> ／ <span class="nw">標準￥${comma(d.price)}</span> ／ <span class="nw">維持費￥${comma(d.cost)}</span> ／ <span class="nw">上限${d.limit}</span>${d.flags.map((f) => ` ／ <span class="nw">${esc(f)}</span>`).join('')}</small></div>`;
     s += `<div class="ib"><span class="lb">作り方・入手</span>${how.length ? '<ul>' + how.map((h) => `<li>${h}</li>`).join('') + '</ul>' : ' －'}</div>`;
     if (used) s += `<div class="ib"><span class="lb">材料になる先</span> ${used}</div>`;
     s += '</div>';

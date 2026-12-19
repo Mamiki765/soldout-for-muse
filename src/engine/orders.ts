@@ -452,7 +452,7 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
       (toStock ? ` うち￥${toStock}は資金の上限を超えたので入金庫へ` : '') +
       (timeBack ? `、開いたときの取引時間${Math.round(timeBack / 60)}分を予備時間へ戻しました` : '') +
       ')';
-    g.writeLog(0, buyer.id, 0, msg);
+    g.writeLog(0, buyer.id, 0, msg, false, true);
     if (timeBack) recordAutoUnread(buyer, g.now, g.newLogs.at(-1)!, -timeBack);
     return msg;
   }
@@ -475,7 +475,8 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
     (toStock ? ` うち￥${toStock}は資金の上限を超えたので入金庫へ` : '') +
     (timeBack ? '、取引時間も返却 (クーポンで払った分は同じ週のみ)' : '') +
     ')';
-  g.writeLog(0, buyer.id, 0, msg);
+  // 数量・返金額は店だけのもの。決算の中 (倒産しそうな取り下げ) でも「前回の決算」(periodLog、観戦側も読む) に載せない (2.16.1)
+  g.writeLog(0, buyer.id, 0, msg, false, true);
   return msg;
 }
 
@@ -519,7 +520,7 @@ export function pauseAutoOrder(g: Game, o: BuyOrder, buyer: Shop, reason: string
     o.stopped = stop;
     o.stoppedAt = g.now;
   }
-  g.writeLog(0, buyer.id, 0, `自動募集#${o.id} ${g.items[o.item].name}を${reason}`);
+  g.writeLog(0, buyer.id, 0, `自動募集#${o.id} ${g.items[o.item].name}を${reason}`, false, true);
   if (timeBack) recordAutoUnread(buyer, g.now, g.newLogs.at(-1)!, -timeBack);
 }
 

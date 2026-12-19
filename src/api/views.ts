@@ -828,16 +828,19 @@ export function itemsData(g: Game, filter: { type?: string; q?: string } = {}) {
       limit: it.limit,
       from: src.from,
       market: src.market,
-      flags: flagWords(it.flag),
+      flags: flagWords(it),
     });
   }
   // 2.4.0: 原作の並び順 (sort、小さいほど上) で並べる。同じ sort は品番順。sort は見せない
   return out.sort((a, b) => BASE_ITEMS[a.item].sort - BASE_ITEMS[b.item].sort || a.item - b.item);
 }
 
-function flagWords(flag: string): string[] {
+function flagWords(it: { flag: string; popular: number }): string[] {
+  const flag = it.flag;
   const out: string[] = [];
   if (flag.includes('s')) out.push('陳列不可');
+  // 2.16.1 (目安箱#54): 住民 (お客) が買わない品。棚に並べても売れるのは他店へだけ。陳列不可の品には付けない
+  else if (!it.popular) out.push('住民は買わない');
   if (flag.includes('b')) out.push('他店から購入不可');
   if (flag.includes('t')) out.push('処分不可');
   return out;
@@ -1040,7 +1043,7 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
     ...(it.price !== base.price ? { price_now: it.price } : {}),
     cost: it.cost,
     limit: it.limit,
-    flags: flagWords(it.flag),
+    flags: flagWords(it),
     market: src.market,
     // 1.3.0: 市場に今あれば、あなたが市場で1回買うのにかかる時間 (秒、個数に関係しない)
     ...(dt && wholeCase ? { market_price: wholeCase.price, market_deal_time: g.buyTime(itemno, wholeCase.price, true) } : {}),

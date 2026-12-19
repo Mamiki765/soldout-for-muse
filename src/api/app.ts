@@ -1793,6 +1793,11 @@ export class App {
         // 標準価格の3倍を超える値段なら、売上税と売れ行きの見込みを警告で添える (2.1.1)
         const high = act.highPriceWarning(g, dt, slot);
         if (high) msg.push(high);
+        // それ以外の値段でも、売上税と1個の手取りの目安を1行添える (2.16.1、目安箱#55)
+        else {
+          const net = act.salePriceNote(g, dt, slot);
+          if (net) msg.push(net);
+        }
         // 専門店でなくなった・なったら知らせる (2.0.0-beta、目安箱 SOLD OUT #14)
         const sp = specialtyChange(g, dt, before);
         if (sp) msg.push(sp);
