@@ -10,7 +10,7 @@
     {"id":"nordic-cabinet","name":"北欧風の棚","mount":"floor","size":[82,78],"feet":[53,77],"materials":[[99,8],[100,2],[5,1]],"file":"art/nordic-cabinet.png","seconds":3600,"catalog":145},
     {"id":"imoge-plush","name":"いもげちゃんぬいぐるみ","mount":"floor","size":[49,52],"feet":[23,51],"materials":[[80,6],[96,20]],"file":"art/imoge-plush.png","seconds":1800,"catalog":149},
     {"id":"imogege-plush","name":"いもげげちゃんぬいぐるみ","mount":"floor","size":[64,79],"feet":[31,78],"materials":[[80,10],[96,30],[101,1]],"file":"art/imogege-plush.png","seconds":3600,"catalog":149},
-    {"id":"cat","name":"ネコチャン","mount":"floor","size":[43,30],"feet":[23,29],"materials":[[26,20],[36,1]],"file":"art/cat.png","seconds":1800,"catalog":149},
+    {"id":"cat","name":"ネコチャン","mount":"floor","size":[42,30],"feet":[22,29],"materials":[[26,20],[36,1]],"file":"art/cat.png","seconds":1800,"catalog":149},
     {"id":"water-clock","name":"背高の水時計","mount":"floor","size":[47,93],"feet":[24,92],"materials":[[150,6],[99,6],[97,2]],"file":"art/water-clock.png","seconds":7200,"catalog":148},
     {"id":"wall-sword","name":"壁掛けの鋼剣","mount":"wall","size":[53,30],"feet":[25,25],"materials":[[42,1],[99,2]],"file":"art/wall-sword.png","seconds":1800,"catalog":170},
     {"id":"picture-frame","name":"夜山の額縁","mount":"wall","size":[38,41],"feet":[19,33],"materials":[[99,2],[80,2],[102,1],[106,1]],"file":"art/picture-frame.png","seconds":3600,"catalog":149},

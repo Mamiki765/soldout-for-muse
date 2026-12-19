@@ -239,6 +239,8 @@ export function turnProc(g: Game): void {
       sweepOrders(g, end);
       autoOrdersTick(g, tradeAt, end);
     }
+    // 決算と同じ00分の自動納品・自動買取は売上 (点数) を動かす。順位を決める前に並べ直す (2.16.1、6.2 Ultra 点検)
+    if (dateupdate) g.sortShops();
 
     // 決算処理
     // 全店が改装中 (休業) でも、街の決算 (値動きの記録など) は行う。店ごとの決算と賞は営業中の店だけ (1.1.0)

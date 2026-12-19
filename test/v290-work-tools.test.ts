@@ -8,7 +8,7 @@ import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, MAX_ITEM } from '../src/data/catalog.js';
 import { enterShop, openShop, trash } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
-import { checkWholeStore, heldInTown, wholeLimit, workTools } from '../src/engine/market.js';
+import { checkWholeStore, heldInTown, wholeLimit, workToolFree, workTools } from '../src/engine/market.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
 
@@ -87,4 +87,28 @@ test('仕事の道具は、仕事用の1つのほかに予備を持てる上限�
   for (const no of workTools(g)) {
     assert.ok(BASE_ITEMS[no].limit >= 2, `${BASE_ITEMS[no].name} は予備を持てる`);
   }
+});
+
+// 2.16.1 レシピで道具として何頭も要る品 (ミノタウロス♀) は、その数までは天井に数えない
+test('レシピで道具として要る数までは数えない。本・地図は1つ、ミノはチーズ・クリームに要る頭数', () => {
+  const { g, shops } = town();
+  const mino = byName('ミノタウロス♀');
+  // 要る数はレシピから読む (ここに数字を書かない)
+  let need = 1;
+  for (const item of g.items) for (const u of item?.uses ?? []) for (const l of u.use ?? []) {
+    if (l.item_no === mino && l.proba === 0) need = Math.max(need, l.count);
+  }
+  assert.ok(need > 1, 'ミノは道具として何頭も要るレシピがある');
+  assert.equal(workToolFree(g, mino), need);
+  assert.equal(workToolFree(g, byName('剣の鍛え方')), 1, '本は1冊');
+  assert.equal(workToolFree(g, byName('鉄塊')), 0, '道具でない品は1つ目から数える');
+
+  for (const dt of shops) dt.item[mino - 1] = need;
+  assert.equal(heldInTown(g, mino), 0, '全店が要る頭数だけ持っても市場の空きは減らない');
+  shops[0].item[mino - 1] = need + 3;
+  assert.equal(heldInTown(g, mino), 3, '要る数を超えた分は数える');
+  g.world.wholestore[mino - 1] = wholeLimit(g, mino);
+  checkWholeStore(g);
+  assert.equal(g.world.wholestore[mino - 1], wholeLimit(g, mino) - 3);
+  assert.ok(g.world.wholestore[mino - 1] >= 0);
 });

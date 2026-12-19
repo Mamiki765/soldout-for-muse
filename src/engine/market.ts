@@ -129,16 +129,40 @@ export function workTools(g: Game): Set<number> {
 }
 
 /**
+ * 2.16.1 仕事の道具ごとに、各店が天井に数えずに持てる数: レシピで道具 (proba 0) として要る数の最大、少なくとも1。
+ * ミノタウロス♀はヘビー発酵・ミノクリームで10頭要るので10頭、本・地図などは1つ。数は品データのレシピから読む
+ */
+const toolFreeCache = new WeakMap<object, Map<number, number>>();
+export function workToolFree(g: Game, no: number): number {
+  if (!workTools(g).has(no)) return 0;
+  let map = toolFreeCache.get(g.items);
+  if (!map) {
+    map = new Map();
+    for (const item of g.items) {
+      for (const u of item?.uses ?? []) {
+        for (const line of u.use ?? []) {
+          if (line.proba === 0 && line.count > (map.get(line.item_no) ?? 1)) map.set(line.item_no, line.count);
+        }
+      }
+    }
+    toolFreeCache.set(g.items, map);
+  }
+  return map.get(no) ?? 1;
+}
+
+/**
  * 市場の天井 (wslimit) に数える「街の持ち分」: 各店の手持ち＋買い取り募集で預かり中の品。
  * 2.9.0: 仕事の道具は、各店が仕事に使っている1つ (1冊・1頭) を数えない。予備として持つ2つ目からは数える
  * (店が増えると、使っている1冊だけで天井が埋まり、市場に本が出なくなっていた。剣の鍛え方・薬調合入門など、2026-12-11 実測)
+ * 2.16.1: 数えない数は workToolFree (ミノタウロス♀は10頭)。酪農家がチーズ・クリームに要る10頭で天井が埋まり、
+ * 市場にミノが出なくなっていた (2026-12-19 実測: 279店で天井558頭を手持ちがちょうど埋めていた)
  */
 export function heldInTown(g: Game, no: number): number {
-  const tool = workTools(g).has(no);
+  const free = workToolFree(g, no);
   let held = 0;
   for (const dt of g.shops) {
     const c = dt.item[no - 1] ?? 0;
-    held += tool ? Math.max(0, c - 1) : c;
+    held += Math.max(0, c - free);
   }
   for (const o of g.world.orders ?? []) if (o.item === no) held += o.count - o.left;
   return held;
