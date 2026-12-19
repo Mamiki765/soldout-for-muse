@@ -239,7 +239,7 @@ const fixed = (name: string, count = 1): [number, number][] => [[n(name), count]
 /** 旧版の購入枠 book1/book2 を今月だけ引き継ぐための並び。 */
 const LEGACY_MONTH_BOOKS = ['剣の鍛え方', '盾の作り方', '鎧の作り方', '杖の作り方', '調香の手引き', '乳菓のレシピ', '装飾細工の図案集']
   .map((x): [number, number] => [n(x), 1]);
-const JOB_BOOKS = [...new Set(BASE_ITEMS[n('転職のススメ')].uses.map((u) => Number(u.params[0])).filter((id) => id > 0))];
+const JOB_BOOKS = [...new Set(BASE_ITEMS[n('転職のススメ')].uses.map((u) => Number(u.params[0])).filter((id) => id > 0 && BASE_ITEMS[id].type === BASE_ITEMS[n('薬調合入門')].type))];
 const ADVANCED_BOOKS = ['調香の手引き', '乳菓のレシピ', '装飾細工の図案集'].map(n);
 export const MONTH_JOB_BOOK_LIMIT = 2;
 const jobBookSlot = (item: number) => 'jobbook-' + item;
@@ -252,9 +252,8 @@ const CATALOGS = ['家具カタログ1「はじめての店先」', '家具カ�
 
 export const LIKE_SHOP: LikeShopSlot[] = [
   // 縛りなし: プレイヤーが作らない (市場から来る)、所持上限の小さい道具・消耗品だけ
-  { slot: 'free1', span: 'free', rotation: fixed('解体/梱包キット') },
-  { slot: 'free3', span: 'free', rotation: fixed('修行キット') },
-  { slot: 'free4', span: 'free', rotation: fixed('広告パック') },
+  ...['解体/梱包キット', '本執筆キット', '修行キット', '広告パック', '近くの鉱山への地図', '近くの山への地図', '剣市への地図', 'ミノタウロス♀']
+    .map((x, i): LikeShopSlot => ({ slot: 'free' + (i + 1), span: 'free', rotation: fixed(x) })),
   // 決算ごと
   { slot: 'cocoa', span: 'period', rotation: fixed('タイムシガレット（ココア味）'), limit: 2, likes: LIKE_RULES.price },
   { slot: 'daily', span: 'period', rotation: DAILY_MATERIALS.map(([x, c]): [number, number] => [n(x), c]), limit: 1 },
@@ -339,7 +338,7 @@ export function likeShopText(d: ReturnType<typeof likeShopData>): string {
   const out = [`所持${d.balance}いいね。1いいね = ${d.yen_per_like}円相当。買う {"type":"likes_buy","item":品番,"count":回数} (時間はかかりません)`];
   for (const span of ['free', 'period', 'month'] as const) {
     out.push(head[span]);
-    if (span === 'month') out.push('職業用品・上位本は合わせて月' + MONTH_JOB_BOOK_LIMIT + '回、各1回まで。');
+    if (span === 'month') out.push('職業本・上位本は合わせて月' + MONTH_JOB_BOOK_LIMIT + '回、各1回まで。');
     for (const x of d.items.filter((l) => l.span === span)) {
       out.push(`${x.item} ${x.name}×${x.count}${x.scale} ${x.likes}いいね` + (x.left === null ? '' : ` 残り${x.left}/${x.limit}回`));
     }

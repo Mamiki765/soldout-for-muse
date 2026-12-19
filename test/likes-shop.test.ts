@@ -74,7 +74,16 @@ test('品ぞろえは期・月の番号だけで決まり、どの店にも同�
     assert.equal(new Set(a.map((x) => x.item)).size, a.length, '同じ品番が2つの枠にある');
     days.add(a.find((x) => x.slot === 'daily')!.item);
     catalogs.add(a.find((x) => x.slot === 'catalog')!.item);
-    assert.deepEqual(a.filter((x) => x.slot.startsWith('jobbook-')).map((x) => x.item), [...career, ...advanced]);
+    const monthly = a.filter((x) => x.slot.startsWith('jobbook-'));
+    const always = a.filter((x) => x.span === 'free');
+    const tools = ['近くの鉱山への地図', '近くの山への地図', '剣市への地図', '本執筆キット', 'ミノタウロス♀'].map(itemNoByName);
+    assert.deepEqual(monthly.map((x) => x.item), [...career.filter((id) => !tools.includes(id)), ...advanced]);
+    for (const id of tools) {
+      const offer = always.find((x) => x.item === id);
+      assert.equal(offer?.limit, null);
+      assert.equal(offer?.resets_at, null);
+      assert.equal(offer?.likes, Math.ceil(BASE_ITEMS[id].price * LIKE_SHOP_RATE.free));
+    }
     now = h.periodAfter(h.now);
   }
   assert.equal(days.size, LIKE_SHOP.find((x) => x.slot === 'daily')!.rotation.length, '日替わりがひと回りする');
@@ -124,7 +133,7 @@ test('月の枠は月が替わると戻る。決算をまたいでも同じ月�
   assert.ok(lineOf(g, s, 'bag').resets_at! <= h.now, '戻る時刻は来月の始まり');
 });
 
-test('職業用品の共有月枠では旧版の購入を引き継ぎ、同じ品は1回・別の品も合計上限まで', () => {
+test('職業本の共有月枠では旧版の購入を引き継ぎ、同じ品は1回・別の品も合計上限まで', () => {
   const { g, s } = setup();
   const books = () => likeShopData(g, s).items.filter((x) => x.slot.startsWith('jobbook-'));
   earnLikes(g, s, books().reduce((sum, x) => sum + BigInt(x.likes), 0n));
