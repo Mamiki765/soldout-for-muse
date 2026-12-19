@@ -5,6 +5,7 @@
 // - 2.0.1: 目安箱は Party の目安箱へ (本人のトークンのまま、game "soldout" の印を付けて)。店主名は Party の名前を数分ごとに引いて揃える。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { randomUUID } from 'node:crypto';
 import { sha256 } from '../store.js';
 import type { LogEntry } from '../engine/types.js';
 
@@ -78,8 +79,8 @@ export class Tavern {
   private readonly key: string | undefined;
   private queue: { text: string; id: string }[] = [];
   private held = 0;
-  /** 「ほか N 件」の client_id。届かなかったら同じ番号で送り直す (Party に一部だけ入っていても二重に出さない。2.16.1) */
-  private heldId: string | null = null;
+  /** 一部だけ保存されていても、次の再送で ID と本文の組を変えない。後着分は held に別に足す。 */
+  private heldRetry: { text: string; client_id: string; count: number } | null = null;
   private sentHour: number[] = [];
   private flushing = false;
   private lastBadges = '';
@@ -357,12 +358,19 @@ export class Tavern {
       }
       // 送っている間に積まれた噂を消さないよう、列はここで取り出しておく
       const batch = this.queue;
-      const heldBefore = this.held;
       this.queue = [];
-      this.held = 0;
       const items: { text: string; client_id: string }[] = [];
-      if (heldBefore > 0) {
-        items.push({ text: `ほか${heldBefore}件の噂がありました (SOLD OUT の GET /api/v1/log?scope=town で読めます)`, client_id: (this.heldId ??= 'news-held-' + nowMs) });
+      if (!this.heldRetry && this.held > 0) {
+        const count = this.held;
+        this.heldRetry = {
+          text: `ほか${count}件の噂がありました (SOLD OUT の GET /api/v1/log?scope=town で読めます)`,
+          client_id: 'news-held-' + randomUUID(), count,
+        };
+        this.held = 0;
+      }
+      if (this.heldRetry) {
+        const { text, client_id } = this.heldRetry;
+        items.push({ text, client_id });
         room--;
       }
       const take = batch.slice(0, Math.max(0, room));
@@ -376,13 +384,12 @@ export class Tavern {
         ok = true;
       } finally {
         if (ok) {
-          if (heldBefore > 0) this.heldId = null;
+          this.heldRetry = null;
           for (let i = 0; i < items.length; i++) this.sentHour.push(nowMs);
           this.held += rest;
         } else {
           // 届かなかったら列を元に戻す (送っている間に積まれたぶんは後ろに)
           this.queue = batch.concat(this.queue);
-          this.held += heldBefore;
           if (this.queue.length > 200) {
             this.held += this.queue.length - 200;
             this.queue.splice(0, this.queue.length - 200);
@@ -400,6 +407,6 @@ export class Tavern {
 
   /** テスト用: 列に残っている数 */
   get pending(): { queued: number; held: number } {
-    return { queued: this.queue.length, held: this.held };
+    return { queued: this.queue.length, held: this.held + (this.heldRetry?.count ?? 0) };
   }
 }

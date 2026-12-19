@@ -628,3 +628,34 @@ test('2.16.1 街の噂: Party が保存に失敗した (500) ら列に戻し、�
   assert.equal(sent[0].client_id, tried[0].client_id, '同じ「ほか」は同じ client_id (一部入っていても二重に出ない)');
   await t.flushNews(now + 3 * hour);
 });
+
+test('街の噂: 部分保存の後に増えた件数は、再送中の「ほか N 件」と別に送る', async () => {
+  type News = { text: string; client_id: string };
+  const stored = new Map<string, string>();
+  let fail = true;
+  const p = fakeParty((c) => {
+    const items = c.body.items as News[];
+    for (const x of fail ? items.slice(0, 1) : items) {
+      if (!stored.has(x.client_id)) stored.set(x.client_id, x.text);
+    }
+    return fail ? { status: 500, json: { posted: 1, failed: 1 } } : { status: 200, json: { ok: true } };
+  });
+  const hour = 3600_000, now = 1_800_000_000_000, cap = 200;
+  const t = new Tavern({ partyUrl: 'http://party', publicUrl: 'https://party.example', internalKey: 'k', fetchImpl: p.fetchImpl, newsPerHour: cap + 1, newsPerDay: 3 * (cap + 1) });
+  t.onLogs(Array.from({ length: cap + 2 }, (_, i) => log(2, '噂' + i, { time: 100 + i })));
+  assert.equal(await t.flushNews(now), 0);
+  const sentFirst = (p.calls.at(-1)!.body.items as News[])[0];
+  assert.match(sentFirst.text, /^ほか2件/);
+  t.onLogs([log(2, 'あとから来た噂', { time: 1000 })]);
+  assert.equal(t.pending.held, 3);
+  fail = false;
+  assert.equal(await t.flushNews(now + 1), cap + 1);
+  assert.deepEqual((p.calls.at(-1)!.body.items as News[])[0], sentFirst);
+  assert.equal(t.pending.held, 1);
+  assert.equal(await t.flushNews(now + hour + 2), 1);
+  const sentLater = (p.calls.at(-1)!.body.items as News[])[0];
+  assert.notEqual(sentLater.client_id, sentFirst.client_id);
+  assert.match(sentLater.text, /^ほか1件/);
+  assert.deepEqual([...stored.values()].filter((text) => text.startsWith('ほか')), [sentFirst.text, sentLater.text]);
+  assert.equal(t.pending.held, 0);
+});
