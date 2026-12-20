@@ -1539,6 +1539,8 @@ export class App {
       (this.tavern?.internalReady ? this.tavern.guide() + ' (酒場には入っておきました)\n' : '');
     // 開店したら酒場に入れておく (失敗しても開店は止めない。Party のルールを了承していなければ、了承したあと自分で入れる)
     if (this.tavern?.internalReady) void this.tavern.join(token).catch(() => undefined);
+    // 開店をすぐ Party に知らせる (Party の「お店が開きました」画面が5分待たずに変わるように。3.0.0)
+    if (this.tavern?.internalReady) void this.tavern.sendBadges(this.tavernBadges()).catch(() => undefined);
     return {
       status: 201,
       text,
