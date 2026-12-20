@@ -659,3 +659,17 @@ test('街の噂: 部分保存の後に増えた件数は、再送中の「ほか
   assert.deepEqual([...stored.values()].filter((text) => text.startsWith('ほか')), [sentFirst.text, sentLater.text]);
   assert.equal(t.pending.held, 0);
 });
+
+test('3.0.0 {"tavern":false} の開店は店を開くだけで、酒場には入らない (付けない今までの開店は入る)', async () => {
+  await withApp((c) => {
+    if (c.path === '/api/rooms/join') return { status: 200, json: { ok: true } };
+    return { status: 404, json: { error: 'not_found' } };
+  }, async ({ base, calls }) => {
+    const r = await fetch(base + '/api/v1/register', { method: 'POST', headers: { authorization: 'Bearer mct_a', 'content-type': 'application/json' }, body: JSON.stringify({ shopname: 'アイナ商店', tavern: false }) });
+    assert.equal(r.status, 201);
+    const t = await r.text();
+    await new Promise((ok) => setTimeout(ok, 20));
+    assert.equal(calls.filter((c) => c.path === '/api/rooms/join').length, 0, '酒場には入らない');
+    assert.ok(!t.includes('入っておきました'), '入ったとは言わない');
+  });
+});
