@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderPartyOwnerRoom } from '../src/api/viewer.js';
+import { renderPartyOwnerRoom, setViewerKey } from '../src/api/viewer.js';
 import { jst } from '../src/api/views.js';
 import { BASE_ITEMS } from '../src/data/catalog.js';
 import { UPDATES_READ } from '../src/updates.js';
@@ -79,4 +79,55 @@ test('本人確認の失敗では店を調べない。不一致・閉店・公�
   store.db.prepare('UPDATE owners SET shop_id = ? WHERE som = ?').run(shopId, ow.som);
   store.db.prepare('DELETE FROM world_shops WHERE id = ?').run(shopId);
   await deny(ow.party_owner_id!);
+});
+
+test('新しい店長室を読んだ後も、従来の鍵・見学セッション・観戦ブックマークは同じ', async (t) => {
+  const { base, app, store, server } = await startServer({ clock: () => Date.UTC(2026, 11, 20) / 1000 });
+  t.after(() => { server.close(); store.close(); });
+  const shop = await registerShop(base, '互換試験書店', 'book');
+  const ownerId = store.partyOwnerOfShop(shop.shopId)!;
+  setViewerKey(app, 'fixture-spectator-only');
+  const issue = await fetch(base + '/api/v1/view-link', {
+    method: 'POST', headers: { ...shop.auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ fixed: true }),
+  });
+  assert.equal(issue.status, 200);
+  const spare = /vk_[\w-]+/.exec(await issue.text())?.[0];
+  assert.ok(spare, 'old spare key generation');
+  const shopView = await fetch(base + '/view/shop?key=' + encodeURIComponent(spare));
+  assert.equal(shopView.status, 200);
+  const shopCookie = shopView.headers.get('set-cookie')?.split(';', 1)[0];
+  assert.ok(shopCookie?.startsWith('so_shop='), 'old fixed-key viewer session');
+  await shopView.text();
+  const accepted = await fetch(base + '/view/market?k=fixture-spectator-only');
+  assert.equal(accepted.status, 200);
+  const spectator = accepted.headers.get('set-cookie')?.split(';', 1)[0];
+  assert.ok(spectator?.startsWith('so_vk='), 'old shared-phrase spectator session');
+  await accepted.text();
+
+  const capture = async () => {
+    const probes = [
+      { path: '/api/v1/me?include=likes', headers: { ...shop.auth, accept: 'application/json' }, expect: 200 },
+      { path: '/api/v1/me?include=likes', headers: { authorization: 'Bearer ' + spare, accept: 'application/json' }, expect: 200 },
+      { path: '/api/v1/tutorial', headers: { authorization: 'Bearer ' + spare }, expect: 403 },
+      { path: '/view/shop', headers: { cookie: shopCookie }, expect: 200 },
+      { path: '/view/likes/shop', headers: { cookie: spectator }, expect: 200 },
+      { path: '/view/market', headers: { cookie: spectator }, expect: 200 },
+      { path: '/view/market', headers: {}, expect: 401 },
+    ];
+    const snapshot = [];
+    for (const { path, headers, expect } of probes) {
+      const response = await fetch(base + path, { headers: headers as Record<string, string> });
+      assert.equal(response.status, expect, path);
+      assert.equal(response.headers.get('set-cookie'), null, path);
+      snapshot.push([response.status, response.headers.get('content-type'), await response.text()]);
+    }
+    return snapshot;
+  };
+  const before = await capture();
+  assert.match(before[3][2] as string, /互換試験書店/);
+  const room = await renderPartyOwnerRoom(store, async () => ({ ownerId }));
+  assert.equal(room.status, 200);
+  privateReply(room);
+  assert.deepEqual(await capture(), before);
 });
