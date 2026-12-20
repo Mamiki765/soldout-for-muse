@@ -164,12 +164,15 @@ export interface XmasLine {
   count: number;
 }
 
-/** 納品の結果。全段そろったら gift = true (記念の飾り家具は呼んだ側 (店主の家) で配る) */
+/** 納品の結果。全段そろったら gift = true。記念の飾り家具は giftShops の店の店主に、呼んだ側 (店主の家) で配る (持っていれば飛ばす) */
 export interface XmasDeliverResult {
   msgs: string[];
   /** この納品で全段そろった */
   gift: boolean;
-  /** 全段そろったとき、記念の飾り家具を届ける店 (xmasRecipients)。そろっていなければ空 */
+  /**
+   * 記念の飾り家具を届ける店。全段そろったときは xmasRecipients、そろったあと (聖夜の輝き) に納めたときは納めた店 (2.16.3)。
+   * どちらでもなければ空。もう持っている店主には配らない (店主の家の側で飛ばす)
+   */
   giftShops: number[];
 }
 
@@ -321,7 +324,8 @@ function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasD
   const money = `代金￥${total}、税￥${taxSum}`;
   g.writeLog(0, dt.id, 0, `${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money})。聖夜の輝き ${pts} 強さ×${before.toFixed(2)}→×${after.toFixed(2)}`);
   const msgs = [`${XMAS_TREE_NAME}に${parts.join('・')}を納めました (${money}、代金は入金庫へ)。聖夜の輝き ${pts} 強さ×${before.toFixed(2)}→×${after.toFixed(2)}`];
-  return { msgs, gift: false, giftShops: [] };
+  // 2.16.3 そろったあとに来た店も、ツリーに納めれば記念の飾り家具をもらえる (12/20 リカさん「納品したら貰えるように」)。持っていれば飛ばす
+  return { msgs, gift: false, giftShops: [dt.id] };
 }
 
 function today(g: Game): number {
@@ -407,8 +411,8 @@ export function xmasGlowLines(x: NonNullable<ReturnType<typeof xmasData>['glow']
 
 /** 納めると何がもらえるか (店主向けの一言、2.4.1 のあと) */
 export function xmasRewardLine(d: ReturnType<typeof xmasData>): string {
-  if (d.glow) return `納めた店: 標準価格の代金が入金庫に (売上税あり、量の上限なし)。納めた額で聖夜の輝きが強くなり、営業中の全店の人気が上がる (12/25まで)。買い取り募集の納品のお礼 (ハッカ) の対象外`;
-  return `納めた店: 標準価格の代金が入金庫に (売上税あり)。段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本 (納めていない店にも。納めたあと改装中の店にも)、全段そろうと同じ店に記念の飾り家具。買い取り募集の納品のお礼 (ハッカ) の対象外`;
+  if (d.glow) return `納めた店: 標準価格の代金が入金庫に (売上税あり、量の上限なし)。納めた額で聖夜の輝きが強くなり、営業中の全店の人気が上がる (12/25まで)。記念の飾り家具をまだ持っていなければ、納めた店にも届く (1店主1つ)。買い取り募集の納品のお礼 (ハッカ) の対象外`;
+  return `納めた店: 標準価格の代金が入金庫に (売上税あり)。段がそろうと営業中の全店に${d.reward.cigarette}${d.reward.per_stage}本 (納めていない店にも。納めたあと改装中の店にも)、全段そろうと同じ店に記念の飾り家具 (そろったあとに納めた店にも、持っていなければ届く)。買い取り募集の納品のお礼 (ハッカ) の対象外`;
 }
 
 export function xmasText(d: ReturnType<typeof xmasData>): string {

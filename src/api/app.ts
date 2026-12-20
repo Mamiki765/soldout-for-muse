@@ -1937,7 +1937,16 @@ export class App {
         });
         const r = xmas.deliverXmas(g, dt, lines);
         // 全段そろった: 営業中の全店 (と納めたあと改装中の店) の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
-        if (r.gift) g.homeGifts.push({ design: xmas.XMAS_GIFT, shops: r.giftShops });
+        // 2.16.3 そろったあと (聖夜の輝き) に納めた店も、持っていなければもらえる
+        // 同じ送信の前の行動で、もう届ける予定になっていれば「届けた」は1回だけ
+        const queued = g.homeGifts.some((h) => h.design === xmas.XMAS_GIFT && h.shops.includes(dt.id));
+        if (r.giftShops.length) g.homeGifts.push({ design: xmas.XMAS_GIFT, shops: r.giftShops });
+        if (!r.gift && !queued && r.giftShops.includes(dt.id)) {
+          const som = this.store.ownerByShop(dt.id)?.som;
+          if (som && !this.store.homeItems(som).some((i) => i.design === xmas.XMAS_GIFT)) {
+            r.msgs.push('お手伝いのお礼に、記念の飾り家具「聖夜のツリー飾り」を部屋の収納に届けました (1店主1つ)');
+          }
+        }
         return r.msgs;
       }
       case 'wish':
