@@ -125,9 +125,13 @@ for (const basePath of ['', '/soldout']) {
       assert.match(watch, /src="\.\/images\/soldout-logo\.png"/);
       // 導入法の「番犬と peek」と同じ部品 (片方だけ直してずれないように)
       const guide = await (await fetch(root + '/start', { method: 'POST', body: new URLSearchParams({ password: 'test-pass' }) })).text();
-      const section = guide.slice(guide.indexOf('<h3 id="peek">'), guide.indexOf('</details>', guide.indexOf('<h3 id="peek">')));
-      assert.ok(section.length > 500);
-      assert.ok(watch.includes(section));
+      // 番犬の節は手順の見出しから、最後のお知らせ一覧 (peekReference) の終わりまで
+      const from = guide.indexOf('<h3 id="peek">');
+      // (一覧の中にも <details> があるので、次の節「Muse Partyの広場」の手前までを切り出す)
+      const section = guide.slice(from, guide.lastIndexOf('</details>', guide.indexOf('<summary>Muse Partyの広場')));
+      for (const part of ['必要なときだけ起こす例', 'facts.period.short', '起こした理由', 'class="peek-ref"', 'mail']) assert.ok(section.includes(part), part);
+      assert.ok(section.lastIndexOf('</div>') > section.indexOf('class="peek-ref"'), '一覧の終わりまで入っている');
+      assert.ok(watch.includes(section), '導入法の番犬の節が、後半のお知らせ一覧まで丸ごと /watch にある');
       assert.ok(guide.includes('href="./watch"') || guide.includes('href="../watch"') || guide.includes('#peek'));
     } finally {
       await new Promise<void>((ok) => server.close(() => ok()));
