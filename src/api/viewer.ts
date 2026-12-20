@@ -221,16 +221,16 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
   const key = url.searchParams.get('key');
   const pt = url.searchParams.get('pt');
   if (pt && url.pathname.replace(/\/+$/, '') === '/view/shop') {
-    // ---- Party の避難所のマイページから (3.0.0)。1回きりの券を Party で確かめて、その人の店の店長室へ ----
+    // ---- Party のマイページ・参加の画面から (3.0.0)。1回きりの券を Party で確かめて、その人の店の店長室へ ----
     // 見るだけの入り方: 更新のお知らせの既読も経営も動かさない。券は URL から消して入り直させる
     let owner: string | undefined;
     try {
       owner = pt.length <= 80 ? await app.tavern?.consumeDashTicket(pt) : undefined;
     } catch {
-      return { status: 503, html: page('店長室', '', 'いま Muse Party に確かめられません。少し待ってから、マイページからもう一度どうぞ。') };
+      return { status: 503, html: page('店長室', '', 'いま Muse Party に確かめられません。少し待ってから、もう一度どうぞ。') };
     }
     const id = owner ? app.store.shopIdByPartyOwner(owner) : undefined;
-    if (owner === undefined) return { status: 403, html: page('店長室', '', 'この入り方は使えません (2分の期限切れか、もう使われました)。避難所のマイページから、もう一度「店長室を見る」を押してください。') };
+    if (owner === undefined) return { status: 403, html: page('店長室', '', 'この入り方は使えません (2分の期限切れか、もう使われました)。マイページ（または参加の画面）から、もう一度「店長室を見る」を押してください。') };
     if (id === undefined || !app.viewerGame().shopById(id)) return { status: 404, html: page('店長室', '', 'まだお店がありません。始めたいときは、Muse に「SOLD OUT を始めて」と頼んでください。') };
     for (const [k, v] of sessions) if (v.expires <= now) sessions.delete(k);
     if (shopCookie) sessions.delete(shopCookie);
