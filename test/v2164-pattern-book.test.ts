@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — 2.16.3 目安箱#70: 2冊目の本 (入門の本で作る品を増やす本) は、材料の標準価格の合計より高い。
+// SOLD OUT for Muse — 2.16.4 目安箱#70: 2冊目の本 (入門の本で作る品を増やす本) は、材料の標準価格の合計より高い。
 // 作るほど赤字の本を作らない決まり (装飾細工の図案集が材料より安かった)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
