@@ -31,7 +31,7 @@ import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { delimiter, dirname, resolve } from 'node:path';
 import { App } from './api/app.js';
-import { purgeOwner } from './purge.js';
+import { purgeOwner, vacuumStore } from './purge.js';
 import { readShopFromArchive, readShopFromBackup, reviveShop } from './revive.js';
 import { TownService } from './town/town.js';
 import { OwnerHub } from './api/owners.js';
@@ -382,6 +382,15 @@ if (cmd === 'set-invite') {
   } catch (e) {
     console.error('消せません: ' + (e instanceof Error ? e.message : String(e)));
     process.exitCode = 1;
+  } finally {
+    store.close();
+  }
+} else if (cmd === 'vacuum') {
+  // DB を詰める (purge-owner のあと、消した行がファイルの空きに残らないように)。サーバーを止めて実行する
+  const store = new Store(dbPath);
+  try {
+    vacuumStore(store);
+    console.log('DB を詰めました');
   } finally {
     store.close();
   }
