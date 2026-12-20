@@ -7,7 +7,7 @@
 import { shelfCost } from '../home/fixed.js';
 import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
-import { CATALOG } from '../data/catalog.js';
+import { BASE_ITEMS, CATALOG } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
 import { LIKE_RULES, MONTH_JOB_BOOK_LIMIT, likeData, likeRanking, likeShopLineup, periodEarned } from '../engine/likes.js';
 import { isKept } from '../engine/keep.js';
@@ -16,7 +16,7 @@ import { getResaleStore } from '../engine/resale.js';
 import { shownPeople, type Shop } from '../engine/types.js';
 import { formatHms } from '../engine/use.js';
 import { bookDurability } from '../engine/scripts.js';
-import { sha256, type Owner, type StoredLog } from '../store.js';
+import { sha256, type Owner, type Store, type StoredLog } from '../store.js';
 import type { App } from './app.js';
 import { balanceWord, bestRecord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
 import { renewLabel } from '../engine/orders.js';
@@ -207,6 +207,36 @@ function logTable(logs: StoredLog[]): string {
     logs.map((l) => `<tr><td style="white-space:nowrap">${jst(l.time)}</td><td style="color:${color[l.mode] ?? '#000033'}">${raw(l.msg)}</td></tr>`).join('') +
     '</table>'
   );
+}
+
+/**
+ * Party のダッシュボードで本人が自店の保存済みの状態を見るための内部描画部品。HTTP の入口はまだ無い。
+ * resolveOwner は Party のサーバーで現在のセッションを検証する境界。URL・ヘッダー・公開 som を返す関数を渡してはならない。
+ * 従来の renderViewer はゲームを進めて通知を書くので呼ばない。店番号の入力、鍵の発行、閲覧セッションは不要。
+ */
+export async function renderPartyOwnerRoom(
+  store: Pick<Store, 'partyOwnerRoom'>,
+  resolveOwner: () => Promise<{ ownerId: string } | null>,
+): Promise<Reply> {
+  const headers = { 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer' };
+  let who;
+  try { who = await resolveOwner(); }
+  catch { return { status: 503, headers, text: 'いまは本人確認ができません。' }; }
+  if (typeof who?.ownerId !== 'string' || !who.ownerId.trim()) return { status: 401, headers, text: 'Party での本人確認が必要です。' };
+  const d = store.partyOwnerRoom(who.ownerId);
+  if (!d) return { status: 404, headers, text: '表示できるお店がありません。' };
+  const name = (no: number) => esc(BASE_ITEMS[no]?.name ?? `品番 ${no}`);
+  const shelves = Array.from({ length: d.shelfCount }, (_, k) => {
+    const no = d.shelves[k];
+    return `<tr><td>${k + 1}</td>${no ? `<td>${name(no)}</td><td>￥${comma(d.prices[k])}</td><td>${comma(d.stock[no - 1] ?? 0)}</td>` : '<td colspan="3">空き棚</td>'}</tr>`;
+  }).join('');
+  const stock = d.stock.flatMap((n, i) => n > 0 ? [`<tr><td>${name(i + 1)}</td><td>${comma(n)}</td></tr>`] : []).join('');
+  const body = `<main><h1>${esc(d.shop)}の店長室</h1><p>店主: ${esc(d.owner)}<br>店舗データの最終保存: ${jst(d.savedAt)}（日本時間）</p>
+<table><tr><th>資金</th><td>￥${comma(d.money)}</td><th>入金庫</th><td>￥${comma(d.bank)}</td></tr>
+<tr><th>今期売上</th><td>￥${comma(d.sales)}</td><th>前期売上</th><td>￥${comma(d.previousSales)}</td></tr></table>
+<h2>陳列棚</h2><table><tr><th>棚</th><th>商品</th><th>価格</th><th>在庫</th></tr>${shelves}</table>
+<h2>倉庫</h2>${stock ? `<table><tr><th>品名</th><th>在庫数</th></tr>${stock}</table>` : '在庫はありません。'}</main>`;
+  return { status: 200, headers, html: page('店長室', 'SOLD OUT / 閲覧専用', body) };
 }
 
 export async function renderViewer(app: App, req: IncomingMessage, url: URL): Promise<Reply> {

@@ -727,6 +727,23 @@ export class Store {
     return row?.shop_id;
   }
 
+  /** Party の本人用画面に必要な、保存済みの1店ぶんだけを読む。鍵・user・出来事は読み出さない。 */
+  partyOwnerRoom(ownerId: string) {
+    const row = this.db.prepare(`SELECT o.display_name AS owner, s.saved_at AS savedAt,
+      json_extract(s.json,'$.shopname') AS shop, json_extract(s.json,'$.money') AS money,
+      json_extract(s.json,'$.moneystock') AS bank, json_extract(s.json,'$.saletoday') AS sales,
+      json_extract(s.json,'$.saleyesterday') AS previousSales, json_extract(s.json,'$.showcasecount') AS shelfCount,
+      json_extract(s.json,'$.showcase') AS shelves, json_extract(s.json,'$.price') AS prices,
+      json_extract(s.json,'$.item') AS stock
+      FROM party_links p JOIN owners o ON o.party_owner_id = p.owner_id AND o.shop_id = p.shop_id
+      JOIN world_shops s ON s.id = p.shop_id WHERE p.owner_id = ?
+      AND NOT EXISTS (SELECT 1 FROM owners other WHERE other.shop_id = p.shop_id AND other.som <> o.som)`).get(ownerId) as
+      { owner: string; savedAt: number; shop: string; money: number; bank: number; sales: number; previousSales: number;
+        shelfCount: number; shelves: string; prices: string; stock: string } | undefined;
+    if (!row) return undefined;
+    return { ...row, shelves: JSON.parse(row.shelves) as number[], prices: JSON.parse(row.prices) as number[], stock: JSON.parse(row.stock) as number[] };
+  }
+
   linkPartyOwner(ownerId: string, shopId: number, now: number): void {
     this.db.prepare('INSERT INTO party_links(owner_id,shop_id,created_at) VALUES(?,?,?)').run(ownerId, shopId, now);
   }
