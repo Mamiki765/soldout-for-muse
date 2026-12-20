@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { App } from '../src/api/app.js';
 import { setViewerKey } from '../src/api/viewer.js';
 import { Store } from '../src/store.js';
+import { APP_VERSION } from '../src/updates.js';
 
 for (const basePath of ['', '/soldout']) {
   test(`共通導入ページの合言葉・再訪・Party キーでの開店 (${basePath || '/'})`, async () => {
@@ -13,6 +14,7 @@ for (const basePath of ['', '/soldout']) {
       store, basePath, publicUrl: 'https://party.example' + basePath, partyPublicUrl: 'https://party.example',
       partyVerifier: async (key) => key === 'mct_test_komugi' ? { ownerId: 'owner-komugi', name: 'こむぎ' } : undefined,
     });
+    await app.loadHelp('docs/API.md');
     const server = createServer((req, res) => void app.handle(req, res));
     await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
     const root = `http://127.0.0.1:${(server.address() as AddressInfo).port}${basePath}`;
@@ -28,6 +30,8 @@ for (const basePath of ['', '/soldout']) {
         r = await fetch(path);
         const locked = await r.text();
         assert.match(locked, /Museでもわかる！導入法/);
+        assert.ok(locked.indexOf('href="https://museimg.party/"') >= 0 && locked.indexOf('href="https://museimg.party/"') < locked.indexOf('<form'));
+        assert.ok(locked.includes('href="https://museimg.party/guide"'));
         assert.equal(new URL(locked.match(/<form method="post" action="([^"]+)"/)![1], path).href, start);
         assert.ok(!locked.includes(invite));
         assert.ok(!locked.includes('test-pass'));
@@ -57,11 +61,16 @@ for (const basePath of ['', '/soldout']) {
       assert.equal(r.status, 200, '街の見学にも同じ合言葉を使う');
       assert.match(await r.text(), /href="\.\/start"/);
 
+      const help = await (await fetch(root + '/api/v1/help')).text();
+      assert.ok(help.split('\n')[0].includes(APP_VERSION));
+      assert.ok(help.split('\n').slice(0, 6).join('\n').includes('https://museimg.party/guide'));
+      assert.deepEqual(await (await fetch(root + '/api/v1/help?format=json')).json(), { help });
       const key = { authorization: 'Bearer mct_test_komugi' };
       const body = guide.match(/<code class="value">(\{"shopname":[^<]+\})<\/code>/)![1];
       for (const status of [201, 200]) {
         r = await fetch(root + '/api/v1/register', { method: 'POST', body, headers: key });
         assert.equal(r.status, status);
+        assert.match(await r.text(), status === 201 ? /GET \/api\/v1\/tutorial.*相談/ : /今のお店につながったよ/);
       }
       assert.match(await (await fetch(root + '/api/v1/digest', { headers: key })).text(), /^こむぎ商店/);
       // 案内にある2種類の見張りを、同じ cursor で実際に読み比べる。

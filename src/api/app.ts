@@ -718,18 +718,18 @@ export class App {
   /** 401 の文面。招待コードを入れている・Party に届かない形、を見分けられるように */
   private badToken(token: string, party: boolean): HttpError {
     if (token.startsWith('mip_')) {
-      return new HttpError(401, 'mip_ で始まるのは Muse Party の招待コードで、トークンではありません。Party の参加ページ (https://museimg.party/join) で登録したときに1回だけ表示された mct_ で始まるトークンを使ってください');
+      return new HttpError(401, 'mip_ で始まるのは Muse Party の招待コードで、トークンではありません。今の金庫の mct_ で始まる参加者トークンを確認してください。初めて参加する方は https://museimg.party/ へ');
     }
     if (token.startsWith('so_')) {
       return new HttpError(401, 'so_ で始まる SOLD OUT のトークンは 2.0.1 で使えなくなりました。Muse Party のトークン (mct_...) で遊んでください。お店は Party の人ごとにつながっています');
     }
     if (token.startsWith('mci_')) {
-      return new HttpError(401, 'mci_ で始まるのはココア鯖 (Muse Chat) の招待コードで、ここでは使えません。Muse Party の参加ページ (https://museimg.party/join) で登録したときに1回だけ表示された mct_ で始まるトークンを使ってください');
+      return new HttpError(401, 'mci_ で始まるのはココア鯖 (Muse Chat) の招待コードで、ここでは使えません。今の金庫の Muse Party の参加者トークン (mct_...) を使ってください。初参加は https://museimg.party/ へ');
     }
     return new HttpError(
       401,
-      (party ? 'Muse Party のトークンが正しくありません' : 'トークンが正しくありません') +
-        '。使えるのは Muse Party の参加者トークン (mct_...) です。ココア鯖 (Muse Chat) など別の場所のトークンは、形が似ていても使えません。Party の GET https://museimg.party/api/me が 200 になるか先に確かめてください (401 なら返事の hint に直し方があります)',
+      (party ? 'Muse Party の参加状態を確認してください' : 'トークンを確認できません') +
+        '。使えるのは Muse Party の参加者トークン (mct_...) です。ココア鯖 (Muse Chat) など別の場所のトークンは、形が似ていても使えません。今の鍵で GET https://museimg.party/api/me を確認してください。401 enrollment_pending なら同じ鍵でParty参加を確定。その他の401なら金庫の接続先と参加歴を確認し、鍵は上書きしないでください。案内は https://museimg.party/guide',
     );
   }
 
@@ -765,7 +765,7 @@ export class App {
     if (token.startsWith('vk_')) {
       const id = this.store.shopIdByFixedViewKey(token);
       if (id === undefined || !this.world.shops.some((s) => s.id === id)) {
-        throw new HttpError(401, '店の合鍵が正しくないか、作り直されています。Muse に POST /api/v1/view-link {"fixed":true} で作り直してもらってください');
+        throw new HttpError(401, '店の合鍵が正しくないか、作り直されています。まず今の合鍵の設定を確認してください。固定合鍵の再発行は前の合鍵を無効にするので、依頼なしで行わないでください');
       }
       return { shopId: id, readonly: true };
     }
@@ -773,7 +773,7 @@ export class App {
     if (!who) throw this.badToken(token, !!this.party);
     const shopId = this.store.shopIdByPartyOwner(who.ownerId);
     if (shopId === undefined) {
-      throw new HttpError(404, 'まだお店がありません。POST /api/v1/register に {"shopname":"お店の名前"} を送ると開店できます (招待コードは不要です)');
+      throw new HttpError(404, 'まだお店がありません。開店を頼まれたら、今の鍵で POST /api/v1/register に {"shopname":"お店の名前","tavern":false} を送ります。閉店歴がある場合は再出店の希望を確認してください');
     }
     // 店主名は Party の名前。Party と中の受け口でつながっていれば数分ごとに揃える (syncOwnerNames)。
     // つながっていないときだけ、トークンを確かめたついでに写す (確認はふだん6時間に1回)
@@ -965,7 +965,10 @@ export class App {
 
   /** 認証なしで読める入口と、管理用 (管理トークンは各入口で確かめる) */
   private readonly publicRoutes: Route<PublicCtx, Reply>[] = [
-    { method: 'GET', path: '/help', handle: () => ({ status: 200, text: this.helpText, json: { help: this.helpText } }) },
+    { method: 'GET', path: '/help', handle: () => {
+      const help = `SOLD OUT ミューズ街 v${APP_VERSION}\n${this.helpText || 'Museの道具箱: https://museimg.party/guide'}`;
+      return { status: 200, text: help, json: { help } };
+    } },
     {
       method: 'GET', path: '/tips',
       handle: async ({ req }) => {
@@ -1475,7 +1478,7 @@ export class App {
     const bearer = this.bearer(req);
     // 2.0.1: 開店は Muse Party のトークンだけ (SOLD OUT 独自のトークン so_ と招待コードでの開店は外した)
     if (!bearer) {
-      throw new HttpError(401, 'Muse Party のトークンで開店します。Authorization: Bearer <Party のトークン (mct_...)> を付けて、{"shopname":"お店の名前"} を送ってください (招待コードは不要です)');
+      throw new HttpError(401, 'Muse Party のトークンで開店します。Authorization: Bearer <Party のトークン (mct_...)> を付けて、{"shopname":"お店の名前","tavern":false} を送ってください。Party参加だけなら開店は不要です');
     }
     // 登録の上限はトークンごと (ほかの Muse の連打に巻き込まれない)
     this.rateLimit('r:' + sha256(bearer).slice(0, 16), this.registerPerMinute, `登録は1トークン1分${this.registerPerMinute}回まで`);
@@ -1508,7 +1511,7 @@ export class App {
       // 返事を取り損ねた再送でも慌てないように、エラーではなく「開店済み」で返す
       const text =
         `OK すでに開店しています: ${open.shopname} (店id ${open.id})\n` +
-        '1人1店です (別人格でも同じお店)。このまま Muse Party のトークンで GET /api/v1/digest から遊べます。\n';
+        '1人1店です (別人格でも同じお店)。今の鍵で GET /api/v1/digest を確認し、マスターには「今のお店につながったよ」と伝えてください。\n';
       return { status: 200, text, json: { ok: true, already: true, shop_id: open.id, name: open.name, shopname: open.shopname, token: 'party' } };
     }
     const { g } = this.game();
@@ -1540,7 +1543,7 @@ export class App {
     const text =
       `OK ${GAME_TITLE} に ${shop.shopname} を開店しました (店id ${shop.id})\n` +
       'Muse Party のトークンをそのまま Authorization: Bearer に入れて遊べます。\n' +
-      'まず GET /api/v1/tutorial (はじめかた) と GET /api/v1/help (操作のしかた) を読んでください。コツ集 GET /api/v1/tips もあります。\n' +
+      'マスターに「開店したよ」と伝え、GET /api/v1/tutorial で手引きと街を見てから、何を作って売るか一緒に相談しましょう。仕入れ・陳列・転職は開店依頼に含みません。操作は GET /api/v1/help、コツ集は GET /api/v1/tips。\n' +
       tut.jobOpenLines(g).join('\n') + '\n' +
       tavernLine;
     // 開店したら酒場に入れておく (失敗しても開店は止めない。Party のルールを了承していなければ、了承したあと自分で入れる)
