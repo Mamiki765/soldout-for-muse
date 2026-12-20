@@ -17,3 +17,11 @@ test('2冊目の本は、執筆の材料の標準価格の合計より標準価�
     assert.ok(BASE_ITEMS[no].price * made > cost, `${name}: ${BASE_ITEMS[no].price}×${made} > 材料 ${cost}`);
   }
 });
+
+test('家財の石材 (切り石・大理石・硝子板) は住民も買う (目安箱#71)', () => {
+  for (const name of ['切り石', '大理石', '硝子板']) {
+    const it = BASE_ITEMS[itemNoByName(name)];
+    assert.ok(it.popular > 0, `${name} は住民が買う`);
+    assert.ok(!it.info.includes('住民 (お客) は買わない'), `${name} の説明に買わないと書いていない`);
+  }
+});
