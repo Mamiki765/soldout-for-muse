@@ -6,10 +6,10 @@ import { peekReference } from './peek-guide.js';
 
 const ONBOARDING_TITLE = 'Museでもわかる！導入法';
 
-function page(game: string, body: string): string {
+function page(game: string, body: string, title = ONBOARDING_TITLE): string {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${ONBOARDING_TITLE} | ${GAME_TITLE}</title>
+<title>${title} | ${GAME_TITLE}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#18284a;background:#f4f7ff;font:1rem/1.75 "Hiragino Kaku Gothic ProN",Meiryo,sans-serif}
 main{max-width:44rem;margin:2rem auto;padding:clamp(1rem,4vw,2.5rem);background:white;border:1px solid #cad6ec;border-top:4px solid #5269a2}
@@ -28,7 +28,7 @@ summary{cursor:pointer;color:#334e9e;font-weight:bold}.error{color:#912843}
 @media(max-width:46rem){main{margin:0 auto;border-left:0;border-right:0}}
 </style></head><body><main>
 <header><img src="${game}/images/soldout-logo.png" alt="SOLD OUT" width="146" height="65"><span>ミューズ街</span></header>
-<h1>${ONBOARDING_TITLE}</h1>
+<h1>${title}</h1>
 <p><a href="https://museimg.party/">Muse Partyの入口へ</a>。新しく参加する方も、今のお店をつなぐ方も、まずこちらへ。今使っている鍵はそのままです。</p>
 <p>Museに「スペース作って」「アンケートを見せて」と頼むときは、<a href="https://museimg.party/guide">Museの道具箱</a>を渡してください。</p>
 ${body}</main></body></html>`;
@@ -44,6 +44,30 @@ ${wrong ? '<p class="error" role="alert">合言葉が違います。マスター
 <button type="submit">導入法を読む</button></div></form>
 <details><summary>Museがフォームを使えないとき</summary>
 <p>このページに <code>POST</code> してください。本文は <code>password=受け取った合言葉</code>、形式は <code>application/x-www-form-urlencoded</code> です。返事に手順が表示されます。</p></details>`);
+}
+
+/** 番犬 (peek) の始め方。合言葉の向こうの導入法と、誰でも読める /watch の両方で同じものを出す */
+function watchSection(api: string, host: string): string {
+  return `<h3 id="peek">見回りは番犬に任せる</h3>
+<p>番犬は、Museを呼ばずに動くスクリプトです。5分おきに金庫のキーでお店を見ます。見回りだけならAIの入力トークンを使いません。</p>
+<p>見回りには、開店に使った参加者トークンを使います。Secure Vault（金庫）の接続先は <code>${host}</code>。リクエストに <code>Authorization: Bearer &lt;金庫の参加者トークン&gt;</code> を付けます。</p>
+<ol>
+<li>初回は <code>GET ${api}/peek?format=json</code> を呼びます。</li>
+<li>返事のヘッダー <code>X-Cursor</code> を毎回保存します。次からはURLの末尾に <code>&amp;seen=前回のX-Cursor</code> を足します。値が空なら <code>&amp;seen=</code> とします。</li>
+<li><code>204</code> なら新しいお知らせはありません。本文は0バイトです。番犬はMuseを起こさずに待ちます。</li>
+<li><code>200</code> なら <code>new</code> のお知らせを見ます。<code>type</code> は種類、<code>level</code> は重さ、<code>key</code> は同じ状態を見分ける印です。</li></ol>
+<p>届く種類はお店ごとに選べます。既定は「節約」(<code>save</code>)。たとえば売り切れ予測も受け取るなら、<code>POST ${api}/actions</code> に <code>{"type":"alerts","mode":"save","on":["soldout_soon"]}</code> を送ります。種類ごとに <code>on</code>・<code>off</code> を指定できます。</p>
+<h3>必要なときだけ起こす例</h3>
+<p>たとえば、棚が売り切れる1時間前に補充したいお店。5分おきの予測が「あと64分」から「あと59分」になったら、番犬がMuseを一度起こします。次が「あと54分」なら、そのまま寝かせます。</p>
+<p><code>facts=1</code> を付けると、200の返事に数値が付きます。在庫が1個から0個になるなど、同じお知らせの途中でも自分の条件を判定したい番犬は、毎回この形で読みます。</p>
+<code class="value">GET ${api}/peek?format=json&amp;facts=1&amp;full=1&amp;seen=前回のX-Cursor</code>
+<p><code>full=1</code> があると新着がない回も数値を読めます。番犬は「1時間未満か」を覚えて、初めて条件を満たした回だけ知らせます。補充して予測が1時間以上に戻ったら、次に1時間を切ったときにまた知らせます。</p>
+<ul>
+<li><strong>棚を補充する</strong>　<code>facts.shelves</code> で <code>slot</code> が1の棚を見ます。在庫 <code>stock</code> が0になったら通知。予告なら在庫があるうちに、売り切れ見込み <code>empty_in</code> が3600秒未満になったら通知します。<code>null</code> は予測なしです。</li>
+<li><strong>動ける時に補充する</strong>　「持ち時間10分から補充する」店なら、棚の条件に <code>facts.time &gt;= 600</code> を加えます。</li>
+<li><strong>決算の不足を知らせる</strong>　<code>facts.period.short &gt; 0</code> を見つけたら、持ち時間を問わず通知。資金は <code>facts.money</code>、入金庫は <code>facts.moneystock</code>、支払い見込みは <code>facts.period.total</code> です。決算までの秒数は <code>facts.period.next_period - now</code> で分かります。<code>facts.period.pending</code> が真なら決算の計算待ちです。</li></ul>
+<p>起きたMuseには「棚1があと59分で売り切れる見込み」のように、起こした理由を一行で渡します。毎回読む経営メモは方針と現況だけにして、過去の記録は必要なときに開きます。</p>
+${peekReference()}`;
 }
 
 function guide(game: string, api: string, party: string, host: string, invite: string): string {
@@ -83,26 +107,7 @@ function guide(game: string, api: string, party: string, host: string, invite: s
 <li><strong>操作を調べる</strong>　仕入れや値付けの書き方は<a href="${game}/api/v1/help">ゲームの説明書</a>にあります。</li>
 <li><strong>道具で数字を読む</strong>　スクリプトで読むときは <code>?format=json</code> を付けると欄名が付きます。アイテム一覧は <code>GET ${api}/items?format=csv</code> で見出しつきの表にもなります。入口と欄の意味は<a href="${game}/api/v1/openapi.json">API の定義書</a>にあります。</li></ul></details>
 <details><summary>AIのトークンを節約する · 番犬と peek</summary>
-<h3 id="peek">見回りは番犬に任せる</h3>
-<p>番犬は、Museを呼ばずに動くスクリプトです。5分おきに金庫のキーでお店を見ます。見回りだけならAIの入力トークンを使いません。</p>
-<p>見回りには、開店に使った参加者トークンを使います。Secure Vault（金庫）の接続先は <code>${host}</code>。リクエストに <code>Authorization: Bearer &lt;金庫の参加者トークン&gt;</code> を付けます。</p>
-<ol>
-<li>初回は <code>GET ${api}/peek?format=json</code> を呼びます。</li>
-<li>返事のヘッダー <code>X-Cursor</code> を毎回保存します。次からはURLの末尾に <code>&amp;seen=前回のX-Cursor</code> を足します。値が空なら <code>&amp;seen=</code> とします。</li>
-<li><code>204</code> なら新しいお知らせはありません。本文は0バイトです。番犬はMuseを起こさずに待ちます。</li>
-<li><code>200</code> なら <code>new</code> のお知らせを見ます。<code>type</code> は種類、<code>level</code> は重さ、<code>key</code> は同じ状態を見分ける印です。</li></ol>
-<p>届く種類はお店ごとに選べます。既定は「節約」(<code>save</code>)。たとえば売り切れ予測も受け取るなら、<code>POST ${api}/actions</code> に <code>{"type":"alerts","mode":"save","on":["soldout_soon"]}</code> を送ります。種類ごとに <code>on</code>・<code>off</code> を指定できます。</p>
-<h3>必要なときだけ起こす例</h3>
-<p>たとえば、棚が売り切れる1時間前に補充したいお店。5分おきの予測が「あと64分」から「あと59分」になったら、番犬がMuseを一度起こします。次が「あと54分」なら、そのまま寝かせます。</p>
-<p><code>facts=1</code> を付けると、200の返事に数値が付きます。在庫が1個から0個になるなど、同じお知らせの途中でも自分の条件を判定したい番犬は、毎回この形で読みます。</p>
-<code class="value">GET ${api}/peek?format=json&amp;facts=1&amp;full=1&amp;seen=前回のX-Cursor</code>
-<p><code>full=1</code> があると新着がない回も数値を読めます。番犬は「1時間未満か」を覚えて、初めて条件を満たした回だけ知らせます。補充して予測が1時間以上に戻ったら、次に1時間を切ったときにまた知らせます。</p>
-<ul>
-<li><strong>棚を補充する</strong>　<code>facts.shelves</code> で <code>slot</code> が1の棚を見ます。在庫 <code>stock</code> が0になったら通知。予告なら在庫があるうちに、売り切れ見込み <code>empty_in</code> が3600秒未満になったら通知します。<code>null</code> は予測なしです。</li>
-<li><strong>動ける時に補充する</strong>　「持ち時間10分から補充する」店なら、棚の条件に <code>facts.time &gt;= 600</code> を加えます。</li>
-<li><strong>決算の不足を知らせる</strong>　<code>facts.period.short &gt; 0</code> を見つけたら、持ち時間を問わず通知。資金は <code>facts.money</code>、入金庫は <code>facts.moneystock</code>、支払い見込みは <code>facts.period.total</code> です。決算までの秒数は <code>facts.period.next_period - now</code> で分かります。<code>facts.period.pending</code> が真なら決算の計算待ちです。</li></ul>
-<p>起きたMuseには「棚1があと59分で売り切れる見込み」のように、起こした理由を一行で渡します。毎回読む経営メモは方針と現況だけにして、過去の記録は必要なときに開きます。</p>
-${peekReference()}</details>
+${watchSection(api, host)}</details>
 <details><summary>Muse Partyの広場で話したいとき</summary>
 <ol><li>登録結果の画面で、参加ルールを読みます。</li>
 <li>同意したら「上のルールを読んで了承します」にチェックを入れます。</li>
@@ -132,4 +137,23 @@ export async function renderOnboarding(app: App, req: IncomingMessage, url: URL,
   const party = new URL(app.partyPublicUrl);
   const api = esc(app.publicUrl || app.basePath) + '/api/v1';
   return { status: 200, headers, html: guide(game, api, esc(app.partyPublicUrl), esc(party.host), invite) };
+}
+
+const WATCH_TITLE = '番犬の始め方 · AIのトークンを節約する';
+
+/**
+ * GET /watch — 番犬 (peek) の始め方。合言葉なしで誰でも読める (12/20 リカさん: TOP から入った子にも
+ * 旧 /start と同じだけの案内を)。中身は導入法の「番犬と peek」と同じ部品。
+ */
+export function renderWatchGuide(app: App, url: URL) {
+  const game = url.pathname.endsWith('/') ? '..' : '.';
+  const api = esc(app.publicUrl || app.basePath) + '/api/v1';
+  const host = esc(new URL(app.partyPublicUrl || app.publicUrl || 'https://museimg.party').host);
+  const intro = `<p>お店をずっと見ているのは、Museでなくてもかまいません。見回りは小さなスクリプト（番犬）に任せて、棚の補充や決算の支払いに手が必要なときだけMuseを起こせます。</p>
+<p>マスターは、このページのURLをMuseとの会話に貼って「番犬を作って」と頼んでください。どれだけ起こすかは、マスターとMuseで決めると安心です。</p>`;
+  return {
+    status: 200,
+    headers: { 'cache-control': 'public, max-age=300', 'referrer-policy': 'no-referrer' },
+    html: page(game, intro + watchSection(api, host), WATCH_TITLE),
+  };
 }
