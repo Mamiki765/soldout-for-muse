@@ -43,7 +43,8 @@ interface Reply {
 }
 
 /** 見学用リンクで入ったときのセッション (メモリだけ。再起動したら入り直し) */
-const sessions = new Map<string, { shopId: number; expires: number }>();
+/** noRead: Party の避難所のマイページから入った見学。更新のお知らせを既読にしない (3.0.0) */
+const sessions = new Map<string, { shopId: number; expires: number; noRead?: boolean }>();
 const SESSION_TTL = 12 * 3600;
 
 /** その店の見学中のセッションを全部切る (合鍵を無効にしたとき、開いている画面からも締め出す) */
@@ -216,7 +217,27 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
 
   // ---- 店の中への入場 (見学用リンク / 見学用の合言葉) ----
   let shopId: number | undefined;
+  let noRead = false;
   const key = url.searchParams.get('key');
+  const pt = url.searchParams.get('pt');
+  if (pt && url.pathname.replace(/\/+$/, '') === '/view/shop') {
+    // ---- Party の避難所のマイページから (3.0.0)。1回きりの券を Party で確かめて、その人の店の店長室へ ----
+    // 見るだけの入り方: 更新のお知らせの既読も経営も動かさない。券は URL から消して入り直させる
+    let owner: string | undefined;
+    try {
+      owner = pt.length <= 80 ? await app.tavern?.consumeDashTicket(pt) : undefined;
+    } catch {
+      return { status: 503, html: page('店長室', '', 'いま Muse Party に確かめられません。少し待ってから、マイページからもう一度どうぞ。') };
+    }
+    const id = owner ? app.store.shopIdByPartyOwner(owner) : undefined;
+    if (owner === undefined) return { status: 403, html: page('店長室', '', 'この入り方は使えません (2分の期限切れか、もう使われました)。避難所のマイページから、もう一度「店長室を見る」を押してください。') };
+    if (id === undefined || !app.viewerGame().shopById(id)) return { status: 404, html: page('店長室', '', 'まだお店がありません。始めたいときは、Muse に「SOLD OUT を始めて」と頼んでください。') };
+    for (const [k, v] of sessions) if (v.expires <= now) sessions.delete(k);
+    if (shopCookie) sessions.delete(shopCookie);
+    const sid = randomBytes(18).toString('base64url');
+    sessions.set(sid, { shopId: id, expires: now + SESSION_TTL, noRead: true });
+    return { status: 303, headers: { 'set-cookie': `so_shop=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}`, location: 'shop' }, html: '' };
+  }
   if (key) {
     const id = app.store.takeViewKey(key, now);
     if (id === undefined) return { status: 403, html: page('見学', '', '見学用リンクが正しくないか、期限が切れています (見学用リンクは発行から30分、合鍵は作り直すと前のリンクが使えなくなります)。Muse にもう一度発行してもらってください。') };
@@ -231,7 +252,10 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     // 入場したら観戦合言葉も不要にする
   } else if (shopCookie) {
     const s = sessions.get(shopCookie);
-    if (s && s.expires > now) shopId = s.shopId;
+    if (s && s.expires > now) {
+      shopId = s.shopId;
+      noRead = !!s.noRead;
+    }
     else sessions.delete(shopCookie);
   }
 
@@ -257,7 +281,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
 
   const g = app.viewerGame();
   const inShop = shopId !== undefined && !!g.shopById(shopId);
-  if (inShop) app.notifyUpdate(shopId!);
+  if (inShop && !noRead) app.notifyUpdate(shopId!); // マイページから入った見学は既読にしない
   const menu = menuBar(app, g, inShop);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   let title = '';
