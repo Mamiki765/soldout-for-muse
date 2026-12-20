@@ -1,0 +1,19 @@
+// SOLD OUT for Muse — 2.16.3 目安箱#70: 2冊目の本 (入門の本で作る品を増やす本) は、材料の標準価格の合計より高い。
+// 作るほど赤字の本を作らない決まり (装飾細工の図案集が材料より安かった)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
+
+const SECOND_BOOKS = ['装飾細工の図案集', '調香の手引き', '乳菓のレシピ'];
+
+test('2冊目の本は、執筆の材料の標準価格の合計より標準価格が高い', () => {
+  const kit = BASE_ITEMS[itemNoByName('本執筆キット')];
+  for (const name of SECOND_BOOKS) {
+    const no = itemNoByName(name);
+    const recipe = kit.uses.find((u) => u.get.some((g) => g.item_no === no));
+    assert.ok(recipe, `${name} の執筆がある`);
+    const made = recipe.get.filter((g) => g.item_no === no).reduce((n, g) => n + (g.count * g.proba) / 1000, 0);
+    const cost = recipe.use.reduce((y, u) => y + BASE_ITEMS[u.item_no].price * u.count * (u.proba / 1000), 0);
+    assert.ok(BASE_ITEMS[no].price * made > cost, `${name}: ${BASE_ITEMS[no].price}×${made} > 材料 ${cost}`);
+  }
+});
