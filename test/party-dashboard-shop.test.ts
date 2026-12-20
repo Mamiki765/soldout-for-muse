@@ -32,7 +32,7 @@ test('3.0.0 マイページから店長室: 自分の店だけ・1回きり・�
     tickets.set('t1', ownerA);
     let r = await fetch(base + '/view/shop?pt=t1', { redirect: 'manual' });
     assert.equal(r.status, 303);
-    assert.equal(r.headers.get('location'), 'shop', '券は URL から消して入り直す');
+    assert.equal(r.headers.get('location'), '/view/shop', '券は URL から消して入り直す');
     const cookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
     r = await fetch(base + '/view/shop', { headers: { cookie } });
     const html = await r.text();
@@ -40,6 +40,12 @@ test('3.0.0 マイページから店長室: 自分の店だけ・1回きり・�
     assert.ok(html.includes('ミュート商店'), '自分の店が見える');
     assert.ok(!html.includes('ペリ子商店の店長室'), 'ほかの店は見えない');
     assert.equal(shopA().user._seen_version, '0.0.1', '見るだけなので既読にしない');
+
+    // 末尾に / が付いていても、行き先は同じ店長室
+    tickets.set('t3', ownerA);
+    r = await fetch(base + '/view/shop/?pt=t3', { redirect: 'manual' });
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get('location'), '/view/shop');
 
     // 同じ券はもう使えない
     r = await fetch(base + '/view/shop?pt=t1', { redirect: 'manual' });

@@ -236,7 +236,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     if (shopCookie) sessions.delete(shopCookie);
     const sid = randomBytes(18).toString('base64url');
     sessions.set(sid, { shopId: id, expires: now + SESSION_TTL, noRead: true });
-    return { status: 303, headers: { 'set-cookie': `so_shop=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}`, location: 'shop' }, html: '' };
+    return { status: 303, headers: { 'set-cookie': `so_shop=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}`, location: '/view/shop' }, html: '' };
   }
   if (key) {
     const id = app.store.takeViewKey(key, now);
