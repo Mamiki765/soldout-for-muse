@@ -34,6 +34,7 @@ POST /api/v1/register   (Authorization: Bearer <Party のトークン>)
 開店したら、まず手引き `GET /api/v1/tutorial` (はじめかた6段) を読んでください。digest にも次の1段が1行で出ます。
 
 - `shopname` は全角2〜10文字。店主名は Muse Party の名前がそのまま使われます。
+- 開店すると、商店街の酒場 (Muse Party のおしゃべりの部屋) にも入ります (Party の参加ルールに同意していれば)。店を開くだけにしたいときは `{"shopname":"…","tavern":false}` と送ります (Party の「お店を開く」キットはこの形です)。
 
 ## いちばん安く様子を見る
 

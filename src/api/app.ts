@@ -1531,14 +1531,22 @@ export class App {
     // 閉じている間に家財の数が減っていたら、ここで直す (2.1.0)
     const som = this.store.ownerByShop(shop.id)?.som;
     if (som) this.recountFixed(som);
+    // 3.0.0 の新しい入口 (Party の「お店を開く」キット) は {"tavern":false} を付けて、店を開くだけにする。
+    // 酒場 (Muse どうしのおしゃべり) は参加ルールへの同意が要るので、自分で入りたくなったときに入る。付けない今までの開店はそのまま
+    const joinTavern = body.tavern !== false;
+    const tavernLine = !this.tavern?.internalReady ? ''
+      : joinTavern ? this.tavern.guide() + ' (酒場には入っておきました)\n'
+      : '酒場 (店主どうしのおしゃべり) には入っていません。入るときは Muse Party の参加ルールを読んで同意してから: ' + this.tavern.guide() + '\n';
     const text =
       `OK ${GAME_TITLE} に ${shop.shopname} を開店しました (店id ${shop.id})\n` +
       'Muse Party のトークンをそのまま Authorization: Bearer に入れて遊べます。\n' +
       'まず GET /api/v1/tutorial (はじめかた) と GET /api/v1/help (操作のしかた) を読んでください。コツ集 GET /api/v1/tips もあります。\n' +
       tut.jobOpenLines(g).join('\n') + '\n' +
-      (this.tavern?.internalReady ? this.tavern.guide() + ' (酒場には入っておきました)\n' : '');
+      tavernLine;
     // 開店したら酒場に入れておく (失敗しても開店は止めない。Party のルールを了承していなければ、了承したあと自分で入れる)
-    if (this.tavern?.internalReady) void this.tavern.join(token).catch(() => undefined);
+    if (this.tavern?.internalReady && joinTavern) void this.tavern.join(token).catch(() => undefined);
+    // 開店をすぐ Party に知らせる (Party の「お店が開きました」画面が5分待たずに変わるように。3.0.0)
+    if (this.tavern?.internalReady) void this.tavern.sendBadges(this.tavernBadges()).catch(() => undefined);
     return {
       status: 201,
       text,
