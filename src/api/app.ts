@@ -46,7 +46,7 @@ import * as v from './views.js';
 import { TIPS } from '../tips.js';
 import { dropViewSessions, renderViewer } from './viewer.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treeStatic } from './tree-view.js';
-import { renderOnboarding } from './onboarding.js';
+import { renderOnboarding, renderWatchGuide } from './onboarding.js';
 import { SourceTree, sourceText } from './source.js';
 import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
@@ -864,6 +864,10 @@ export class App {
       if (method !== 'GET' && method !== 'POST') return { status: 405, headers: { allow: 'GET, POST' } };
       const password = method === 'POST' ? new URLSearchParams(await this.bodyText(req, 1024)).get('password') ?? '' : undefined;
       return renderOnboarding(this, req, url, password);
+    }
+    if (path === '/watch') {
+      if (method !== 'GET' && method !== 'HEAD') return { status: 405, headers: { allow: 'GET' } };
+      return renderWatchGuide(this, url);
     }
     this.sweepAssets();
 

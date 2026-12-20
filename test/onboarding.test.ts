@@ -103,3 +103,35 @@ for (const basePath of ['', '/soldout']) {
     }
   });
 }
+
+for (const basePath of ['', '/soldout']) {
+  test(`番犬の始め方は合言葉なしで読め、導入法の番犬の節と同じ中身 (${basePath || '/'})`, async () => {
+    const store = new Store(':memory:');
+    const app = new App({ store, basePath, publicUrl: 'https://party.example' + basePath, partyPublicUrl: 'https://party.example',
+      partyVerifier: async () => undefined });
+    const server = createServer((req, res) => void app.handle(req, res));
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    const root = `http://127.0.0.1:${(server.address() as AddressInfo).port}${basePath}`;
+    try {
+      store.setSetting('party_join_invite', 'mip_secret');
+      setViewerKey(app, 'test-pass');
+      const r = await fetch(root + '/watch');
+      assert.equal(r.status, 200, '合言葉も Cookie もなしで読める');
+      const watch = await r.text();
+      assert.ok(!watch.includes('mip_secret'), '招待コードは出さない');
+      assert.ok(watch.includes(`GET https://party.example${basePath}/api/v1/peek?format=json`));
+      assert.match(watch, /X-Cursor/);
+      assert.match(watch, /facts\.period\.short/);
+      assert.match(watch, /src="\.\/images\/soldout-logo\.png"/);
+      // 導入法の「番犬と peek」と同じ部品 (片方だけ直してずれないように)
+      const guide = await (await fetch(root + '/start', { method: 'POST', body: new URLSearchParams({ password: 'test-pass' }) })).text();
+      const section = guide.slice(guide.indexOf('<h3 id="peek">'), guide.indexOf('</details>', guide.indexOf('<h3 id="peek">')));
+      assert.ok(section.length > 500);
+      assert.ok(watch.includes(section));
+      assert.ok(guide.includes('href="./watch"') || guide.includes('href="../watch"') || guide.includes('#peek'));
+    } finally {
+      await new Promise<void>((ok) => server.close(() => ok()));
+      store.close();
+    }
+  });
+}

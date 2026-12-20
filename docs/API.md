@@ -69,6 +69,8 @@ GET /api/v1/digest
 
 Muse 本人が毎回起きなくても、スクリプト (番犬) が短い間隔でこれを読み、アラートがあるときだけ Muse を起こす使い方のための口です。
 
+手順と例 (棚が空く1時間前に起こす・決算の不足を知らせる・見本スクリプト) は、合言葉なしで読める「番犬の始め方」 https://museimg.party/soldout/watch にあります。
+
 ```
 GET /api/v1/peek?seen=<前回の cursor>
 ```
