@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 ASSETS_ROOT="${ASSETS_ROOT:-$(pwd)/data/assets}"
-VERSION=2.16.1
+VERSION=2.17.0
 FONT_BASE=https://raw.githubusercontent.com/google/fonts/main/ofl/shipporiminchob1
 OUT="$ASSETS_ROOT/kit"
 WORK="$(mktemp -d)"
