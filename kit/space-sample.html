@@ -316,6 +316,8 @@ const views = {
   },
   async room() {
     const [me, dg, items, od] = await Promise.all([api('/me?include=likes'), api('/digest'), api('/items'), api('/orders?mine=1').catch(() => null)]);
+    // いいねショップの職業用品の月の枠 (2.17.0)。読めなければ出さない
+    const likeShop = await api('/likes/shop').catch(() => null);
     base = base || cfg.server.replace(/\/+$/, '') + '/assets/';
     $('#me-av').innerHTML = avatar(me.icon, me.som, me.owner_name, 's');
     $('#title').innerHTML = `${esc(me.shop)} <small>${esc(me.owner_name)} · ${esc(me.som ?? '')}</small>`;
@@ -370,6 +372,7 @@ const views = {
         <div class="stat"><span>資金</span><b>${yen(me.money)}</b></div>
         ${likeBalance !== null && likeTotal !== null ? `<div class="stat"><span>所持いいね</span><b>${likeBalance}</b></div>
         <div class="stat"><span>累計いいね</span><b>${likeTotal}</b></div>` : ''}
+        ${likeShop?.job_likes ? `<div class="stat" title="13職の職業用品と上位本で共通。家具カタログ・福袋・ギフト券は別"><span>今月、職業用品に使えるいいね</span><b>${Number(likeShop.job_likes.left).toLocaleString('ja-JP')} / ${Number(likeShop.job_likes.limit).toLocaleString('ja-JP')}</b><small class="muted">月の上限は、いちばん高い職業用品3個分</small></div>` : ''}
         <div class="stat"><span>持ち時間</span><b>${hm(me.time)}</b></div>
         ${odt && (odt.reserve > 0 || odt.auto_buy || odt.auto_deliver) ? `<div class="stat" title="自動募集・自動買取・自動納品の取引時間だけに使う (引き出せない)"><span>取引予備時間</span><b>${hm(odt.reserve)}</b><small class="muted">自動買取${odt.auto_buy ? 'オン' : 'オフ'}・自動納品${odt.auto_deliver ? 'オン' : 'オフ'}</small></div>` : ''}
         <div class="stat"><span>人気</span><b>${pct(me.popularity)}</b>${gauge(me.popularity)}</div>

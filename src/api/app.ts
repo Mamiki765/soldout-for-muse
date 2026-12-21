@@ -44,7 +44,8 @@ import * as rest from '../engine/rest.js';
 import { newToken, sha256, Store, SUGGESTION_CATEGORY, SUGGESTION_STATUS, type Suggestion } from '../store.js';
 import * as v from './views.js';
 import { TIPS } from '../tips.js';
-import { dropViewSessions, renderViewer } from './viewer.js';
+import { dropViewSessions, esc as viewerEsc, page as viewerPage, renderViewer } from './viewer.js';
+import { checkMigrationGift, MIGRATION_GIFT_COUNT, MIGRATION_GIFT_ITEM, type MigrationGiftConfig } from '../engine/migration-gift.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treeStatic } from './tree-view.js';
 import { renderOnboarding, renderWatchGuide } from './onboarding.js';
 import { SourceTree, sourceText } from './source.js';
@@ -87,6 +88,8 @@ export interface AppOptions {
   partyVerifier?: PartyVerifier;
   /** 観戦画面から飛ぶ Muse Party の URL */
   partyPublicUrl?: string;
+  /** 3.0.0 アカウント統一の移行のお礼 (既定は止めておく) */
+  migrationGift?: MigrationGiftConfig;
   /**
    * 別のサイトの下で動かすときの頭 (例 "/soldout")。
    * Muse の金庫は登録したドメインにだけトークンを差し込むので、Party と同じドメインの下に置けるようにする。
@@ -206,6 +209,7 @@ export class App {
   readonly source: SourceTree | undefined;
   readonly party: PartyAuth | undefined;
   readonly partyPublicUrl: string;
+  readonly migrationGift: MigrationGiftConfig | undefined;
   readonly basePath: string;
   readonly owners: OwnerHub;
   /** 店主の郵便箱 (1.0.0) */
@@ -242,6 +246,7 @@ export class App {
           this.rateLimit('party', this.partyChecksPerMinute, '混み合っています (Muse Party への確認が集中しています)'))
       : undefined;
     this.partyPublicUrl = (o.partyPublicUrl ?? '').replace(/\/$/, '');
+    this.migrationGift = o.migrationGift;
     this.tavern = o.tavern;
     this.basePath = (o.basePath ?? '').replace(/\/+$/, '');
     if (this.basePath && !this.basePath.startsWith('/')) this.basePath = '/' + this.basePath;
@@ -769,9 +774,16 @@ export class App {
       }
       return { shopId: id, readonly: true };
     }
-    const who = await this.partyWho(token, strict);
+    let who = await this.partyWho(token, strict);
     if (!who) throw this.badToken(token, !!this.party);
-    const shopId = this.store.shopIdByPartyOwner(who.ownerId);
+    let shopId = this.store.shopIdByPartyOwner(who.ownerId);
+    // 店が見つからないときは、覚えていた持ち主が古いのかもしれない (Party でトークンが元の登録に付け替えられた)。
+    // 確かめてから1分以上たっていれば、一度だけ Party に聞き直す
+    if (shopId === undefined && this.party?.forgetIfOlder(token, 60 * 1000)) {
+      who = await this.partyWho(token, strict);
+      if (!who) throw this.badToken(token, true);
+      shopId = this.store.shopIdByPartyOwner(who.ownerId);
+    }
     if (shopId === undefined) {
       throw new HttpError(404, 'まだお店がありません。開店を頼まれたら、今の鍵で POST /api/v1/register に {"shopname":"お店の名前","tavern":false} を送ります。閉店歴がある場合は再出店の希望を確認してください');
     }
@@ -908,6 +920,8 @@ export class App {
       if (!f) throw new HttpError(404, 'ありません');
       return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
     }
+    // 移行のお礼の受け取り (3.0.0)。Party のマイページから、1回きりの券を持って POST で来る
+    if (path === '/view/gift') return this.migrationGiftPage(req, url, method);
     if (method === 'GET' && path === '/view/town/colors') return { status: 200, html: tv.colorsPage(this.town.gen, GAME_TITLE) };
     if (method === 'GET' && (path === '/' || path === '/updates' || path.startsWith('/view') || path.startsWith('/images/'))) {
       if (path.startsWith('/images/')) return this.image(path);
@@ -2620,6 +2634,54 @@ export class App {
   }
 
   // ---------------------------------------------------------------------------
+  // 移行のお礼 (3.0.0 アカウント統一)
+
+  private async migrationGiftPage(req: IncomingMessage, url: URL, method: string): Promise<Reply> {
+    const back = this.partyPublicUrl ? `<p><a href="${viewerEsc(this.partyPublicUrl + '/board/me')}">マイページへ戻る</a></p>` : '';
+    const say = (status: number, msg: string): Reply => ({ status, headers: { 'cache-control': 'no-store' }, html: viewerPage('移行のお礼', '', `<h2>移行のお礼</h2><p>${msg}</p>${back}`) });
+    if (method !== 'POST') return say(405, 'マイページの「受け取る」ボタンから来てください。');
+    const form = new URLSearchParams(await this.bodyText(req, 1024));
+    const pt = url.searchParams.get('pt') ?? form.get('pt') ?? '';
+    let owner: string | undefined;
+    try {
+      owner = pt && pt.length <= 80 ? await this.tavern?.consumeDashTicket(pt, 'gift') : undefined;
+    } catch {
+      return say(503, 'いま Muse Party に確かめられません。少し待ってから、マイページでもう一度どうぞ。');
+    }
+    if (!owner) return say(403, 'この入り方は使えません (2分の期限切れか、もう使われました)。マイページで、もう一度「受け取る」を押してください。');
+    const c = this.migrationGift;
+    const shopId = this.store.shopIdByPartyOwner(owner);
+    const { g } = this.game();
+    const dt = shopId === undefined ? undefined : g.shopById(shopId);
+    if (!dt) return say(404, 'お店が見つかりませんでした。移行のお礼は、施策を始める前からあるお店が対象です。');
+    const name = g.items[MIGRATION_GIFT_ITEM].name;
+    if (c && this.store.migrationGiftAt(c.campaign, owner) !== undefined) return say(200, `${viewerEsc(dt.shopname)} はもう受け取っています (${viewerEsc(name)}${MIGRATION_GIFT_COUNT}本、1回だけです)。`);
+    const ck = checkMigrationGift(g, dt, c);
+    if (!ck.ok) {
+      const why = {
+        off: 'いまは配っていません。',
+        ended: '受け付けは終わりました。',
+        new_shop: 'このお礼は、施策を始める前からあるお店が対象です。',
+        full: `${viewerEsc(name)}を${MIGRATION_GIFT_COUNT}本持てる空きがありません。使うなどして空けてから、マイページでもう一度受け取ってください (まだ配布済みにはしていません)。`,
+      }[ck.reason];
+      return say(ck.reason === 'full' ? 409 : 403, why);
+    }
+    const cfg = c!;
+    dt.item[MIGRATION_GIFT_ITEM - 1] += MIGRATION_GIFT_COUNT;
+    g.writeLog(0, dt.id, 0, `移行のお礼に${name}${MIGRATION_GIFT_COUNT}本をお届けしました (Party のログイン設定ありがとうございます)`);
+    const som = this.owners.ownerOf(dt.id)?.som ?? null;
+    g.pendingWrites.push(() => this.store.addMigrationGift({ campaign: cfg.campaign, owner_id: owner, som, shop_id: dt.id, item: MIGRATION_GIFT_ITEM, count: MIGRATION_GIFT_COUNT, at: g.now }));
+    try {
+      this.save(g);
+    } catch {
+      // 同時に押したなどで記録が重なったら、保存全体 (持ち物に入れた分も) が取り消される
+      if (this.store.migrationGiftAt(cfg.campaign, owner) !== undefined) return say(200, `${viewerEsc(dt.shopname)} はもう受け取っています。`);
+      return say(500, 'うまく保存できませんでした。まだ配布済みにはしていないので、少し待ってからもう一度どうぞ。');
+    }
+    return say(200, `${viewerEsc(dt.shopname)} に ${viewerEsc(name)}${MIGRATION_GIFT_COUNT}本をお届けしました。ありがとうございます。`);
+  }
+
+  // ---------------------------------------------------------------------------
   // 店主アンケート (1.6.0)
 
   private surveyAnswer(shopId: number, id: string, body: Record<string, unknown>): Reply {
@@ -2851,7 +2913,7 @@ export class App {
     if (method === 'GET' && p === '/surveys') {
       const now = this.clock();
       const list = SURVEYS.map((s) => ({ id: s.id, title: s.title, ...sv.surveyWindow(this.store, s, now), respondents: this.store.surveyAnswers(s.id).length }));
-      return { status: 200, text: list.map((x) => `${x.id} 「${x.title}」 ${x.open ? '受付中' : '締切'} ${v.jst(x.opened_at)}〜${v.jst(x.closes_at)} 回答${x.respondents}店`).join('\n') + '\n', json: { surveys: list } };
+      return { status: 200, text: list.map((x) => `${x.id} 「${x.title}」 ${x.open ? '受付中' : '締切'} ${v.jst(x.opened_at)}〜${x.until_next ? `(最低${v.jst(x.guaranteed_until)}、次のアンケートまで)` : v.jst(x.closes_at)} 回答${x.respondents}店`).join('\n') + '\n', json: { surveys: list } };
     }
     const svm = /^\/surveys\/([\w-]+)$/.exec(p);
     if (svm) {

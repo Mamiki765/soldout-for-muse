@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newToken, sha256, Store } from '../src/store.js';
-import { normalizeAnswers, SURVEY_2026_12_BALANCE, SURVEY_2026_12_FEATURES, SURVEYS, SurveyInputError } from '../src/surveys.js';
+import { normalizeAnswers, SURVEY_2026_12_BALANCE, SURVEY_2026_12_FEATURES, SURVEY_2026_12_PLAY, SURVEYS, SurveyInputError, type Survey } from '../src/surveys.js';
+import { OPEN_ENDED_CLOSES_AT, openSurveys, surveyWindow } from '../src/api/survey-views.js';
 import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const CIG = 132;
@@ -20,10 +21,10 @@ async function start(clock: () => number, store = new Store(':memory:')) {
 
 const full = { q1: 'a', q2: 'b', q3: 'c', q4: 'd', q5: 'a', q6: '道具の3職は\n新しい品がほしい' };
 
-test('アンケートの文面: どの選ぶ問いにも「異論なし」か「特になし」があり、金額 (円) を書かない', () => {
+test('アンケートの文面: 答えないと送れない選ぶ問いには「異論なし」か「特になし」があり (任意の問いは空欄で答えられる)、金額 (円) を書かない', () => {
   for (const s of SURVEYS) {
     for (const q of s.questions) {
-      if (q.kind !== 'text') assert.ok(q.choices!.some((c) => /^(異論なし|特になし)/.test(c.label)), `${s.id} ${q.id}`);
+      if (q.kind !== 'text' && q.required) assert.ok(q.choices!.some((c) => /^(異論なし|特になし)/.test(c.label)), `${s.id} ${q.id}`);
       assert.doesNotMatch([q.title, q.body ?? '', ...(q.choices ?? []).map((c) => c.label)].join(''), /円|万円/, `${s.id} ${q.id}`);
       assert.equal(new Set((q.choices ?? []).map((c) => c.key)).size, (q.choices ?? []).length);
     }
@@ -141,7 +142,10 @@ test('アンケート: 答えるとお礼が1回だけ届き、digest の案内�
     // 締切: 7日たつと答えられず、digest の案内も出ない
     now += 7 * 86400;
     const c = await open('chai', 'チャイ堂');
-    assert.doesNotMatch(await digestText(c), /アンケート受付中/, 'どのアンケートも締め切った');
+    const dg = await digestText(c);
+    assert.doesNotMatch(dg, BALANCE_LINE, '締切のあるアンケートは締め切った');
+    assert.doesNotMatch(dg, FEATURES_LINE);
+    for (const sv of SURVEYS.filter((x) => x.untilNext)) assert.match(dg, new RegExp(`アンケート受付中「${sv.title}」次のアンケートが始まるまで`), '次のアンケートまで受け付けるものは続く');
     assert.equal((await post(c, `/surveys/${ID}`, { answers: full })).status, 409);
     // 管理用で締切を延ばせる
     r = await fetch(base + `/api/v1/admin/surveys/${ID}?format=json`, { method: 'POST', headers: adm, body: JSON.stringify({ days: 2 }) });
@@ -164,12 +168,14 @@ test('アンケートの受付は、その版で初めて起きたときから�
   const s2 = await start(() => now, store);
   try {
     const adm = { authorization: 'Bearer ' + s2.admin };
-    const d = (await (await fetch(s2.base + '/api/v1/admin/surveys?format=json', { headers: adm })).json()) as { surveys: { id: string; opened_at: number; closes_at: number; open: boolean }[] };
+    const d = (await (await fetch(s2.base + '/api/v1/admin/surveys?format=json', { headers: adm })).json()) as { surveys: { id: string; opened_at: number; closes_at: number; guaranteed_until: number; open: boolean }[] };
     assert.equal(d.surveys.length, SURVEYS.length);
     for (const x of d.surveys) {
       const sv = SURVEYS.find((y) => y.id === x.id)!;
       assert.equal(x.opened_at, 1_800_000_000, x.id);
-      assert.equal(x.closes_at, 1_800_000_000 + sv.days * 86400, x.id);
+      assert.equal(x.guaranteed_until, 1_800_000_000 + sv.days * 86400, x.id);
+      // 次のアンケートまで受け付けるもので、次がまだ無ければ締切は決まっていない (日付として読めるよう遠い先の日付)
+      assert.equal(x.closes_at, sv.untilNext && SURVEYS[0] === sv ? OPEN_ENDED_CLOSES_AT : 1_800_000_000 + sv.days * 86400, x.id);
       assert.equal(x.open, true, x.id);
     }
   } finally {
@@ -212,4 +218,49 @@ test('2回目のアンケート: 機能ごとの問いは「使った・知っ�
   assert.deepEqual(out[other.id], ['a'], '1つだけでも並びにする');
   assert.throws(() => normalizeAnswers(s, { q1: 'a' }), (e) => e instanceof SurveyInputError && e.message.includes(req.filter((x) => x !== 'q1').join(', ')));
   assert.throws(() => normalizeAnswers(s, { ...ans, [know[0].id]: ['a', 'b'] }), /ひとつ/);
+});
+
+test('次のアンケートまで受け付けるアンケート: 最低の日数は必ず受け付け、次のアンケートが始まったら締める', () => {
+  const store = new Store(':memory:');
+  const play = SURVEY_2026_12_PLAY;
+  assert.ok(play.untilNext);
+  const t0 = 1_800_000_000;
+  const min = t0 + play.days * 86400;
+  openSurveys(store, t0, [play]);
+  // 次がまだ無いうちは、最低の日数を過ぎても受け付ける
+  let w = surveyWindow(store, play, min + 30 * 86400, [play]);
+  assert.equal(w.open, true);
+  // 締切が決まっていない間も closes_at は日付 (null にしない)。最低の締切より後で、受け付けている今より後
+  assert.equal(typeof w.closes_at, 'number');
+  assert.equal(w.closes_at, OPEN_ENDED_CLOSES_AT);
+  assert.ok(w.closes_at > min + 30 * 86400);
+  assert.equal(w.guaranteed_until, min);
+  assert.equal(w.until_next, true);
+
+  const next: Survey = { id: 'test-next', title: '次', intro: 'マスター', days: 7, reward: [], questions: [] };
+  // 最低の日数のうちに次が始まっても、最低の日数までは締めない
+  const early = new Store(':memory:');
+  openSurveys(early, t0, [play]);
+  openSurveys(early, t0 + 86400, [next, play]);
+  w = surveyWindow(early, play, t0 + 2 * 86400, [next, play]);
+  assert.equal(w.closes_at, min);
+  assert.equal(w.open, true);
+  assert.equal(surveyWindow(early, play, min, [next, play]).open, false);
+  // 最低の日数を過ぎてから次が始まったら、その時刻で締める
+  const late = t0 + 20 * 86400;
+  openSurveys(store, late, [next, play]);
+  assert.equal(surveyWindow(store, play, late - 1, [next, play]).open, true);
+  w = surveyWindow(store, play, late, [next, play]);
+  assert.equal(w.open, false);
+  assert.equal(w.closes_at, late);
+  assert.equal(w.until_next, false);
+});
+
+test('3回目のアンケート: どの問いも空欄で送れるが、全部空欄ではお礼だけ受け取れない', () => {
+  const s = SURVEY_2026_12_PLAY;
+  assert.ok(s.questions.every((q) => !q.required), '全問任意');
+  assert.deepEqual(normalizeAnswers(s, { q1: 'b' }), { q1: 'b' });
+  assert.deepEqual(normalizeAnswers(s, { q17: 'たのしい', q3: ['c', 'b'] }), { q3: ['b', 'c'], q17: 'たのしい' });
+  assert.throws(() => normalizeAnswers(s, {}), (e) => e instanceof SurveyInputError && /1問以上/.test(e.message));
+  assert.throws(() => normalizeAnswers(s, { q1: '', q3: [], q17: '  ' }), /1問以上/);
 });

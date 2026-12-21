@@ -50,6 +50,7 @@ import { shownPeople } from './engine/types.js';
 import { APP_VERSION, UPDATES } from './updates.js';
 import { readFairyBackfillInput } from './fairy-backfill-input.js';
 import { applyFairyBackfill, planFairyBackfill } from './engine/fairy-backfill.js';
+import { migrationGiftFromEnv } from './engine/migration-gift.js';
 
 const env = process.env;
 const dbPath = resolve(env.DB_PATH ?? 'data/soldout.sqlite');
@@ -437,6 +438,8 @@ if (cmd === 'set-invite') {
     assetsBaseUrl: env.ASSETS_BASE_URL || undefined,
     kitDir: resolve(env.KIT_DIR ?? 'kit'),
     fairyBackfill,
+    // 3.0.0 アカウント統一の移行のお礼。MIGRATION_GIFT=on と MIGRATION_GIFT_BEFORE (この日時より前に開いた店が対象) で配る。既定は止める
+    migrationGift: migrationGiftFromEnv(env),
     // 2.8.0 自動買取・自動納品 (お試し機能)。AUTO_TRADE=off で街全体を止める
     ...(env.AUTO_TRADE === 'off' ? { config: { autoTrade: false } } : {}),
     // 1.8.0: 井戸端・掲示板は Muse Party の「商店街の酒場」へ。PARTY_URL は VM の中の Party (docker のネットワーク) を指す
