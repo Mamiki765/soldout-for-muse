@@ -9,7 +9,7 @@ import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { buyLikeShop, changeLikes, likeShopData } from '../src/engine/likes.js';
-import { EVENT_FUNCS } from '../src/engine/scripts.js';
+import { EVENT_FUNCS, LOTTERY_SMALL_ODDS } from '../src/engine/scripts.js';
 import type { Rng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
 
@@ -98,4 +98,36 @@ test('宝くじ（いいね）はいいねショップでいつでも買え、�
   buyLikeShop(g, s, LIKE, limit + 5);
   assert.equal(s.item[LIKE - 1], limit);
   assert.equal(BigInt(s.likes!.balance), BigInt(line.likes) * 5n, '入らなかった分のいいねは減らない');
+});
+
+test('6等は宝くじの標準価格が戻り、どの宝くじでも同じ。当たる割合は決めた枚数に1枚', () => {
+  // 1〜5等より外側の乱数で、6等だけが当たる値を探す
+  let r = 0;
+  for (const x of [0.05, 0.06, 0.08]) {
+    const { g, a } = town(x);
+    a.item[PAPER - 1] = 1;
+    const before = a.money;
+    draw(g);
+    if (a.money > before) { r = x; break; }
+  }
+  assert.ok(r > 0, '6等の当たる乱数がある');
+  const { g, a, b } = town(r);
+  a.item[PAPER - 1] = 7;
+  b.item[LIKE - 1] = 7;
+  const [ma, mb] = [a.money, b.money];
+  draw(g);
+  const price = g.items[PAPER].price;
+  assert.equal(a.money - ma, 7 * price, '1枚につき標準価格');
+  assert.equal(b.money - mb, 7 * price);
+  // 乱数を一様に並べたとき、何か当たる割合は 1/LOTTERY_SMALL_ODDS より少し多いだけ (6等が大半)
+  let hits = 0;
+  const n = 2000;
+  for (let i = 0; i < n; i++) {
+    const t = town((i + 0.5) / n);
+    t.a.item[PAPER - 1] = 1;
+    const m = t.a.money;
+    draw(t.g);
+    if (t.a.money > m) hits++;
+  }
+  assert.ok(hits / n > 1 / LOTTERY_SMALL_ODDS && hits / n < 1.5 / LOTTERY_SMALL_ODDS, String(hits / n));
 });
