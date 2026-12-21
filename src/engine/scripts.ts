@@ -745,6 +745,7 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
     const smallEnd = LOTTERY_TIERS[LOTTERY_TIERS.length - 1][0] + LOTTERY_ROLL_MAX / LOTTERY_SMALL_ODDS;
     let paperCount = 0;
     let paperPrizes = 0;
+    let misses = 0;
     for (const dt of g.shops) {
       // 宝くじ (11) と、いいねショップの宝くじ（いいね）(2.17.0) は同じ抽選で同じ当たり方
       for (const itemno of tickets) {
@@ -769,6 +770,7 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
           const tier = LOTTERY_TIERS.findIndex(([end]) => rnd < end);
           if (tier < 0) {
             if (rnd < smallEnd) small++;
+            else misses++;
           } else {
             const hit = tier + 1;
             const getmoney = LOTTERY_TIERS[tier][1];
@@ -790,6 +792,7 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
     // 店ごと・券ごとではなく、街の抽選1回分で差し引く。赤字は樹に持ち込まない。
     const surplus = paperCount * price - paperPrizes;
     if (surplus > 0) g.world.treeLotteryYen = (g.world.treeLotteryYen ?? 0) + surplus;
+    if (misses > 0) g.world.lotteryMisses = (g.world.lotteryMisses ?? 0) + misses;
     return [0];
   },
 };

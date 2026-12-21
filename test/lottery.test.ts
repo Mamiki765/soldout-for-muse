@@ -216,3 +216,19 @@ test('通常くじは市場の在庫が変わっても標準価格で買え、�
   assert.equal(g.world.wholestore[PAPER - 1], 2);
   assert.throws(() => buy(g, a, { from: 0, itemno: PAPER, count: 1 }), /所持上限/);
 });
+
+test('星になった券は、末等や当たりを除いて街全体で一度だけ数える', () => {
+  const { g, a, b } = town(0.999999);
+  a.item[PAPER - 1] = 2;
+  b.item[LIKE - 1] = 2;
+  const rolls = [0.999999, 0.08, 0, 0.999999];
+  g.rand = (max = 1) => rolls.shift()! * max;
+  draw(g);
+  assert.equal(g.world.lotteryMisses, 2);
+  draw(g);
+  assert.equal(g.world.lotteryMisses, 2);
+  a.item[PAPER - 1] = 1;
+  g.rand = (max = 1) => 0.999999 * max;
+  draw(g);
+  assert.equal(g.world.lotteryMisses, 3);
+});
