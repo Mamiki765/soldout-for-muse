@@ -215,6 +215,16 @@ test('今月すでに買った分は、買ったときのいいねで数える�
   const now = likeShopData(old.g, old.s).items.find((x) => x.item === pattern)!;
   const used = likeShopData(old.g, old.s).job_likes.used;
   assert.ok(used > 0 && used < now.likes, '切り替え前に買った図案集は、今の1冊の値段より少なく数える');
+  // 2.16 のうちに jobbook- の枠で買った図案集も同じ。そのあと買い足しても、前の分は消えず二重にも数えない
+  const mid = setup();
+  earnLikes(mid.g, mid.s, BigInt(MONTH_JOB_LIKES) * 2n);
+  mid.s.likes!.bought.m['jobbook-' + pattern] = 1;
+  const before = likeShopData(mid.g, mid.s).job_likes.used;
+  assert.ok(before > 0 && before < now.likes, '2.16 で買った図案集も上限に数え、今の値段では数えない');
+  const more = likeShopData(mid.g, mid.s).items.find((x) => JOB_GOODS.includes(x.item) && x.item !== pattern && x.left)!;
+  mid.s.item[more.item - 1] = 0;
+  buyLikeShop(mid.g, mid.s, more.item, 1);
+  assert.equal(likeShopData(mid.g, mid.s).job_likes.used, before + more.likes);
 });
 
 test('SQLite・HTTP: 一覧と likes_buy、買った回数は保存して読み直しても残る', async (t) => {
