@@ -239,15 +239,16 @@ const fixed = (name: string, count = 1): [number, number][] => [[n(name), count]
 /** 旧版の購入枠 book1/book2 を今月だけ引き継ぐための並び。 */
 const LEGACY_MONTH_BOOKS = ['剣の鍛え方', '盾の作り方', '鎧の作り方', '杖の作り方', '調香の手引き', '乳菓のレシピ', '装飾細工の図案集']
   .map((x): [number, number] => [n(x), 1]);
-const JOB_BOOKS = [...new Set(BASE_ITEMS[n('転職のススメ')].uses.map((u) => Number(u.params[0])).filter((id) => id > 0 && BASE_ITEMS[id].type === BASE_ITEMS[n('薬調合入門')].type))];
+/** 13職の職業用品 (転職のススメで選ぶ本・地図・本執筆キット・ミノタウロス♀) */
+export const JOB_GOODS = [...new Set(BASE_ITEMS[n('転職のススメ')].uses.map((u) => Number(u.params[0])).filter((id) => id > 0))];
 const ADVANCED_BOOKS = ['調香の手引き', '乳菓のレシピ', '装飾細工の図案集'].map(n);
-/** 職業本・上位本の月の共有枠は「一番高い職業本 (13職の本) の何冊ぶんの標準価格」か (2.17.0 リカさん: 一番高い本×3冊を基準に)。
- *  安い本なら3冊より多く、高い上位本なら少なく買える。 */
-export const MONTH_JOB_BOOK_COUNT = 3;
-/** 月の共有枠 (標準価格の円)。値段は今の品データから読み、本の値段が変われば一緒に変わる */
-export function jobBookBudget(g: Game): number {
-  return MONTH_JOB_BOOK_COUNT * Math.max(...JOB_BOOKS.map((id) => g.items[id].price));
-}
+/** 職業用品は品ごとに「一番高い職業用品×この数」の値段ぶんまで月に買える (2.17.0 リカさん: 高い本は3冊、ミノは21匹) */
+export const MONTH_JOB_GOODS_BASIS = 3;
+/** 上位本は各品月に何冊まで */
+export const MONTH_ADVANCED_BOOK_LIMIT = 3;
+const JOB_GOODS_YEN = MONTH_JOB_GOODS_BASIS * Math.max(...JOB_GOODS.map((id) => BASE_ITEMS[id].price));
+/** 職業用品1品の月の上限 (品データの値段から決まる) */
+export const jobGoodsLimit = (item: number) => Math.max(1, Math.floor(JOB_GOODS_YEN / BASE_ITEMS[item].price));
 const jobBookSlot = (item: number) => 'jobbook-' + item;
 const isJobBookSlot = (slot: string) => slot.startsWith('jobbook-');
 /** 日替わり素材: 市場に出にくい・足りないと声が出た品を、標準価格でだいたい1万円ぶん */
@@ -258,15 +259,14 @@ const CATALOGS = ['家具カタログ1「はじめての店先」', '家具カ�
 
 export const LIKE_SHOP: LikeShopSlot[] = [
   // 縛りなし: プレイヤーが作らない (市場から来る)、所持上限の小さい道具・消耗品だけ
-  ...['解体/梱包キット', '本執筆キット', '修行キット', '広告パック', '近くの鉱山への地図', '近くの山への地図', '剣市への地図', 'ミノタウロス♀']
+  ...['解体/梱包キット', '修行キット', '広告パック']
     .map((x, i): LikeShopSlot => ({ slot: 'free' + (i + 1), span: 'free', rotation: fixed(x) })),
   // 決算ごと
   { slot: 'cocoa', span: 'period', rotation: fixed('タイムシガレット（ココア味）'), limit: 2, likes: LIKE_RULES.price },
   { slot: 'daily', span: 'period', rotation: DAILY_MATERIALS.map(([x, c]): [number, number] => [n(x), c]), limit: 1 },
   // 月ごと
-  ...[...JOB_BOOKS, ...ADVANCED_BOOKS].map((item): LikeShopSlot => ({
-    slot: jobBookSlot(item), span: 'month', rotation: [[item, 1]], limit: 1,
-  })),
+  ...JOB_GOODS.map((item): LikeShopSlot => ({ slot: jobBookSlot(item), span: 'month', rotation: [[item, 1]], limit: jobGoodsLimit(item) })),
+  ...ADVANCED_BOOKS.map((item): LikeShopSlot => ({ slot: jobBookSlot(item), span: 'month', rotation: [[item, 1]], limit: MONTH_ADVANCED_BOOK_LIMIT })),
   { slot: 'catalog', span: 'month', rotation: CATALOGS.map((x): [number, number] => [n(x), 1]), limit: 1 },
   { slot: 'bag', span: 'month', rotation: fixed('おしごと福袋'), limit: 1, yen: 30000 },
   { slot: 'gift', span: 'month', rotation: fixed('ギフト券'), limit: 5, rate: LIKE_SHOP_RATE.period },
@@ -316,55 +316,35 @@ export function likeShopLineup(g: Game): LikeShopOffer[] {
   });
 }
 
-/** 今月の共有枠のうち使った分 (標準価格の円)。旧版の book1/book2 で買った本も数える */
-function usedBookYen(g: Game, a: LikeAccount): { used: number; legacy: { item: number; count: number }[] } {
+/** 店ごとの残り回数は認証済みの表示・購入でだけ使う。 */
+function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
   const legacy = ['book1', 'book2'].map((slot, i) => ({
     item: LEGACY_MONTH_BOOKS[(monthIndex(a.month) * 2 + i) % LEGACY_MONTH_BOOKS.length][0],
     count: a.bought.m[slot] ?? 0,
   }));
-  let used = legacy.reduce((sum, x) => sum + g.items[x.item].price * x.count, 0);
-  for (const [slot, count] of Object.entries(a.bought.m)) {
-    if (isJobBookSlot(slot)) used += g.items[Number(slot.slice('jobbook-'.length))].price * count;
-  }
-  return { used, legacy };
-}
-
-/** 店ごとの残り回数は認証済みの表示・購入でだけ使う。 */
-function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
-  const { used: usedYen, legacy } = usedBookYen(g, a);
-  const leftYen = jobBookBudget(g) - usedYen;
   return likeShopLineup(g).map(({ resets_at, ...offer }) => {
     const used = offer.span === 'free' ? 0 : (offer.span === 'period' ? a.bought.p : a.bought.m)[offer.slot] ?? 0;
     const jobBook = isJobBookSlot(offer.slot);
     const oldUsed = jobBook ? legacy.find((x) => x.item === offer.item)?.count ?? 0 : 0;
-    const sharedLeft = jobBook ? Math.floor(Math.max(0, leftYen) / g.items[offer.item].price) : Infinity;
-    return { ...offer, left: offer.limit === null ? null : Math.max(0, Math.min(offer.limit - used - oldUsed, sharedLeft)), resets_at };
+    return { ...offer, left: offer.limit === null ? null : Math.max(0, offer.limit - used - oldUsed), resets_at };
   });
 }
 
 /** GET /likes/shop。読むだけでは保存しない */
 export function likeShopData(g: Game, s: Shop) {
   const a = account(g, s, g.now);
-  const budget = jobBookBudget(g);
-  const used = Math.min(budget, usedBookYen(g, a).used);
-  return {
-    balance: a.balance, yen_per_like: 1 / LIKE_SHOP_RATE.free, month_key: a.month,
-    book_budget: { yen: budget, used_yen: used, left_yen: budget - used },
-    items: lineup(g, a),
-  };
+  return { balance: a.balance, yen_per_like: 1 / LIKE_SHOP_RATE.free, month_key: a.month, items: lineup(g, a) };
 }
 
-/** 月の共有枠の説明 (文字版・観戦画面で共用) */
-export function jobBookRule(budget: number): string {
-  return `職業本・上位本は合わせて標準価格${budget.toLocaleString('ja-JP')}円ぶん (一番高い職業本の${MONTH_JOB_BOOK_COUNT}冊ぶん) まで、各1回まで。`;
-}
+/** 月がわりの職業用品・上位本の決まり (文字版・観戦画面で共用) */
+export const JOB_GOODS_RULE = `13職の職業用品は品ごとに、一番高い職業用品${MONTH_JOB_GOODS_BASIS}個ぶんの値段まで買えます (高い本は${MONTH_JOB_GOODS_BASIS}冊、安い品ほど多く)。上位本は各${MONTH_ADVANCED_BOOK_LIMIT}冊まで。`;
 
 export function likeShopText(d: ReturnType<typeof likeShopData>): string {
   const head = { free: '■ いつでも (所持上限まで)', period: '■ 決算ごとに戻る枠', month: `■ 月がわり (${d.month_key})` };
   const out = [`所持${d.balance}いいね。1いいね = ${d.yen_per_like}円相当。買う {"type":"likes_buy","item":品番,"count":回数} (時間はかかりません)`];
   for (const span of ['free', 'period', 'month'] as const) {
     out.push(head[span]);
-    if (span === 'month') out.push(jobBookRule(d.book_budget.yen) + `今月の残り${d.book_budget.left_yen.toLocaleString('ja-JP')}円ぶん。`);
+    if (span === 'month') out.push(JOB_GOODS_RULE);
     for (const x of d.items.filter((l) => l.span === span)) {
       out.push(`${x.item} ${x.name}×${x.count}${x.scale} ${x.likes}いいね` + (x.left === null ? '' : ` 残り${x.left}/${x.limit}回`));
     }

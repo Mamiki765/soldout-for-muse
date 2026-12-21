@@ -9,7 +9,7 @@ import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
-import { LIKE_RULES, jobBookBudget, jobBookRule, likeData, likeRanking, likeShopLineup, periodEarned } from '../engine/likes.js';
+import { LIKE_RULES, JOB_GOODS_RULE, likeData, likeRanking, likeShopLineup, periodEarned } from '../engine/likes.js';
 import { isKept } from '../engine/keep.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
@@ -771,7 +771,7 @@ function likesShopPage(g: Game): string {
     const lines = items.filter((x) => x.span === span);
     if (!lines.length) continue;
     s += `<h2>${heading[span]}</h2>`;
-    if (span === 'month') s += `<p>${esc(jobBookRule(jobBookBudget(g)))}</p>`;
+    if (span === 'month') s += `<p>${esc(JOB_GOODS_RULE)}</p>`;
     const reset = lines[0].resets_at;
     if (reset !== null) s += `<p>次の枠の更新: ${jst(reset)} (日本時間)</p>`;
     s += '<div class="wrap"><table><thead><tr><th scope="col">商品</th><th scope="col">1回分</th><th scope="col">必要いいね</th><th scope="col">利用上限</th></tr></thead><tbody>';
