@@ -257,7 +257,7 @@ test('3回目のアンケート: どの問いも空欄で送れるが、全部�
   const s = SURVEY_2026_12_PLAY;
   assert.ok(s.questions.every((q) => !q.required), '全問任意');
   assert.deepEqual(normalizeAnswers(s, { q1: 'b' }), { q1: 'b' });
-  assert.deepEqual(normalizeAnswers(s, { q16: 'たのしい', q3: ['c', 'b'] }), { q3: ['b', 'c'], q16: 'たのしい' });
+  assert.deepEqual(normalizeAnswers(s, { q17: 'たのしい', q3: ['c', 'b'] }), { q3: ['b', 'c'], q17: 'たのしい' });
   assert.throws(() => normalizeAnswers(s, {}), (e) => e instanceof SurveyInputError && /1問以上/.test(e.message));
-  assert.throws(() => normalizeAnswers(s, { q1: '', q3: [], q16: '  ' }), /1問以上/);
+  assert.throws(() => normalizeAnswers(s, { q1: '', q3: [], q17: '  ' }), /1問以上/);
 });

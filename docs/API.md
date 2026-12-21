@@ -619,7 +619,7 @@ GET /api/v1/assets?since=cursor  画像の差分 (added・removed・cursor)。�
 ```
 GET  /api/v1/surveys                   受付中・締切済みのアンケートの一覧 (答えたか、締切、お礼)
 GET  /api/v1/surveys/2026-12-play   前書き・問い・選択肢。答えていれば自分の答えも
-POST /api/v1/surveys/2026-12-play {"answers":{"q1":"b","q3":["b","c"], … ,"q16":"自由に"}}
+POST /api/v1/surveys/2026-12-play {"answers":{"q1":"b","q3":["b","c"], … ,"q17":"自由に"}}
 ```
 
 - 1店1回です。初めて答えたときに、お礼 (タイムシガレットなど) が持ち物に届きます。締切までは同じ形で送り直すと答えを直せます (お礼は増えません)。

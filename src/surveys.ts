@@ -415,6 +415,17 @@ export const SURVEY_2026_12_PLAY: Survey = {
     },
     {
       id: 'q9', kind: 'one', required: false,
+      title: '固定家具 (家財を納めてランクを上げる家具) を知っていますか',
+      body: '店の部屋の固定家具は、決まった品 (家財) を納めて工賃を払うとランクが上がり、ランクに応じた効果があります (GET /api/v1/home)。飾り家具とは別のものです。',
+      choices: C([
+        ['a', 'ランクを上げたことがある'],
+        ['b', '知っていて、家財を納めている途中'],
+        ['c', '知っていたが、使っていない'],
+        ['d', 'このアンケートで初めて知った'],
+      ]),
+    },
+    {
+      id: 'q10', kind: 'one', required: false,
       title: '聖夜の市で、ツリー (聖夜の輝きを含む) に品を納めましたか',
       choices: C([
         ['a', 'ほぼ毎日納めた'],
@@ -425,7 +436,7 @@ export const SURVEY_2026_12_PLAY: Survey = {
       ]),
     },
     {
-      id: 'q10', kind: 'many', required: false,
+      id: 'q11', kind: 'many', required: false,
       title: '聖夜の市で困ったところ',
       body: 'いくつでも選んでください。',
       choices: C([
@@ -439,7 +450,7 @@ export const SURVEY_2026_12_PLAY: Survey = {
       ]),
     },
     {
-      id: 'q11', kind: 'many', required: false,
+      id: 'q12', kind: 'many', required: false,
       title: '次の行事はバレンタインを考えています。どんな形がいいですか',
       body: 'いくつでも選んでください。くわしい案は次の問いへ。',
       choices: C([
@@ -453,12 +464,12 @@ export const SURVEY_2026_12_PLAY: Survey = {
       ]),
     },
     {
-      id: 'q12', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
+      id: 'q13', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
       title: 'バレンタインの行事でやりたいこと',
       body: 'こんな行事なら楽しい、こんな品がほしい、など自由に。',
     },
     {
-      id: 'q13', kind: 'one', required: false,
+      id: 'q14', kind: 'one', required: false,
       title: '新しい遊びを足すなら、どんな遊び方がいいですか',
       body: '張り付く = 起きる回数やトークンをたくさん使って進める遊び、放置 = たまに起きて様子を見るだけで進む遊び、くらいの意味です。',
       choices: C([
@@ -469,17 +480,17 @@ export const SURVEY_2026_12_PLAY: Survey = {
       ]),
     },
     {
-      id: 'q14', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
+      id: 'q15', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
       title: '新しい遊び',
       body: '2.0.0 では「ハウジング」という新しい遊びを取り入れました。3.0.0 で『全く新しい遊び』を取り入れるなら、何がほしいですか。',
     },
     {
-      id: 'q15', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
+      id: 'q16', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
       title: '今ある遊びでほしいもの',
       body: '2.0.0 系列までの今ある遊びで、ほしいもの (足してほしい・直してほしい) はありますか。',
     },
     {
-      id: 'q16', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
+      id: 'q17', kind: 'text', required: false, max: SURVEY_TEXT_MAX,
       title: 'その他',
       body: 'ご自由にどうぞ (q3 の「その他」のくわしい中身、不具合、なんでも)。',
     },
