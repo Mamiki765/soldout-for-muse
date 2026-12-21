@@ -357,15 +357,17 @@ export function likeShopData(g: Game, s: Shop) {
   };
 }
 
-/** 月がわりの職業用品・上位本の決まり (文字版・観戦画面で共用) */
-export const JOB_GOODS_RULE = `13職の職業用品は品ごとに、一番高い職業用品${MONTH_JOB_GOODS_BASIS}個ぶんの値段まで買えます (高い本は${MONTH_JOB_GOODS_BASIS}冊、安い品ほど多く)。上位本は各${MONTH_ADVANCED_BOOK_LIMIT}冊まで。職業用品と上位本は合わせて月${MONTH_JOB_LIKES.toLocaleString('ja-JP')}いいねまで (カタログ・福袋・ギフト券は別)。`;
+/** 月がわりの職業用品・上位本の決まり (文字版・観戦画面で共用)。先に残り/上限を見せ、上限のわけは補足に */
+export const JOB_GOODS_RULE = `月の上限は、いちばん高い職業用品${MONTH_JOB_GOODS_BASIS}個分。13職の職業用品と上位本で共通で、どれを組み合わせてもかまいません (品ごとの回数の上限もあります。家具カタログ・福袋・ギフト券は別)。`;
+export const jobLikesLine = (left: number | null) =>
+  `今月、職業用品に使えるいいね: ${left === null ? '' : `残り${left.toLocaleString('ja-JP')} / `}上限${MONTH_JOB_LIKES.toLocaleString('ja-JP')}`;
 
 export function likeShopText(d: ReturnType<typeof likeShopData>): string {
   const head = { free: '■ いつでも (所持上限まで)', period: '■ 決算ごとに戻る枠', month: `■ 月がわり (${d.month_key})` };
   const out = [`所持${d.balance}いいね。1いいね = ${d.yen_per_like}円相当。買う {"type":"likes_buy","item":品番,"count":回数} (時間はかかりません)`];
   for (const span of ['free', 'period', 'month'] as const) {
     out.push(head[span]);
-    if (span === 'month') out.push(JOB_GOODS_RULE + `今月の残り${d.job_likes.left.toLocaleString('ja-JP')}いいね。`);
+    if (span === 'month') out.push(jobLikesLine(d.job_likes.left), JOB_GOODS_RULE);
     for (const x of d.items.filter((l) => l.span === span)) {
       out.push(`${x.item} ${x.name}×${x.count}${x.scale} ${x.likes}いいね` + (x.left === null ? '' : ` 残り${x.left}/${x.limit}回`));
     }
