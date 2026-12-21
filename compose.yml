@@ -24,6 +24,13 @@ services:
       PARTY_ROOM: sakaba
       # 2.8.0 自動買取・自動納品 (お試し機能)。off にすると街全体で止まる (自動募集は手で納める募集として残る)
       # AUTO_TRADE: "off"
+      # 3.0.0 アカウント統一の移行のお礼 (タイムシガレット（ハッカ味）を1回だけ)。既定は止める。
+      # 配るときは .env に MIGRATION_GIFT=on と MIGRATION_GIFT_BEFORE (この日時より前に開いた店が対象、例 2026-12-25T00:00:00+09:00)、
+      # 必要なら MIGRATION_GIFT_UNTIL (受付の終わり)。Party (sister-chat) の board にも MIGRATION_GIFT=on を入れると受け取り口が出る
+      MIGRATION_GIFT: ${MIGRATION_GIFT:-}
+      MIGRATION_GIFT_ID: ${MIGRATION_GIFT_ID:-account-unify-2026}
+      MIGRATION_GIFT_BEFORE: ${MIGRATION_GIFT_BEFORE:-}
+      MIGRATION_GIFT_UNTIL: ${MIGRATION_GIFT_UNTIL:-}
       # アイコン・許可証 (0.5.0)。保存先は下の volumes の /data/assets。
       # 空ならこのサーバーが PUBLIC_URL/assets/ で配る (今はこれだけ)
     volumes:

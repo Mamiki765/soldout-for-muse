@@ -136,7 +136,7 @@ a.cell:hover{background:#ddeeff;text-decoration:none;color:inherit}
 .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:middle;border:1px solid rgba(0,0,0,.3);margin:0 2px}
 `;
 
-function page(title: string, menu: string, body: string): string {
+export function page(title: string, menu: string, body: string): string {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${GAME_TITLE}:${esc(title)}</title><style>${STYLE}${TREE_STYLE}</style></head><body>
 ${menu}<hr>
