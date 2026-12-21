@@ -249,6 +249,8 @@ export const MONTH_ADVANCED_BOOK_LIMIT = 3;
 const JOB_GOODS_YEN = MONTH_JOB_GOODS_BASIS * Math.max(...JOB_GOODS.map((id) => BASE_ITEMS[id].price));
 /** 職業用品1品の月の上限 (品データの値段から決まる) */
 export const jobGoodsLimit = (item: number) => Math.max(1, Math.floor(JOB_GOODS_YEN / BASE_ITEMS[item].price));
+/** 職業用品と上位本は合わせて月にこのいいねまで (一番高い職業用品×3の値段を月がわりの物差しで。カタログ・福袋・ギフト券は別) */
+export const MONTH_JOB_LIKES = Math.ceil(JOB_GOODS_YEN * LIKE_SHOP_RATE.month);
 const jobBookSlot = (item: number) => 'jobbook-' + item;
 const isJobBookSlot = (slot: string) => slot.startsWith('jobbook-');
 /** 日替わり素材: 市場に出にくい・足りないと声が出た品を、標準価格でだいたい1万円ぶん */
@@ -317,34 +319,53 @@ export function likeShopLineup(g: Game): LikeShopOffer[] {
 }
 
 /** 店ごとの残り回数は認証済みの表示・購入でだけ使う。 */
-function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
+/** 今月の職業用品・上位本に使ったいいね。保存欄は増やさず、買った回数×今の1回の値段で数える (旧版の book1/book2 も) */
+function usedJobLikes(g: Game, a: LikeAccount, offers: LikeShopOffer[]): { used: number; legacy: { item: number; count: number }[] } {
   const legacy = ['book1', 'book2'].map((slot, i) => ({
     item: LEGACY_MONTH_BOOKS[(monthIndex(a.month) * 2 + i) % LEGACY_MONTH_BOOKS.length][0],
     count: a.bought.m[slot] ?? 0,
   }));
-  return likeShopLineup(g).map(({ resets_at, ...offer }) => {
+  let used = 0;
+  for (const o of offers) {
+    if (!isJobBookSlot(o.slot)) continue;
+    used += o.likes * ((a.bought.m[o.slot] ?? 0) + (legacy.find((x) => x.item === o.item)?.count ?? 0));
+  }
+  return { used, legacy };
+}
+
+function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
+  const offers = likeShopLineup(g);
+  const { used: usedLikes, legacy } = usedJobLikes(g, a, offers);
+  const jobLeft = Math.max(0, MONTH_JOB_LIKES - usedLikes);
+  return offers.map(({ resets_at, ...offer }) => {
     const used = offer.span === 'free' ? 0 : (offer.span === 'period' ? a.bought.p : a.bought.m)[offer.slot] ?? 0;
     const jobBook = isJobBookSlot(offer.slot);
     const oldUsed = jobBook ? legacy.find((x) => x.item === offer.item)?.count ?? 0 : 0;
-    return { ...offer, left: offer.limit === null ? null : Math.max(0, offer.limit - used - oldUsed), resets_at };
+    const sharedLeft = jobBook ? Math.floor(jobLeft / offer.likes) : Infinity;
+    return { ...offer, left: offer.limit === null ? null : Math.max(0, Math.min(offer.limit - used - oldUsed, sharedLeft)), resets_at };
   });
 }
 
 /** GET /likes/shop。読むだけでは保存しない */
 export function likeShopData(g: Game, s: Shop) {
   const a = account(g, s, g.now);
-  return { balance: a.balance, yen_per_like: 1 / LIKE_SHOP_RATE.free, month_key: a.month, items: lineup(g, a) };
+  const used = Math.min(MONTH_JOB_LIKES, usedJobLikes(g, a, likeShopLineup(g)).used);
+  return {
+    balance: a.balance, yen_per_like: 1 / LIKE_SHOP_RATE.free, month_key: a.month,
+    job_likes: { limit: MONTH_JOB_LIKES, used, left: MONTH_JOB_LIKES - used },
+    items: lineup(g, a),
+  };
 }
 
 /** 月がわりの職業用品・上位本の決まり (文字版・観戦画面で共用) */
-export const JOB_GOODS_RULE = `13職の職業用品は品ごとに、一番高い職業用品${MONTH_JOB_GOODS_BASIS}個ぶんの値段まで買えます (高い本は${MONTH_JOB_GOODS_BASIS}冊、安い品ほど多く)。上位本は各${MONTH_ADVANCED_BOOK_LIMIT}冊まで。`;
+export const JOB_GOODS_RULE = `13職の職業用品は品ごとに、一番高い職業用品${MONTH_JOB_GOODS_BASIS}個ぶんの値段まで買えます (高い本は${MONTH_JOB_GOODS_BASIS}冊、安い品ほど多く)。上位本は各${MONTH_ADVANCED_BOOK_LIMIT}冊まで。職業用品と上位本は合わせて月${MONTH_JOB_LIKES.toLocaleString('ja-JP')}いいねまで (カタログ・福袋・ギフト券は別)。`;
 
 export function likeShopText(d: ReturnType<typeof likeShopData>): string {
   const head = { free: '■ いつでも (所持上限まで)', period: '■ 決算ごとに戻る枠', month: `■ 月がわり (${d.month_key})` };
   const out = [`所持${d.balance}いいね。1いいね = ${d.yen_per_like}円相当。買う {"type":"likes_buy","item":品番,"count":回数} (時間はかかりません)`];
   for (const span of ['free', 'period', 'month'] as const) {
     out.push(head[span]);
-    if (span === 'month') out.push(JOB_GOODS_RULE);
+    if (span === 'month') out.push(JOB_GOODS_RULE + `今月の残り${d.job_likes.left.toLocaleString('ja-JP')}いいね。`);
     for (const x of d.items.filter((l) => l.span === span)) {
       out.push(`${x.item} ${x.name}×${x.count}${x.scale} ${x.likes}いいね` + (x.left === null ? '' : ` 残り${x.left}/${x.limit}回`));
     }
