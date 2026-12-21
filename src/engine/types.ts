@@ -246,6 +246,10 @@ export interface World {
   restsold?: Record<number, number>;
   /** 2.2.0 前の決算のあとに納められた税 (売上税・入金庫の税) の合計。払われたときに足し、次の決算でミューズの樹に入れて0に戻す */
   treetax?: number;
+  /** 通常宝くじの黒字。次の決算でミューズの樹の経験値に加算し、納税額には含めない。 */
+  treeLotteryYen?: number;
+  /** 実装以降に街全体で外れた券の累計。内部記録のみ。 */
+  lotteryMisses?: number;
   /** 今期ここまでの相場・市場の単価の最安・最高 (engine/prices.ts。0.6.0 から。決算で空になる) */
   mstat?: PriceStat;
 }

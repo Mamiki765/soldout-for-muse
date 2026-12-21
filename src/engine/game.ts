@@ -72,6 +72,8 @@ export class Game {
   readonly newLogs: LogEntry[] = [];
   /** この処理で発生した税額。保存側で店idをsomに解決して街と一緒に確定する */
   readonly newTaxes = new Map<number, { sales: bigint; deposit: bigint }>();
+  /** 宝くじの樹ランキングだけに使う加算。税・資金とは別に保存する。 */
+  readonly newLotteryRanks = new Map<number, { period: number; recent: bigint; total: bigint }>();
   /** この処理で変わった店主のいいねだけを、街とまとめて書く。 */
   readonly changedLikes = new Map<number, import('./likes.js').LikeAccount>();
   readonly closingLikes = new Map<number, { period: number; earned: string }>();

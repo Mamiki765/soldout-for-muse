@@ -342,3 +342,33 @@ test('観戦ページ /view/tree: 樹と表。見学用リンクで入ったと�
     server.close();
   }
 });
+
+test('樹のAPI: 抽選直後の加算は前期・累計だけに出て、決算をまたぐと累計だけ残る', async () => {
+  let now = T0;
+  const { server, base, app, store } = await startServer({ clock: () => now });
+  try {
+    const { auth, shopId } = await registerShop(base, 'くじの店');
+    const game = new Game(app.world, app.config, { next: () => 0.9 }, now);
+    const period = game.nextPeriodTime();
+    const owner = store.ownerByShop(shopId)!;
+    const before = store.ownerTaxTotals(owner.som);
+    const yen = BigInt(BASE_ITEMS[itemNoByName('宝くじ')].price);
+    store.addLotteryRanks(new Map([[shopId, { period, recent: yen, total: yen }]]));
+    store.addLotteryRanks(new Map([[shopId, { period, recent: yen, total: yen }]]));
+    assert.deepEqual(store.ownerTaxTotals(owner.som), before);
+    const ranking = async () => {
+      const res = await fetch(base + '/api/v1/tree?format=json', { headers: auth });
+      assert.equal(res.status, 200);
+      return ((await res.json()) as { ranking: { period: ReturnType<typeof taxRanking>; total: ReturnType<typeof taxRanking> } }).ranking;
+    };
+    const immediate = await ranking();
+    assert.equal(immediate.period.me?.tax, Number(2n * yen));
+    assert.equal(immediate.total.me?.tax, Number(2n * yen));
+    now = period + 1;
+    const next = await ranking();
+    assert.equal(next.period.me, null);
+    assert.equal(next.total.me?.tax, Number(2n * yen));
+  } finally {
+    server.close();
+  }
+});

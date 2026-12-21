@@ -6,12 +6,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_CONFIG as cfg } from '../src/config.js';
 import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { openShop } from '../src/engine/actions.js';
+import { buy, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { buyLikeShop, changeLikes, likeShopData } from '../src/engine/likes.js';
-import { EVENT_FUNCS, LOTTERY_SMALL_ODDS } from '../src/engine/scripts.js';
+import { EVENT_FUNCS, LOTTERY_SMALL_ODDS, lotteryRankYen } from '../src/engine/scripts.js';
 import type { Rng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
+import { settleTree } from '../src/engine/tree.js';
 
 const T0 = 1_800_000_000;
 const PAPER = itemNoByName('宝くじ');
@@ -130,4 +131,104 @@ test('6等は宝くじの標準価格が戻り、どの宝くじでも同じ。�
     if (t.a.money > m) hits++;
   }
   assert.ok(hits / n > 1 / LOTTERY_SMALL_ODDS && hits / n < 1.5 / LOTTERY_SMALL_ODDS, String(hits / n));
+});
+
+test('通常くじの標準価格から全店の賞金を引いた黒字だけが、次の決算で一度だけ樹に入る', () => {
+  const { g, a, b } = town(0.999999);
+  a.item[PAPER - 1] = 2;
+  b.item[PAPER - 1] = 1;
+  b.item[LIKE - 1] = 2;
+  const price = g.items[PAPER].price;
+  settleTree(g, T0);
+  const before = g.world.tree!.exp;
+  draw(g);
+  assert.equal(g.world.treeLotteryYen, 3 * price);
+  assert.equal(g.world.tree!.exp, before, 'その場では加算しない');
+  settleTree(g, T0 + 1);
+  assert.equal(g.world.tree!.exp, before + 3 * price);
+  assert.equal(g.world.tree!.history.at(-1), 0, '税収の計算には入れない');
+  draw(g);
+  settleTree(g, T0 + 2);
+  assert.equal(g.world.tree!.exp, before + 3 * price, '次の決算で二重に足さない');
+});
+
+test('通常くじの末等は払い戻し分を引き、いいねくじの当たりは差引きに含めない', () => {
+  const { g, a, b } = town(0.999999);
+  a.item[PAPER - 1] = 2;
+  b.item[LIKE - 1] = 1;
+  const [miss, small, jackpot] = [0.999999, 0.08, 0];
+  const rolls = [miss, small, jackpot];
+  g.rand = (max = 1) => Math.floor(rolls.shift()! * max);
+  draw(g);
+  assert.equal(g.world.treeLotteryYen, g.items[PAPER].price);
+});
+
+test('別の店に通常くじの一等が出て抽選全体が赤字なら、樹の積立を減らさない', () => {
+  const { g, a, b } = town(0.999999);
+  a.item[PAPER - 1] = 1;
+  draw(g);
+  const pending = g.world.treeLotteryYen;
+  assert.equal(pending, g.items[PAPER].price);
+  a.item[PAPER - 1] = 1;
+  b.item[PAPER - 1] = 1;
+  const rolls = [0.999999, 0];
+  g.rand = (max = 1) => Math.floor(rolls.shift()! * max);
+  const before = b.money + b.moneystock;
+  draw(g);
+  assert.ok(b.money + b.moneystock - before > 2 * g.items[PAPER].price, '当たりが街全体の券代を超える');
+  assert.equal(g.world.treeLotteryYen, pending);
+});
+
+test('樹の順位だけに、当たり外れを問わず通常くじの期待黒字を加算する', () => {
+  const scores: bigint[] = [];
+  for (const roll of [0, 0.999999]) {
+    const { g, a, b } = town(roll);
+    a.item[PAPER - 1] = 2;
+    b.item[LIKE - 1] = 2;
+    const oldTaxes = [a.taxtoday, a.taxyesterday, b.taxtoday, b.taxyesterday];
+    const money = a.money + a.moneystock;
+    draw(g);
+    const price = g.items[PAPER].price;
+    const rank = g.newLotteryRanks.get(a.id);
+    assert.ok(rank && rank.total > 0n && rank.total < BigInt(price) * 2n);
+    assert.equal(rank.total, 2n * BigInt(lotteryRankYen(price)));
+    assert.equal(rank.recent, rank.total);
+    assert.equal(g.newLotteryRanks.has(b.id), false, 'いいねくじは対象外');
+    assert.deepEqual([a.taxtoday, a.taxyesterday, b.taxtoday, b.taxyesterday], oldTaxes);
+    assert.equal(g.newTaxes.size, 0);
+    if (roll > 0) assert.equal(a.money + a.moneystock, money, '外れても追加の引き落としなし');
+    scores.push(rank.total);
+  }
+  assert.equal(scores[0], scores[1], '一等が出ても同じ期待黒字');
+});
+
+test('通常くじは市場の在庫が変わっても標準価格で買え、所持枠までまとめ買いできる', () => {
+  const { g, a } = town(0.999999);
+  const { limit, price } = g.items[PAPER];
+  assert.ok(limit * price >= 1_500_000, '150万円ぶんを保持できる');
+  a.money = (limit + 3) * price;
+  a.time = T0 - 24 * 3600;
+  g.world.wholestore[PAPER - 1] = limit + 2;
+  buy(g, a, { from: 0, itemno: PAPER, count: limit - 1, expectPrice: price });
+  buy(g, a, { from: 0, itemno: PAPER, count: 3, expectPrice: price });
+  assert.equal(a.item[PAPER - 1], limit);
+  assert.equal(a.money, 3 * price);
+  assert.equal(g.world.wholestore[PAPER - 1], 2);
+  assert.throws(() => buy(g, a, { from: 0, itemno: PAPER, count: 1 }), /所持上限/);
+});
+
+test('星になった券は、末等や当たりを除いて街全体で一度だけ数える', () => {
+  const { g, a, b } = town(0.999999);
+  a.item[PAPER - 1] = 2;
+  b.item[LIKE - 1] = 2;
+  const rolls = [0.999999, 0.08, 0, 0.999999];
+  g.rand = (max = 1) => rolls.shift()! * max;
+  draw(g);
+  assert.equal(g.world.lotteryMisses, 2);
+  draw(g);
+  assert.equal(g.world.lotteryMisses, 2);
+  a.item[PAPER - 1] = 1;
+  g.rand = (max = 1) => 0.999999 * max;
+  draw(g);
+  assert.equal(g.world.lotteryMisses, 3);
 });

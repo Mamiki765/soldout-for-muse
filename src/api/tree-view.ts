@@ -88,14 +88,14 @@ export function treePageBody(d: TreeData | null, art: { tree: string | null; fru
   const table = (title: string, r: Ranking) => {
     const rows = r.top.map((x) => `<tr><td>${x.rank}</td><td>${shopName(x.shop)}</td><td style="text-align:right">${yen(x.tax)}</td></tr>`).join('');
     const me = inShop ? `<div>${r.me ? `この店は${r.me.rank}位 (${yen(r.me.tax)})` : 'この店はまだ納めていません'}</div>` : '';
-    return `<div><b>${esc(title)}</b> <small>納めた店 ${r.count}</small><table><tr><td>順位</td><td>店名</td><td>納めた税</td></tr>${rows || '<tr><td colspan="3">まだありません</td></tr>'}</table>${me}</div>`;
+    return `<div><b>${esc(title)}</b> <small>納めた店 ${r.count}</small><table><tr><td>順位</td><td>店名</td><td>貢献額</td></tr>${rows || '<tr><td colspan="3">まだありません</td></tr>'}</table>${me}</div>`;
   };
   return `●${esc(d.name)}<hr>
 <div class="tree-hero">${hero}</div>
 <div class="tree-sum"><b>Lv${d.lv}</b> ${esc(d.stage)}${d.fruit ? ` <small>実 ${d.fruit}つ</small>` : ''}</div>
 <div class="tree-gauge" title="次のLvまで ${pct}%"><i style="width:${pct}%"></i></div>
-<div class="tree-sum"><small>次のLvまで ${pct}% (あと${yen(Math.max(0, d.next.need - d.next.into))}の税)</small></div>
-<p class="tree-sum"><small>街のみんなが納めた税で育ち、全店に同じ恵みを配ります。下がったり枯れたりはしません。実は最近の税の多さで変わる見た目だけです。</small></p>
+<div class="tree-sum"><small>次のLvまで ${pct}% (あと${yen(Math.max(0, d.next.need - d.next.into))}の経験値)</small></div>
+<p class="tree-sum"><small>街のみんなが納めた税と通常宝くじの黒字で育ち、全店に同じ恵みを配ります。ランキングには通常くじの期待黒字も加算します (追加の支払いはありません)。下がったり枯れたりはしません。実は最近の税の多さで変わる見た目だけです。</small></p>
 <div class="tree-buffs">●今の恵み<ul>${buffs}</ul></div>
 <hr><div class="tree-ranks">${table('樹をよく育てた店 (前期)', rank.period)}${table('樹をよく育てた店 (累計)', rank.total)}</div>`;
 }

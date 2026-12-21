@@ -212,6 +212,10 @@ export class Store {
         sales INTEGER NOT NULL CHECK (typeof(sales) = 'integer'),
         deposit INTEGER NOT NULL CHECK (typeof(deposit) = 'integer')
       );
+      CREATE TABLE IF NOT EXISTS owner_lottery_ranks (
+        som TEXT PRIMARY KEY REFERENCES owners(som),
+        period INTEGER NOT NULL, recent INTEGER NOT NULL, total INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS owner_likes (
         som TEXT PRIMARY KEY REFERENCES owners(som),
         total INTEGER NOT NULL CHECK(total >= 0),
@@ -432,6 +436,28 @@ export class Store {
     `);
     rows.setReadBigInts(true);
     return new Map((rows.all() as { shop: bigint; total: bigint }[]).map((r) => [Number(r.shop), safeNumber(r.total)]));
+  }
+
+  /** 抽選結果と同じ保存で確定。実納税のテーブルには足さない。 */
+  addLotteryRanks(deltas: ReadonlyMap<number, { period: number; recent: bigint; total: bigint }>): void {
+    const add = this.db.prepare(`
+      INSERT INTO owner_lottery_ranks (som, period, recent, total)
+      SELECT som, ?, ?, ? FROM owners WHERE shop_id = ?
+      ON CONFLICT(som) DO UPDATE SET
+        recent = CASE WHEN period = excluded.period THEN recent + excluded.recent ELSE excluded.recent END,
+        period = excluded.period, total = total + excluded.total
+    `);
+    for (const [shop, { period, recent, total }] of deltas) add.run(period, recent, total, shop);
+  }
+
+  lotteryRanksByShop(period: number): Map<number, { recent: number; total: number }> {
+    const q = this.db.prepare(`
+      SELECT o.shop_id AS shop, CASE WHEN t.period = ? THEN t.recent ELSE 0 END AS recent, t.total
+      FROM owners o JOIN owner_lottery_ranks t ON t.som = o.som WHERE o.shop_id IS NOT NULL
+    `);
+    q.setReadBigInts(true);
+    return new Map((q.all(period) as { shop: bigint; recent: bigint; total: bigint }[])
+      .map((r) => [Number(r.shop), { recent: safeNumber(r.recent), total: safeNumber(r.total) }]));
   }
 
   /** 既知のsomなら、納税履歴のない店主や閉店済みの店主も取得できる */
