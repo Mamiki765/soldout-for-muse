@@ -29,18 +29,25 @@ const lineOf = (g: Game, s: ReturnType<typeof setup>['s'], slot: string) => like
 /** レシピ (職のある作業) で作れる品 */
 const crafted = new Set(BASE_ITEMS.flatMap((it) => (it?.uses ?? []).filter((u) => u.jobs?.length).flatMap((u) => u.get.map((x) => x.item_no))));
 
-test('縛りのない品は基準の物差しどおり、プレイヤーが作る品・お金に替わる品は入れない', () => {
+test('縛りのない品は基準の物差しどおり、プレイヤーが作る品・ほかの店へ回せるお金に替わる品は入れない', () => {
   const { g } = setup();
   const free = LIKE_SHOP.filter((x) => x.span === 'free');
   assert.ok(free.length > 0);
+  const lottery = itemNoByName('宝くじ（いいね）');
   for (const s of free) {
     assert.equal(s.limit, undefined);
     for (const [item, count] of s.rotation) {
-      assert.equal(slotLikes(g, s, item, count), Math.ceil(BASE_ITEMS[item].price * count * LIKE_SHOP_RATE.free), BASE_ITEMS[item].name);
+      assert.equal(slotLikes(g, s, item, count), Math.ceil((s.yen ?? BASE_ITEMS[item].price) * count * LIKE_SHOP_RATE.free), BASE_ITEMS[item].name);
       assert.equal(crafted.has(item), false, `${BASE_ITEMS[item].name}はプレイヤーが作る品`);
-      assert.ok(![itemNoByName('宝くじ'), itemNoByName('ギフト券')].includes(item), '当たりや引き換えで別の値打ちに化ける品は縛りなしにしない');
+      assert.ok(![itemNoByName('宝くじ'), itemNoByName('ギフト券')].includes(item), '当たりや引き換えで別の値打ちに化ける品は、ほかの店へ回せるなら縛りなしにしない');
     }
   }
+  // 2.17.0 宝くじ（いいね）だけは縛りなし (目安箱#69、リカさん 12/21)。代わりに陳列・郵便・他店からの購入ができず、維持費もかからない
+  const slot = free.find((s) => s.rotation.some(([item]) => item === lottery));
+  assert.ok(slot, '宝くじ（いいね）が「いつでも」の枠にある');
+  for (const flag of ['noshowcase', 'nosend', 'nobuy'] as const) assert.ok(g.itemFlag(lottery, flag), flag);
+  assert.equal(BASE_ITEMS[lottery].cost, 0);
+  assert.equal(slot.yen, BASE_ITEMS[itemNoByName('宝くじ')].price, '値打ちは宝くじの標準価格');
 });
 
 test('枠のある品は、基準より安い (1いいねあたりの円が基準以上)', () => {

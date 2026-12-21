@@ -143,6 +143,8 @@ apply_diff('v2140-job-bag.json');
 apply_diff('v2160-people-down.json');
 # 2.16.1: 住民 (お客) が買わない品の説明に、店どうしの取引で動く品だと書く (目安箱#54)
 apply_diff('v2161-residents.json');
+# 2.17.0: 宝くじの当たりを資金へ (税なし) と、いいねショップの宝くじ（いいね）(173)
+apply_diff('v2170-like-lottery.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

@@ -1,0 +1,101 @@
+// 宝くじの決まり (2.17.0): 当たりは税なしで資金へ、資金の上限を超えた分は入金庫へ (当たりを捨てない)。
+// いいねショップの宝くじ（いいね）は宝くじと同じ抽選で同じ当たり方。当たりの額や確率はここに書かない。
+// This program is free software under the GNU GPL v2 or later. See LICENSE.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DEFAULT_CONFIG as cfg } from '../src/config.js';
+import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
+import { openShop } from '../src/engine/actions.js';
+import { Game } from '../src/engine/game.js';
+import { buyLikeShop, changeLikes, likeShopData } from '../src/engine/likes.js';
+import { EVENT_FUNCS } from '../src/engine/scripts.js';
+import type { Rng } from '../src/engine/rng.js';
+import { newWorld } from '../src/engine/types.js';
+
+const T0 = 1_800_000_000;
+const PAPER = itemNoByName('宝くじ');
+const LIKE = itemNoByName('宝くじ（いいね）');
+
+/** 毎回同じ値を返す乱数。r を変えると当たる等が変わる */
+const fixedRng = (r: number): Rng => ({ next: () => r });
+
+function town(r: number) {
+  const g = new Game(newWorld(T0, MAX_ITEM), cfg, fixedRng(r), T0);
+  const a = openShop(g, { name: 'a', shopname: '紙の店' });
+  const b = openShop(g, { name: 'b', shopname: 'いいねの店' });
+  return { g, a, b };
+}
+const draw = (g: Game) => EVENT_FUNCS['loto:start'](g, [], 0);
+
+/** 当たる乱数を探す (等の境目をテストに書かないため、小さい値から順に試す) */
+function winningRng(): number {
+  for (const r of [0.02, 0.01, 0.001, 0.0001, 0.00001]) {
+    const { g, a } = town(r);
+    a.item[PAPER - 1] = 1;
+    const before = a.money + a.moneystock;
+    draw(g);
+    if (a.money + a.moneystock > before) return r;
+  }
+  throw new Error('当たる乱数が見つからない');
+}
+
+test('当たりは資金に入り、入金庫は増えない。抽選で宝くじは全部なくなる', () => {
+  const { g, a } = town(winningRng());
+  a.item[PAPER - 1] = 3;
+  const money = a.money;
+  const stock = a.moneystock;
+  draw(g);
+  assert.ok(a.money > money, '資金が増える');
+  assert.equal(a.moneystock, stock, '入金庫は増えない (税のかかる入金庫に入れない)');
+  assert.equal(a.item[PAPER - 1], 0);
+});
+
+test('宝くじ（いいね）は宝くじと同じ当たり方で、同じ抽選でなくなる', () => {
+  const r = winningRng();
+  const { g, a, b } = town(r);
+  a.item[PAPER - 1] = 4;
+  b.item[LIKE - 1] = 4;
+  const [ma, mb] = [a.money, b.money];
+  draw(g);
+  assert.ok(b.money > mb, 'いいねの宝くじも当たる');
+  assert.equal(b.money - mb, a.money - ma, '同じ乱数なら同じ額');
+  assert.equal(b.item[LIKE - 1], 0);
+  // 当たらない抽選でもなくなる
+  const miss = town(0.999999);
+  miss.b.item[LIKE - 1] = 2;
+  const before = miss.b.money;
+  draw(miss.g);
+  assert.equal(miss.b.item[LIKE - 1], 0);
+  assert.equal(miss.b.money, before);
+});
+
+test('資金の上限を超える当たりは、超えた分を入金庫へ回し、当たりの合計は減らない', () => {
+  const r = winningRng();
+  const room = town(r);
+  room.a.item[PAPER - 1] = 1;
+  const total = room.a.money + room.a.moneystock;
+  draw(room.g);
+  const prize = room.a.money + room.a.moneystock - total;
+
+  const full = town(r);
+  full.a.money = full.g.maxMoney - 1;
+  full.a.item[PAPER - 1] = 1;
+  const stock = full.a.moneystock;
+  draw(full.g);
+  assert.equal(full.a.money, full.g.maxMoney, '資金は上限で止まる');
+  assert.equal(full.a.moneystock - stock, prize - 1, '超えた分は入金庫へ');
+});
+
+test('宝くじ（いいね）はいいねショップでいつでも買え、所持上限を超えない', () => {
+  const g = new Game(newWorld(T0, MAX_ITEM), cfg, fixedRng(0.5), T0);
+  const s = openShop(g, { name: 'n', shopname: 'お店' });
+  changeLikes(g, s, false, undefined);
+  const line = likeShopData(g, s).items.find((x) => x.item === LIKE)!;
+  assert.equal(line.left, null, '回数の縛りがない');
+  const limit = g.items[LIKE].limit;
+  s.likes = { ...s.likes!, balance: String(BigInt(line.likes) * BigInt(limit + 5)) };
+  buyLikeShop(g, s, LIKE, limit + 5);
+  assert.equal(s.item[LIKE - 1], limit);
+  assert.equal(BigInt(s.likes!.balance), BigInt(line.likes) * 5n, '入らなかった分のいいねは減らない');
+});
