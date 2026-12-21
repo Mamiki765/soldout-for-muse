@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_CONFIG as cfg } from '../src/config.js';
 import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { openShop } from '../src/engine/actions.js';
+import { buy, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { buyLikeShop, changeLikes, likeShopData } from '../src/engine/likes.js';
 import { EVENT_FUNCS, LOTTERY_SMALL_ODDS, lotteryRankYen } from '../src/engine/scripts.js';
@@ -200,4 +200,19 @@ test('樹の順位だけに、当たり外れを問わず通常くじの期待�
     scores.push(rank.total);
   }
   assert.equal(scores[0], scores[1], '一等が出ても同じ期待黒字');
+});
+
+test('通常くじは市場の在庫が変わっても標準価格で買え、所持枠までまとめ買いできる', () => {
+  const { g, a } = town(0.999999);
+  const { limit, price } = g.items[PAPER];
+  assert.ok(limit * price >= 1_500_000, '150万円ぶんを保持できる');
+  a.money = (limit + 3) * price;
+  a.time = T0 - 24 * 3600;
+  g.world.wholestore[PAPER - 1] = limit + 2;
+  buy(g, a, { from: 0, itemno: PAPER, count: limit - 1, expectPrice: price });
+  buy(g, a, { from: 0, itemno: PAPER, count: 3, expectPrice: price });
+  assert.equal(a.item[PAPER - 1], limit);
+  assert.equal(a.money, 3 * price);
+  assert.equal(g.world.wholestore[PAPER - 1], 2);
+  assert.throws(() => buy(g, a, { from: 0, itemno: PAPER, count: 1 }), /所持上限/);
 });

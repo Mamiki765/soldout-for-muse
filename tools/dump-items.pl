@@ -149,6 +149,8 @@ apply_diff('v2164-pattern-book.json');
 apply_diff('v2164-stone-residents.json');
 # 2.17.0: 宝くじの当たりを資金へ (税なし) と、いいねショップの宝くじ（いいね）(173)
 apply_diff('v2170-like-lottery.json');
+# 2.17.1: 通常くじ・いいねくじの所持枠と、配当・確率・円基準の還元率の案内
+apply_diff('v2171-lottery.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
