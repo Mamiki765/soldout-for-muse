@@ -9,7 +9,7 @@ import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import {
-  buyLikeShop, changeLikes, earnLikes, LIKE_RULES, LIKE_SHOP, LIKE_SHOP_RATE, JOB_GOODS, MONTH_ADVANCED_BOOK_LIMIT, MONTH_JOB_GOODS_BASIS, jobGoodsLimit, MONTH_JOB_LIKES, likeShopData, slotLikes,
+  buyLikeShop, changeLikes, earnLikes, JOB_LIKES_SPENT, legacyMonthBooks, LIKE_RULES, LIKE_SHOP, LIKE_SHOP_RATE, JOB_GOODS, MONTH_ADVANCED_BOOK_LIMIT, MONTH_JOB_GOODS_BASIS, jobGoodsLimit, MONTH_JOB_LIKES, likeShopData, slotLikes,
 } from '../src/engine/likes.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
@@ -185,6 +185,36 @@ test('職業用品・上位本は合わせて月のいいね上限まで。旧�
     .reduce((p, q) => (BASE_ITEMS[p.item].price >= BASE_ITEMS[q.item].price ? p : q));
   buyLikeShop(fresh.g, fresh.s, top.item, 999);
   assert.equal(fresh.s.likes!.bought.m[top.slot], MONTH_JOB_GOODS_BASIS);
+});
+
+test('今月すでに買った分は、買ったときのいいねで数える。あとで値段が変わっても使用済みを数え直さない (旧版の本の枠も)', () => {
+  // 2.17.0 からの購入: 払ったいいねがそのまま使用済みになり、値段が上がっても増えない
+  const { g, s } = setup();
+  earnLikes(g, s, BigInt(MONTH_JOB_LIKES) * 2n);
+  const book = likeShopData(g, s).items.find((x) => JOB_GOODS.includes(x.item) && x.left)!;
+  s.item[book.item - 1] = 0;
+  buyLikeShop(g, s, book.item, 1);
+  const paid = likeShopData(g, s).job_likes.used;
+  assert.equal(paid, book.likes);
+  assert.equal(s.likes!.bought.m[JOB_LIKES_SPENT], paid);
+  const was = g.items[book.item].price;
+  g.items[book.item].price = was * 2;
+  try {
+    assert.equal(likeShopData(g, s).job_likes.used, paid, '値上げしても使用済みは買ったときのいいねのまま');
+  } finally {
+    g.items[book.item].price = was;
+  }
+  // 旧版 (2.16) の本の枠で買った図案集は、2.17.0 の値上げ後の値段ではなく、買ったときの安い値段で数える
+  const pattern = itemNoByName('装飾細工の図案集')!;
+  let t = T0;
+  for (let i = 0; i < 24 && !legacyMonthBooks(likeShopData(at(g, t), setup(t).s).month_key).includes(pattern); i++) t += 31 * 86400;
+  const old = setup(t);
+  const slot = 'book' + (legacyMonthBooks(likeShopData(old.g, old.s).month_key).indexOf(pattern) + 1);
+  assert.ok(slot !== 'book0', '図案集が並んだ月がある');
+  old.s.likes!.bought.m[slot] = 1;
+  const now = likeShopData(old.g, old.s).items.find((x) => x.item === pattern)!;
+  const used = likeShopData(old.g, old.s).job_likes.used;
+  assert.ok(used > 0 && used < now.likes, '切り替え前に買った図案集は、今の1冊の値段より少なく数える');
 });
 
 test('SQLite・HTTP: 一覧と likes_buy、買った回数は保存して読み直しても残る', async (t) => {

@@ -323,24 +323,35 @@ export function likeShopLineup(g: Game): LikeShopOffer[] {
   });
 }
 
+/** 月の記録 (bought.m) に、職業用品・上位本に実際に払ったいいねの合計を残す欄。slot 名ではない (jobbook- で始めない) */
+export const JOB_LIKES_SPENT = 'job_likes_spent';
+/**
+ * 2.16 までの月の本の枠 (book1/book2) で買った本の、そのときの標準価格。2.17.0 で値段が変わった本だけ書く
+ * (装飾細工の図案集は 2.17.0 で値上げ)。切り替え前に買った分を今の値段で数え直さないための記録で、バランスの数字ではない
+ */
+const PRICE_BEFORE_2170 = new Map<number, number>([[n('装飾細工の図案集'), 80000]]);
+/** 2.16 までの月の本の枠 (book1/book2) に、その月に並んでいた本 */
+export function legacyMonthBooks(month: string): number[] {
+  return [0, 1].map((i) => LEGACY_MONTH_BOOKS[(monthIndex(month) * 2 + i) % LEGACY_MONTH_BOOKS.length][0]);
+}
+
 /** 店ごとの残り回数は認証済みの表示・購入でだけ使う。 */
-/** 今月の職業用品・上位本に使ったいいね。保存欄は増やさず、買った回数×今の1回の値段で数える (旧版の book1/book2 も) */
-function usedJobLikes(g: Game, a: LikeAccount, offers: LikeShopOffer[]): { used: number; legacy: { item: number; count: number }[] } {
-  const legacy = ['book1', 'book2'].map((slot, i) => ({
-    item: LEGACY_MONTH_BOOKS[(monthIndex(a.month) * 2 + i) % LEGACY_MONTH_BOOKS.length][0],
-    count: a.bought.m[slot] ?? 0,
-  }));
-  let used = 0;
-  for (const o of offers) {
-    if (!isJobBookSlot(o.slot)) continue;
-    used += o.likes * ((a.bought.m[o.slot] ?? 0) + (legacy.find((x) => x.item === o.item)?.count ?? 0));
+/**
+ * 今月の職業用品・上位本に使ったいいね。2.17.0 からの購入は払ったいいねの記録 (JOB_LIKES_SPENT) で、
+ * 旧版の book1/book2 は買ったときの値段 (月がわりの物差し) で数える。値段が変わっても、買った分を今の値段で数え直さない
+ */
+function usedJobLikes(g: Game, a: LikeAccount): { used: number; legacy: { item: number; count: number }[] } {
+  const legacy = legacyMonthBooks(a.month).map((item, i) => ({ item, count: a.bought.m['book' + (i + 1)] ?? 0 }));
+  let used = a.bought.m[JOB_LIKES_SPENT] ?? 0;
+  for (const x of legacy) {
+    if (x.count) used += Math.ceil((PRICE_BEFORE_2170.get(x.item) ?? g.items[x.item].price) * x.count * LIKE_SHOP_RATE.month);
   }
   return { used, legacy };
 }
 
 function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
   const offers = likeShopLineup(g);
-  const { used: usedLikes, legacy } = usedJobLikes(g, a, offers);
+  const { used: usedLikes, legacy } = usedJobLikes(g, a);
   const jobLeft = Math.max(0, MONTH_JOB_LIKES - usedLikes);
   return offers.map(({ resets_at, ...offer }) => {
     const used = offer.span === 'free' ? 0 : (offer.span === 'period' ? a.bought.p : a.bought.m)[offer.slot] ?? 0;
@@ -354,7 +365,7 @@ function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
 /** GET /likes/shop。読むだけでは保存しない */
 export function likeShopData(g: Game, s: Shop) {
   const a = account(g, s, g.now);
-  const used = Math.min(MONTH_JOB_LIKES, usedJobLikes(g, a, likeShopLineup(g)).used);
+  const used = Math.min(MONTH_JOB_LIKES, usedJobLikes(g, a).used);
   return {
     balance: a.balance, yen_per_like: 1 / LIKE_SHOP_RATE.free, month_key: a.month,
     job_likes: { limit: MONTH_JOB_LIKES, used, left: MONTH_JOB_LIKES - used },
@@ -405,6 +416,7 @@ export function buyLikeShop(g: Game, s: Shop, item: unknown, count: unknown = 1)
   if (line.span !== 'free') {
     const box = line.span === 'period' ? a.bought.p : a.bought.m;
     box[line.slot] = (box[line.slot] ?? 0) + times;
+    if (isJobBookSlot(line.slot)) a.bought.m[JOB_LIKES_SPENT] = (a.bought.m[JOB_LIKES_SPENT] ?? 0) + Number(spent);
   }
   save(g, s, a);
   const msg = `いいねショップで${it.name}を${times * line.count}${it.scale}買いました (${spent}いいね)`;
