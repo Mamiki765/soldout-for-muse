@@ -22,3 +22,20 @@ test('B01: 確かめられない間は24時間まで前の結果で通し、管�
   up = true;
   assert.equal((await auth.who('t', true, () => now))?.ownerId, 'o1');
 });
+
+test('持ち主が付け替えられたトークン: forgetIfOlder は1分より古い覚えだけ捨て、聞き直すと新しい持ち主になる', async () => {
+  let owner = 'o-new';
+  let now = 1_000_000_000;
+  let calls = 0;
+  const auth = new PartyAuth(async () => {
+    calls++;
+    return { ownerId: owner, name: 'a' };
+  });
+  assert.equal((await auth.who('t', false, () => now))?.ownerId, 'o-new');
+  owner = 'o-old'; // Party で chatctl move-token
+  assert.equal((await auth.who('t', false, () => now))?.ownerId, 'o-new', '6時間は覚えたまま');
+  assert.equal(auth.forgetIfOlder('t', 60_000, () => now + 30_000), false, '若い覚えは捨てない');
+  assert.equal(auth.forgetIfOlder('t', 60_000, () => now + 61_000), true);
+  assert.equal((await auth.who('t', false, () => now + 61_000))?.ownerId, 'o-old');
+  assert.equal(calls, 2);
+});
