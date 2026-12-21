@@ -198,6 +198,7 @@ export const V2170: PatchUpdate = {
   ],
   format_changes: [
     'GET /api/v1/likes/shop の近くの鉱山への地図・近くの山への地図・剣市への地図・本執筆キット・ミノタウロス♀は span が free から month に、slot が jobbook-<品番> になり、limit・left・resets_at が入ります。',
+    'GET /api/v1/likes/shop の「いつでも」の枠の slot は前の名前のまま (解体/梱包キット free1・修行キット free3・広告パック free4)。月がわりへ移した品の free2・free5〜free8 は欠番になります。宝くじ（いいね）の slot は lottery です。',
     'GET /api/v1/likes/shop の職業本・上位本の limit は1から品ごとの数になり、left は「品ごとの残り」と「合計の残りで買える回数」の小さい方になります。',
     'GET /api/v1/likes/shop の JSON に job_likes (limit・used・left、職業用品・上位本の月の合計上限といいね) が増えました。',
     'いいねショップの文字版・観戦画面の月がわりの案内の行が変わります。',

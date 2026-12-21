@@ -261,8 +261,10 @@ const CATALOGS = ['家具カタログ1「はじめての店先」', '家具カ�
 
 export const LIKE_SHOP: LikeShopSlot[] = [
   // 縛りなし: プレイヤーが作らない (市場から来る)、所持上限の小さい道具・消耗品だけ
-  ...['解体/梱包キット', '修行キット', '広告パック']
-    .map((x, i): LikeShopSlot => ({ slot: 'free' + (i + 1), span: 'free', rotation: fixed(x) })),
+  // slot の名前は 2.16 までの並びのまま (本執筆キット free2・地図とミノ free5〜8 は 2.17.0 で月がわりへ移したので欠番)。
+  // slot で品を覚えている道具が、別の品にすり替わらないように
+  ...([['free1', '解体/梱包キット'], ['free3', '修行キット'], ['free4', '広告パック']] as const)
+    .map(([slot, x]): LikeShopSlot => ({ slot, span: 'free', rotation: fixed(x) })),
   // 2.17.0 宝くじ（いいね）: 効果は宝くじと同じで、陳列・郵便・他店からの購入ができない (お金に替えて回せない)。
   // 値段は宝くじの標準価格を基準の物差しで (目安箱#69、限りのある枠を買い切ったあとのいいねの使い道)
   { slot: 'lottery', span: 'free', rotation: fixed('宝くじ（いいね）'), yen: BASE_ITEMS[n('宝くじ')].price },
