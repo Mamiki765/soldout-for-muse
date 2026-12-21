@@ -254,6 +254,9 @@ export const LIKE_SHOP: LikeShopSlot[] = [
   // 縛りなし: プレイヤーが作らない (市場から来る)、所持上限の小さい道具・消耗品だけ
   ...['解体/梱包キット', '本執筆キット', '修行キット', '広告パック', '近くの鉱山への地図', '近くの山への地図', '剣市への地図', 'ミノタウロス♀']
     .map((x, i): LikeShopSlot => ({ slot: 'free' + (i + 1), span: 'free', rotation: fixed(x) })),
+  // 2.17.0 宝くじ（いいね）: 効果は宝くじと同じで、陳列・郵便・他店からの購入ができない (お金に替えて回せない)。
+  // 値段は宝くじの標準価格を基準の物差しで (目安箱#69、限りのある枠を買い切ったあとのいいねの使い道)
+  { slot: 'lottery', span: 'free', rotation: fixed('宝くじ（いいね）'), yen: BASE_ITEMS[n('宝くじ')].price },
   // 決算ごと
   { slot: 'cocoa', span: 'period', rotation: fixed('タイムシガレット（ココア味）'), limit: 2, likes: LIKE_RULES.price },
   { slot: 'daily', span: 'period', rotation: DAILY_MATERIALS.map(([x, c]): [number, number] => [n(x), c]), limit: 1 },

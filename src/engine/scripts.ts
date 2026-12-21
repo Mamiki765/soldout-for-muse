@@ -111,6 +111,10 @@ function addBookWear(g: Game, dt: Shop, u: RtUse, itemno: number, wear: number, 
   return durabilityLine(g, dt, itemno, '耐久', 'いつ壊れてもおかしくない。この%は使っている1個のもので、買い足した分は予備として壊れたあと新品から使います') + (tip ? ` (${tip})` : '');
 }
 
+/** 抽選される宝くじの品番 (宝くじ・宝くじ（いいね）) */
+/** 6等 (宝くじの標準価格が戻る) は何枚に1枚か (2.17.0) */
+export const LOTTERY_SMALL_ODDS = 10;
+export const LOTTERY_ITEMS = () => [itemNoByName('宝くじ'), itemNoByName('宝くじ（いいね）')];
 const ROBOT = (): number => itemNoByName('店番ロボット');
 /** 干し草 (0.6.0) */
 const HAY = 115;
@@ -719,29 +723,54 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
   'loto:start'(g) {
     log(g, 2, 0, '宝くじの抽選が行われました');
     for (const dt of g.shops) {
-      const count = dt.item[11 - 1];
-      dt.item[11 - 1] = 0;
-      if (!count) continue;
-      for (let i = 0; i < count; i++) {
-        const rnd = g.rand(6096454);
-        let hit = 0;
-        if (rnd < 152411) hit = 5;
-        if (rnd < 10000) hit = 4;
-        if (rnd < 216) hit = 3;
-        if (rnd < 6) hit = 2;
-        if (rnd < 1) hit = 1;
-        if (hit) {
-          const getmoney = [0, 1000000000, 150000000, 5000000, 100000, 10000][hit];
-          dt.moneystock += getmoney;
-          // 原作は入金庫に足したあと資金(money)のほうを上限で丸めている。そのまま再現する
-          if (dt.money > g.maxMoney) dt.money = g.maxMoney;
-          log(g, hit <= 3 ? 1 : 2, 0, `${dt.shopname}が${hit}等￥${getmoney}を当てました！`);
+      // 宝くじ (11) と、いいねショップの宝くじ（いいね）(2.17.0) は同じ抽選で同じ当たり方
+      for (const itemno of LOTTERY_ITEMS()) {
+        const count = dt.item[itemno - 1];
+        dt.item[itemno - 1] = 0;
+        if (!count) continue;
+        let small = 0;
+        for (let i = 0; i < count; i++) {
+          const rnd = g.rand(6096454);
+          let hit = 0;
+          // 2.17.0: 6等 (10枚に1枚、宝くじの標準価格が戻る。本物の宝くじの末等と同じ考え方)。1〜5等は原作どおり
+          if (rnd < 152411 + 6096454 / LOTTERY_SMALL_ODDS) hit = 6;
+          if (rnd < 152411) hit = 5;
+          if (rnd < 10000) hit = 4;
+          if (rnd < 216) hit = 3;
+          if (rnd < 6) hit = 2;
+          if (rnd < 1) hit = 1;
+          if (hit === 6) small++;
+          else if (hit) {
+            const getmoney = [0, 1000000000, 150000000, 5000000, 100000, 10000][hit];
+            const toMoney = payLottery(g, dt, getmoney);
+            log(g, 0, dt.id, `${g.items[itemno].name}で${hit}等￥${getmoney}が当たり、` + lotteryWhere(getmoney, toMoney));
+            log(g, hit <= 3 ? 1 : 2, 0, `${dt.shopname}が${hit}等￥${getmoney}を当てました！`);
+          }
+        }
+        // 6等はよく当たるので、街の噂には流さず、お店の明細に1行だけまとめる
+        if (small) {
+          const getmoney = small * g.items[itemNoByName('宝くじ')].price;
+          const toMoney = payLottery(g, dt, getmoney);
+          log(g, 0, dt.id, `${g.items[itemno].name}で6等が${small}枚当たり、￥${getmoney}が` + lotteryWhere(getmoney, toMoney));
         }
       }
     }
     return [0];
   },
 };
+
+/**
+ * 2.17.0: 宝くじの当たりは税なしで資金へ (原作は入金庫で、決算ごとの入金庫の税と引き出しの時間で目減りしていた)。
+ * 資金の上限を超えた分だけ入金庫へ回し、当たりを捨てない。資金に入った額を返す
+ */
+function payLottery(g: Game, dt: Shop, getmoney: number): number {
+  const toMoney = Math.min(getmoney, Math.max(0, g.maxMoney - dt.money));
+  dt.money += toMoney;
+  dt.moneystock += getmoney - toMoney;
+  return toMoney;
+}
+const lotteryWhere = (getmoney: number, toMoney: number) =>
+  toMoney === getmoney ? '資金に入りました' : `資金に￥${toMoney}、資金の上限を超えた￥${getmoney - toMoney}は入金庫に入りました`;
 
 /** イベント開催中に毎回呼ばれる func。キーはイベントコード */
 export const EVENT_NOW_FUNCS: Record<string, EventFunc> = {

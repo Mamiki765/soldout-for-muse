@@ -147,6 +147,8 @@ apply_diff('v2161-residents.json');
 apply_diff('v2164-pattern-book.json');
 # 2.16.4: 切り石・大理石・硝子板を住民 (お客) も買う品に。売れ方は標準価格のわりに控えめ (目安箱#71)
 apply_diff('v2164-stone-residents.json');
+# 2.17.0: 宝くじの当たりを資金へ (税なし) と、いいねショップの宝くじ（いいね）(173)
+apply_diff('v2170-like-lottery.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
