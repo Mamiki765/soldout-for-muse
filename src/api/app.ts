@@ -2913,7 +2913,7 @@ export class App {
     if (method === 'GET' && p === '/surveys') {
       const now = this.clock();
       const list = SURVEYS.map((s) => ({ id: s.id, title: s.title, ...sv.surveyWindow(this.store, s, now), respondents: this.store.surveyAnswers(s.id).length }));
-      return { status: 200, text: list.map((x) => `${x.id} 「${x.title}」 ${x.open ? '受付中' : '締切'} ${v.jst(x.opened_at)}〜${x.closes_at === null ? `(最低${v.jst(x.guaranteed_until)}、次のアンケートまで)` : v.jst(x.closes_at)} 回答${x.respondents}店`).join('\n') + '\n', json: { surveys: list } };
+      return { status: 200, text: list.map((x) => `${x.id} 「${x.title}」 ${x.open ? '受付中' : '締切'} ${v.jst(x.opened_at)}〜${x.until_next ? `(最低${v.jst(x.guaranteed_until)}、次のアンケートまで)` : v.jst(x.closes_at)} 回答${x.respondents}店`).join('\n') + '\n', json: { surveys: list } };
     }
     const svm = /^\/surveys\/([\w-]+)$/.exec(p);
     if (svm) {

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newToken, sha256, Store } from '../src/store.js';
 import { normalizeAnswers, SURVEY_2026_12_BALANCE, SURVEY_2026_12_FEATURES, SURVEY_2026_12_PLAY, SURVEYS, SurveyInputError, type Survey } from '../src/surveys.js';
-import { openSurveys, surveyWindow } from '../src/api/survey-views.js';
+import { OPEN_ENDED_CLOSES_AT, openSurveys, surveyWindow } from '../src/api/survey-views.js';
 import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const CIG = 132;
@@ -168,14 +168,14 @@ test('アンケートの受付は、その版で初めて起きたときから�
   const s2 = await start(() => now, store);
   try {
     const adm = { authorization: 'Bearer ' + s2.admin };
-    const d = (await (await fetch(s2.base + '/api/v1/admin/surveys?format=json', { headers: adm })).json()) as { surveys: { id: string; opened_at: number; closes_at: number | null; guaranteed_until: number; open: boolean }[] };
+    const d = (await (await fetch(s2.base + '/api/v1/admin/surveys?format=json', { headers: adm })).json()) as { surveys: { id: string; opened_at: number; closes_at: number; guaranteed_until: number; open: boolean }[] };
     assert.equal(d.surveys.length, SURVEYS.length);
     for (const x of d.surveys) {
       const sv = SURVEYS.find((y) => y.id === x.id)!;
       assert.equal(x.opened_at, 1_800_000_000, x.id);
       assert.equal(x.guaranteed_until, 1_800_000_000 + sv.days * 86400, x.id);
-      // 次のアンケートまで受け付けるもので、次がまだ無ければ締切は決まっていない
-      assert.equal(x.closes_at, sv.untilNext && SURVEYS[0] === sv ? null : 1_800_000_000 + sv.days * 86400, x.id);
+      // 次のアンケートまで受け付けるもので、次がまだ無ければ締切は決まっていない (日付として読めるよう遠い先の日付)
+      assert.equal(x.closes_at, sv.untilNext && SURVEYS[0] === sv ? OPEN_ENDED_CLOSES_AT : 1_800_000_000 + sv.days * 86400, x.id);
       assert.equal(x.open, true, x.id);
     }
   } finally {
@@ -230,7 +230,10 @@ test('次のアンケートまで受け付けるアンケート: 最低の日数
   // 次がまだ無いうちは、最低の日数を過ぎても受け付ける
   let w = surveyWindow(store, play, min + 30 * 86400, [play]);
   assert.equal(w.open, true);
-  assert.equal(w.closes_at, null);
+  // 締切が決まっていない間も closes_at は日付 (null にしない)。最低の締切より後で、受け付けている今より後
+  assert.equal(typeof w.closes_at, 'number');
+  assert.equal(w.closes_at, OPEN_ENDED_CLOSES_AT);
+  assert.ok(w.closes_at > min + 30 * 86400);
   assert.equal(w.guaranteed_until, min);
   assert.equal(w.until_next, true);
 

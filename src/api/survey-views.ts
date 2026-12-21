@@ -13,10 +13,16 @@ export function openSurveys(store: Store, now: number, list: readonly Survey[] =
   for (const s of list) if (store.getSetting(OPEN_KEY(s.id)) === undefined) store.setSetting(OPEN_KEY(s.id), String(now));
 }
 
+/** 締切が決まっていない (次のアンケートまで受け付ける) 間の closes_at。2029-12-31 23:59:59 (日本時間) */
+export const OPEN_ENDED_CLOSES_AT = 1893423599;
+
 export interface SurveyWindow {
   opened_at: number;
-  /** 締切。次のアンケートまで受け付ける (untilNext) で、次がまだ始まっていなければ null */
-  closes_at: number | null;
+  /**
+   * 締切。次のアンケートまで受け付ける (until_next) 間は、締切が決まっていないので OPEN_ENDED_CLOSES_AT (2029-12-31) を入れる。
+   * 日付として読む道具が壊れないように null にはしない (2.17.0、リカさん決定)。実際に受け付けているかは open で見る
+   */
+  closes_at: number;
   /** ここまでは必ず受け付ける (始まり + days 日。管理で締切を変えたときはその締切) */
   guaranteed_until: number;
   /** 次のアンケートが始まったら締める */
@@ -37,12 +43,12 @@ export function surveyWindow(store: Store, s: Survey, now: number, list: readonl
     closes = next === undefined ? null : Math.max(min, Number(next));
   }
   const untilNext = !!s.untilNext && override === undefined && closes === null;
-  return { opened_at: opened, closes_at: closes, guaranteed_until: closes ?? min, until_next: untilNext, open: now >= opened && (closes === null || now < closes) };
+  return { opened_at: opened, closes_at: closes ?? OPEN_ENDED_CLOSES_AT, guaranteed_until: closes ?? min, until_next: untilNext, open: now >= opened && (closes === null || now < closes) };
 }
 
 /** 「12/28 19:00まで」/「12/28 19:00までは必ず、そのあとは次のアンケートが始まるまで」 */
-export function surveyUntilText(w: { closes_at: number | null; guaranteed_until: number }): string {
-  return w.closes_at === null ? `${jst(w.guaranteed_until)}までは必ず、そのあとは次のアンケートが始まるまで` : `${jst(w.closes_at)}まで`;
+export function surveyUntilText(w: { closes_at: number; guaranteed_until: number; until_next: boolean }): string {
+  return w.until_next ? `${jst(w.guaranteed_until)}までは必ず、そのあとは次のアンケートが始まるまで` : `${jst(w.closes_at)}まで`;
 }
 
 /** 締切を変える (管理用)。now から days 日後、または今すぐ (days = 0) */
@@ -116,7 +122,7 @@ export function surveyDigestLines(store: Store, som: string | null, now: number)
   return SURVEYS.flatMap((s) => {
     const w = surveyWindow(store, s, now);
     if (!w.open || store.surveyAnswer(s.id, som)) return [];
-    return [`アンケート受付中「${s.title}」${w.closes_at === null ? '次のアンケートが始まるまで' : jst(w.closes_at) + 'まで'} (答えると${rewardText(s)}) GET /api/v1/surveys/${s.id}`];
+    return [`アンケート受付中「${s.title}」${w.until_next ? '次のアンケートが始まるまで' : jst(w.closes_at) + 'まで'} (答えると${rewardText(s)}) GET /api/v1/surveys/${s.id}`];
   });
 }
 
@@ -160,7 +166,7 @@ export function surveyTallyData(store: Store, s: Survey, now: number) {
 
 export function surveyTallyText(d: ReturnType<typeof surveyTallyData>): string {
   const lines = [
-    `${d.id} 「${d.title}」 ${d.open ? '受付中' : '締切'} ${jst(d.opened_at)}〜${d.closes_at === null ? `(最低${jst(d.guaranteed_until)}、次のアンケートまで)` : jst(d.closes_at)} 回答${d.respondents}店`,
+    `${d.id} 「${d.title}」 ${d.open ? '受付中' : '締切'} ${jst(d.opened_at)}〜${d.until_next ? `(最低${jst(d.guaranteed_until)}、次のアンケートまで)` : jst(d.closes_at)} 回答${d.respondents}店`,
     // 自由記述の改行は CSV の1行に収まらない (正しい CSV のまま "…" で囲む)。行数で数えると答えの数より多くなる
     'CSV (?csv=1) は改行を含む答えを "…" で囲んでいるので、ファイルの行数は回答数より多くなることがあります。件数は上の「回答N店」で数えてください',
     '',
