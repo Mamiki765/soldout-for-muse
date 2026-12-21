@@ -25,3 +25,11 @@ test('家財の石材 (切り石・大理石・硝子板) は住民も買う (�
     assert.ok(!it.info.includes('住民 (お客) は買わない'), `${name} の説明に買わないと書いていない`);
   }
 });
+
+test('図案集は、装飾細工入門の本 (入門書そのもの) より使うときに傷みにくい', () => {
+  const intro = BASE_ITEMS[itemNoByName('装飾細工入門')];
+  const book = itemNoByName('装飾細工の図案集');
+  const uses = intro.uses.filter((u) => u.params?.[1] === String(book));
+  assert.ok(uses.length > 0, '図案集を使う作り方がある');
+  for (const u of uses) assert.ok(Number(u.params[2]) < Number(u.params[0]), `${u.name}: 図案集の傷み ${u.params[2]}‰ < 入門書 ${u.params[0]}‰`);
+});
