@@ -138,18 +138,20 @@ export function treeStage(lv: number): string {
 }
 
 /**
- * 決算で、この決算に街が納めた税 (全店の taxyesterday の合計) を樹に足す。
+ * 決算で、街が納めた税と通常宝くじの黒字を樹に足す。
  * 樹がまだ無い街 (試験など) では、ここで過去の分なしで植える。
  */
 export function settleTree(g: Game, at: number): void {
   const shops = g.shops;
   // 前の決算のあとに納められた税 (払われたときに Game.recordTax で数えたもの。閉店・改装した店のぶんも入る)
   const tax = Math.max(0, g.world.treetax ?? 0);
+  const lottery = Math.max(0, g.world.treeLotteryYen ?? 0);
   delete g.world.treetax;
+  delete g.world.treeLotteryYen;
   const tree = (g.world.tree ??= plantTree(0, tax, at));
   const before = tree.lv;
   // 円も経験値も JS の数 (倍精度)。整数として正確なのは約9千兆まで。届くことはまず無いが、超えたら止める (壊れた値にしない)
-  tree.exp = Math.min(Number.MAX_SAFE_INTEGER, tree.exp + tax);
+  tree.exp = Math.min(Number.MAX_SAFE_INTEGER, tree.exp + tax + lottery);
   tree.lv = treeLevel(tree.exp, tree.base).lv;
   tree.history = [...tree.history, shops.length ? tax / shops.length : 0].slice(-TREE_HISTORY_KEEP);
   if (tree.lv > before) {

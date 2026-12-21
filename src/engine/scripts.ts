@@ -722,12 +722,18 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
 
   'loto:start'(g) {
     log(g, 2, 0, '宝くじの抽選が行われました');
+    const paper = itemNoByName('宝くじ');
+    const price = g.items[paper].price;
+    const tickets = LOTTERY_ITEMS();
+    let paperCount = 0;
+    let paperPrizes = 0;
     for (const dt of g.shops) {
       // 宝くじ (11) と、いいねショップの宝くじ（いいね）(2.17.0) は同じ抽選で同じ当たり方
-      for (const itemno of LOTTERY_ITEMS()) {
+      for (const itemno of tickets) {
         const count = dt.item[itemno - 1];
         dt.item[itemno - 1] = 0;
         if (!count) continue;
+        if (itemno === paper) paperCount += count;
         let small = 0;
         for (let i = 0; i < count; i++) {
           const rnd = g.rand(6096454);
@@ -742,6 +748,7 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
           if (hit === 6) small++;
           else if (hit) {
             const getmoney = [0, 1000000000, 150000000, 5000000, 100000, 10000][hit];
+            if (itemno === paper) paperPrizes += getmoney;
             const toMoney = payLottery(g, dt, getmoney);
             log(g, 0, dt.id, `${g.items[itemno].name}で${hit}等￥${getmoney}が当たり、` + lotteryWhere(getmoney, toMoney));
             log(g, hit <= 3 ? 1 : 2, 0, `${dt.shopname}が${hit}等￥${getmoney}を当てました！`);
@@ -749,12 +756,16 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
         }
         // 6等はよく当たるので、街の噂には流さず、お店の明細に1行だけまとめる
         if (small) {
-          const getmoney = small * g.items[itemNoByName('宝くじ')].price;
+          const getmoney = small * price;
+          if (itemno === paper) paperPrizes += getmoney;
           const toMoney = payLottery(g, dt, getmoney);
           log(g, 0, dt.id, `${g.items[itemno].name}で6等が${small}枚当たり、￥${getmoney}が` + lotteryWhere(getmoney, toMoney));
         }
       }
     }
+    // 店ごと・券ごとではなく、街の抽選1回分で差し引く。赤字は樹に持ち込まない。
+    const surplus = paperCount * price - paperPrizes;
+    if (surplus > 0) g.world.treeLotteryYen = (g.world.treeLotteryYen ?? 0) + surplus;
     return [0];
   },
 };
