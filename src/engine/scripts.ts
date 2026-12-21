@@ -114,6 +114,21 @@ function addBookWear(g: Game, dt: Shop, u: RtUse, itemno: number, wear: number, 
 /** 抽選される宝くじの品番 (宝くじ・宝くじ（いいね）) */
 /** 6等 (宝くじの標準価格が戻る) は何枚に1枚か (2.17.0) */
 export const LOTTERY_SMALL_ODDS = 10;
+const LOTTERY_ROLL_MAX = 6096454;
+// 小さい乱数から順に1〜6等。6等の額は通常くじの標準価格。
+const LOTTERY_TIERS = [[1, 1000000000], [6, 150000000], [216, 5000000], [10000, 100000], [152411, 10000]] as const;
+
+export function lotteryRankYen(price: number): number {
+  let last = 0;
+  let weighted = 0;
+  for (const [end, prize] of LOTTERY_TIERS) {
+    weighted += (end - last) * prize;
+    last = end;
+  }
+  const expected = weighted / LOTTERY_ROLL_MAX + price / LOTTERY_SMALL_ODDS;
+  return Math.max(0, Math.floor(price - expected));
+}
+
 export const LOTTERY_ITEMS = () => [itemNoByName('宝くじ'), itemNoByName('宝くじ（いいね）')];
 const ROBOT = (): number => itemNoByName('店番ロボット');
 /** 干し草 (0.6.0) */
@@ -628,7 +643,7 @@ export const TURN_FUNCS: Record<string, TurnFunc> = {
 // EVENT の startfunc / endfunc / func
 
 /** [ret, msg]。ret が 0 ならイベントは「開始しなかった」扱い (メッセージは出る) */
-export type EventFunc = (g: Game, params: string[], timespan: number) => [number, string?];
+export type EventFunc = (g: Game, params: string[], timespan: number, at?: number) => [number, string?];
 
 /** startfunc / endfunc。キーは関数名 (共通関数) または "イベントコード:start" */
 export const EVENT_FUNCS: Record<string, EventFunc> = {
@@ -720,11 +735,14 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
     return [0];
   },
 
-  'loto:start'(g) {
+  'loto:start'(g, _params, _timespan, at = g.now) {
     log(g, 2, 0, '宝くじの抽選が行われました');
     const paper = itemNoByName('宝くじ');
     const price = g.items[paper].price;
     const tickets = LOTTERY_ITEMS();
+    const rankPerTicket = lotteryRankYen(price);
+    const period = g.periodAfter(at);
+    const smallEnd = LOTTERY_TIERS[LOTTERY_TIERS.length - 1][0] + LOTTERY_ROLL_MAX / LOTTERY_SMALL_ODDS;
     let paperCount = 0;
     let paperPrizes = 0;
     for (const dt of g.shops) {
@@ -733,21 +751,27 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
         const count = dt.item[itemno - 1];
         dt.item[itemno - 1] = 0;
         if (!count) continue;
-        if (itemno === paper) paperCount += count;
+        if (itemno === paper) {
+          paperCount += count;
+          const yen = BigInt(count) * BigInt(rankPerTicket);
+          if (yen > 0n) {
+            const before = g.newLotteryRanks.get(dt.id);
+            g.newLotteryRanks.set(dt.id, {
+              period,
+              recent: (before?.period === period ? before.recent : 0n) + yen,
+              total: (before?.total ?? 0n) + yen,
+            });
+          }
+        }
         let small = 0;
         for (let i = 0; i < count; i++) {
-          const rnd = g.rand(6096454);
-          let hit = 0;
-          // 2.17.0: 6等 (10枚に1枚、宝くじの標準価格が戻る。本物の宝くじの末等と同じ考え方)。1〜5等は原作どおり
-          if (rnd < 152411 + 6096454 / LOTTERY_SMALL_ODDS) hit = 6;
-          if (rnd < 152411) hit = 5;
-          if (rnd < 10000) hit = 4;
-          if (rnd < 216) hit = 3;
-          if (rnd < 6) hit = 2;
-          if (rnd < 1) hit = 1;
-          if (hit === 6) small++;
-          else if (hit) {
-            const getmoney = [0, 1000000000, 150000000, 5000000, 100000, 10000][hit];
+          const rnd = g.rand(LOTTERY_ROLL_MAX);
+          const tier = LOTTERY_TIERS.findIndex(([end]) => rnd < end);
+          if (tier < 0) {
+            if (rnd < smallEnd) small++;
+          } else {
+            const hit = tier + 1;
+            const getmoney = LOTTERY_TIERS[tier][1];
             if (itemno === paper) paperPrizes += getmoney;
             const toMoney = payLottery(g, dt, getmoney);
             log(g, 0, dt.id, `${g.items[itemno].name}で${hit}等￥${getmoney}が当たり、` + lotteryWhere(getmoney, toMoney));

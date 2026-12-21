@@ -9,7 +9,7 @@ import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { buyLikeShop, changeLikes, likeShopData } from '../src/engine/likes.js';
-import { EVENT_FUNCS, LOTTERY_SMALL_ODDS } from '../src/engine/scripts.js';
+import { EVENT_FUNCS, LOTTERY_SMALL_ODDS, lotteryRankYen } from '../src/engine/scripts.js';
 import type { Rng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
 import { settleTree } from '../src/engine/tree.js';
@@ -177,4 +177,27 @@ test('別の店に通常くじの一等が出て抽選全体が赤字なら、�
   draw(g);
   assert.ok(b.money + b.moneystock - before > 2 * g.items[PAPER].price, '当たりが街全体の券代を超える');
   assert.equal(g.world.treeLotteryYen, pending);
+});
+
+test('樹の順位だけに、当たり外れを問わず通常くじの期待黒字を加算する', () => {
+  const scores: bigint[] = [];
+  for (const roll of [0, 0.999999]) {
+    const { g, a, b } = town(roll);
+    a.item[PAPER - 1] = 2;
+    b.item[LIKE - 1] = 2;
+    const oldTaxes = [a.taxtoday, a.taxyesterday, b.taxtoday, b.taxyesterday];
+    const money = a.money + a.moneystock;
+    draw(g);
+    const price = g.items[PAPER].price;
+    const rank = g.newLotteryRanks.get(a.id);
+    assert.ok(rank && rank.total > 0n && rank.total < BigInt(price) * 2n);
+    assert.equal(rank.total, 2n * BigInt(lotteryRankYen(price)));
+    assert.equal(rank.recent, rank.total);
+    assert.equal(g.newLotteryRanks.has(b.id), false, 'いいねくじは対象外');
+    assert.deepEqual([a.taxtoday, a.taxyesterday, b.taxtoday, b.taxyesterday], oldTaxes);
+    assert.equal(g.newTaxes.size, 0);
+    if (roll > 0) assert.equal(a.money + a.moneystock, money, '外れても追加の引き落としなし');
+    scores.push(rank.total);
+  }
+  assert.equal(scores[0], scores[1], '一等が出ても同じ期待黒字');
 });

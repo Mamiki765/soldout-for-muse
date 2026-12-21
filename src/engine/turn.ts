@@ -320,7 +320,7 @@ export function turnProc(g: Game): void {
         if (E.startfunc) {
           const fn = EVENT_FUNCS[E.startfunc] ?? EVENT_FUNCS[`${E.code}:start`];
           if (!fn) throw new Error('未移植の startfunc: ' + E.code);
-          const [r, msg] = fn(g, splitParams(E.startfuncparam), timespan);
+          const [r, msg] = fn(g, splitParams(E.startfuncparam), timespan, temptimenow + timespan);
           ret = r;
           if (msg) g.writeLog(2, 0, 0, msg);
         }

@@ -472,17 +472,19 @@ export class App {
       if (old) g.changedLikes.set(shop.id, old);
     }
     if (g.changedLikes.size) writes.push(() => this.store.saveLikes(g.changedLikes));
-    this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || writes.length || closed.length ? () => {
+    this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || g.newLotteryRanks.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
       // 店の決算記録は閉じた店の som を切り離す前に (調べもの用、2.1.0)
       if (shopRows.length) this.store.addShopRows(shopRows, SHOP_HISTORY_KEEP);
       if (g.newTaxes.size) this.store.addTaxTotals(g.newTaxes);
+      if (g.newLotteryRanks.size) this.store.addLotteryRanks(g.newLotteryRanks);
       for (const w of writes) w();
       for (const s of closed) this.store.archiveShop(s, this.store.ownerByShop(s.id)?.som ?? null);
     } : undefined);
     if (rows.length) this.prevPrices = undefined;
     rows.length = 0;
     g.newTaxes.clear();
+    g.newLotteryRanks.clear();
     g.changedLikes.clear();
     g.newLogs.length = 0;
   }
@@ -530,10 +532,11 @@ export class App {
   treeRanking(g: Game, myId: number) {
     const shops = g.allShops.filter((s) => s.status);
     const totals = this.store.taxTotalsByShop();
+    const lottery = this.store.lotteryRanksByShop(g.nextPeriodTime());
     return {
       // 改装中の店の taxyesterday は休み始めた期のまま残る。その期より後の決算が済んだら、前期の納税は 0 (2.6.2、Codex 総点検)
-      period: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.rest && g.nextPeriodTime() - this.config.oneDayTime > s.rest.min ? 0 : s.taxyesterday })), myId),
-      total: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: totals.get(s.id) ?? 0 })), myId),
+      period: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: Math.min(Number.MAX_SAFE_INTEGER, (s.rest && g.nextPeriodTime() - this.config.oneDayTime > s.rest.min ? 0 : s.taxyesterday) + (lottery.get(s.id)?.recent ?? 0)) })), myId),
+      total: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: Math.min(Number.MAX_SAFE_INTEGER, (totals.get(s.id) ?? 0) + (lottery.get(s.id)?.total ?? 0)) })), myId),
     };
   }
 
