@@ -288,6 +288,11 @@ export class Store {
       closed_at INTEGER NOT NULL, reason TEXT NOT NULL, json TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS closed_shops_som ON closed_shops(som, seq);
       CREATE INDEX IF NOT EXISTS closed_shops_shop ON closed_shops(shop_id, seq)`);
+    // 3.0.0 アカウント統一の移行のお礼 (施策ごとに持ち主1人1回)。主キーの重なりで二重に配らない (街の保存と同じトランザクションで書く)
+    this.db.exec(`CREATE TABLE IF NOT EXISTS migration_gifts (
+      campaign TEXT NOT NULL, owner_id TEXT NOT NULL, som TEXT, shop_id INTEGER NOT NULL,
+      item INTEGER NOT NULL, count INTEGER NOT NULL, at INTEGER NOT NULL,
+      PRIMARY KEY (campaign, owner_id))`);
     this.db.exec(WORLD_SPLIT_SCHEMA);
     this.migrateWorldSplit();
   }
@@ -718,6 +723,24 @@ export class Store {
 
   surveyAnswers(surveyId: string): SurveyAnswerRow[] {
     return this.db.prepare('SELECT * FROM survey_answers WHERE survey_id = ? ORDER BY first_at ASC, som ASC').all(surveyId) as unknown as SurveyAnswerRow[];
+  }
+
+  // ---- 移行のお礼 (3.0.0 アカウント統一) ----
+
+  /** その施策でその持ち主に配った時刻 (配っていなければ undefined) */
+  migrationGiftAt(campaign: string, ownerId: string): number | undefined {
+    const row = this.db.prepare('SELECT at FROM migration_gifts WHERE campaign = ? AND owner_id = ?').get(campaign, ownerId) as { at: number } | undefined;
+    return row?.at;
+  }
+
+  /**
+   * 配った記録を書く。街の保存と同じトランザクションの中で呼ぶ (saveWorld の extra)。
+   * すでに記録があれば主キーで失敗し、保存全体 (持ち物に入れた分も) が取り消される
+   */
+  addMigrationGift(r: { campaign: string; owner_id: string; som: string | null; shop_id: number; item: number; count: number; at: number }): void {
+    this.db
+      .prepare('INSERT INTO migration_gifts(campaign,owner_id,som,shop_id,item,count,at) VALUES(?,?,?,?,?,?,?)')
+      .run(r.campaign, r.owner_id, r.som, r.shop_id, r.item, r.count, r.at);
   }
 
   // ---- Muse Party の人 (owner_id) とお店の対応 ----

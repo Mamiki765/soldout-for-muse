@@ -297,9 +297,9 @@ export class Tavern {
    * Party の避難所のマイページから来た人の1回きりの券を使って、Party の持ち主 (owner_id) を受け取る (3.0.0)。
    * 使えない券 (期限切れ・使用済み・止められた人) は undefined。Party に届かないときは投げる
    */
-  async consumeDashTicket(ticket: string): Promise<string | undefined> {
+  async consumeDashTicket(ticket: string, purpose: 'soldout' | 'gift' = 'soldout'): Promise<string | undefined> {
     if (!this.key) return undefined;
-    const r = await this.call('POST', '/api/internal/dashboard-ticket/consume', undefined, { ticket, purpose: 'soldout' }, true);
+    const r = await this.call('POST', '/api/internal/dashboard-ticket/consume', undefined, { ticket, purpose }, true);
     if (r.status === 404 || r.status === 400) return undefined;
     if (r.status !== 200) throw new Error('party dashboard-ticket: HTTP ' + r.status);
     return typeof r.json?.owner_id === 'string' && r.json.owner_id ? r.json.owner_id : undefined;
