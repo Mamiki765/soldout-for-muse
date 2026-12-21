@@ -9,21 +9,40 @@ const OPEN_KEY = (id: string) => 'survey_open:' + id;
 const CLOSE_KEY = (id: string) => 'survey_close:' + id;
 
 /** その版のサーバーが最初に起きたときを受付の始まりにする (起動時に呼ぶ。あとから足したアンケートもここで始まる) */
-export function openSurveys(store: Store, now: number): void {
-  for (const s of SURVEYS) if (store.getSetting(OPEN_KEY(s.id)) === undefined) store.setSetting(OPEN_KEY(s.id), String(now));
+export function openSurveys(store: Store, now: number, list: readonly Survey[] = SURVEYS): void {
+  for (const s of list) if (store.getSetting(OPEN_KEY(s.id)) === undefined) store.setSetting(OPEN_KEY(s.id), String(now));
 }
 
 export interface SurveyWindow {
   opened_at: number;
-  closes_at: number;
+  /** 締切。次のアンケートまで受け付ける (untilNext) で、次がまだ始まっていなければ null */
+  closes_at: number | null;
+  /** ここまでは必ず受け付ける (始まり + days 日。管理で締切を変えたときはその締切) */
+  guaranteed_until: number;
+  /** 次のアンケートが始まったら締める */
+  until_next: boolean;
   open: boolean;
 }
 
-export function surveyWindow(store: Store, s: Survey, now: number): SurveyWindow {
+export function surveyWindow(store: Store, s: Survey, now: number, list: readonly Survey[] = SURVEYS): SurveyWindow {
   const opened = Number(store.getSetting(OPEN_KEY(s.id)) ?? now);
   const override = store.getSetting(CLOSE_KEY(s.id));
-  const closes = override !== undefined ? Number(override) : opened + s.days * 86400;
-  return { opened_at: opened, closes_at: closes, open: now >= opened && now < closes };
+  const min = opened + s.days * 86400;
+  let closes: number | null = min;
+  if (override !== undefined) closes = Number(override);
+  else if (s.untilNext) {
+    // SURVEYS は新しい順。ひとつ新しいアンケートが始まった時刻で締める (最低 days 日は受け付ける)
+    const i = list.findIndex((x) => x.id === s.id);
+    const next = i > 0 ? store.getSetting(OPEN_KEY(list[i - 1].id)) : undefined;
+    closes = next === undefined ? null : Math.max(min, Number(next));
+  }
+  const untilNext = !!s.untilNext && override === undefined && closes === null;
+  return { opened_at: opened, closes_at: closes, guaranteed_until: closes ?? min, until_next: untilNext, open: now >= opened && (closes === null || now < closes) };
+}
+
+/** 「12/28 19:00まで」/「12/28 19:00までは必ず、そのあとは次のアンケートが始まるまで」 */
+export function surveyUntilText(w: { closes_at: number | null; guaranteed_until: number }): string {
+  return w.closes_at === null ? `${jst(w.guaranteed_until)}までは必ず、そのあとは次のアンケートが始まるまで` : `${jst(w.closes_at)}まで`;
 }
 
 /** 締切を変える (管理用)。now から days 日後、または今すぐ (days = 0) */
@@ -40,14 +59,14 @@ export function surveyListData(store: Store, som: string | null, now: number) {
   return SURVEYS.map((s) => {
     const w = surveyWindow(store, s, now);
     const mine = som ? store.surveyAnswer(s.id, som) : undefined;
-    return { id: s.id, title: s.title, open: w.open, closes_at: w.closes_at, reward: rewardText(s), answered: !!mine, answered_at: mine?.updated_at ?? null };
+    return { id: s.id, title: s.title, open: w.open, closes_at: w.closes_at, guaranteed_until: w.guaranteed_until, until_next: w.until_next, reward: rewardText(s), answered: !!mine, answered_at: mine?.updated_at ?? null };
   });
 }
 
 export function surveyListText(list: ReturnType<typeof surveyListData>): string {
   if (!list.length) return 'いまアンケートはありません\n';
   return list.map((x) =>
-    `${x.id} 「${x.title}」 ${x.open ? `受付中 ${jst(x.closes_at)}まで` : '締め切りました'} ${x.answered ? '(回答済み)' : x.open ? `(答えると${x.reward})` : ''} GET /api/v1/surveys/${x.id}`,
+    `${x.id} 「${x.title}」 ${x.open ? `受付中 ${surveyUntilText(x)}` : '締め切りました'} ${x.answered ? '(回答済み)' : x.open ? `(答えると${x.reward})` : ''} GET /api/v1/surveys/${x.id}`,
   ).join('\n') + '\n';
 }
 
@@ -60,6 +79,8 @@ export function surveyDetailData(store: Store, s: Survey, som: string | null, no
     intro: s.intro,
     open: w.open,
     closes_at: w.closes_at,
+    guaranteed_until: w.guaranteed_until,
+    until_next: w.until_next,
     reward: rewardText(s),
     questions: surveyQuestionsData(s),
     answered: !!mine,
@@ -70,7 +91,7 @@ export function surveyDetailData(store: Store, s: Survey, som: string | null, no
 
 export function surveyDetailText(d: ReturnType<typeof surveyDetailData>): string {
   const lines = [
-    `アンケート「${d.title}」 ${d.open ? `受付中 ${jst(d.closes_at)}まで` : '締め切りました'}${d.open ? ` (初めて答えると${d.reward})` : ''}`,
+    `アンケート「${d.title}」 ${d.open ? `受付中 ${surveyUntilText(d)}` : '締め切りました'}${d.open ? ` (初めて答えると${d.reward})` : ''}`,
     d.intro,
     '',
   ];
@@ -95,7 +116,7 @@ export function surveyDigestLines(store: Store, som: string | null, now: number)
   return SURVEYS.flatMap((s) => {
     const w = surveyWindow(store, s, now);
     if (!w.open || store.surveyAnswer(s.id, som)) return [];
-    return [`アンケート受付中「${s.title}」${jst(w.closes_at)}まで (答えると${rewardText(s)}) GET /api/v1/surveys/${s.id}`];
+    return [`アンケート受付中「${s.title}」${w.closes_at === null ? '次のアンケートが始まるまで' : jst(w.closes_at) + 'まで'} (答えると${rewardText(s)}) GET /api/v1/surveys/${s.id}`];
   });
 }
 
@@ -134,12 +155,12 @@ export function surveyTallyData(store: Store, s: Survey, now: number) {
       by_job: byJob,
     };
   });
-  return { id: s.id, title: s.title, open: w.open, opened_at: w.opened_at, closes_at: w.closes_at, respondents: rows.length, questions };
+  return { id: s.id, title: s.title, open: w.open, opened_at: w.opened_at, closes_at: w.closes_at, guaranteed_until: w.guaranteed_until, until_next: w.until_next, respondents: rows.length, questions };
 }
 
 export function surveyTallyText(d: ReturnType<typeof surveyTallyData>): string {
   const lines = [
-    `${d.id} 「${d.title}」 ${d.open ? '受付中' : '締切'} ${jst(d.opened_at)}〜${jst(d.closes_at)} 回答${d.respondents}店`,
+    `${d.id} 「${d.title}」 ${d.open ? '受付中' : '締切'} ${jst(d.opened_at)}〜${d.closes_at === null ? `(最低${jst(d.guaranteed_until)}、次のアンケートまで)` : jst(d.closes_at)} 回答${d.respondents}店`,
     // 自由記述の改行は CSV の1行に収まらない (正しい CSV のまま "…" で囲む)。行数で数えると答えの数より多くなる
     'CSV (?csv=1) は改行を含む答えを "…" で囲んでいるので、ファイルの行数は回答数より多くなることがあります。件数は上の「回答N店」で数えてください',
     '',
