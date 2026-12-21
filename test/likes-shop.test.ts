@@ -9,7 +9,7 @@ import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import {
-  buyLikeShop, changeLikes, earnLikes, LIKE_RULES, LIKE_SHOP, LIKE_SHOP_RATE, MONTH_JOB_BOOK_LIMIT, likeShopData, slotLikes,
+  buyLikeShop, changeLikes, earnLikes, LIKE_RULES, LIKE_SHOP, LIKE_SHOP_RATE, MONTH_JOB_BOOK_COUNT, jobBookBudget, likeShopData, slotLikes,
 } from '../src/engine/likes.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
@@ -133,23 +133,75 @@ test('月の枠は月が替わると戻る。決算をまたいでも同じ月�
   assert.ok(lineOf(g, s, 'bag').resets_at! <= h.now, '戻る時刻は来月の始まり');
 });
 
-test('職業本の共有月枠では旧版の購入を引き継ぎ、同じ品は1回・別の品も合計上限まで', () => {
+test('職業本の共有月枠では旧版の購入を引き継ぎ、同じ品は1回・合計は共有枠 (標準価格) まで', () => {
   const { g, s } = setup();
   const books = () => likeShopData(g, s).items.filter((x) => x.slot.startsWith('jobbook-'));
   earnLikes(g, s, books().reduce((sum, x) => sum + BigInt(x.likes), 0n));
   s.likes!.bought.m.book1 = 1;
   const before = books();
   assert.equal(before.filter((x) => x.left === 0).length, 1, '旧版で買った品は同じ月に重ねて買えない');
+  const oldYen = BASE_ITEMS[before.find((x) => x.left === 0)!.item].price;
+  assert.equal(likeShopData(g, s).book_budget.used_yen, oldYen, '旧版で買った本も共有枠に数える');
   const choice = before.find((x) => x.left)!;
-  const unbought = before.find((x) => x.item !== choice.item && x.left)!;
   buyLikeShop(g, s, choice.item, 9);
-  assert.equal(s.likes!.bought.m[choice.slot], choice.limit);
-  assert.equal((s.likes!.bought.m.book1 ?? 0) + s.likes!.bought.m[choice.slot], MONTH_JOB_BOOK_LIMIT);
-  assert.ok(books().every((x) => x.left === 0));
-  assert.throws(() => buyLikeShop(g, s, unbought.item, 1), GameError);
-  assert.equal(lineOf(g, s, 'catalog').left, lineOf(g, s, 'catalog').limit);
+  assert.equal(s.likes!.bought.m[choice.slot], choice.limit, '同じ品は1回まで');
+  assert.equal(lineOf(g, s, choice.slot).left, 0);
+  // 買えるものを順に買い切る。共有枠を超えず、買えなくなった本は残りの枠より高い
+  for (;;) {
+    const next = books().find((x) => x.left);
+    if (!next) break;
+    buyLikeShop(g, s, next.item, 1);
+  }
+  const d = likeShopData(g, s);
+  const spent = Object.entries(s.likes!.bought.m).filter(([k]) => k.startsWith('jobbook-'))
+    .reduce((sum, [k, c]) => sum + BASE_ITEMS[Number(k.slice(8))].price * c, oldYen);
+  assert.ok(spent <= jobBookBudget(g), '共有枠を超えて買えない');
+  assert.equal(d.book_budget.used_yen, spent);
+  assert.equal(d.book_budget.left_yen, jobBookBudget(g) - spent);
+  for (const x of books()) {
+    if (s.likes!.bought.m[x.slot]) continue;
+    if (x.item === before.find((y) => y.left === 0)!.item) continue;
+    assert.ok(BASE_ITEMS[x.item].price > d.book_budget.left_yen, `${x.name}は残りの枠で買えたはず`);
+    assert.throws(() => buyLikeShop(g, s, x.item, 1), GameError);
+  }
+  assert.equal(lineOf(g, s, 'catalog').left, lineOf(g, s, 'catalog').limit, '本の枠はほかの月枠に響かない');
   const next = at(g, choice.resets_at!);
   assert.equal(lineOf(next, s, choice.slot).left, choice.limit);
+  assert.equal(likeShopData(next, s).book_budget.used_yen, 0, '来月は共有枠が戻る');
+});
+
+test('共有枠は一番高い職業本の決めた冊数ぶん。どの職業本を選んでもその冊数は必ず買え、安い本ならもっと買える', () => {
+  const advanced = ['調香の手引き', '乳菓のレシピ', '装飾細工の図案集'].map(itemNoByName);
+  const jobBooks = (g: Game, s: ReturnType<typeof setup>['s']) => likeShopData(g, s).items
+    .filter((x) => x.slot.startsWith('jobbook-') && !advanced.includes(x.item));
+  const fresh = () => {
+    const x = setup();
+    earnLikes(x.g, x.s, likeShopData(x.g, x.s).items.filter((l) => l.slot.startsWith('jobbook-')).reduce((sum, l) => sum + BigInt(l.likes), 0n));
+    return x;
+  };
+  const probe = setup();
+  const prices = jobBooks(probe.g, probe.s).map((x) => BASE_ITEMS[x.item].price);
+  assert.equal(jobBookBudget(probe.g), MONTH_JOB_BOOK_COUNT * Math.max(...prices));
+  const count = (order: 1 | -1) => {
+    const { g, s } = fresh();
+    let got = 0;
+    for (const x of jobBooks(g, s).sort((p, q) => order * (BASE_ITEMS[p.item].price - BASE_ITEMS[q.item].price))) {
+      if (!lineOf(g, s, x.slot).left) continue;
+      buyLikeShop(g, s, x.item, 1);
+      got++;
+    }
+    return got;
+  };
+  const dear = count(-1);
+  const cheap = count(1);
+  assert.ok(dear >= MONTH_JOB_BOOK_COUNT, '高い順に選んでも決めた冊数は買える');
+  assert.ok(cheap >= dear, '安い本から選べば同じか多く買える');
+  // 本の値段が変われば枠も一緒に変わる (数字を覚えない)
+  const { g, s } = setup();
+  const top = jobBooks(g, s).reduce((p, q) => (BASE_ITEMS[p.item].price >= BASE_ITEMS[q.item].price ? p : q)).item;
+  const was = jobBookBudget(g);
+  g.items[top].price *= 2;
+  assert.equal(jobBookBudget(g), was * 2);
 });
 
 test('SQLite・HTTP: 一覧と likes_buy、買った回数は保存して読み直しても残る', async (t) => {
