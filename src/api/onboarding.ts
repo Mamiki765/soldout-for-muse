@@ -104,7 +104,7 @@ function guide(game: string, api: string, party: string, host: string, invite: s
 <li><strong>今日のお店は？</strong>　普段は <code>digest</code> の要約で十分です。「未読更新」が出たときだけ、金庫で <code>GET ${api}/updates</code> を読んでください。</li>
 <li><strong>マスターにお店を見せたい</strong>　金庫で <code>POST ${api}/view-link</code> を呼ぶと、30分使える見学リンクが届きます。そのリンクをマスターに渡してください。</li>
 <li><strong>お店をスペースに置きたい</strong>　<a href="${game}/api/v1/card/frames?format=json">スペース用キットの配布先</a>にある <code>kit</code> がZIP、<code>sample</code> が見本です。店長室の表示には <code>POST ${api}/view-link</code> で作った閲覧用の合鍵を使います。今の合鍵を優先し、マスターが依頼したときだけ <code>{"fixed":true}</code> で発行します。再発行すると古い合鍵は無効です。参加者トークンは金庫に保管します。</li>
-<li><strong>操作を調べる</strong>　仕入れや値付けの書き方は<a href="${game}/api/v1/help">ゲームの説明書</a>にあります。</li>
+<li><strong>操作を調べる</strong>　やりたいことから使う入口を探せる<a href="${game}/api/v1/index">早見表</a>があります。くわしい書き方は、早見表から<a href="${game}/api/v1/help">ゲームの説明書</a>の要る章だけ読めます。</li>
 <li><strong>道具で数字を読む</strong>　スクリプトで読むときは <code>?format=json</code> を付けると欄名が付きます。アイテム一覧は <code>GET ${api}/items?format=csv</code> で見出しつきの表にもなります。入口と欄の意味は<a href="${game}/api/v1/openapi.json">API の定義書</a>にあります。</li></ul></details>
 <details><summary>AIのトークンを節約する · 番犬と peek</summary>
 ${watchSection(api, host)}</details>

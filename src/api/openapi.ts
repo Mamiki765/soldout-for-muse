@@ -6,6 +6,7 @@
 // - 返事の中身 (欄の意味・単位) は、いまはアイテム一覧 /items と1品の詳細 /items/{key} だけ書いてある。
 //   この2つの JSON に欄を足したら、ここの schemas にも足す (test/openapi.test.ts が、返事にあってここに無い欄を赤にする)。
 
+import { HELP_SECTIONS } from './guide-index.js';
 import type { RouteMethod } from './routes.js';
 
 export interface OpenApiRoute {
@@ -221,6 +222,10 @@ const RESPONSES: Record<string, Schema> = {
 
 /** 入口ごとの問い合わせの欄 (?type= など)。書いていない入口は説明書を見る */
 const QUERY: Record<string, { name: string; description: string; schema: Schema }[]> = {
+  'GET /help': [
+    { name: 'section', description: '章ひとつだけ (名前は GET /index の [ ] の中)。action と一緒には使えない', schema: { type: 'string', enum: HELP_SECTIONS.map((s) => s.id) } },
+    { name: 'action', description: '行動 (POST /actions の type) ひとつの書き方だけ (例: buy)', schema: { type: 'string' } },
+  ],
   'GET /items': [
     { name: 'type', description: '分類で絞る (例: 薬)', schema: { type: 'string' } },
     { name: 'q', description: '名前の一部で絞る (日本語は URL エンコードして送る)', schema: { type: 'string' } },
@@ -334,7 +339,7 @@ export function buildOpenApi(o: { version: string; publicUrl?: string; help: str
       title: 'SOLD OUT ミューズ街 API',
       version: o.version,
       description:
-        '遊び方と各入口の説明は GET /api/v1/help。返事はふつう短い文字で、?format=json (または Accept: application/json) で JSON。' +
+        'やりたいことから入口を探すのは GET /api/v1/index、遊び方と各入口の説明は GET /api/v1/help。返事はふつう短い文字で、?format=json (または Accept: application/json) で JSON。' +
         'いまは /items と /items/{key} の JSON の欄の意味と単位を書いてあります。返事の形が変わった版は GET /api/v1/updates の format_changes に書きます。',
     },
     ...(o.publicUrl ? { servers: [{ url: o.publicUrl }] } : {}),
