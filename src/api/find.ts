@@ -186,8 +186,10 @@ export function findText(d: ReturnType<typeof findData>): string {
   return lines.join('\n') + '\n';
 }
 
-export function findHomeText(d: ReturnType<typeof findHomeData>): string {
-  if (!d.housing.length) return '納め途中の固定家具はありません。これから納める家具なら ?for=home&id=家具id (id と次のランクの品は GET /api/v1/home)\n';
+/** rest: 省いた家具 (まだ1つも納めていない固定家具) */
+export function findHomeText(d: ReturnType<typeof findHomeData>, rest: readonly { id: string; name: string }[] = []): string {
+  const more = rest.length ? `まだ1つも納めていない家具は &id=家具id で見られます (カンマで何台でも)。例 ?for=home&id=${rest[0].id}。id: ${rest.map((f) => `${f.id} ${f.name}`).join('・')}\n` : '';
+  if (!d.housing.length) return '納め途中の固定家具はありません。\n' + more;
   const all = d.housing.flatMap((h) => h.items);
   const lines = [buyLegend(all.some((x) => x.buy.some((b) => b.together))) + '。足りない数=納める残り−手持ち'];
   for (const h of d.housing) {
@@ -199,7 +201,7 @@ export function findHomeText(d: ReturnType<typeof findHomeData>): string {
     }
   }
   lines.push(`${totalText(d.total)} / 工賃は別に${yen(d.total.fee)}`);
-  return lines.join('\n') + '\n';
+  return lines.join('\n') + '\n' + more;
 }
 
 // ---------------------------------------------------------------------------

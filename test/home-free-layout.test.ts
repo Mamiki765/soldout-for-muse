@@ -122,6 +122,46 @@ test('同じ枠を取り合っていた大きな家具を同時に置け、天�
   } finally { t.done(); }
 });
 
+test('台の向きを変えると小物も天板に合わせて移り、戻せば元に戻る。置き場所を書いた小物は書いたとおり', async () => {
+  const t = await setup();
+  try {
+    t.own('table-lamp');
+    t.own('glass-bottles');
+    for (const f of all.filter((x) => x.across && shapeOf(x.id).top)) {
+      t.own(f.id);
+      const top = shapeOf(f.id).top!;
+      const turn = (direction: string, more: unknown[] = []) => t.post({ action: 'layout_update', changes: [{ id: f.id, place: { on: 'floor', x: 420, y: 300, direction } }, ...more] });
+      // 天板の4つの角のどこに置いてあっても、台だけを回せる
+      for (const [su, sv] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const u = su * top[2] / 2, v = sv * top[3] / 2;
+        const at = { on: 'top', parent: f.id, dx: Math.round(1.5 * (u - v)), dy: Math.round((u + v) / 2) };
+        const start = await turn('along', [{ id: 'table-lamp', place: at }, { id: 'glass-bottles', place: { ...at, dx: 0, dy: 0 } }]);
+        assert.equal(start.status, 200, start.json.error);
+        const turned = await turn('across');
+        assert.equal(turned.status, 200, turned.json.error);
+        // 編集画面が台を回したときの計算と同じ
+        const kit = { 'table-lamp': at } as unknown as Places;
+        geometry.turnTop(kit, f.id);
+        assert.deepEqual(place(turned.json.room, 'table-lamp'), kit['table-lamp'], f.id);
+        assert.deepEqual(place((await turn('along')).json.room, 'table-lamp'), at, '戻すと元の位置');
+      }
+      const own = { on: 'top', parent: f.id, dx: 3, dy: 1 };
+      assert.deepEqual(place((await turn('across', [{ id: 'table-lamp', place: own }])).json.room, 'table-lamp'), own);
+      assert.deepEqual(place((await t.post({ action: 'layout_update', changes: [{ id: f.id, place: { on: 'floor', x: 430, y: 300 } }] })).json.room, 'table-lamp'), own, '向きが同じなら動かない');
+    }
+  } finally { t.done(); }
+});
+
+test('編集中に部屋が変わったら、動かした物だけを今の部屋に重ね、両方で動かした物は選ばせる', () => {
+  const at = (x: number) => ({ on: 'floor', x, y: 300 });
+  const base = { a: at(300), b: at(320), c: at(340), d: at(360), e: null };
+  const mine = { ...base, a: at(301), c: at(341), d: at(361) };
+  const theirs = { ...base, b: at(322), c: at(342), d: at(361), e: at(380), 'new': null };
+  const m = geometry.merge(base, mine, theirs);
+  assert.deepEqual(m.places, { a: at(301), b: at(322), c: at(341), d: at(361), e: at(380), 'new': null });
+  assert.deepEqual(m.clash, ['c'], '同じ所へ動かした物は競合ではない');
+});
+
 test('決まりに合わない置き方は断り、まとめて送った分も含めて何も変えない', async () => {
   const t = await setup();
   try {
@@ -168,6 +208,7 @@ test('rev が違えば409で変えず、合鍵では書けず、試すだけな�
     const old = await t.call('POST', '/home', { action: 'layout_update', changes, if_rev: (await t.rev()) + 1 });
     assert.equal(old.status, 409);
     assert.equal(old.json.room.layout.mode, 'slots');
+    assert.match(old.json.hint, /上書き/, 'rev だけ替えて送り直させない');
     const link = await t.call('POST', '/view-link', { fixed: true });
     const vk = /vk_[\w-]+/.exec(JSON.stringify(link.json))![0];
     assert.equal((await t.call('POST', '/home', { action: 'layout_update', changes, if_rev: await t.rev() }, { authorization: 'Bearer ' + vk })).status, 403);

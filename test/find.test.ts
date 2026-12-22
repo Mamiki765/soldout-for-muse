@@ -147,7 +147,7 @@ test('for=home は、大事なもの (★) を外させない。固定家具に�
 });
 
 test('入口: 品名・複数・数の読み方と、断り方', async () => {
-  const { s, a, put, get } = await town();
+  const { s, g, me, a, put, get } = await town();
   put(a, 0, HERB, 30, 3);
   const herb = encodeURIComponent(BASE_ITEMS[HERB].name);
   let r = await get(`/find?item=${herb}:2,${LEATHER},${HERB}:3&format=json`);
@@ -162,7 +162,20 @@ test('入口: 品名・複数・数の読み方と、断り方', async () => {
   r = await get('/find?for=home');
   assert.match(await r.text(), /納め途中の固定家具はありません/);
   const id = fixedData(s.store, 'som0001')[0].id;
-  assert.equal((await get('/find?for=home&id=' + id)).status, 200);
+  const one = await get('/find?for=home&id=' + id);
+  assert.equal(one.status, 200);
+  assert.doesNotMatch(await one.text(), /まだ1つも納めていない/, '家具を選んだときは案内しない');
+  // 納め途中があっても、出ていない家具の見方と id が分かる
+  const need = fixedData(s.store, 'som0001')[0].needs.find((n) => typeof n.item === 'number')!;
+  me.item[(need.item as number) - 1] = 1;
+  const plan = planUpgrade(s.store, 'som0001', { action: 'contribute', id, item: need.item, count: 1 }, me, g);
+  plan.pay();
+  plan.write();
+  const text = await (await get('/find?for=home')).text();
+  assert.match(text, /^## /m);
+  const last = text.trim().split('\n').at(-1)!;
+  assert.match(last, /&id=/);
+  for (const f of fixedData(s.store, 'som0001')) assert.equal(last.includes(`${f.id} ${f.name}`), f.id !== id && f.needs.length > 0, f.id);
   s.server.close();
 });
 

@@ -41,6 +41,8 @@ interface Geometry {
   problem(designs: Record<string, FreeDesign>, places: Places, id: string): string | null;
   floorProblem(x: number, y: number): string | null;
   warnings(designs: Record<string, FreeDesign>, places: Places, people?: People): LayoutWarning[];
+  turnTop(places: Places, parent: string, skip?: (id: string) => boolean): void;
+  merge(base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>): { places: Record<string, unknown>; clash: string[] };
   compose(designs: Record<string, FreeDesign>, places: Places, people?: People, fixedUrl?: (id: string) => string): FreeLayer[];
 }
 
@@ -122,6 +124,11 @@ export function applyChanges(saved: SavedLayout, designs: Record<string, FreeDes
     if (!Object.hasOwn(designs, id)) throw new GameError(`${id} は置けません (持っていないか、製作中の家具です)`);
     if (place === null) delete next.places[id];
     else next.places[id] = parsePlace(place, next.places[id] ?? null);
+  }
+  // 向きを変えた台の小物は台に合わせて移す (編集画面と同じ計算)。一緒に置き場所を書いた小物は、書いたとおり
+  for (const id of touched) {
+    const was = saved.places[id], is = next.places[id];
+    if (was?.on === 'floor' && is?.on === 'floor' && was.direction !== is.direction) geometry.turnTop(next.places, id, (k) => touched.has(k));
   }
   const stored: string[] = [];
   for (const [id, p] of Object.entries(next.places)) {

@@ -256,7 +256,7 @@ async function api(path, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `${r.status}`), {status:r.status});
+  if (!r.ok) throw Object.assign(new Error(j.error || `${r.status}`), {status:r.status, room:j.room});
   return j;
 }
 
@@ -575,7 +575,7 @@ async function openLayout() {
     shownHome = h;
     globalThis.HomeLayout.mount($('#home-layout'), h, {
       // 保存できるのは Muse の接続につないだスペースだけ。合鍵のときは「Museに渡す文」を使う
-      save: CONNECTED ? async (body) => { const r = await api('/home', {method:'POST', body}); start(r.room); toast('保存しました'); } : undefined,
+      save: CONNECTED ? async (body) => { const r = await api('/home', {method:'POST', body}); if ($('#home-layout')) start(r.room); else shownHome = r.room; toast('保存しました'); } : undefined,
       close: () => show('home'),
       note: CONNECTED ? '' : '合鍵では保存できません。「Museに渡す文をコピー」で Muse に頼んでください。',
     });

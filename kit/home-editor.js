@@ -204,6 +204,31 @@
     return [...walls.sort(byY), ...flats.sort(byY), ...ordered].map((s, i) => ({ ...s, depth: i + 1 }));
   }
 
+  /**
+   * 台の向きを変えたとき、上の小物も天板に合わせて移す (places を書き換える)。
+   * 天板は2つの軸が入れ替わるので、小物の (u, v) も入れ替える。画面では dx の正負が逆になるだけで、はみ出さず、戻せば元に戻る。
+   * skip(id) が true の小物 (自分で置き場所を書いた物) は動かさない
+   */
+  function turnTop(places, parent, skip = () => false) {
+    for (const [id, p] of Object.entries(places)) {
+      if (p?.on === 'top' && p.parent === parent && !skip(id)) places[id] = { ...p, dx: 0 - p.dx };
+    }
+  }
+
+  /**
+   * 編集のあいだに部屋が変わっていたとき、こちらで動かした物だけを今の部屋に重ねる。
+   * base: 編集を始めたときの配置、mine: 編集中、theirs: 今の部屋。両方で違う所へ動かした物は clash に入れる (places にはこちらの位置)
+   */
+  function merge(base, mine, theirs) {
+    const places = {}, clash = [];
+    for (const id of Object.keys(theirs)) {
+      const moved = !same(mine[id], base[id]);
+      places[id] = structuredClone((moved ? mine[id] : theirs[id]) ?? null);
+      if (moved && !same(theirs[id], base[id]) && !same(mine[id], theirs[id])) clash.push(id);
+    }
+    return { places, clash };
+  }
+
   /** GET /api/v1/home の返事から、計算に使う家具の表と置き場所を作る */
   function fromHome(h) {
     const designs = {}, places = {};
@@ -235,6 +260,9 @@
 .hl-bar button { cursor:pointer; min-width:38px; }
 .hl-bar button:disabled { opacity:.45; cursor:default; }
 .hl-bar button.hl-main { background:var(--hl-line); color:#fff; }
+.hl-busy { opacity:.6; pointer-events:none; }
+.hl-clash { margin:8px 0; padding:8px 10px; border:2px solid #d9534a; border-radius:8px; }
+.hl-clash ul { margin:6px 0; padding-left:1.4em; }
 .hl-warn { margin:6px 0; padding-left:1.4em; }
 .hl textarea { width:100%; box-sizing:border-box; min-height:7em; font:12px/1.5 monospace; }`;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -243,22 +271,29 @@
 
   /**
    * 編集画面を el の中に作る。home は GET /api/v1/home (または /home/som…) の JSON。
-   * save(body) を渡すと「保存」が出る (body は POST /api/v1/home の本文。失敗は投げる)。渡さなければ「Muse に渡す文」だけ。
+   * save(body) を渡すと「保存」が出る (body は POST /api/v1/home の本文)。渡さなければ「Muse に渡す文」だけ。
+   * 保存の失敗は投げる。409 のときは返事の room を e.room に付けると、並べた内容を残したまま今の部屋と比べる (rev だけ替えて送り直さないこと)。
    * close() を渡すと「閉じる」が出る
    */
   function mount(el, home, { save, close, note } = {}) {
-    const { designs, places } = fromHome(home);
-    const base = structuredClone(places);
-    const people = {};
-    for (const id of ['chara', 'partner']) {
-      if (!home[id]) continue;
-      people[id] = { ...home[id], name: id === 'chara' ? '店主' : '相棒' };
-      const at = home.layout.people?.[id];
-      base[id] = at ?? null;
+    let designs, places, people, spot, pos;
+    let base; // 読んだときの配置 (家具と立ち位置)。動かした物を見分ける元なので、編集する places・pos とは別に持つ
+    function load(h) {
+      home = h;
+      ({ designs, places } = fromHome(h));
+      people = {};
+      pos = { chara: null, partner: null };
+      for (const id of ['chara', 'partner']) {
+        if (!h[id]) continue;
+        people[id] = { ...h[id], name: id === 'chara' ? '店主' : '相棒' };
+        pos[id] = h.layout.people?.[id] ?? null;
+      }
+      spot = h.layout.spots; // 番号の立ち位置 (自由な位置をやめたとき)
+      base = structuredClone({ ...places, ...pos });
     }
-    const spot = home.layout.spots; // 番号の立ち位置 (自由な位置をやめたとき)
-    const pos = structuredClone({ chara: base.chara ?? null, partner: base.partner ?? null }); // base は比べるための元なので別に持つ
+    load(home);
     const history = [];
+    let clash = []; // ほかでも動かされていて、どちらの位置にするか選んでいない物
     let sel = Object.keys(designs).find((id) => places[id]) ?? 'chara', snap = true, zoom = 1, busy = false, message = '';
     const isPerson = (id) => id === 'chara' || id === 'partner';
     const snapshot = () => JSON.stringify([places, pos]);
@@ -286,7 +321,10 @@
     function changes() {
       const list = [];
       for (const id of Object.keys(designs)) {
-        if (same(places[id], base[id])) continue;
+        // 向きを変えた台の上の小物は、サーバーも台に合わせて移すので、元と同じ位置でもはっきり書く
+        const on = places[id]?.on === 'top' ? places[id].parent : undefined;
+        const turned = places[on] && base[on] && places[on].direction !== base[on].direction;
+        if (same(places[id], base[id]) && !turned) continue;
         const p = places[id] ?? null;
         // direction を省くと今の向きのままになるので、横向きから戻したときは along と書く
         list.push({ id, place: p && !p.direction && base[id]?.direction ? { ...p, direction: 'along' } : p });
@@ -326,21 +364,30 @@
       panel(warn);
     }
     const tables = () => [...Object.keys(FIXED_TOPS), ...Object.keys(designs).filter((id) => surface(designs, places, id))];
-    const where = (id) => {
-      if (isPerson(id)) return pos[id] ? '自由な位置' : '番号の立ち位置';
-      const p = places[id];
+    const where = (id, p = isPerson(id) ? pos[id] : places[id]) => {
+      if (isPerson(id)) return p ? '自由な位置' : '番号の立ち位置';
       if (!p) return '収納中';
       return p.on === 'floor' ? '床' : p.on === 'wall' ? '壁' : (FIXED[p.parent]?.name ?? designs[p.parent]?.name) + 'の上';
     };
+    const nameOf = (id) => people[id]?.name ?? designs[id].name;
+    const spell = (id, p) => where(id, p) + (p ? ` (${p.on === 'top' ? `dx ${p.dx}・dy ${p.dy}` : `x ${p.x}・y ${p.y}`}${p.direction ? '・横向き' : ''})` : '');
+    /** Muse に渡す文。書いたあとに部屋が変わっていても、ほかの編集を消さないように元の位置も添える */
+    function request() {
+      const b = body();
+      const before = Object.fromEntries(b.changes.map((c) => [c.id, base[c.id] ?? null]));
+      return `部屋の家具を、次のとおりに並べてください。\nPOST /api/v1/home\n${JSON.stringify(b)}\n`
+        + '409 のときは、rev だけ替えて送り直さないでください。GET /api/v1/home の layout (items の place と people) を見て、動かす物が下の「元の位置」のままなら今の rev に替えて送り、違っていたら、ほかで動かされているので、どうするか聞いてください。\n'
+        + `元の位置 (null は収納中、chara・partner は番号の立ち位置): ${JSON.stringify(before)}`;
+    }
     function panel(warn) {
       const p = isPerson(sel) ? (pos[sel] ?? spot[sel]) : places[sel];
       const d = designs[sel];
       const list = changes();
-      const text = `部屋の家具を、次のとおりに並べてください (409 のときは GET /api/v1/home の今の rev に替えて)。\nPOST /api/v1/home\n${JSON.stringify(body())}`;
+      const text = request();
       const long = new TextEncoder().encode(JSON.stringify(body())).length > LIMIT;
       const xy = p && (p.on === 'top' ? ['dx', 'dy'] : ['x', 'y']);
       tools.innerHTML = `
-        <div class="hl-bar"><label>選ぶ <select data-hl-pick>${[...Object.keys(people), ...Object.keys(designs)].map((id) => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(people[id]?.name ?? designs[id].name)} (${esc(where(id))})</option>`).join('')}</select></label>
+        <div class="hl-bar"><label>選ぶ <select data-hl-pick>${[...Object.keys(people), ...Object.keys(designs)].map((id) => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(nameOf(id))} (${esc(where(id))})</option>`).join('')}</select></label>
           <button data-hl-do="zoom">${zoom === 1 ? '大きく見る' : '全体を見る'}</button>
           <label><input type="checkbox" data-hl-snap${snap ? ' checked' : ''}> 目盛りにそろえる</label></div>
         <div class="hl-bar">
@@ -349,16 +396,22 @@
           ${d?.across_url && p ? `<button data-hl-do="turn">向きを変える</button>` : ''}
           ${isPerson(sel) ? (pos[sel] ? '<button data-hl-do="spot">番号の立ち位置に戻す</button>' : '') : `<button data-hl-do="${p ? 'store' : 'put'}">${p ? '収納する' : '部屋に出す'}</button>`}
           <button data-hl-do="undo"${history.length ? '' : ' disabled'}>元に戻す</button></div>
+        ${clash.length ? `<div class="hl-clash" role="alert">編集しているあいだに、次の物はほかの画面か Muse でも動かされていました。どちらにするか選ぶと保存できます。
+          <ul>${clash.map((id) => `<li>${esc(nameOf(id))}: この画面 ${esc(spell(id, isPerson(id) ? pos[id] : places[id]))} ／ 今の部屋 ${esc(spell(id, base[id]))}</li>`).join('')}</ul>
+          <div class="hl-bar"><button data-hl-do="theirs">今の部屋の位置にする</button><button data-hl-do="mine">この画面の位置にする</button></div></div>` : ''}
         ${message ? `<p role="status">${esc(message)}</p>` : ''}
         ${warn.length ? `<ul class="hl-warn">${warn.map((w) => `<li>${esc(w.text)}</li>`).join('')}</ul><small>重なっていても保存できます。</small>` : ''}
         <div class="hl-bar">
-          ${save ? `<button class="hl-main" data-hl-do="save"${busy || !list.length || long ? ' disabled' : ''}>保存する (${list.length}件)</button>` : ''}
-          <button data-hl-do="copy"${list.length ? '' : ' disabled'}>Museに渡す文をコピー</button>
+          ${save ? `<button class="hl-main" data-hl-do="save"${!list.length || long || clash.length ? ' disabled' : ''}>保存する (${list.length}件)</button>` : ''}
+          <button data-hl-do="copy"${list.length && !clash.length ? '' : ' disabled'}>Museに渡す文をコピー</button>
           ${close ? '<button data-hl-do="close">閉じる</button>' : ''}</div>
         ${long ? '<p>一度に送れる長さを超えました。いくつか元に戻して、分けて送ってください。</p>' : ''}
         ${note ? `<small>${esc(note)}</small>` : ''}
         ${list.length && !save ? `<textarea readonly aria-label="Museに渡す文">${esc(text)}</textarea>` : ''}`;
       tools.dataset.text = text;
+      // 保存の返事を待つあいだは動かせない (返事のあとに描き直すので、動かしても消えてしまう)
+      stage.classList.toggle('hl-busy', busy);
+      if (busy) for (const c of tools.querySelectorAll('button, input, select')) c.disabled = true;
     }
 
     const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -400,6 +453,7 @@
 
     let drag;
     stage.addEventListener('pointerdown', (ev) => {
+      if (busy) return;
       const box = stage.getBoundingClientRect();
       const x = (ev.clientX - box.left) / scale, y = (ev.clientY - box.top) / scale;
       const hit = ev.target.closest('[data-hl]');
@@ -430,6 +484,31 @@
       for (const k of [id, ...kids]) places[k] = null;
       message = kids.length ? `上の ${kids.map((k) => designs[k].name).join('・')} も一緒に収納します` : '';
     }
+    /** 今の部屋と合わせたあと、台が無くなった・天板からはみ出した小物を直す。直した物の名前を返す */
+    function tidy() {
+      const fixed = [];
+      for (const [id, p] of Object.entries(places)) {
+        if (!p || !problem(designs, places, id)) continue;
+        const s = p.on === 'top' ? surface(designs, places, p.parent) : undefined;
+        places[id] = s ? { ...p, ...onTop(p.parent, s.x + p.dx, s.y + p.dy) } : null;
+        fixed.push(`${designs[id].name} (${where(id)})`);
+      }
+      return fixed.length ? `台に合わせて直しました: ${fixed.join('・')}。` : '';
+    }
+    /** 保存しようとしたら部屋が変わっていた。動かした物を残したまま、ほかの変更を取り込む */
+    function catchUp(room) {
+      const before = base, mine = { ...places, ...pos };
+      load(room);
+      const m = merge(before, mine, base);
+      for (const id of Object.keys(places)) places[id] = m.places[id];
+      for (const id of Object.keys(people)) pos[id] = m.places[id];
+      clash = m.clash;
+      history.length = 0; // 前の部屋の並びには戻せない
+      if (!isPerson(sel) && !designs[sel] || isPerson(sel) && !people[sel]) sel = 'chara';
+      const note_ = tidy();
+      message = !changes().length ? 'この並びは、もう部屋に入っています。'
+        : `まだ保存していません。編集しているあいだに部屋が変わっていたので、今の部屋に合わせました。${note_}${clash.length ? '' : '並びを確かめて、もう一度「保存する」を押してください。'}`;
+    }
     /** 値を直接変える。決まりに合わなければ戻して理由を出す */
     function edit(fn) {
       const before = snapshot();
@@ -446,6 +525,7 @@
     }
     const target = () => isPerson(sel) ? (pos[sel] ??= { x: spot[sel].x, y: spot[sel].y }) : places[sel];
     tools.addEventListener('change', (ev) => {
+      if (busy) return;
       const t = ev.target;
       if (t.dataset.hlPick !== undefined) { sel = t.value; message = ''; draw(); }
       if (t.dataset.hlSnap !== undefined) snap = t.checked;
@@ -453,7 +533,7 @@
     });
     tools.addEventListener('click', async (ev) => {
       const b = ev.target.closest('button');
-      if (!b) return;
+      if (!b || busy) return;
       if (b.dataset.hlMove) {
         const [mx, my] = b.dataset.hlMove.split(',').map(Number);
         edit(() => { const p = target(); if (p.on === 'top') { p.dx += mx; p.dy += my; } else { p.x += mx; p.y += my; } });
@@ -461,7 +541,7 @@
       }
       switch (b.dataset.hlDo) {
         case 'zoom': zoom = zoom === 1 ? 2 : 1; resize(); draw(); break;
-        case 'turn': edit(() => { const p = target(); if (p.direction === 'across') delete p.direction; else p.direction = 'across'; dropLoose(sel); }); break;
+        case 'turn': edit(() => { const p = target(); if (p.direction === 'across') delete p.direction; else p.direction = 'across'; turnTop(places, sel); }); break;
         case 'store': remember(); store_(sel); draw(); break;
         case 'put': remember(); message = ''; moveTo(sel, 400, designs[sel].mount === 'wall' ? 120 : 300); draw(); break;
         case 'spot': remember(); pos[sel] = null; draw(); break;
@@ -474,19 +554,22 @@
           if (message.startsWith('コピーできません') && !tools.querySelector('textarea')) tools.insertAdjacentHTML('beforeend', `<textarea readonly>${esc(tools.dataset.text)}</textarea>`);
           break;
         case 'save':
+          drop();
           busy = true; message = '保存しています'; draw();
-          try { await save(body()); message = '保存しました'; } catch (e) { message = '保存できませんでした: ' + e.message + ' (並べた内容はこの画面に残っています)'; }
+          try { await save(body()); message = '保存しました'; }
+          catch (e) {
+            if (e.room?.layout) catchUp(e.room);
+            else message = '保存できませんでした: ' + e.message + ' (並べた内容はこの画面に残っています)';
+          }
           busy = false; draw(); break;
+        case 'theirs': case 'mine': {
+          if (b.dataset.hlDo === 'theirs') for (const id of clash) (isPerson(id) ? pos : places)[id] = structuredClone(base[id] ?? null);
+          clash = [];
+          message = tidy();
+          draw(); break;
+        }
       }
     });
-    /** 台の向きを変えて天板からはみ出した小物は、天板の中へ寄せる */
-    function dropLoose(parent) {
-      for (const [k, p] of Object.entries(places)) {
-        if (p?.on !== 'top' || p.parent !== parent || !problem(designs, places, k)) continue;
-        const s = surface(designs, places, parent);
-        places[k] = { ...p, ...onTop(parent, s.x + p.dx, s.y + p.dy) };
-      }
-    }
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : undefined;
     watch?.observe(view);
     resize();
@@ -494,5 +577,5 @@
     return { changes, body, destroy: () => { watch?.disconnect(); el.innerHTML = ''; } };
   }
 
-  globalThis.HomeLayout = { FLOOR, CORNER, WALL_HEIGHT, FIXED, FIXED_TOPS, FLAT, toUV, toXY, boxAt, overlap, surface, pointOf, problem, floorProblem, warnings, compose, fromHome, mount };
+  globalThis.HomeLayout = { FLOOR, CORNER, WALL_HEIGHT, FIXED, FIXED_TOPS, FLAT, toUV, toXY, boxAt, overlap, surface, pointOf, problem, floorProblem, warnings, compose, turnTop, merge, fromHome, mount };
 })();

@@ -183,6 +183,7 @@ function toPartyStatus(st: string): string {
  * 部屋の rev が違うときの一言 (2.6.0、アンケート2回目「contribute が NG でも実際には済んでいた」)。
  * 返事が届かずに同じ操作を送り直すと、1回目が済んで rev が進んでいるので2回目が NG になる
  */
+const LAYOUT_CONFLICT_HINT = '返事が届かずに送り直したのなら、1回目がもう済んでいるかもしれません。返した room の layout (items の place と people) を見て、動かす物が前に見た位置のままなら今の rev で送ってください。違っていたら、ほかの画面で動かされています。rev だけ替えて送ると、その変更を上書きします';
 const HOME_CONFLICT_HINT = '返事が届かずに送り直したのなら、1回目がもう済んでいるかもしれません。返した room (fixed の納めた数・decor の置き場所) を見て、まだなら今の rev でもう一度送ってください';
 
 /** 一覧で送る行動の本文で読む欄 (2.6.0)。ほかの欄は読まないので、結果に一言添える */
@@ -1210,7 +1211,9 @@ export class App {
             if (!f.needs.length) throw new HttpError(409, `${f.name}はもう一番上のランクです`);
           }
           const d = findHomeData(g, dt, fixed.filter((f) => (ids.length ? ids.includes(f.id) || ids.includes(f.name) : f.needs.some((n) => n.delivered > 0))));
-          return { status: 200, text: findHomeText(d), json: d };
+          // 納め途中だけを見たときは、まだ納めていない家具の見方も添える (2.19.0)
+          const rest = ids.length ? [] : fixed.filter((f) => f.needs.length && !d.housing.some((h) => h.id === f.id));
+          return { status: 200, text: findHomeText(d, rest), json: d };
         }
         const d = findData(g, dt, findAsks(q.get('item')));
         return { status: 200, text: findText(d), json: d };
@@ -1524,7 +1527,8 @@ export class App {
     const layout = typeof body.action === 'string' && body.action.startsWith('layout_') ? this.home.editLayout(owner, body, this.clock()) : undefined;
     const r = layout ?? (body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture());
     if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
-    if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。${HOME_CONFLICT_HINT}\n`, json: { ok: false, error: 'rev が違います', hint: HOME_CONFLICT_HINT, room: r.room } };
+    const hint = layout ? LAYOUT_CONFLICT_HINT : HOME_CONFLICT_HINT;
+    if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。${hint}\n`, json: { ok: false, error: 'rev が違います', hint, room: r.room } };
     if (layout && 'notes' in layout && layout.notes) {
       const { stored, warnings, notes } = layout;
       const dry = 'dry' in layout;

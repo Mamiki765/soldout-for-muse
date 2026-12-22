@@ -77,7 +77,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     rows: [
       { want: '品が決まっていて、買える所と相場を知りたい', use: ['GET /find?item=31,45'], note: '市場も全店の棚も、買える所を全部' },
       { want: '決まった数をそろえたい', use: ['GET /find?item=31:50'], note: '50個そろう所までと合計の金額・時間' },
-      { want: '固定家具に足りない品', use: ['GET /find?for=home'] },
+      { want: '固定家具に足りない品', use: ['GET /find?for=home'], note: '納め途中の家具。まだ1つも納めていない家具は &id=家具id を付ける' },
       { want: '街に何が出回っているか眺める', use: ['GET /shops?view=items'], note: '品ごとに1行' },
       { want: '店ごとの棚を見る', use: ['GET /shops'], note: '全店を1店1行。長い' },
       { want: '市場だけ見る・値動き', use: ['GET /market', 'GET /market/history?item=31'] },
