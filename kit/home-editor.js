@@ -257,7 +257,7 @@
       base[id] = at ?? null;
     }
     const spot = home.layout.spots; // 番号の立ち位置 (自由な位置をやめたとき)
-    const pos = { chara: base.chara ?? null, partner: base.partner ?? null };
+    const pos = structuredClone({ chara: base.chara ?? null, partner: base.partner ?? null }); // base は比べるための元なので別に持つ
     const history = [];
     let sel = Object.keys(designs).find((id) => places[id]) ?? 'chara', snap = true, zoom = 1, busy = false, message = '';
     const isPerson = (id) => id === 'chara' || id === 'partner';
@@ -285,7 +285,12 @@
 
     function changes() {
       const list = [];
-      for (const id of Object.keys(designs)) if (!same(places[id], base[id])) list.push({ id, place: places[id] ?? null });
+      for (const id of Object.keys(designs)) {
+        if (same(places[id], base[id])) continue;
+        const p = places[id] ?? null;
+        // direction を省くと今の向きのままになるので、横向きから戻したときは along と書く
+        list.push({ id, place: p && !p.direction && base[id]?.direction ? { ...p, direction: 'along' } : p });
+      }
       for (const id of Object.keys(people)) if (!same(pos[id], base[id])) list.push({ id, place: pos[id] });
       return list;
     }
