@@ -223,7 +223,7 @@ const RESPONSES: Record<string, Schema> = {
 const QUERY: Record<string, { name: string; description: string; schema: Schema }[]> = {
   'GET /items': [
     { name: 'type', description: '分類で絞る (例: 薬)', schema: { type: 'string' } },
-    { name: 'q', description: '名前の一部で絞る', schema: { type: 'string' } },
+    { name: 'q', description: '名前の一部で絞る (日本語は URL エンコードして送る)', schema: { type: 'string' } },
   ],
   'GET /items/*': [
     { name: 'n', description: '値動きの期数 (1〜30、既定10)', schema: { type: 'integer', minimum: 1, maximum: 30 } },
