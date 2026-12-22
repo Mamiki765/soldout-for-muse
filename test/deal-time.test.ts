@@ -52,7 +52,7 @@ test('他店の棚の一覧に、自分が1回買う時間が出る', () => {
   const { g, seller, item, price } = setup();
   const t = g.buyTime(item, price, false);
   assert.ok(t >= 6 * H - 60 && t <= 6 * H + 600, `約6時間 (${t})`);
-  const d = shopsData(g, { limit: 100 });
+  const d = shopsData(g);
   const row = d.find((s) => s.id === seller.id)!;
   assert.equal(row.shelves[0].deal_time, t);
   const text = shopsText(d);
@@ -64,7 +64,7 @@ test('行商人は棚の取引時間も半分で出る', () => {
   const { g, me, item, price } = setup();
   me.job = 'peddle';
   enterShop(g, me, false);
-  assert.equal(shopsData(g, { limit: 100 })[0].shelves.find((x) => x.item === item)?.deal_time, Math.trunc(Math.trunc(1800 / 2) * (g.items[item].price / price)));
+  assert.equal(shopsData(g)[0].shelves.find((x) => x.item === item)?.deal_time, Math.trunc(Math.trunc(1800 / 2) * (g.items[item].price / price)));
 });
 
 test('max_minutes を超える仕入れは時間を使わずに中止、付けなければ上限なし', () => {

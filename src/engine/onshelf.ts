@@ -112,7 +112,7 @@ export const ON_SHELF_DIGEST_MAX = 3;
 
 /**
  * digest の1行。単価は出さない (どこかの店が値段を変えるたびに中身が変わって 304 が返らなくなるので、
- * 「並んだ・消えた」ときだけ変わるように品と店数だけ)。単価・店は GET /api/v1/shops?item=品番
+ * 「並んだ・消えた」ときだけ変わるように品と店数だけ)。単価・店は GET /api/v1/find?item=品番
  */
 export function onShelfLine(list: OnShelf[]): string | null {
   if (!list.length) return null;
@@ -120,7 +120,5 @@ export function onShelfLine(list: OnShelf[]): string | null {
   const shown = visible.map((x) => `${x.name}(${[x.shops ? `${x.shops}店` : '', x.market ? '市場' : ''].filter(Boolean).join('・')})`);
   const rest = list.length - ON_SHELF_DIGEST_MAX;
   const shelves = visible.some((x) => x.shops > 0);
-  const market = visible.some((x) => x.market);
-  const where = shelves ? 'GET /api/v1/shops?item=品番' + (market ? ' (市場は GET /api/v1/market)' : '') : 'GET /api/v1/market';
-  return `${shelves ? '他店の棚に' : '市場に'} ${shown.join(' ')}${rest > 0 ? ` ほか${rest}品` : ''} → ${where}`;
+  return `${shelves ? '他店の棚に' : '市場に'} ${shown.join(' ')}${rest > 0 ? ` ほか${rest}品` : ''} → GET /api/v1/find?item=品番`;
 }

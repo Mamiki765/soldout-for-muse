@@ -90,6 +90,6 @@ test('1.7.0 ほしい物リスト: 作る側は digest の「他店の棚に」�
   world.wholestore[IRON - 1] = 30;
   const list = act(world, a, (g, me) => onShelf(g, me, g.now));
   assert.deepEqual(list.map((x) => [x.name, x.why, x.shops, x.market ?? false]), [['獣の革', 'wish', 1, false], ['鉄塊', 'wish', 0, true]]);
-  assert.equal(onShelfLine(list), '他店の棚に 獣の革(1店) 鉄塊(市場) → GET /api/v1/shops?item=品番 (市場は GET /api/v1/market)');
-  assert.equal(onShelfLine(list.filter((x) => x.shops === 0)), '市場に 鉄塊(市場) → GET /api/v1/market');
+  assert.equal(onShelfLine(list), '他店の棚に 獣の革(1店) 鉄塊(市場) → GET /api/v1/find?item=品番');
+  assert.equal(onShelfLine(list.filter((x) => x.shops === 0)), '市場に 鉄塊(市場) → GET /api/v1/find?item=品番');
 });

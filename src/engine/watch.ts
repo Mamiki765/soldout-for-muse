@@ -429,7 +429,7 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   if (on.has('on_shelf')) {
     for (const x of onShelf(g, dt, now)) {
       const it = g.items[x.item];
-      add({ type: 'on_shelf', level: 'low', key: `onshelf:${x.item}`, msg: `${x.why === 'order' ? '募集中の' : x.why === 'wish' ? 'ほしい物リストの' : '材料の'}${it.name}が` + (x.shops ? `ほかの店の棚に${x.shops}店 (最安 店${x.shop} ￥${x.cheapest})${x.market ? '・市場にも' : ''}。GET /api/v1/shops?item=${x.item}` : '市場にあります。GET /api/v1/market') });
+      add({ type: 'on_shelf', level: 'low', key: `onshelf:${x.item}`, msg: `${x.why === 'order' ? '募集中の' : x.why === 'wish' ? 'ほしい物リストの' : '材料の'}${it.name}が` + (x.shops ? `ほかの店の棚に${x.shops}店 (最安 店${x.shop} ￥${x.cheapest})${x.market ? '・市場にも' : ''}。GET /api/v1/find?item=${x.item}` : `市場にあります。GET /api/v1/find?item=${x.item}`) });
     }
   }
   // 材料・耐久は Power向けか on で選んだ店だけ (多くの店で常に何か当てはまるので、ふつうに入れると起こしすぎる。2.3.0)

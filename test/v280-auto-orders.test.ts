@@ -720,6 +720,6 @@ test('休んでいる自動募集 (残り0) は街の募集一覧に出さず、
   const g = new Game(world, CFG, seededRng(1), T0 + 10);
   assert.equal(world.orders!.find((x) => x.id === order.id)!.left, 0, '足りているので休む');
   assert.ok(!ordersData(g, g.shopById(seller.id), {}).orders.some((x) => x.id === order.id), '街の一覧には出ない');
-  assert.ok(!ordersData(g, undefined, { item: LEATHER }).orders.some((x) => x.id === order.id), '品で絞っても出ない');
+  assert.ok(!ordersData(g, undefined, { items: new Set([LEATHER]) }).orders.some((x) => x.id === order.id), '品で絞っても出ない');
   assert.ok(ordersData(g, g.shopById(buyer.id), { mine: true }).orders.some((x) => x.id === order.id), '自分の募集には出る');
 });
