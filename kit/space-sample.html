@@ -282,7 +282,7 @@ function homeScene(h) {
   let spots = '';
   if (homeEdit === 'chara') {
     spots = h.spots.map(s => `<button class="spot${s.no === h.chara.spot ? ' on' : ''}" data-spot="${s.no}" title="店主をここへ" style="${position(s.x,s.y)}">${s.no}</button>`).join('');
-  } else if (homeEdit === 'decor' && h.decor) {
+  } else if (homeEdit === 'decor' && h.decor && h.layout?.mode !== 'free') {
     spots = h.decor.slots.filter(s => !h.decor.owned.some(o => o.slot === s.no)).map(s =>
       `<span class="spot decor-spot" title="${esc(s.name)}" style="${position(s.x,s.y)}">${s.no}</span>`).join('');
   }
@@ -296,6 +296,7 @@ async function homeSave(body) {
   homeBusy = true;
   try {
     const r = await api('/home', {method:'POST', body:{...body,if_rev:shownHome.rev}});
+    if (r.note) toast(r.note);
     const panel = current === 'furniture' ? 'furniture' : 'home';
     $(`[data-view="${panel}"]`).innerHTML = panel === 'furniture' ? furnitureView(r.room) : homeView(r.room);
   } catch (e) {
@@ -548,6 +549,39 @@ function fixedControls(fixed, write) {
       ${write && !options && needs ? `<button class="btn" data-home-upgrade="${esc(f.id)}" data-rank="${f.rank+1}">強化する</button>` : ''}` : ''}</details>`;
   }).join('')}</section>`;
 }
+// 自由配置 (2.19.0)。編集画面はキットの home-editor.js (無ければサーバーの同じファイル) を使う。計算もサーバーと同じ
+function layoutControls(h, write) {
+  if (!h.layout) return '';
+  const free = h.layout.mode === 'free';
+  return `<section class="home-controls"><h3>自由配置</h3>
+    <p>${free ? 'いまは自由配置で表示しています。下の「置き場所」は標準の配置のほうです。' : '床・壁・天板の好きな所に家具を置けます。標準の配置も残ります。'}</p>
+    <p><button class="btn" data-home-layout="open">${free ? '並べ直す' : '自由配置で並べる'}</button>
+    ${write && (free || h.layout.saved) ? `<button class="btn ghost" data-home-layout="${free ? 'slots' : 'free'}">${free ? '標準の配置に戻す' : '前の自由配置に戻す'}</button>` : ''}</p></section>`;
+}
+let editorScript;
+function loadEditor(url) {
+  const load = (src) => new Promise((ok, ng) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = () => globalThis.HomeLayout ? ok() : ng(new Error('配置の画面を読めませんでした')); s.onerror = () => ng(new Error('配置の画面 (home-editor.js) を読めませんでした'));
+    document.head.append(s);
+  });
+  return editorScript ??= load('home-editor.js').catch(() => load(url)).catch(e => { editorScript = undefined; throw e; });
+}
+async function openLayout() {
+  await loadEditor(shownHome.layout.editor);
+  const panel = $('[data-view="home"]');
+  panel.innerHTML = '<div class="panel"><h2>自由配置</h2><p class="muted">家具や店主を押して動かします。保存するまで部屋は変わりません。</p><div id="home-layout"></div></div>';
+  const start = (h) => {
+    shownHome = h;
+    globalThis.HomeLayout.mount($('#home-layout'), h, {
+      // 保存できるのは Muse の接続につないだスペースだけ。合鍵のときは「Museに渡す文」を使う
+      save: CONNECTED ? async (body) => { const r = await api('/home', {method:'POST', body}); start(r.room); toast('保存しました'); } : undefined,
+      close: () => show('home'),
+      note: CONNECTED ? '' : '合鍵では保存できません。「Museに渡す文をコピー」で Muse に頼んでください。',
+    });
+  };
+  start(shownHome);
+}
 function homeView(h) {
   const hg = h.housing_guide || h.kit || {}; // 2.2.4 で kit から改名 (古いサーバーでも動くように前の名前も見る)
   shownHome = h;
@@ -561,6 +595,7 @@ function homeView(h) {
       <button class="btn ghost" data-home-mode="chara">${homeEdit === 'chara' ? '立ち位置を隠す' : '立ち位置を変える'}</button>
       ${h.decor ? `<button class="btn ghost" data-home-mode="decor">${homeEdit === 'decor' ? '空き枠を隠す' : '空き枠を見る'}</button>` : ''}
     </div>` : ''}
+    ${layoutControls(h,write)}
     ${decorControls(h.decor,write)}
     ${fixedControls(h.fixed,write)}
     <p><a href="${esc(hg.guide)}" target="_blank" rel="noopener">立ち絵の作り方</a>
@@ -615,6 +650,8 @@ homePanel.addEventListener('click', ev => {
     homeEdit = homeEdit === b.dataset.homeMode ? '' : b.dataset.homeMode;
     homePanel.innerHTML = homeView(shownHome);
   }
+  if (b.dataset.homeLayout === 'open') { openLayout().catch(e => toast(e.message)); return; }
+  if (b.dataset.homeLayout) sendHome({action:'layout_mode',mode:b.dataset.homeLayout});
   if (b.dataset.spot) sendHome({chara_spot:Number(b.dataset.spot)});
   if (b.dataset.homeCraft) sendHome({action:'craft',id:b.dataset.homeCraft});
   if (b.dataset.homeUpgrade) sendHome({action:'upgrade',id:b.dataset.homeUpgrade,rank:Number(b.dataset.rank)});

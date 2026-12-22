@@ -261,7 +261,7 @@ export class App {
       assetsBaseUrl: (o.assetsBaseUrl ?? this.publicUrl + '/assets').replace(/\/+$/, ''),
       kitDir: o.kitDir,
     });
-    this.home = new HomeService(this.store, this.owners, this.publicUrl + '/view/home/static');
+    this.home = new HomeService(this.store, this.owners, this.publicUrl + '/view/home/static', this.config.freeLayout);
     // 0.5.0 より前からある店に som を渡す (開店日の古い順)
     this.owners.migrate(this.world, (id) => this.store.partyOwnerOfShop(id), this.clock());
     if (o.fairyBackfill !== undefined) {
@@ -1521,10 +1521,21 @@ export class App {
       const { g } = this.game();
       return this.home.editFurniture(owner,this.me(g,shopId),body,g,write => this.persist(g.newLogs,g.now,write));
     };
-    const r = body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture();
+    const layout = typeof body.action === 'string' && body.action.startsWith('layout_') ? this.home.editLayout(owner, body, this.clock()) : undefined;
+    const r = layout ?? (body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture());
     if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
     if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。${HOME_CONFLICT_HINT}\n`, json: { ok: false, error: 'rev が違います', hint: HOME_CONFLICT_HINT, room: r.room } };
-    return { status: 200, text: 'OK 部屋を直しました\n' + homeText(r.room), json: { ok: true, room: r.room } };
+    if (layout && 'notes' in layout && layout.notes) {
+      const { stored, warnings, notes } = layout;
+      const dry = 'dry' in layout;
+      const lines = [...notes, ...warnings.map((w) => `気になる所: ${w.text}`)].map((l) => l + '\n').join('');
+      return {
+        status: 200, text: `OK ${dry ? '試しました (保存していません)' : '部屋を直しました'}\n${lines}${homeText(r.room)}`,
+        json: { ok: true, ...(dry ? { dry_run: true } : {}), stored, warnings, notes, room: r.room },
+      };
+    }
+    const note = this.home.slotNote(owner.som, body);
+    return { status: 200, text: `OK 部屋を直しました\n${note ? note + '\n' : ''}${homeText(r.room)}`, json: { ok: true, ...(note ? { note } : {}), room: r.room } };
   }
 
   private async image(path: string): Promise<Reply> {
@@ -3376,6 +3387,15 @@ function townText(d: { people: number; events: string[]; tree?: ReturnType<typeo
 }
 
 /** 部屋の様子 (文字) */
+/** 自由配置 (2.19.0) の並び。使ったことが無ければ何も出さない */
+function layoutLines(l: ReturnType<HomeService['data']>['layout']): string[] {
+  if (!l || !l.saved) return [];
+  if (l.mode !== 'free') return ['配置: 標準 (自由配置の並びも残っています。layout_mode の free で戻せます)'];
+  const at = (p: NonNullable<(typeof l.items)[number]['place']>) => (p.on === 'top' ? `${p.parent}の上(${p.dx},${p.dy})` : `${p.on === 'wall' ? '壁' : '床'}(${p.x},${p.y})`) + (p.direction ? ' 横向き' : '');
+  const people = ([['店主', l.people.chara], ['相棒', l.people.partner]] as const).flatMap(([n, p]) => (p ? [`${n} 床(${p.x},${p.y})`] : []));
+  return [`配置: 自由配置で表示中 (下の枠の番号は標準の配置のほう) ${[...people, ...l.items.map((i) => `${i.id} ${i.place ? at(i.place) : '収納'}`)].join('・')}`];
+}
+
 function homeText(d: ReturnType<HomeService['data']> & { catalog_tickets?: { note: string } | null }): string {
   const who = (c: { kind: string; spot: number | null; size: [number, number] }, label: string) =>
     `${label}: ${{ own: '自分のドット絵', seed: '集合絵のドット', default: '既定の Jolly' }[c.kind] ?? c.kind} ${c.size[0]}×${c.size[1]} 立ち位置 ${c.spot ?? '店主のそば'}`;
@@ -3384,6 +3404,7 @@ function homeText(d: ReturnType<HomeService['data']> & { catalog_tickets?: { not
     who(d.chara, '店主'),
     d.partner ? who(d.partner, `相棒${d.partner.name ? ' ' + d.partner.name : ''}`) : '相棒: なし',
     `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
+    ...layoutLines(d.layout),
     `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
     `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
     `家具一覧・材料・枠は JSON、遊び方は ${d.housing_guide.furniture_guide}`,

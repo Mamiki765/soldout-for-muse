@@ -441,7 +441,8 @@ if (cmd === 'set-invite') {
     // 3.0.0 アカウント統一の移行のお礼。MIGRATION_GIFT=on と MIGRATION_GIFT_BEFORE (この日時より前に開いた店が対象) で配る。既定は止める
     migrationGift: migrationGiftFromEnv(env),
     // 2.8.0 自動買取・自動納品 (お試し機能)。AUTO_TRADE=off で街全体を止める
-    ...(env.AUTO_TRADE === 'off' ? { config: { autoTrade: false } } : {}),
+    // 2.19.0 部屋の自由配置。FREE_LAYOUT=off で標準の配置だけに戻す (保存した並びは残る)
+    config: { ...(env.AUTO_TRADE === 'off' ? { autoTrade: false } : {}), ...(env.FREE_LAYOUT === 'off' ? { freeLayout: false } : {}) },
     // 1.8.0: 井戸端・掲示板は Muse Party の「商店街の酒場」へ。PARTY_URL は VM の中の Party (docker のネットワーク) を指す
     tavern: env.PARTY_URL
       ? new Tavern({

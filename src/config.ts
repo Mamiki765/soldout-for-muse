@@ -40,6 +40,8 @@ export interface GameConfig {
    * 本番は環境変数 AUTO_TRADE=off で止める (リカさん 2026-12-10「手で買えなくて不評なら止める」)
    */
   autoTrade: boolean;
+  /** 部屋の自由配置 (2.19.0)。false なら標準の配置だけを出す (保存した並びは残る)。本番は環境変数 FREE_LAYOUT=off で止める */
+  freeLayout: boolean;
   /** クーポンが戻る曜日 (0=日 … 6=土) */
   couponWeekday: number;
   /** クーポンが戻る時刻 (時) */
@@ -82,6 +84,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   maxStockTime: 48 * 60 * 60,
   couponTime: 48 * 60 * 60,
   autoTrade: true,
+  freeLayout: true,
   couponWeekday: 0,
   couponHour: 0,
   logExpireTime: 3600 * 24,

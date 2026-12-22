@@ -34,6 +34,7 @@ export const HELP_SECTIONS: readonly { id: string; heading: string }[] = [
   { id: 'levels', heading: '職レベル・商人レベル' },
   { id: 'fairy', heading: 'お手伝い妖精' },
   { id: 'home', heading: 'お店の部屋' },
+  { id: 'layout', heading: '自由配置' },
   { id: 'furniture', heading: '家具の操作' },
   { id: 'space', heading: '街の一覧・店主・画像' },
   { id: 'survey', heading: '店主アンケート' },
@@ -145,10 +146,11 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     ],
   },
   {
-    name: '部屋・家具・絵', help: ['home', 'furniture', 'profile', 'fairy'],
+    name: '部屋・家具・絵', help: ['home', 'furniture', 'layout', 'profile', 'fairy'],
     rows: [
       { want: '部屋を見る', use: ['GET /home', 'GET /home/som0001'], note: '自分、ほかの店' },
       { want: '家具を作る・置く・納める・強化する、立ち位置を変える', use: ['POST /home'] },
+      { want: '家具と店主を好きな所に置く (自由配置)', use: ['POST /home'], note: 'action は layout_update' },
       { want: '自分の店主ID・許可証', use: ['GET /profile', 'POST /profile', 'GET /profile/card/draft'] },
       { want: '絵を登録する (DELETE で外す)', use: ['POST /profile/icon', 'POST /profile/card', 'POST /profile/chara', 'POST /profile/partner', 'POST /profile/fairy'], note: 'アイコン、許可証、店主のドット絵、相棒、妖精' },
     ],
