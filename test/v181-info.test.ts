@@ -17,6 +17,8 @@ const v200b2 = JSON.parse(readFileSync('tools/v200beta2.json', 'utf8')) as { inf
 const v200b2Info = new Map((v200b2.info_changes ?? []).map((x) => [x.item, x]));
 /** 2.17.0 で説明を書き直した品 (宝くじ: 当たりは資金へ)。info_before は 1.8.1 の文 */
 const v2170 = JSON.parse(readFileSync('tools/v2170-like-lottery.json', 'utf8')) as { info_before: Record<string, string>; items: Record<string, { info?: string }> };
+/** 2.17.1 で宝くじの説明をもう一度書き直した (tools/v2171-lottery.json)。2.17.0 の文の後に当たる */
+const v2171 = JSON.parse(readFileSync('tools/v2171-lottery.json', 'utf8')) as { items: Record<string, { info?: string }> };
 
 const use = (item: string, name: string) => {
   const u = BASE_ITEMS[itemNoByName(item)].uses.find((x) => x.name === name);
@@ -39,9 +41,9 @@ test('1.8.1: 書き足した説明が items.json に入っている', () => {
     }
     const later2170 = ch.use_name === undefined ? v2170.info_before[ch.item] : undefined;
     if (later2170 !== undefined) {
-      // 2.17.0 が 1.8.1 の文を書き直している
+      // 2.17.0 が 1.8.1 の文を書き直し、2.17.1 がさらに書き直している
       assert.equal(later2170, ch.after, it.name);
-      assert.equal(info, v2170.items[ch.item].info, it.name);
+      assert.equal(info, v2171.items[ch.item]?.info ?? v2170.items[ch.item].info, it.name);
       continue;
     }
     const rewritten = ch.use_name === undefined ? v200b2Info.get(ch.item) : undefined;
