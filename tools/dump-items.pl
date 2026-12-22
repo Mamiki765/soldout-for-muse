@@ -151,6 +151,8 @@ apply_diff('v2164-stone-residents.json');
 apply_diff('v2170-like-lottery.json');
 # 2.17.1: 通常くじ・いいねくじの所持枠と、配当・確率・円基準の還元率の案内
 apply_diff('v2171-lottery.json');
+# 2.18.0: おしごと福袋の職なし・なんでも屋の中身を、ほかの職より少し得なくらいに (ハッカ味16本→8本)
+apply_diff('v2180-job-bag-mint.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
