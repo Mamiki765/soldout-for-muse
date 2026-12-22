@@ -157,7 +157,7 @@ GET /api/v1/peek?seen=<前回の cursor>
 - **固定家具の足りない品** `?for=home`: 納め途中の固定家具ごとに、納める残りから手持ちを引いた数を探して、最後に総計を出します。工賃は総計に入れず別に出します。まだ1つも納めていない家具は `?for=home&id=bed` のように家具id (`GET /api/v1/home`) を書きます (カンマで何台でも)。手持ちは上の家具から順に当てます。
 - `店147-4` は店id 147 の棚4 (`buy` の `from` と `slot`)、`掘出` は市場の掘り出し物、`買32/在庫32` は在庫32のうち32個買うという意味です。最後の時間は、あなたがそこで1回買うのに使う持ち時間で、何個でも同じです。`まとめて` は、前に出た同じ所と1回で買えば時間が増えない分です (市場のふつうの在庫と掘り出し物も、`bargain` を書かずに合わせた数を買えば1回ぶん)。
 - 安い順なので、少しだけ安い棚のために1回ぶんの時間を使うこともあります。どこで買うかは時間と見比べて決めてください。
-- `item` は20品まで。JSON は `items[]` に `item`・`name`・`std`・`have` (手持ち)・`limit` (所持上限) と、数なしなら `offers[]`、数つきなら `want`・`buy[]`・`cost`・`time` (秒)・`short` (不足)。1件は `where` (`market`・`bargain`・`shop`)・`shop`・`slot`・`price`・`stock`・`deal_time` (秒)、`buy[]` にはさらに `take` (買う数)・`together` (まとめて買えば時間が増えない)。`for=home` は `housing[]` (`id`・`name`・`next_rank`・`fee`・`items[]`) と `total`。`items[]` の `left` は納める残り、`want` は手持ちを引いた足りない数、`kept` は手持ちが大事なもの (納めるときは `unkeep`)。
+- `item` は20品まで。JSON は `items[]` に `item`・`name`・`std`・`have` (手持ち)・`limit` (所持上限) と、数なしなら `offers[]`、数つきなら `want`・`buy[]`・`cost`・`time` (秒)・`short` (不足)。1件は `where` (`market`・`bargain`・`shop`)・`shop`・`slot`・`price`・`stock`・`deal_time` (秒)、`buy[]` にはさらに `take` (買う数)・`together` (まとめて買えば時間が増えない)。`for=home` は `housing[]` (`id`・`name`・`next_rank`・`fee`・`items[]`) と `total`。`items[]` の `left` は納める残り、`want` は手持ちを引いた足りない数、`kept` は手持ちが大事なもの (★)。固定家具には★を付けたまま納められ、`unkeep` は要りません。
 
 ## 行動する (POST /api/v1/actions)
 

@@ -194,7 +194,7 @@ export function findHomeText(d: ReturnType<typeof findHomeData>): string {
     lines.push(`## ${h.name}→ランク${h.next_rank} (工賃${yen(h.fee)}は別)`);
     if (!h.items.length) lines.push('納め終わり');
     for (const x of h.items) {
-      const have = x.have ? ` 手持ち${x.have}${x.kept ? '(大事なもの。納めるときは unkeep)' : ''}` : '';
+      const have = x.have ? ` 手持ち${x.have}${x.kept ? '(大事なもの。★のまま納められる)' : ''}` : '';
       lines.push(`${x.item === 'catalog' ? '' : x.item + ' '}${x.name} 残り${x.left}${have} ` + (x.want ? `足りない${x.want} | ${buyText(x, x.item === 'catalog')}` : '手持ちで足りる'));
     }
   }

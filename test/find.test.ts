@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS } from '../src/data/catalog.js';
 import { findData, findHomeData, findHomeText, findText, offersOf, shelfItemsData } from '../src/api/find.js';
 import { buy, enterShop } from '../src/engine/actions.js';
-import { fixedData } from '../src/home/furniture.js';
+import { fixedData, planUpgrade } from '../src/home/furniture.js';
 import { registerShop, startServer } from './helpers.js';
 
 const HERB = 1;
@@ -122,6 +122,27 @@ test('for=home は、納めた数と手持ちを引いた分だけ。2つの家�
   assert.equal(d.total.cost, d.housing.flatMap((h) => h.items).reduce((n, x) => n + x.cost, 0), '工賃は総計に入れない');
   const text = findHomeText(d);
   for (const f of pair) assert.ok(text.includes(`## ${f.name}→ランク${f.rank + 1}`));
+  s.server.close();
+});
+
+test('for=home は、大事なもの (★) を外させない。固定家具には★のまま納められ、★も残る', async () => {
+  const { s, g, me } = await town();
+  const som = s.store.ownerByShop(me.id)!.som;
+  const f = fixedData(s.store, som).find((x) => x.needs.some((n) => typeof n.item === 'number'))!;
+  const no = f.needs.find((n) => typeof n.item === 'number')!.item as number;
+  me.item[no - 1] = 1;
+  me.keep = [no];
+  const d = findHomeData(g, me, [f]);
+  assert.equal(d.housing[0].items.find((x) => x.item === no)!.kept, true);
+  const text = findHomeText(d);
+  assert.match(text, /大事なもの/);
+  assert.doesNotMatch(text, /unkeep/);
+  const plan = planUpgrade(s.store, som, { action: 'contribute', id: f.id, item: no, count: 1 }, me, g);
+  plan.pay();
+  plan.write();
+  assert.equal(me.item[no - 1], 0);
+  assert.deepEqual(me.keep, [no]);
+  assert.equal(fixedData(s.store, som).find((x) => x.id === f.id)!.needs.find((n) => n.item === no)!.delivered, 1);
   s.server.close();
 });
 
