@@ -55,6 +55,7 @@ import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
 import { fixedData, fixedInProgress, giftDesigns } from '../home/furniture.js';
 import { FIND_MAX_ITEMS, findData, findHomeData, findHomeText, findText, shelfItemsData, shelfItemsText } from './find.js';
+import { GUIDE_INDEX, guideIndexText, HELP_SECTIONS, helpActions, helpActionText, helpSection } from './guide-index.js';
 import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
@@ -963,7 +964,7 @@ export class App {
       const { g } = this.game();
       const dt = this.me(g, shopId);
       if (r) return r.route.handle({ ...c, g, dt }, r.params);
-      throw new HttpError(404, 'ありません');
+      throw new HttpError(404, 'ありません (入口の一覧は GET /api/v1/index)');
     }
 
     if (method === 'DELETE') {
@@ -978,7 +979,7 @@ export class App {
       if (r?.route.turn !== false) this.game();
       if (r) return r.route.handle({ ...c, body }, r.params);
     }
-    throw new HttpError(404, 'ありません');
+    throw new HttpError(404, 'ありません (入口の一覧は GET /api/v1/index)');
   }
 
   // ---------------------------------------------------------------------------
@@ -987,10 +988,33 @@ export class App {
 
   /** 認証なしで読める入口と、管理用 (管理トークンは各入口で確かめる) */
   private readonly publicRoutes: Route<PublicCtx, Reply>[] = [
-    { method: 'GET', path: '/help', handle: () => {
-      const help = `SOLD OUT ミューズ街 v${APP_VERSION}\n${this.helpText || 'Museの道具箱: https://museimg.party/guide'}`;
-      return { status: 200, text: help, json: { help } };
-    } },
+    {
+      // ?section=find で章ひとつ、?action=buy で行動ひとつ (2.18.0)。何も付けなければ今までどおり全部
+      method: 'GET', path: '/help',
+      handle: ({ q }) => {
+        const section = q.get('section')?.trim();
+        const action = q.get('action')?.trim();
+        if (section && action) throw new HttpError(400, 'section と action は一緒に使えません');
+        if (section) {
+          const s = helpSection(this.helpText, section);
+          if (!s) throw new HttpError(404, `そんな章はありません (${section})。書けるのは ${HELP_SECTIONS.map((x) => x.id).join(' ')}`);
+          return { status: 200, text: s.text, json: { section: s.id, title: s.title, help: s.text } };
+        }
+        if (action) {
+          const list = helpActions(this.helpText);
+          const a = list.find((x) => x.names.includes(action));
+          if (!a) throw new HttpError(404, `そんな行動はありません (${action})。書けるのは ${list.map((x) => x.names[0]).join(' ')}`);
+          return { status: 200, text: helpActionText(a), json: { action: a.names[0], fields: a.fields, help: a.text } };
+        }
+        const help = `SOLD OUT ミューズ街 v${APP_VERSION}\n${this.helpText || 'Museの道具箱: https://museimg.party/guide'}`;
+        return { status: 200, text: help, json: { help } };
+      },
+    },
+    {
+      // やりたいこと → 使う入口の短い早見表 (2.18.0)
+      method: 'GET', path: '/index',
+      handle: () => ({ status: 200, text: guideIndexText(APP_VERSION, this.publicUrl), json: { version: APP_VERSION, groups: GUIDE_INDEX } }),
+    },
     {
       method: 'GET', path: '/tips',
       handle: async ({ req }) => {
