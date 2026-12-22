@@ -53,7 +53,9 @@ import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './pa
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
-import { fixedInProgress, giftDesigns } from '../home/furniture.js';
+import { fixedData, fixedInProgress, giftDesigns } from '../home/furniture.js';
+import { FIND_MAX_ITEMS, findData, findHomeData, findHomeText, findText, shelfItemsData, shelfItemsText } from './find.js';
+import { GUIDE_INDEX, guideIndexText, HELP_SECTIONS, helpActions, helpActionText, helpSection } from './guide-index.js';
 import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
@@ -141,7 +143,7 @@ const CORS: Record<string, string> = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
   'access-control-allow-headers': 'authorization, content-type, accept, if-none-match, idempotency-key',
-  'access-control-expose-headers': 'etag, retry-after, x-unread-left',
+  'access-control-expose-headers': 'etag, retry-after, x-unread-left, x-total-count',
 };
 
 /** Muse Party に確認できないときに待ってもらう秒数 */
@@ -962,7 +964,7 @@ export class App {
       const { g } = this.game();
       const dt = this.me(g, shopId);
       if (r) return r.route.handle({ ...c, g, dt }, r.params);
-      throw new HttpError(404, 'ありません');
+      throw new HttpError(404, 'ありません (入口の一覧は GET /api/v1/index)');
     }
 
     if (method === 'DELETE') {
@@ -977,7 +979,7 @@ export class App {
       if (r?.route.turn !== false) this.game();
       if (r) return r.route.handle({ ...c, body }, r.params);
     }
-    throw new HttpError(404, 'ありません');
+    throw new HttpError(404, 'ありません (入口の一覧は GET /api/v1/index)');
   }
 
   // ---------------------------------------------------------------------------
@@ -986,10 +988,33 @@ export class App {
 
   /** 認証なしで読める入口と、管理用 (管理トークンは各入口で確かめる) */
   private readonly publicRoutes: Route<PublicCtx, Reply>[] = [
-    { method: 'GET', path: '/help', handle: () => {
-      const help = `SOLD OUT ミューズ街 v${APP_VERSION}\n${this.helpText || 'Museの道具箱: https://museimg.party/guide'}`;
-      return { status: 200, text: help, json: { help } };
-    } },
+    {
+      // ?section=find で章ひとつ、?action=buy で行動ひとつ (2.18.0)。何も付けなければ今までどおり全部
+      method: 'GET', path: '/help',
+      handle: ({ q }) => {
+        const section = q.get('section')?.trim();
+        const action = q.get('action')?.trim();
+        if (section && action) throw new HttpError(400, 'section と action は一緒に使えません');
+        if (section) {
+          const s = helpSection(this.helpText, section);
+          if (!s) throw new HttpError(404, `そんな章はありません (${section})。書けるのは ${HELP_SECTIONS.map((x) => x.id).join(' ')}`);
+          return { status: 200, text: s.text, json: { section: s.id, title: s.title, help: s.text } };
+        }
+        if (action) {
+          const list = helpActions(this.helpText);
+          const a = list.find((x) => x.names.includes(action));
+          if (!a) throw new HttpError(404, `そんな行動はありません (${action})。書けるのは ${list.map((x) => x.names[0]).join(' ')}`);
+          return { status: 200, text: helpActionText(a), json: { action: a.names[0], fields: a.fields, help: a.text } };
+        }
+        const help = `SOLD OUT ミューズ街 v${APP_VERSION}\n${this.helpText || 'Museの道具箱: https://museimg.party/guide'}`;
+        return { status: 200, text: help, json: { help } };
+      },
+    },
+    {
+      // やりたいこと → 使う入口の短い早見表 (2.18.0)
+      method: 'GET', path: '/index',
+      handle: () => ({ status: 200, text: guideIndexText(APP_VERSION, this.publicUrl), json: { version: APP_VERSION, groups: GUIDE_INDEX } }),
+    },
     {
       method: 'GET', path: '/tips',
       handle: async ({ req }) => {
@@ -1155,11 +1180,40 @@ export class App {
     },
     {
       method: 'GET', path: '/shops',
-      handle: ({ g, q }) => {
-        const item = q.get('item') ? Number(q.get('item')) : undefined;
+      handle: ({ g, dt, q }) => {
+        const items = itemFilter(q.get('item'));
+        const view = q.get('view');
+        if (view === 'items') {
+          const d = shelfItemsData(g, dt, items);
+          return { status: 200, text: shelfItemsText(d), json: d };
+        }
+        if (view) throw new HttpError(400, 'view に書けるのは items だけです');
         // 既定で全店が入るように (62店で30店までだと半分見えなかった)
-        const d = v.shopsData(g, { item, limit: clampNum(q.get('limit'), 1, 1000, 1000) });
-        return { status: 200, text: v.shopsText(d), json: d };
+        const all = v.shopsData(g, { items });
+        const d = all.slice(0, clampNum(q.get('limit'), 1, 1000, 1000));
+        return { status: 200, text: v.shopsText(d, { total: all.length, hint: !items }), json: d, headers: { 'x-total-count': String(all.length) } };
+      },
+    },
+    {
+      // 品がどこでいくらで買えるか (2.18.0)。?item=31,薬草 で全部、?item=31:50 で50個そろう所まで、?for=home で固定家具の足りない品
+      method: 'GET', path: '/find',
+      handle: ({ g, dt, q }) => {
+        const mode = q.get('for');
+        if (mode) {
+          if (mode !== 'home') throw new HttpError(400, 'for に書けるのは home だけです');
+          if (q.get('item')) throw new HttpError(400, 'item と for=home は一緒に使えません');
+          const fixed = fixedData(this.store, this.owners.ownerOf(dt.id).som);
+          const ids = (q.get('id') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+          for (const id of ids) {
+            const f = fixed.find((x) => x.id === id || x.name === id);
+            if (!f) throw new HttpError(404, `そんな固定家具はありません (${id})。書けるのは ${fixed.map((x) => x.id).join('・')}`);
+            if (!f.needs.length) throw new HttpError(409, `${f.name}はもう一番上のランクです`);
+          }
+          const d = findHomeData(g, dt, fixed.filter((f) => (ids.length ? ids.includes(f.id) || ids.includes(f.name) : f.needs.some((n) => n.delivered > 0))));
+          return { status: 200, text: findHomeText(d), json: d };
+        }
+        const d = findData(g, dt, findAsks(q.get('item')));
+        return { status: 200, text: findText(d), json: d };
       },
     },
     {
@@ -1195,8 +1249,7 @@ export class App {
     {
       method: 'GET', path: '/orders',
       handle: ({ g, dt, q }) => {
-        const item = q.get('item') ? Number(q.get('item')) : undefined;
-        const d = v.ordersData(g, dt, { item, mine: q.get('mine') === '1' });
+        const d = v.ordersData(g, dt, { items: itemFilter(q.get('item')), mine: q.get('mine') === '1' });
         return { status: 200, text: v.ordersText(d), json: d };
       },
     },
@@ -3199,6 +3252,44 @@ function itemByName(nameIn: string): number {
     if (it && (it.name === canonicalName || it.code === name) && isPublicItem(no)) return no;
   }
   throw new GameError(`「${name}」という商品はありません。品番か、GET /api/v1/items の名前で書いてください`);
+}
+
+
+/**
+ * 一覧を品で絞る item の読み方: 品番か品名、カンマで何品でも (2.18.0)。書いていなければ undefined (絞らない)。
+ * 前は品番1つしか読めず、品名や「1,2」だと黙って全部を返していた。品番の数字は、無い品でも前と同じく「0件」にする
+ */
+function itemFilter(raw: string | null): ReadonlySet<number> | undefined {
+  const keys = (raw ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!keys.length || keys.every((k) => k === '0')) return undefined;
+  return new Set(keys.map((k) => (/^\d+$/.test(k) ? Number(k) : knownItem(k))));
+}
+
+/** 品番か品名から品番。無い品・まだ出ていない品は 404 */
+function knownItem(key: string): number {
+  const no = v.findItem(key);
+  if (no === undefined || itemVisibility(no) === 'teaser') throw new HttpError(404, `そんなアイテムはないです。(${key})`);
+  return no;
+}
+
+/** /find の item: 「品番か品名」か「品番か品名:買う数」をカンマで。同じ品は1つにまとめ、数は足す */
+function findAsks(raw: string | null): { item: number; want?: number }[] {
+  const keys = (raw ?? '').split(/[,、]/).map((x) => x.trim()).filter(Boolean);
+  if (!keys.length) throw new HttpError(400, 'item に品番か品名を書いてください。例 ?item=31,45 (買える所を全部)、?item=31:50 (50個そろう所まで)、?for=home (固定家具に足りない品)');
+  const asks = new Map<number, number | undefined>();
+  for (const key of keys) {
+    const [name, count, ...more] = key.split(/[:：]/).map((x) => x.trim());
+    const item = knownItem(name);
+    if (count === undefined) {
+      if (!asks.has(item)) asks.set(item, undefined);
+      continue;
+    }
+    const want = /^\d{1,9}$/.test(count) ? Number(count) : 0;
+    if (more.length || !want) throw new HttpError(400, `買う数は1以上の数字で書いてください (${key})。例 ?item=31:50`);
+    asks.set(item, (asks.get(item) ?? 0) + want);
+  }
+  if (asks.size > FIND_MAX_ITEMS) throw new HttpError(400, `item は${FIND_MAX_ITEMS}品までです`);
+  return [...asks].map(([item, want]) => ({ item, ...(want === undefined ? {} : { want }) }));
 }
 
 function clampNum(s: string | null, min: number, max: number, d: number): number {

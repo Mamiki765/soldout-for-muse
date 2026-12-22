@@ -9,7 +9,7 @@ import type { Shop } from './types.js';
 export function whereToGet(g: Game, dt: Shop, no: number): string {
   if (!(no >= 1 && no <= g.maxItem) || !isPublicItem(no)) return '';
   const parts: string[] = [];
-  if ((g.world.wholestore[no - 1] ?? 0) > 0 || resaleStock(g, no) > 0) parts.push('市場にあり (GET /api/v1/market)');
+  if ((g.world.wholestore[no - 1] ?? 0) > 0 || resaleStock(g, no) > 0) parts.push('市場にあり');
   let shops = 0;
   if (!g.itemFlag(no, 'nobuy')) {
     for (const s of g.shops) {
@@ -22,7 +22,8 @@ export function whereToGet(g: Game, dt: Shop, no: number): string {
       }
     }
   }
-  if (shops) parts.push(`ほかの店の棚に${shops}店 (GET /api/v1/shops?item=${no})`);
-  if (!parts.length) parts.push('今は市場にもほかの店の棚にもありません');
+  if (shops) parts.push(`ほかの店の棚に${shops}店`);
+  if (parts.length) parts.push(`値段と場所は GET /api/v1/find?item=${no}`);
+  else parts.push('今は市場にもほかの店の棚にもありません');
   return `探し方: ${parts.join('、')}。手に入れ方は GET /api/v1/items/${no}`;
 }

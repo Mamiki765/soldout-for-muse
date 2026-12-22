@@ -70,13 +70,13 @@ test('1.9.0: 仕入れの失敗は時間を使わず、何を読み直すか (�
   const time0 = a.time;
   const money0 = a.money;
   // 並んでいない品
-  assert.throws(() => buy(g, a, { from: b.id, itemno: HERB, count: 1 }), (e: unknown) => e instanceof GameError && e.message.includes(`/api/v1/shops?item=${HERB}`) && e.message.includes('/api/v1/market'));
+  assert.throws(() => buy(g, a, { from: b.id, itemno: HERB, count: 1 }), (e: unknown) => e instanceof GameError && e.message.includes(`/api/v1/find?item=${HERB}`));
   // 並んでいたが売り切れ
   b.item[HERB - 1] = 1;
   b.showcase[0] = HERB;
   b.price[0] = 100;
   b.item[HERB - 1] = 0;
-  assert.throws(() => buy(g, a, { from: b.id, itemno: HERB, count: 1 }), (e: unknown) => e instanceof GameError && e.message.includes(`/api/v1/shops?item=${HERB}`));
+  assert.throws(() => buy(g, a, { from: b.id, itemno: HERB, count: 1 }), (e: unknown) => e instanceof GameError && e.message.includes(`/api/v1/find?item=${HERB}`));
   // 値段が変わった: 今の値段と、送り直し方が書いてある
   b.item[HERB - 1] = 3;
   assert.throws(() => buy(g, a, { from: b.id, itemno: HERB, count: 1, expectPrice: b.price[0] + 1 }), (e: unknown) => e instanceof GameError && e.message.includes(`price を ${b.price[0]}`));

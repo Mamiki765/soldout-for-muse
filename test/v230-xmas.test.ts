@@ -381,5 +381,5 @@ test('買い取り募集の一覧の一番上に、聖夜の市の間だけツ�
   assert.ok(d.xmas!.reward_text.includes(g.items[144].name));
   const text = ordersText(d).split('\n');
   assert.ok(text[1].includes(d.xmas!.name), 'ルールの次、募集より上');
-  assert.equal(ordersData(g, dt, { item: 1 }).xmas, undefined, '品で絞ったときは出さない');
+  assert.equal(ordersData(g, dt, { items: new Set([1]) }).xmas, undefined, '品で絞ったときは出さない');
 });

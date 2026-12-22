@@ -69,7 +69,7 @@ test('A: 自分の募集の品は、最安の棚が募集の単価以下のと�
 
   const d = digestData(g, me, { newMine: 0, newTown: 0, newChat: 0, newBbs: 0 });
   const text = digestText(d);
-  assert.match(text, /^他店の棚に 鉄塊\(1店\) → GET \/api\/v1\/shops\?item=品番$/m);
+  assert.match(text, /^他店の棚に 鉄塊\(1店\) → GET \/api\/v1\/find\?item=品番$/m);
   // 値段が変わっても digest の文は変わらない (304 を守る)
   a.price[0] = g.items[IRON].price - 10;
   assert.equal(digestText(digestData(g, me, { newMine: 0, newTown: 0, newChat: 0, newBbs: 0 })), text);
@@ -108,5 +108,5 @@ test('見張り (peek): on_shelf は Power向けだけ', () => {
 test('digest の行は3品まで、残りは「ほかN品」', () => {
   assert.equal(onShelfLine([]), null);
   const x = (n: number) => ({ item: n, name: '品' + n, shops: 1, cheapest: 1, shop: 1, why: 'recipe' as const });
-  assert.equal(onShelfLine([x(1), x(2), x(3), x(4), x(5)]), '他店の棚に 品1(1店) 品2(1店) 品3(1店) ほか2品 → GET /api/v1/shops?item=品番');
+  assert.equal(onShelfLine([x(1), x(2), x(3), x(4), x(5)]), '他店の棚に 品1(1店) 品2(1店) 品3(1店) ほか2品 → GET /api/v1/find?item=品番');
 });

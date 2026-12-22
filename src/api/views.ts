@@ -652,7 +652,7 @@ export function marketText(d: ReturnType<typeof marketData>): string {
 // ---------------------------------------------------------------------------
 // shops: 他店の一覧 (原作の「他店」)
 
-export function shopsData(g: Game, opts: { item?: number; limit: number }) {
+export function shopsData(g: Game, opts: { items?: ReadonlySet<number> } = {}) {
   return g.shops
     .map((s, i) => ({
       id: s.id,
@@ -666,16 +666,20 @@ export function shopsData(g: Game, opts: { item?: number; limit: number }) {
         .filter((x) => x.item && x.stock)
         .map((x) => ({ ...x, deal_time: g.buyTime(x.item, x.price, false) })),
     }))
-    .filter((s) => !opts.item || s.shelves.some((x) => x.item === opts.item))
-    .slice(0, opts.limit);
+    .filter((s) => !opts.items || s.shelves.some((x) => opts.items!.has(x.item)));
 }
 
-export function shopsText(d: ReturnType<typeof shopsData>): string {
-  const lines = ['# 店 id 順位 店名 人気% 点 | 棚番号:品番:名前@価格x在庫/取引', DEAL_TIME_NOTE];
+/** total: limit で切る前の店の数。hint: 品で絞らずに読んだとき、短い見方を添える (2.18.0) */
+export function shopsText(d: ReturnType<typeof shopsData>, o: { total?: number; hint?: boolean } = {}): string {
+  const lines = [
+    '# 店 id 順位 店名 人気% 点 | 棚番号:品番:名前@価格x在庫/取引',
+    DEAL_TIME_NOTE + (o.hint ? '。買う品が決まっているなら GET /api/v1/find?item=品番、街の棚を品ごとに見るなら GET /api/v1/shops?view=items が短い' : ''),
+  ];
   for (const s of d) {
     const sh = s.shelves.map((x) => `${x.slot}:${x.item}:${x.name}@${x.price}x${x.stock}/${dealWord(x.deal_time)}`).join(' ');
     lines.push(`${s.id} ${s.rank} ${s.shop} ${s.popularity} ${s.point} | ${sh || '-'}`);
   }
+  if (o.total !== undefined && o.total > d.length) lines.push(`# ${o.total}店のうち${d.length}店まで (続きは limit を増やす)`);
   return lines.join('\n') + '\n';
 }
 
@@ -1183,20 +1187,20 @@ function hm(sec: number): string {
   return `${Math.floor(m / 60)}時間${String(m % 60).padStart(2, '0')}分`;
 }
 
-export function ordersData(g: Game, dt: Shop | undefined, opt: { item?: number; mine?: boolean }) {
+export function ordersData(g: Game, dt: Shop | undefined, opt: { items?: ReadonlySet<number>; mine?: boolean }) {
   let list = orders(g).filter((o) => g.shopById(o.shop));
-  if (opt.item) list = list.filter((o) => o.item === opt.item);
+  if (opt.items) list = list.filter((o) => opt.items!.has(o.item));
   if (opt.mine && dt) list = list.filter((o) => o.shop === dt.id);
   // 休んでいる自動募集 (残り0・全0) は納められないので、街の一覧には出さない。自分の募集 (mine) では見せる (2.8.1、リカさん)
   else list = list.filter((o) => o.left > 0);
   list = [...list].sort((a, b) => a.item - b.item || b.price - a.price || a.id - b.id);
   const stats = orderStats(g);
   // 聖夜の市の間は、街が買い手のツリーへの納品も募集の一番上に添える (品で絞ったとき・自分の募集だけのときは出さない)
-  const x = xmasOpen(g) && !opt.item && !opt.mine ? xmasData(g, dt) : undefined;
+  const x = xmasOpen(g) && !opt.items && !opt.mine ? xmasData(g, dt) : undefined;
   return {
     xmas: x ? { ...x, reward_text: xmasRewardLine(x) } : undefined,
     /** 開催中の季節行事 (digest の seasons と同じ形、品で絞ったとき・自分の募集だけのときは空)。2.11.2 */
-    seasons: !opt.item && !opt.mine ? seasonsData(g, dt) : [],
+    seasons: !opt.items && !opt.mine ? seasonsData(g, dt) : [],
     // delivered: 今期この買い手へもう納品した (同じ店へは1期1セット、決算で戻る)。断られて初めて分かったので一覧に出す (2.7.2、アンケート2回目)
     orders: list.map((o) => ({
       ...orderView(g, o),
