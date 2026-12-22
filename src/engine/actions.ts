@@ -233,9 +233,7 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
     stockOf = (no) => s.item[no - 1] ?? 0;
   }
   // 失敗したとき、何を読み直せばよいか (1.9.0。同じ注文を送り直して同じ失敗を繰り返さないように)
-  const lookAgain = isWhole
-    ? `今の市場は GET /api/v1/market、ほかの店の棚は GET /api/v1/shops?item=${itemno} で確かめてください`
-    : `今その品を並べている店は GET /api/v1/shops?item=${itemno}、市場は GET /api/v1/market で確かめてください`;
+  const lookAgain = `今買える所 (市場とほかの店の棚) は GET /api/v1/find?item=${itemno} で確かめてください`;
   if (itemno < 1 || itemno > g.maxItem) throw new GameError('そんなアイテムはないです。');
   // slot を省いたら、その品の棚のうち price と同じ単価の棚、なければいちばん安い棚から買う。
   // 前は最初の棚だったので、同じ品を2つの棚に違う値段で並べている店では高い方から買うことがあった (2.3.0、アンケート2回目)

@@ -229,6 +229,16 @@ const QUERY: Record<string, { name: string; description: string; schema: Schema 
     { name: 'n', description: '値動きの期数 (1〜30、既定10)', schema: { type: 'integer', minimum: 1, maximum: 30 } },
     { name: 'me', description: '0 ならトークンを付けていても店の欄 (my_time など) を足さない', schema: { type: 'string', enum: ['0'] } },
   ],
+  'GET /find': [
+    { name: 'item', description: '品番か品名をカンマで20品まで (日本語は URL エンコードして送る)。「31:50」のように数を付けると、その数がそろう所まで。for と一緒には使えない', schema: { type: 'string' } },
+    { name: 'for', description: 'home で、固定家具に足りない品 (納める残り−手持ち) を探す', schema: { type: 'string', enum: ['home'] } },
+    { name: 'id', description: 'for=home のとき、見る固定家具の id をカンマで。省くと納め途中の家具ぜんぶ', schema: { type: 'string' } },
+  ],
+  'GET /shops': [
+    { name: 'item', description: '品番か品名をカンマで。どれかを並べている店だけ', schema: { type: 'string' } },
+    { name: 'view', description: 'items で、店ごとではなく品ごとに1行', schema: { type: 'string', enum: ['items'] } },
+    { name: 'limit', description: '上位から何店まで (省くと全店)。view=items では使わない', schema: { type: 'integer', minimum: 1, maximum: 1000 } },
+  ],
 };
 
 /** 表の path を OpenAPI の形にする (`:n` → {n}、`:som` → {som}、`*` → {key}) */
