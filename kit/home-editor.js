@@ -256,7 +256,7 @@
       const at = home.layout.people?.[id];
       base[id] = at ?? null;
     }
-    const spot = structuredClone(people); // 番号の立ち位置 (自由な位置をやめたとき)
+    const spot = home.layout.spots; // 番号の立ち位置 (自由な位置をやめたとき)
     const pos = { chara: base.chara ?? null, partner: base.partner ?? null };
     const history = [];
     let sel = Object.keys(designs).find((id) => places[id]) ?? 'chara', snap = true, zoom = 1, busy = false, message = '';

@@ -233,7 +233,10 @@ test('自由配置のあいだに前からの操作を送ると、見た目に�
     assert.equal(spot.json.room.chara.spot, 3);
     await t.post({ action: 'layout_update', changes: [{ id: 'chara', place: { x: 420, y: 330 } }] });
     assert.match((await t.post({ chara_spot: 2 })).json.note, /番号/);
+    // 編集画面が「番号に戻す」を保存の前に正しく見せられるように、番号の座標も渡す
+    const spots = (await t.call('GET', '/home')).json.layout.spots;
     const back = await t.post({ action: 'layout_update', changes: [{ id: 'chara', place: null }] });
+    assert.deepEqual([back.json.room.chara.x, back.json.room.chara.y], [spots.chara.x, spots.chara.y]);
     assert.equal(back.json.room.chara.spot, 2);
   } finally { t.done(); }
 });

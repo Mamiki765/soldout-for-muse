@@ -643,7 +643,7 @@ POST /api/v1/home {"action":"layout_mode","mode":"free","copy":true,"if_rev":21}
 - `chara`・`partner` は床の好きな所に立てます。`null` で番号の立ち位置 (`chara_spot`・`partner_spot`) に戻ります。
 - 足もとの重なりは `warnings` で知らせますが、保存はします。接地の範囲は絵からの推定です。
 - 自由配置で表示しているあいだに `place` (枠) を送ると、標準の配置のほうに保存し、見た目に出ないことを `note` で知らせます。
-- `GET /api/v1/home` の `layout`: `mode` (`slots`/`free`)・`saved` (使ったことがあるか)・`items[]` (`id`・`place`・`shape`)・`people`・`tops`・`floor`・`warnings`・`fixed_front`・`editor` (編集画面の JavaScript)。止めているときは `null`。自由配置で表示中の `decor.layers` には固定家具の切り抜きも入るので、いつもどおり `depth` の順に重ねれば、固定家具の後ろの家具が隠れます。
+- `GET /api/v1/home` の `layout`: `mode` (`slots`/`free`)・`saved` (使ったことがあるか)・`items[]` (`id`・`place`・`shape`)・`people`・`spots` (番号の立ち位置の座標)・`tops`・`floor`・`warnings`・`fixed_front`・`editor` (編集画面の JavaScript)。止めているときは `null`。自由配置で表示中の `decor.layers` には固定家具の切り抜きも入るので、いつもどおり `depth` の順に重ねれば、固定家具の後ろの家具が隠れます。
 - 観戦画面の `/view/home/som0001?mode=layout` で、押して動かして試せます (保存はしません。Muse に渡す文を作れます)。
 
 ## 街の一覧・店主・画像 (スペースを作るとき)

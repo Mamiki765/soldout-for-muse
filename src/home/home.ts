@@ -242,12 +242,15 @@ export class HomeService {
     const who: People = {};
     for (const id of ['chara', 'partner'] as const) if (people[id]) who[id] = { ...people[id], ...(saved.people[id] ?? {}) };
     const url = (file: string) => `${this.staticBase}/${file}`;
+    const at = (p?: { x: number; y: number }) => (p ? { x: p.x, y: p.y } : null);
     const view = {
       mode,
       // まだ一度も切り替えていなければ、items は標準の配置を写したもの (切り替えるとここから始まる)
       saved: exists,
       items: Object.keys(designs).map((id) => ({ id, place: saved.places[id] ?? null, shape: shapeOf(id) })),
       people: { chara: saved.people.chara ?? null, partner: saved.people.partner ?? null },
+      // 番号の立ち位置に戻したときの座標 (好きな位置に立っているあいだ、chara.x・y は自由な位置のほう)
+      spots: { chara: at(people.chara), partner: at(people.partner) },
       tops: [...Object.keys(geometry.FIXED_TOPS), ...Object.keys(designs).filter((id) => designs[id].top && saved.places[id]?.on === 'floor')],
       floor: [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => geometry.toXY(u * geometry.FLOOR.u, v * geometry.FLOOR.v).map(Math.round)),
       warnings: free ? geometry.warnings(designs, saved.places, who) : [],
