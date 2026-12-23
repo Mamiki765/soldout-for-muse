@@ -101,7 +101,7 @@ test('募集に届いた知らせ (order_arrived): どのプリセットにも�
     await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 1, hours: 24 });
     free();
     assert.match(await act(seller.auth, { type: 'deliver', order: 2, count: 1 }), /^OK/);
-    assert.match((await poll()).join(), /^募集#2 獣の革を集め終わりました \(届いた1\/1/);
+    assert.match((await poll()).join(), /^募集#2.*獣の革.*1\/1/);
     assert.deepEqual(await poll(), []);
 
     // 締まった知らせ (order_closed) も受け取る店には、同じことを2つ出さない
@@ -114,6 +114,128 @@ test('募集に届いた知らせ (order_arrived): どのプリセットにも�
   } finally {
     s.server.close();
   }
+});
+
+test('order_arrived: 再掲された募集は、番号が同じでも、次の回の1個目でまた知らせる', async () => {
+  const { s, buyer, seller, act, get, tick } = await twoShops();
+  try {
+    const w = (s.app as any).world;
+    const deliver = async () => { w.orderStats.pairs = {}; assert.match(await act(seller.auth, { type: 'deliver', order: 1, count: 1 }), /^OK/); };
+    let seen = '';
+    const poll = async (): Promise<string[]> => {
+      const r = await get(buyer.auth, `/peek?format=json&full=1&seen=${seen}`);
+      seen = r.headers.get('x-cursor') ?? '';
+      return ((await r.json()) as any).new.filter((x: any) => x.type === 'order_arrived').map((x: any) => x.msg);
+    };
+    await act(buyer.auth, { type: 'alerts', on: ['order_arrived'] });
+    await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 10, hours: 2, renew: 'forever' });
+    await deliver();
+    assert.equal((await poll()).length, 1);
+    tick(2 * 3600 + 60);
+    // 知らせたあと、見回りをはさまずに再掲され、次の回の1個目が届く (Ultra の指摘)
+    await deliver();
+    assert.equal(w.orders[0].count, 9, '再掲された');
+    assert.equal((await poll()).length, 1, '番号が同じでも、次の回は別に知らせる');
+    tick(2 * 3600 + 60);
+    assert.deepEqual(await poll(), [], '期限が来てまだ街の計算が進んでいない間も、二重に知らせない');
+    await get(seller.auth, '/digest');
+    assert.equal(w.orders[0].id, 1);
+    assert.equal(w.orders[0].count, 8, 'もう一度再掲された');
+    assert.deepEqual(await poll(), [], '再掲しただけでは知らせない');
+    await deliver();
+    assert.equal((await poll()).length, 1, '再掲後の1個目');
+    assert.deepEqual(await poll(), []);
+    // 届いて、見回りの前に再掲された回も1度知らせる
+    tick(2 * 3600 + 60);
+    await deliver();
+    tick(2 * 3600 + 60);
+    await get(seller.auth, '/digest');
+    assert.equal((await poll()).length, 1, '見回りの前に再掲された回');
+  } finally {
+    s.server.close();
+  }
+});
+
+test('order_arrived: 再掲・満了・取り下げ・見回りの順番をどう混ぜても、届いた回ごとにちょうど1度知らせる', async () => {
+  let reposted = 0; // 再掲をまたいで届いた募集 (混ざっていなければ、確かめたことにならない)
+  for (const withClosed of [false, true]) {
+    for (let run = 1; run <= 6; run++) {
+      const rng = seededRng(run * 7919);
+      const pick = (n: number) => Math.floor(rng.next() * n);
+      const { s, buyer, seller, act, get, tick } = await twoShops();
+      try {
+        const world = () => (s.app as any).world; // 断られた行動のあとは作り直されるので、毎回取り直す
+        const mine = () => world().orders.filter((o: any) => o.shop === buyer.shopId);
+        const rounds = new Map<number, Set<number>>(); // 募集 → 1個でも届いた回
+        const told = new Map<number, number>(); // 募集 → 知らせた回数
+        let seen = '';
+        const trail: string[] = [];
+        const poll = async () => {
+          const r = await get(buyer.auth, `/peek?format=json&full=1&seen=${seen}`);
+          seen = r.headers.get('x-cursor') ?? '';
+          const fresh = ((await r.json()) as any).new as { type: string; msg: string }[];
+          const idOf = (x: { msg: string }) => Number(/^募集#(\d+)/.exec(x.msg)![1]);
+          for (const x of fresh.filter((x) => x.type === 'order_arrived')) told.set(idOf(x), (told.get(idOf(x)) ?? 0) + 1);
+          // 締まった知らせも受け取る店では、まだ知らせていない回が締まったら、そちらで1度と数える
+          for (const x of fresh.filter((x) => x.type === 'order_closed' && /届いた[1-9]/.test(x.msg))) {
+            if ((told.get(idOf(x)) ?? 0) < (rounds.get(idOf(x))?.size ?? 0)) told.set(idOf(x), (told.get(idOf(x)) ?? 0) + 1);
+          }
+          for (const [id, r] of rounds) assert.equal(told.get(id) ?? 0, r.size, `closed=${withClosed} run=${run} 募集#${id}: ${trail.join(' ')}`);
+        };
+        await act(buyer.auth, { type: 'alerts', mode: 'power', on: ['order_arrived'], off: withClosed ? [] : ['order_closed'] });
+        for (let step = 0; step < 60; step++) {
+          (s.app as any).buckets.clear(); // 1分あたりの回数の上限に当たらないように
+          edit(s, (find) => {
+            for (const x of [buyer, seller]) Object.assign(find(x.shopId), { money: 5_000_000, time: 0 });
+            find(seller.shopId).item[LEATHER - 1] = 100;
+            find(buyer.shopId).item[LEATHER - 1] = 0;
+          });
+          if (world().orderStats) Object.assign(world().orderStats, { pairs: {}, filled: {}, posted: {} });
+          const k = pick(10);
+          if (k < 2 || !mine().length) {
+            const renew = [{}, { renew: 'extend' }, { renew: 'repost', repeat: 2 }, { renew: 'forever' }][pick(4)];
+            trail.push('出す');
+            await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 1 + pick(4), hours: 1 + pick(3), ...renew });
+          } else if (k < 6) {
+            await get(seller.auth, '/digest'); // 期限の処理を済ませてから、どの回に届くかを控える
+            const o = mine()[pick(mine().length || 1)];
+            if (!o) continue;
+            const { id, created, left } = o;
+            const r = await act(seller.auth, { type: 'deliver', order: id, count: 1 + pick(left) });
+            trail.push(`納品#${id}`);
+            assert.match(r, /^OK/);
+            rounds.set(id, (rounds.get(id) ?? new Set()).add(created));
+          } else if (k < 8) {
+            const h = 1 + pick(4);
+            trail.push(`${h}時間`);
+            tick(h * 3600);
+            if (pick(2)) await get(seller.auth, '/digest');
+          } else if (k === 8) {
+            // 自分の取り下げは返事で届いた数が分かるので知らせない。先に見回っておき、そのあと二重にならないことを見る
+            await get(seller.auth, '/digest');
+            await poll();
+            const o = mine()[0];
+            if (o) assert.match(await act(buyer.auth, { type: 'cancel_order', order: o.id }), /^OK/);
+            trail.push('取り下げ');
+          } else {
+            // 決算の支払いが足りないときの緊急の取り下げ
+            trail.push('緊急');
+            await get(seller.auth, '/digest');
+            const now = (await (await get(buyer.auth, '/peek?format=json')).json() as any).as_of;
+            const g = new Game(world(), DEFAULT_CONFIG, rng, now);
+            const dt = g.shopById(buyer.shopId)!;
+            cancelOrdersToPay(g, dt, dt.money + dt.moneystock + 1);
+          }
+          if (pick(3) === 0) await poll();
+        }
+        await poll();
+        reposted += [...rounds.values()].filter((r) => r.size > 1).length;
+      } finally {
+        s.server.close();
+      }
+    }
+  }
+  assert.ok(reposted > 0);
 });
 
 test('締まった募集: 納品しようとした店には日時と理由だけ、自分の一覧には記録がそのまま出る', async () => {

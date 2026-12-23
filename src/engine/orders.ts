@@ -255,6 +255,17 @@ function handOver(g: Game, o: BuyOrder, buyer: Shop): { got: number; put: number
   return { got, put };
 }
 
+/** 終わった回を見張りに残しておく長さ (秒) */
+export const ARRIVED_KEEP = 24 * 3600;
+
+/** 1個でも届いた回が終わったことを控える (2.20.0、見張りの order_arrived 用)。数や created を書き換える前に呼ぶ */
+function noteArrivedRound(g: Game, o: BuyOrder, buyer: Shop, how: NonNullable<Shop['arrivedRounds']>[number]['how']): void {
+  const got = o.count - o.left;
+  if (got <= 0) return;
+  const kept = (buyer.arrivedRounds ?? []).filter((r) => g.now - r.ended <= ARRIVED_KEEP);
+  buyer.arrivedRounds = [...kept, { order: o.id, created: o.created, ended: g.now, item: o.item, got, count: o.count, how }];
+}
+
 /** 募集の期限の長さ (秒)。古い募集は出したときの長さから求める */
 function spanOf(o: BuyOrder): number {
   const h = o.hours ?? Math.round((o.expires - o.created) / 3600);
@@ -309,6 +320,7 @@ function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
     g.addTimeUsed(buyer, cost, t);
   }
   bump(stats.posted, buyer.id);
+  noteArrivedRound(g, o, buyer, 'repost');
   const { put } = handOver(g, o, buyer);
   if (o.renew === 'repost') o.repeat = (o.repeat ?? 1) - 1;
   o.renewed = (o.renewed ?? 0) + 1;
@@ -436,6 +448,9 @@ export function refundAutoReserve(dt: Shop, seconds: number): number {
   return returned;
 }
 
+/** 店主が自分で取り下げたときの言葉 */
+const OWNER_CANCEL = '取り下げました';
+
 /** 預けた資金と時間のうち、使わなかった分を返して募集を消す */
 export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: string): string {
   const list = orders(g);
@@ -456,6 +471,8 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
     if (timeBack) recordAutoUnread(buyer, g.now, g.newLogs.at(-1)!, -timeBack);
     return msg;
   }
+  // 店主が自分で取り下げたときは、その返事に届いた数が出るので控えない
+  if (reason !== OWNER_CANCEL) noteArrivedRound(g, o, buyer, /^(集め終わりました|期限切れで終了)/.test(reason) ? 'closed' : 'canceled');
   const { got, put } = handOver(g, o, buyer);
   let back = o.escrow;
   let toStock = 0;
@@ -499,7 +516,7 @@ export function orderEndReason(msg: string): string | null {
 export function cancelOrder(g: Game, dt: Shop, id: number): string {
   const o = orders(g).find((x) => x.id === Math.trunc(id));
   if (!o || o.shop !== dt.id) throw new GameError('その募集はありません');
-  return closeOrder(g, o, dt, '取り下げました');
+  return closeOrder(g, o, dt, OWNER_CANCEL);
 }
 
 /**

@@ -131,6 +131,11 @@ export interface Shop {
    * all: 棚の品すべてを出さない / items: この品番だけ出さない (品番ごとなので、同じ品を2つの棚に並べていればどちらも)
    */
   shelfNoAuto?: { all?: true; items?: number[] };
+  /**
+   * 1個でも届いて終わった手動の募集の回 (2.20.0)。見張りの order_arrived が、見回りの前に終わった回も知らせるため。
+   * 再掲すると番号は同じまま created が変わるので、回は order と created の組で見分ける。古いものは次に足すときに消す
+   */
+  arrivedRounds?: { order: number; created: number; ended: number; item: number; got: number; count: number; how: 'repost' | 'closed' | 'canceled' }[];
   /** 今期の自動の記録 (2.8.0、digest 用)。period が今の期でなければ0から */
   autolog?: { period: number; bought: number; boughtYen: number; sold: number; soldYen: number; delivered: number; deliveredYen: number; time: number };
   /** 未確認の自動取引。決算では持ち越し、確認したら消す (2.8.0) */
