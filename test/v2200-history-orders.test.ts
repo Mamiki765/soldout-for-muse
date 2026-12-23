@@ -93,6 +93,24 @@ test('募集に届いた知らせ (order_arrived): どのプリセットにも�
     assert.match((await poll()).join(), /^募集#1に獣の革が届いています \(1\/10/);
     await deliver();
     assert.deepEqual(await poll(), [], '続けて届いても知らせない');
+    free();
+    assert.match(await act(seller.auth, { type: 'deliver', order: 1, count: 8 }), /^OK/);
+    assert.deepEqual(await poll(), [], '知らせた募集が集め終わっても、もう一度は知らせない');
+
+    // 1回の納品で集め終わると、募集は見回りの前に無くなっている。それでも1回は知らせる (Ultra の指摘)
+    await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 1, hours: 24 });
+    free();
+    assert.match(await act(seller.auth, { type: 'deliver', order: 2, count: 1 }), /^OK/);
+    assert.match((await poll()).join(), /^募集#2 獣の革を集め終わりました \(届いた1\/1/);
+    assert.deepEqual(await poll(), []);
+
+    // 締まった知らせ (order_closed) も受け取る店には、同じことを2つ出さない
+    await act(buyer.auth, { type: 'alerts', on: ['order_arrived', 'order_closed'] });
+    await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 1, hours: 24 });
+    free();
+    await act(seller.auth, { type: 'deliver', order: 3, count: 1 });
+    const d = (await (await get(buyer.auth, '/peek?format=json')).json()) as any;
+    assert.deepEqual(d.alerts.filter((x: any) => x.msg.startsWith('募集#3')).map((x: any) => x.type), ['order_closed']);
   } finally {
     s.server.close();
   }

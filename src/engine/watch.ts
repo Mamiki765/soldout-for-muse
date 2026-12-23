@@ -386,6 +386,10 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   for (const l of myLogs) {
     if (now - l.time > WATCH_RULES.orderClosedFor) continue;
     if (/^募集#\d+ .*を(集め終わりました|期限切れで終了)/.test(l.msg)) add({ type: 'order_closed', level: 'mid', key: `order:${l.id}`, msg: l.msg });
+    // 届いてすぐ締まった募集 (1回の納品で集め終わったなど) は、下の掲示中の募集からは見つからないので、締まった記録から知らせる (2.20.0)。
+    // 鍵は掲示中のときと同じなので、もう知らせた募集では増えない。order_closed も受け取る店には、そちらが同じことを知らせるので出さない
+    const closed = /^募集#(\d+) .*を(?:集め終わりました|期限切れで終了).*\(届いた([1-9]\d*)\//.exec(l.msg);
+    if (closed && !on.has('order_closed')) add({ type: 'order_arrived', level: 'low', key: `arrived:${closed[1]}`, msg: l.msg });
     // 自動で在庫が動いた (2.8.0。ふつうに買えた報告は digest だけ。起こすのは在庫が勝手に動いたときと止まったとき)
     if (l.msg.includes(AUTO_EVENT_WORDS[0])) add({ type: 'auto_delivered', level: 'mid', key: `autodel:${l.id}`, msg: l.msg });
     if (l.msg.includes(AUTO_EVENT_WORDS[1])) add({ type: 'shelf_auto_sold', level: 'mid', key: `autosold:${l.id}`, msg: l.msg });
@@ -418,9 +422,9 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
             (o.stopped === 'reserve' ? '予備時間が足りません ({"type":"reserve","minutes":60} で持ち時間から入れられます)' : '資金が足りず開けません (代金は開くときに全額預けます)'),
         });
       }
-      // 1個でも届いた (2.20.0)。同じ回は続けて届いても1回だけ。再掲すると数が0に戻って created が進むので、また1個目から。
+      // 1個でも届いた (2.20.0)。同じ回は続けて届いても1回だけ。再掲すると数が0に戻って知らせが消えるので、また1個目から。
       // 自動募集は届くそばから倉庫へ入り、何度も開き直すので出さない
-      if (!o.keep && o.left < o.count) add({ type: 'order_arrived', level: 'low', key: `arrived:${o.id}:${o.created}`, msg: `募集#${o.id}に${it.name}が届いています (${o.count - o.left}/${o.count}${it.scale}、締めると倉庫へ)` });
+      if (!o.keep && o.left < o.count) add({ type: 'order_arrived', level: 'low', key: `arrived:${o.id}`, msg: `募集#${o.id}に${it.name}が届いています (${o.count - o.left}/${o.count}${it.scale}、締めると倉庫へ)` });
       const over = discards.get(o.id) ?? 0;
       if (over > 0) add({ type: 'order_discard', level: 'mid', key: `discard:${o.id}`, msg: `募集#${o.id}の${it.name}は所持上限で${over}${it.scale}破棄の見込み (同じ品の募集を締める順で変わります)` });
       continue;
