@@ -103,7 +103,7 @@
       if (!s) return `台「${p.parent}」が床に置かれていないか、天板のある家具ではありません`;
       const a = p.dx / 1.5, b = p.dy * 2;
       const u = (a + b) / 2, v = (b - a) / 2;
-      if (Math.abs(u) > s.u / 2 + EDGE || Math.abs(v) > s.v / 2 + EDGE) return '天板からはみ出します (dx・dy を0に近づけて)';
+      if (Math.abs(u) > s.u / 2 + EDGE || Math.abs(v) > s.v / 2 + EDGE) return '足もとの点が天板の外です (dx・dy を0に近づけるか、on を floor に)';
       return null;
     }
     return 'on は floor・wall・top のどれかです';
@@ -129,7 +129,11 @@
       } else if (p.on === 'wall') wall.push({ id, name: d.name, x: p.x, y: p.y - (p.x - CORNER[0]) / 3, d });
       else if (p.on === 'top') {
         const at = pointOf(designs, places, id);
-        if (at) (tops[p.parent] ??= []).push({ id, name: d.name, box: boxAt(at[0], at[1], d.feet, footOf(d, p.direction)) });
+        if (!at) continue;
+        const box = boxAt(at[0], at[1], d.feet, footOf(d, p.direction));
+        const s = surface(designs, places, p.parent), [u, v] = toUV(s.x, s.y);
+        if (box.u0 < u - s.u / 2 - EDGE || box.v0 < v - s.v / 2 - EDGE || box.u1 > u + s.u / 2 + EDGE || box.v1 > v + s.v / 2 + EDGE) out.push({ id, with: null, kind: 'edge', text: `${d.name}が台のふちから少しはみ出しています` });
+        (tops[p.parent] ??= []).push({ id, name: d.name, box });
       }
     }
     const hit = (a, b) => out.push({ id: a.id, with: b.id, kind: 'overlap', text: `${a.name}と${b.name}の足もとが重なっています` });
@@ -401,7 +405,7 @@
           <ul>${clash.map((id) => `<li>${esc(nameOf(id))}: この画面 ${esc(spell(id, isPerson(id) ? pos[id] : places[id]))} ／ 今の部屋 ${esc(spell(id, base[id]))}</li>`).join('')}</ul>
           <div class="hl-bar"><button data-hl-do="theirs">今の部屋の位置にする</button><button data-hl-do="mine">この画面の位置にする</button></div></div>` : ''}
         ${message ? `<p role="status">${esc(message)}</p>` : ''}
-        ${warn.length ? `<ul class="hl-warn">${warn.map((w) => `<li>${esc(w.text)}</li>`).join('')}</ul><small>重なっていても保存できます。</small>` : ''}
+        ${warn.length ? `<ul class="hl-warn">${warn.map((w) => `<li>${esc(w.text)}</li>`).join('')}</ul><small>このままでも保存できます。</small>` : ''}
         <div class="hl-bar">
           ${save ? `<button class="hl-main" data-hl-do="save"${!list.length || long || clash.length ? ' disabled' : ''}>保存する (${list.length}件)</button>` : ''}
           <button data-hl-do="copy"${list.length && !clash.length ? '' : ' disabled'}>Museに渡す文をコピー</button>

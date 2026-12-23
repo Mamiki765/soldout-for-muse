@@ -177,6 +177,24 @@ test('天板用の小物は、どれも床にも台の上にも置ける', async
   } finally { t.done(); }
 });
 
+test('台のふちに寄せてはみ出しても、床と同じく知らせるだけで保存できる', async () => {
+  const t = await setup();
+  try {
+    t.own('coffee-table');
+    t.own('celestial-globe');
+    const [, , u, v] = shapeOf('coffee-table').top!;
+    // 天板の奥の角。足もとの点 (絵の手前の端) はふちの上で、台座はその奥へはみ出す
+    const corner = { on: 'top', parent: 'coffee-table', dx: Math.round(-0.75 * (u - v)), dy: Math.ceil(-(u + v) / 4) };
+    const r = await t.post({ action: 'layout_update', changes: [{ id: 'coffee-table', place: { on: 'floor', x: 440, y: 270 } }, { id: 'celestial-globe', place: corner }] });
+    assert.equal(r.status, 200, r.json.error);
+    assert.ok(r.json.warnings.some((w: any) => w.id === 'celestial-globe' && w.kind === 'edge'));
+    assert.deepEqual(place(r.json.room, 'celestial-globe'), corner);
+    // 足もとの点まで天板の外なら断る (宙に浮く)
+    const out = await t.post({ action: 'layout_update', changes: [{ id: 'celestial-globe', place: { ...corner, dy: -(u + v) } }] });
+    assert.equal(out.status, 409);
+  } finally { t.done(); }
+});
+
 test('決まりに合わない置き方は断り、まとめて送った分も含めて何も変えない', async () => {
   const t = await setup();
   try {

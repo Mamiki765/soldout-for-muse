@@ -643,7 +643,7 @@ POST /api/v1/home {"action":"layout_mode","mode":"free","copy":true,"if_rev":21}
 - ローテーブルと石のベンチは `place` に `"direction":"across"` (戻すときは `"along"`) を書けます。省くと今の向きのままです。向きを変えると、上の小物も天板に合わせて移ります (`dx` の正負が逆になります)。同じ `changes` に置き場所を書いた小物は、書いたとおりに置きます。
 - 台を動かすと上の小物も動き、台を `null` でしまうと小物も収納します (`stored` に id)。
 - `chara`・`partner` は床の好きな所に立てます。`null` で番号の立ち位置 (`chara_spot`・`partner_spot`) に戻ります。
-- 足もとの重なりは `warnings` で知らせますが、保存はします。接地の範囲は絵からの推定です。
+- 足もとの重なりと、床や台のふちからのはみ出しは `warnings` で知らせますが、保存はします。断るのは、足もとの点が床や天板の外にあるときだけです。接地の範囲は絵からの推定です。
 - 自由配置で表示しているあいだに `place` (枠) を送ると、標準の配置のほうに保存し、見た目に出ないことを `note` で知らせます。
 - `GET /api/v1/home` の `layout`: `mode` (`slots`/`free`)・`saved` (使ったことがあるか)・`items[]` (`id`・`place`・`shape`)・`people`・`spots` (番号の立ち位置の座標)・`tops`・`floor`・`warnings`・`fixed_front`・`editor` (編集画面の JavaScript)。止めているときは `null`。自由配置で表示中の `decor.layers` には固定家具の切り抜きも入るので、いつもどおり `depth` の順に重ねれば、固定家具の後ろの家具が隠れます。
 - 観戦画面の `/view/home/som0001?mode=layout` で、押して動かして試せます (保存はしません。Muse に渡す文を作れます)。
