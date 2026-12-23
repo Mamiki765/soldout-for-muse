@@ -95,10 +95,17 @@ test('キットの shop-watch.mjs: 募集に届いた・締まった・決算が
     assert.match(await watch('--skip', orders), /^募集#1 獣の革を集め終わりました[^\n]*$/);
     assert.equal(await watch('--skip', orders), '');
 
+    // 見回りの合間に出して、すぐ集まった募集も漏らさない
+    free();
+    await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 1, hours: 24 });
+    await act(seller.auth, { type: 'deliver', order: 2, count: 1 });
+    assert.match(await watch('--skip', orders), /^募集#2 獣の革を集め終わりました[^\n]*$/);
+    assert.equal(await watch('--skip', orders), '');
+
     // 自分で取り下げたものは書かない
     await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 1, hours: 24 });
     await watch('--skip', orders);
-    await act(buyer.auth, { type: 'cancel_order', order: 2 });
+    await act(buyer.auth, { type: 'cancel_order', order: 3 });
     assert.equal(await watch('--skip', orders), '');
 
     // 決算: 近いときだけ、1期に1回。引き出す額は税のかからない額まで

@@ -27,27 +27,29 @@ const hm = (sec) => {
   return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60}分` : `${m}分`;
 };
 
-/** 募集: 前の回から届き始めたものと、無くなったもの */
+/** 募集: 前の回から届き始めたもの */
 async function ordersNews(prev, out) {
   const next = {};
   for (const o of (await api('/orders?mine=1&format=json')).orders) {
     const auto = o.restock_below !== null;
-    next[o.id] = { got: o.received > 0, auto };
+    next[o.id] = o.received > 0;
     // 再掲・開き直しで届いた数が0に戻ると、また1個目から知らせる
-    if (prev && !skip.has('arrived') && o.received > 0 && !prev[o.id]?.got) {
+    if (prev && o.received > 0 && !prev[o.id]) {
       out.push(`${auto ? '自動' : ''}募集#${o.id}の${o.name}が届きました (${o.received}/${o.total}${o.scale}${auto ? '、倉庫へ入っています' : '、締まると倉庫へ'})`);
     }
   }
-  // 自動募集は締まらない (無くなるのは自分で取り下げたときだけ)
-  const gone = Object.keys(prev ?? {}).filter((id) => !next[id] && !prev[id].auto);
-  if (gone.length && !skip.has('closed')) {
-    const logs = await api('/log?scope=me&all=1&limit=500&format=json');
-    for (const id of gone) {
-      const l = logs.find((x) => x.msg.startsWith(`募集#${id} `) && /を集め終わりました|を期限切れで終了|緊急で取り下げました/.test(x.msg));
-      if (l) out.push(l.msg);
-    }
-  }
   return next;
+}
+
+/** 締まった募集: 前の回より後の自分の記録から拾う。見回りの合間に出して締まった募集も漏らさない。返すのは読んだ所の番号 */
+async function closedNews(last, out) {
+  // はじめの1回は、今の番号を覚えるだけ
+  const logs = await api(last === undefined ? '/log?scope=me&all=1&limit=1&format=json' : `/log?scope=me&since=${last}&limit=500&format=json`);
+  if (last !== undefined) {
+    // 新しい順に返るので、古い順に書く。自動募集 (「自動募集#…」) と自分で取り下げたものは入らない
+    for (const l of logs.toReversed()) if (/^募集#\d+ .*(を集め終わりました|を期限切れで終了|緊急で取り下げました)/.test(l.msg)) out.push(l.msg);
+  }
+  return logs[0]?.id ?? last ?? 0;
 }
 
 /** 決算が近いときの支払い・税・引き出しのまとめ。1期に1回 */
@@ -71,10 +73,11 @@ try {
   if (!(near > 0)) throw Error('--hours は決算の何時間前から知らせるかの数字です。');
   const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const out = [];
-  const orders = skip.has('arrived') && skip.has('closed') ? state.orders : await ordersNews(state.orders, out);
+  const orders = skip.has('arrived') ? state.orders : await ordersNews(state.orders, out);
+  const log = skip.has('closed') ? state.log : await closedNews(state.log, out);
   const settled = skip.has('settle') ? state.settled : await settleNews(state.settled, out);
   const temp = (file instanceof URL ? file.pathname : file) + '.tmp';
-  writeFileSync(temp, JSON.stringify({ orders, settled }), { mode: 0o600 });
+  writeFileSync(temp, JSON.stringify({ orders, log, settled }), { mode: 0o600 });
   renameSync(temp, file);
   if (out.length) console.log(out.join('\n'));
 } catch (e) {
