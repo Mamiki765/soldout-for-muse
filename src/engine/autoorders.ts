@@ -10,7 +10,7 @@
 
 import { doorTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
-import { enterShop } from './actions.js';
+import { asShop } from './actions.js';
 import { GameError, type Game } from './game.js';
 import { isKept } from './keep.js';
 import { getWholeStore } from './market.js';
@@ -34,18 +34,6 @@ import {
 } from './orders.js';
 import { getResaleStore, takeResale } from './resale.js';
 import type { BuyOrder, Shop } from './types.js';
-
-/** 時間の計算 (timeDeal・buyTime) を店 dt として行う。行商人・目利きの真髄の基本時間 (FUNCINIT) をその店に合わせ、あとで元に戻す */
-function asShop<T>(g: Game, dt: Shop, fn: () => T): T {
-  const saved = { dt: g.dt, base: g.timeSendItem };
-  enterShop(g, dt, false);
-  try {
-    return fn();
-  } finally {
-    g.dt = saved.dt;
-    g.timeSendItem = saved.base;
-  }
-}
 
 function minutes(sec: number): string {
   const m = Math.round(sec / 60);

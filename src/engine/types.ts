@@ -88,7 +88,7 @@ export interface Shop {
   fairyBackfilledAt?: number;
   /** 閉じたときの写しにだけ付く (2.0.2)。いつ・なぜ閉じたか (資金不足倒産・経営者不在・自主閉店) */
   closed?: { at: number; reason: string };
-  /** 前の店から妖精さん (商人) と職のレベルを引き継いだ印 (2.0.2)。引き継いだ店id と時刻 */
+  /** 建て直した店の印 (2.0.2)。前の店id と、建て直した時刻。2.20.1 からは引き継ぐレベルが無くても付く */
   carriedFrom?: { shop: number; at: number };
   /** 拡張データ (原作の user) */
   user: Record<string, string>;
