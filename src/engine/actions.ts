@@ -38,6 +38,18 @@ export function enterShop(g: Game, dt: Shop, acting: boolean): void {
   if (dt.job === 'peddle') g.timeSendItem = Math.trunc(g.timeSendItem / 2);
 }
 
+/** 時間の計算 (timeDeal・buyTime) を店 dt として行う。行商人・目利きの真髄の基本時間 (FUNCINIT) をその店に合わせ、あとで元に戻す */
+export function asShop<T>(g: Game, dt: Shop, fn: () => T): T {
+  const saved = { dt: g.dt, base: g.timeSendItem };
+  enterShop(g, dt, false);
+  try {
+    return fn();
+  } finally {
+    g.dt = saved.dt;
+    g.timeSendItem = saved.base;
+  }
+}
+
 export interface OpenShopRequest {
   /** ログイン名 (半角英数と _ - で12文字まで) */
   name: string;
@@ -45,8 +57,8 @@ export interface OpenShopRequest {
   shopname: string;
 }
 
-/** 原作 new.cgi: 新装開店 */
-export function openShop(g: Game, req: OpenShopRequest): Shop {
+/** 原作 new.cgi: 新装開店。freeJob が false なら、開店の品から転職のススメ（無料版）を除く (もう受け取った店主の建て直し。2.20.1) */
+export function openShop(g: Game, req: OpenShopRequest, freeJob = true): Shop {
   const w = g.world;
   const name = req.name ?? '';
   const sname = req.shopname ?? '';
@@ -96,6 +108,7 @@ export function openShop(g: Game, req: OpenShopRequest): Shop {
       dt.item[no - 1] += Number(parts[i + 1]);
     }
   }
+  if (!freeJob) dt.item[FREE_JOB_ITEM - 1] = 0;
   // 2.8.2 開店の品に入っている転職のススメ（無料版）は、配った印を付けて店の記録で知らせる (あとの一斉配布で二重にしない)
   if (dt.item[FREE_JOB_ITEM - 1] > 0) {
     dt.user[FREE_JOB_KEY] = new Date(g.now * 1000).toISOString();

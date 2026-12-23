@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_CONFIG, GAME_TITLE, type GameConfig } from '../config.js';
 import { BASE_ITEMS, isPublicItem, itemNoByName, itemVisibility, MAX_ITEM } from '../data/catalog.js';
-import { carryOver } from '../engine/carry.js';
+import { carryOver, freeJobDue, rebuiltThisPeriod } from '../engine/carry.js';
 import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
@@ -1592,7 +1592,7 @@ export class App {
    * 保存に失敗したら、メモリの街も開店前に戻る (persist が保存してある街を読み直す)
    */
   private openAndSave(g: Game, req: { name: string; shopname: string }, link: (shopId: number) => void, carryFrom?: Shop): Shop {
-    const shop = act.openShop(g, req);
+    const shop = act.openShop(g, req, freeJobDue(carryFrom));
     // 開店したての店は今の説明書 (help) から始めるので、今までの更新は読んだものとして数える
     shop.user[READ_VERSION] = APP_VERSION;
     // 同じ店主の前の店から、妖精さん (商人) と職のレベルを引き継ぐ (2.0.2)。街と一緒に保存されるよう、保存の前に入れる
@@ -1621,6 +1621,10 @@ export class App {
     const stale = prevOwner && prevOwner.shop_id !== null && !this.world.shops.some((s) => s.id === prevOwner.shop_id && s.status);
     if (stale) this.onShopClosed(prevOwner.shop_id!);
     const carryFrom = prevOwner && (prevOwner.shop_id === null || stale) ? this.store.lastClosedShopOf(prevOwner.som) : undefined;
+    // 建て直しは1期に1回まで (2.20.1)。元手と開店の品を、同じ期に何度も受け取れないように
+    if (rebuiltThisPeriod(g, carryFrom)) {
+      throw new HttpError(409, `建て直しは1期 (決算から次の決算まで) に1回までです。次の決算 (${v.jst(g.nextPeriodTime())}) のあとに、もう一度開店してください。妖精さん (商人レベル) と職のレベルは残っています`);
+    }
     // 店と Party のつながりは1回の保存で一緒に確定させる (監査 A03)
     const shop = this.openAndSave(g, { name, shopname: String(body.shopname ?? '') }, (id) => {
       if (had !== undefined) this.store.unlinkPartyShop(had);
@@ -2148,9 +2152,11 @@ export class App {
         g.writeLog(0, 0, 0, `${dt.shopname}が${addr.short}へ引っ越したようです`);
         return [`${addr.short} (${addr.long}・${addr.heading}) へ引っ越しました${m.free ? ' (無料の1回を使いました)' : ' (転居許可証1枚・6時間)'}`];
       }
-      case 'close':
-        if (s('confirm') !== 'closeshop') throw new GameError('店じまいしたい場合は confirm に closeshop と入れてください。');
-        return [act.closeOwnShop(g, dt)];
+      case 'close': {
+        const reopenNote = `建て直しは1期に1回までで、今期はもう建て直しています。閉じると、次に開店できるのは次の決算 (${v.jst(g.nextPeriodTime())}) のあとです`;
+        if (s('confirm') !== 'closeshop') throw new GameError('店じまいしたい場合は confirm に closeshop と入れてください。' + (rebuiltThisPeriod(g, dt) ? ` ${reopenNote}` : ''));
+        return [act.closeOwnShop(g, dt), ...(rebuiltThisPeriod(g, dt) ? [reopenNote] : [])];
+      }
       default: {
         const hint = ACTION_HINTS[typeIn];
         throw new GameError(

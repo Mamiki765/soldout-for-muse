@@ -10,6 +10,7 @@
 
 import { doorTime, shelfTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
+import { asShop } from './actions.js';
 import { GameError, type Game } from './game.js';
 import { assertNotKept, isKept } from './keep.js';
 import { addMerchantYen } from './merchant.js';
@@ -119,6 +120,21 @@ function statsAt(g: Game, no: number): OrderStats {
   const s = g.world.orderStats;
   if (s && s.period >= no) return s;
   return (g.world.orderStats = { period: no, posted: {}, filled: {}, pairs: {} });
+}
+
+/**
+ * 同じ期に建て直した店 (to) に、前の店 (from) がその期に使った納品の枠 (応じた種類の数と、相手ごとの1セット。両方の向き) を移す (2.20.1)。
+ * 店id で数えているので、移さないと建て直すたびに枠が戻る。募集を出した回数は棚の数で上限が変わるので移さない
+ */
+export function carryDeliveries(g: Game, from: number, to: number): void {
+  const s = g.world.orderStats;
+  if (!s || s.period !== periodNo(g)) return;
+  if (s.filled[from]) bump(s.filled, to, s.filled[from]);
+  for (const pair of Object.keys(s.pairs)) {
+    const [seller, buyer] = pair.split('>').map(Number);
+    if (seller === from) s.pairs[`${to}>${buyer}`] = 1;
+    if (buyer === from) s.pairs[`${seller}>${to}`] = 1;
+  }
 }
 
 function bump(map: Record<string, number>, key: string | number, n = 1): void {
@@ -310,7 +326,7 @@ function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
     .reduce((a, x) => a + x.count, 0);
   if (after + others + o.left > item.limit) return '所持上限のため再掲せず';
   const paid = got > 0;
-  const cost = paid ? g.timeDeal(o.left * o.price, o.item, o.left, buyer) : 0;
+  const cost = paid ? asShop(g, buyer, () => g.timeDeal(o.left * o.price, o.item, o.left, buyer)) : 0;
   if (paid) {
     const max = g.config.maxStockTime;
     const base = t - buyer.time > max ? t - max : buyer.time;
