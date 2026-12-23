@@ -84,7 +84,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '店ごとの棚を見る', use: ['GET /shops'], note: '全店を1店1行。長い' },
       { want: '市場だけ見る・値動き', use: ['GET /market', 'GET /market/history?item=31'] },
       { want: '品番・品名の一覧', use: ['GET /items'], note: '最初に1回取れば足りる' },
-      { want: '1品の作り方・材料・使い道', use: ['GET /items/31'] },
+      { want: '1品の作り方・材料・使い道', use: ['GET /items/31'], note: '何品もまとめて読むなら ?me=0 を付ける (回数に数えない。自分の店での時間は出ない)' },
       { want: '仕入れる (市場・ほかの店の棚)', use: ['buy'] },
       { want: '欲しい品を控えておく', use: ['wish', 'unwish'], note: 'どこかに出ると digest に出る' },
     ],
