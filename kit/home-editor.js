@@ -81,7 +81,8 @@
     if (!d) return '持っていない家具です';
     if (p.direction !== undefined && p.direction !== 'along' && !(p.direction === 'across' && d.across_url)) return 'その家具で選べない向きです';
     if (p.on === 'floor') {
-      if (d.mount !== 'floor' && d.mount !== 'surface') return d.mount === 'wall' ? '壁の家具です (on は wall)' : '天板の家具です (on は top)';
+      // 自由配置では、天板用の小物も床に置ける
+      if (d.mount === 'wall') return '壁の家具です (on は wall)';
       if (!num(p.x) || !num(p.y)) return 'x・y は整数で書いてください';
       return floorProblem(p.x, p.y);
     }
@@ -96,7 +97,7 @@
       return null;
     }
     if (p.on === 'top') {
-      if (d.mount !== 'tabletop' && d.mount !== 'surface') return '天板に置ける家具ではありません';
+      if (d.mount !== 'tabletop' && d.mount !== 'surface') return '台の上に置ける家具ではありません (床か壁の家具です)';
       if (!num(p.dx) || !num(p.dy)) return 'dx・dy は天板の中心からの整数です';
       const s = surface(designs, places, p.parent);
       if (!s) return `台「${p.parent}」が床に置かれていないか、天板のある家具ではありません`;
@@ -342,7 +343,7 @@
       let svg = '';
       const d = designs[sel], p = places[sel];
       const mount_ = isPerson(sel) ? 'floor' : d?.mount;
-      if (mount_ === 'floor' || mount_ === 'surface') svg += poly([toXY(0, 0), toXY(FLOOR.u, 0), toXY(FLOOR.u, FLOOR.v), toXY(0, FLOOR.v)], 'fill="none" stroke="#7fe0a0" stroke-dasharray="4 3"');
+      if (mount_ && mount_ !== 'wall') svg += poly([toXY(0, 0), toXY(FLOOR.u, 0), toXY(FLOOR.u, FLOOR.v), toXY(0, FLOOR.v)], 'fill="none" stroke="#7fe0a0" stroke-dasharray="4 3"');
       if (mount_ === 'wall') svg += poly([[CORNER[0], CORNER[1]], [669, 270], [669, 270 - WALL_HEIGHT], [CORNER[0], CORNER[1] - WALL_HEIGHT]], 'fill="none" stroke="#7fe0a0" stroke-dasharray="4 3"');
       if (mount_ === 'tabletop' || mount_ === 'surface') for (const id of tables()) {
         const s = surface(designs, places, id);
@@ -427,8 +428,8 @@
       const u = clamp((a + b) / 2, -s.u / 2, s.u / 2), v = clamp((b - a) / 2, -s.v / 2, s.v / 2);
       return { on: 'top', parent: id, dx: Math.round(1.5 * (u - v)), dy: Math.round((u + v) / 2) };
     }
-    /** 画面の点 x,y (足もと) にいちばん近い置き場所へ */
-    function moveTo(id, x, y) {
+    /** 画面の点 x,y (足もと) の置き場所へ。小物は天板の上ならそこに、外なら床に。ontop なら近くの台に載せる */
+    function moveTo(id, x, y, ontop = false) {
       if (isPerson(id)) { pos[id] = onFloor(x, y); return; }
       const d = designs[id];
       const turn = places[id]?.direction === 'across' ? { direction: 'across' } : {};
@@ -446,7 +447,7 @@
         const q = onTop(t, x, y);
         return { t, far: Math.hypot(s.x + q.dx - x, (s.y + q.dy - y) * 2) };
       }).sort((a, b) => a.far - b.far)[0];
-      if (d.mount === 'tabletop' || (d.mount === 'surface' && near && near.far < 4)) places[id] = { ...onTop(near.t, x, y), ...turn };
+      if (d.mount !== 'floor' && near && (ontop || near.far < 4)) places[id] = { ...onTop(near.t, x, y), ...turn };
       else places[id] = { on: 'floor', ...onFloor(x, y), ...turn };
     }
     const at = (id) => isPerson(id) ? [now()[id].x, now()[id].y] : pointOf(designs, places, id);
@@ -543,7 +544,7 @@
         case 'zoom': zoom = zoom === 1 ? 2 : 1; resize(); draw(); break;
         case 'turn': edit(() => { const p = target(); if (p.direction === 'across') delete p.direction; else p.direction = 'across'; turnTop(places, sel); }); break;
         case 'store': remember(); store_(sel); draw(); break;
-        case 'put': remember(); message = ''; moveTo(sel, 400, designs[sel].mount === 'wall' ? 120 : 300); draw(); break;
+        case 'put': remember(); message = ''; moveTo(sel, 400, designs[sel].mount === 'wall' ? 120 : 300, designs[sel].mount === 'tabletop'); draw(); break;
         case 'spot': remember(); pos[sel] = null; draw(); break;
         case 'undo': restore(history.pop()); message = ''; draw(); break;
         case 'close': close(); break;

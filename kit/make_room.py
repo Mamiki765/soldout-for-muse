@@ -6,7 +6,7 @@
 #   python make_room.py --list --out furniture.png           飾り家具ぜんぶの名前つき一覧 (通信なし)
 # ほかの店の部屋は /api/v1/home/som0001。--scale 1〜4 で大きさ (既定2倍)。
 # This program is free software under the GNU GPL v2 or later. See LICENSE.
-import argparse, json, os, re, sys, urllib.request
+import argparse, io, json, os, re, sys, urllib.request
 from urllib.parse import unquote, urlsplit
 from PIL import Image, ImageDraw, ImageFont
 
@@ -14,7 +14,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT_HOME = os.path.join(HERE, 'home')
 STATIC = '/view/home/static/'
 PAPER, INK, SUB, LINE = (250, 243, 228), (60, 40, 25), (130, 105, 80), (214, 196, 166)
-MOUNTS = [('floor', '床に置く'), ('surface', '床にも天板にも置ける'), ('tabletop', '天板に置く'), ('wall', '壁に掛ける')]
+MOUNTS = [('floor', '床に置く'), ('surface', '床にも天板にも置ける'), ('tabletop', '天板に置く (自由配置なら床にも)'), ('wall', '壁に掛ける')]
+
+
+def decode(data):
+    """最後まで読めるか確かめて開く。絵でない・途中で切れているときは OSError"""
+    return Image.open(io.BytesIO(data)).convert('RGBA')
 
 
 def picture(url, cache):
@@ -26,19 +31,24 @@ def picture(url, cache):
     if STATIC in path and os.path.isfile(os.path.join(KIT_HOME, name)):
         return Image.open(os.path.join(KIT_HOME, name)).convert('RGBA')
     file = os.path.join(cache, name.replace('/', '_'))
-    if not os.path.isfile(file):
-        if urlsplit(url).scheme not in ('http', 'https'):
-            raise ValueError(f'絵の URL が http ではありません: {url}')
-        # 絵は合言葉なしで読める。トークンは送らない
-        req = urllib.request.Request(url, headers={'User-Agent': 'soldout-kit'})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            data = r.read()
-        os.makedirs(cache, exist_ok=True)
-        with open(file + '.tmp', 'wb') as f:
-            f.write(data)
-        os.replace(file + '.tmp', file)
-        print(f'取りました: {name}', file=sys.stderr)
-    return Image.open(file).convert('RGBA')
+    try:
+        with open(file, 'rb') as f:
+            return decode(f.read())
+    except OSError:
+        pass  # まだ無いか、壊れている。取り直す
+    if urlsplit(url).scheme not in ('http', 'https'):
+        raise ValueError(f'絵の URL が http ではありません: {url}')
+    # 絵は合言葉なしで読める。トークンは送らない
+    req = urllib.request.Request(url, headers={'User-Agent': 'soldout-kit'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = r.read()
+    im = decode(data)  # 絵として読めたものだけを残す
+    os.makedirs(cache, exist_ok=True)
+    with open(file + '.tmp', 'wb') as f:
+        f.write(data)
+    os.replace(file + '.tmp', file)
+    print(f'取りました: {name}', file=sys.stderr)
+    return im
 
 
 def enlarge(im, scale):

@@ -162,6 +162,21 @@ test('編集中に部屋が変わったら、動かした物だけを今の部�
   assert.deepEqual(m.clash, ['c'], '同じ所へ動かした物は競合ではない');
 });
 
+test('天板用の小物は、どれも床にも台の上にも置ける', async () => {
+  const t = await setup();
+  try {
+    t.own('coffee-table');
+    const small = all.filter((f) => f.mount === 'tabletop' || f.mount === 'surface');
+    for (const f of small) t.own(f.id);
+    const table = { id: 'coffee-table', place: { on: 'floor', x: 450, y: 270 } };
+    for (const at of [{ on: 'floor', x: 420, y: 330 }, { on: 'top', parent: 'coffee-table', dx: 0, dy: 0 }]) {
+      const r = await t.post({ action: 'layout_update', changes: [table, ...small.map((f) => ({ id: f.id, place: at }))] });
+      assert.equal(r.status, 200, r.json.error);
+      for (const f of small) assert.deepEqual(place(r.json.room, f.id), at, f.id);
+    }
+  } finally { t.done(); }
+});
+
 test('決まりに合わない置き方は断り、まとめて送った分も含めて何も変えない', async () => {
   const t = await setup();
   try {
@@ -173,7 +188,8 @@ test('決まりに合わない置き方は断り、まとめて送った分も�
       ['床の外', { id: 'coffee-table', place: { on: 'floor', x: 20, y: 20 } }],
       ['小数', { id: 'coffee-table', place: { on: 'floor', x: 400.5, y: 300 } }],
       ['座標なし', { id: 'coffee-table', place: { on: 'floor' } }],
-      ['天板の家具を床へ', { id: 'table-lamp', place: { on: 'floor', x: 400, y: 300 } }],
+      ['床の家具を台の上へ', { id: 'side-table', place: { on: 'top', parent: 'desk', dx: 0, dy: 0 } }],
+      ['壁の家具を床へ', { id: 'wall-shelf', place: { on: 'floor', x: 400, y: 300 } }],
       ['床の家具を壁へ', { id: 'coffee-table', place: { on: 'wall', x: 570, y: 172 } }],
       ['壁の外', { id: 'wall-shelf', place: { on: 'wall', x: 570, y: 20 } }],
       ['左の壁', { id: 'wall-shelf', place: { on: 'wall', x: 200, y: 120 } }],
