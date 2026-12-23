@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/.."
 ASSETS_ROOT="${ASSETS_ROOT:-$(pwd)/data/assets}"
 VERSION=2.19.0
-FONT_BASE=https://raw.githubusercontent.com/google/fonts/main/ofl/shipporiminchob1
+FONT_BASE="${FONT_BASE:-https://raw.githubusercontent.com/google/fonts/main/ofl/shipporiminchob1}"
 OUT="$ASSETS_ROOT/kit"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -15,7 +15,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/soldout-kit/fonts" "$WORK/soldout-kit/frames" "$OUT/frames"
 curl -fsSL -o "$WORK/soldout-kit/fonts/ShipporiMinchoB1-ExtraBold.ttf" "$FONT_BASE/ShipporiMinchoB1-ExtraBold.ttf"
 curl -fsSL -o "$WORK/soldout-kit/fonts/OFL-ShipporiMinchoB1.txt" "$FONT_BASE/OFL.txt"
-cp kit/README.md kit/UI-GUIDE.md kit/space-sample.html kit/make_license.py kit/license.js kit/home-editor.js "$WORK/soldout-kit/"
+cp kit/README.md kit/UI-GUIDE.md kit/space-sample.html kit/make_license.py kit/make_room.py kit/license.js kit/home-editor.js "$WORK/soldout-kit/"
 cp kit/frames/* "$WORK/soldout-kit/frames/"
 # アイテムのアイコン (16×16。item-no-品番.png、無い品は item-type分類.png)
 mkdir -p "$WORK/soldout-kit/items" && cp public/images/item-*.png "$WORK/soldout-kit/items/"

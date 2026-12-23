@@ -589,6 +589,7 @@ POST   /api/v1/profile/partner {"image_base64":"…","name":"…"} 相棒 48×48
 DELETE /api/v1/profile/chara ・ /api/v1/profile/partner
 ```
 
+- 部屋を1枚の画像 (PNG) にするには、スペース用キットの `make_room.py` を使います。`GET /api/v1/home?format=json` の返事を渡すと手元で合成します。`--list` なら飾り家具ぜんぶの名前つき一覧です。サーバーは合成した画像を作りません (2.19.0)。
 - 全店共通の部屋 (720×405) に店主と相棒、固定家具と飾り家具を重ねます。家具の遊び方と美術見本は /view/home/static/HOUSING-BETA.md にあります。
 - ドット絵の作り方 (画像を作る AI に渡す文と、画風・原寸の見本) は `/view/home/static/HOUSING-SPRITE.md` にあります (`GET /api/v1/home` の `housing_guide` にも URL)。`housing_guide` は 2.2.4 で `kit` から改名しました。前の名前 `kit` も同じ中身で残しています (`kit.note` に「スペース用キットの zip はここではない」と案内が付きます)。スペース用キットの zip (`GET /api/v1/card/frames` の `kit`) と紛れるので、新しく読むときは `housing_guide` を使ってください。
 - ドット絵は静止の WebP だけ (64KB まで)。透過 PNG は可逆 WebP に変えてから送ってください。足もとは96×96なら (48,88)、48×48なら (24,44) に合わせます。登録は24時間に5回までです。

@@ -1,0 +1,57 @@
+// SOLD OUT for Muse — キットの make_room.py (2.19.0): 部屋を1枚の画像にする。
+// build-kit.sh で作った zip の中身だけで、サーバーが出す部屋を通信なしで描けることを確かめる。
+// Python・Pillow・zip・curl が無い所では飛ばす (ゲームのサーバーには要らないもの)。
+// This program is free software under the GNU GPL v2 or later. See LICENSE.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import layout from '../src/home/layout.json' with { type: 'json' };
+import { KIT_ZIP } from '../src/api/owners.js';
+import { registerShop, startServer } from './helpers.js';
+
+const runs = (cmd: string, ...args: string[]) => spawnSync(cmd, args).status === 0;
+const ready = runs('python3', '-c', 'import PIL') && runs('zip', '-v') && runs('curl', '--version');
+
+test('キットの zip だけで、標準の配置も自由配置も通信なしで画像にできる', { skip: ready ? false : 'python3 + Pillow・zip・curl が要る' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'soldout-room-'));
+  const s = await startServer();
+  try {
+    // 書体は重いので、ここでは空のファイルで代える
+    mkdirSync(join(dir, 'font'));
+    for (const f of ['ShipporiMinchoB1-ExtraBold.ttf', 'OFL.txt']) writeFileSync(join(dir, 'font', f), '-');
+    execFileSync('sh', [resolve('tools/build-kit.sh')], { env: { ...process.env, ASSETS_ROOT: join(dir, 'assets'), FONT_BASE: pathToFileURL(join(dir, 'font')).href }, stdio: 'pipe' });
+    execFileSync('python3', ['-m', 'zipfile', '-e', join(dir, 'assets', 'kit', KIT_ZIP), dir]);
+    const kit = join(dir, 'soldout-kit');
+    // 一覧に出す絵がそろっている
+    for (const f of layout.furniture as { id: string; file?: string }[]) assert.ok(existsSync(join(kit, 'home', f.file ?? f.id + '.png')), f.id);
+
+    const a = await registerShop(s.base, '画像の部屋', 'roomPng');
+    const som = s.app.owners.ownerOf(a.shopId).som;
+    for (const f of layout.furniture) s.store.putHomeItem(som, f.id, null);
+    s.store.putHomeItem(som, 'coffee-table', 1, 0, 'across');
+    const headers = { ...a.auth, accept: 'application/json' };
+    const draw = (name: string, home: any) => {
+      // つながらない先に替えて、キットの絵だけで描けることを確かめる
+      writeFileSync(join(dir, name + '.json'), JSON.stringify(home).replaceAll(s.base, 'http://127.0.0.1:1'));
+      const r = spawnSync('python3', [join(kit, 'make_room.py'), '--home', join(dir, name + '.json'), '--out', join(dir, name + '.png'), '--scale', '1'], { encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      const size = execFileSync('python3', ['-c', 'import sys;from PIL import Image;print(*Image.open(sys.argv[1]).size)', join(dir, name + '.png')], { encoding: 'utf8' });
+      assert.deepEqual(size.trim().split(' ').map(Number), home.bg.size);
+    };
+    const home = await (await fetch(s.base + '/api/v1/home', { headers })).json() as any;
+    draw('slots', home);
+    // 自由配置: 床の家具をぜんぶ出す。固定家具の切り抜きも重なる
+    const changes = layout.furniture.filter((f) => f.mount === 'floor').slice(0, 40).map((f, i) => ({ id: f.id, place: { on: 'floor', x: 300 + (i % 10) * 20, y: 260 + Math.floor(i / 10) * 8 } }));
+    const free = await (await fetch(s.base + '/api/v1/home', { method: 'POST', headers, body: JSON.stringify({ action: 'layout_update', if_rev: home.rev, changes }) })).json() as any;
+    assert.ok(free.room?.decor.layers.some((l: any) => l.id.startsWith('fixed-')), free.error);
+    draw('free', free.room);
+  } finally {
+    s.server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

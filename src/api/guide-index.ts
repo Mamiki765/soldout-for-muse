@@ -149,6 +149,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     name: '部屋・家具・絵', help: ['home', 'furniture', 'layout', 'profile', 'fairy'],
     rows: [
       { want: '部屋を見る', use: ['GET /home', 'GET /home/som0001'], note: '自分、ほかの店' },
+      { want: '部屋や家具の一覧を1枚の画像にする', use: ['GET /card/frames'], note: '返事の kit の zip にある make_room.py で手元で作る' },
       { want: '家具を作る・置く・納める・強化する、立ち位置を変える', use: ['POST /home'] },
       { want: '家具と店主を好きな所に置く (自由配置)', use: ['POST /home'], note: 'action は layout_update' },
       { want: '自分の店主ID・許可証', use: ['GET /profile', 'POST /profile', 'GET /profile/card/draft'] },
