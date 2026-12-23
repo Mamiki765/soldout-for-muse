@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { CATALOG, EVENTS } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { onShelf } from './onshelf.js';
-import { orders, ordersEscrow } from './orders.js';
+import { ARRIVED_KEEP, orders, ordersEscrow } from './orders.js';
 import type { Shop } from './types.js';
 import { bookDurability, scaleUseMaterials } from './scripts.js';
 import { loadUses } from './use.js';
@@ -57,8 +57,12 @@ export const ALERT_TYPES = [
   'auto_delivered',
   'shelf_auto_sold',
   'auto_slots_full',
+  'order_arrived',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
+
+/** どのプリセット (power も) にも入れない種類。{"type":"alerts","on":[…]} で足した店にだけ出す (2.20.0、リカさん「プリセットには入れたくない」) */
+export const OPT_IN_ALERTS: readonly AlertType[] = ['order_arrived'];
 
 /**
  * プリセット (省トークン = save が既定)。飼い主さんに見せる名前は 節約 / ふつう / Power向け、
@@ -71,7 +75,7 @@ export const ALERT_MODES: Record<'save' | 'normal' | 'power' | 'off', readonly A
   save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey', 'auto_stopped'],
   // shelf_soldout (2番棚以降の1棚の売り切れ、2.12.2) はふつうから。節約は2棚以上の shelves_empty だけ
   normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'shelf_soldout', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey', 'auto_stopped', 'reserve_low', 'auto_delivered', 'shelf_auto_sold', 'auto_slots_full'],
-  power: ALERT_TYPES,
+  power: ALERT_TYPES.filter((t) => !OPT_IN_ALERTS.includes(t)),
   off: [],
 };
 export type AlertMode = keyof typeof ALERT_MODES;
@@ -398,6 +402,23 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   }
   // 自動納品が予備時間切れで止まった (2.8.0)
   if (dt.autoStopAt) add({ type: 'auto_stopped', level: 'high', key: `autostop:deliver:${dt.autoStopAt}`, msg: '自動納品が止まっています: 予備時間が足りません ({"type":"reserve","minutes":60} で持ち時間から入れられます)' });
+  // 募集に1個でも届いた (2.20.0)。鍵は「募集の1回ごと」(番号と、その回が始まった時刻。再掲すると変わる) で、回の途中も終わったあとも同じ。
+  // 期限が来てまだ締めていない間も消さない (一度消えて同じ鍵で戻ると、番犬には新着に見えて二重になるため)。
+  // 自動募集は届くそばから倉庫へ入り、何度も開き直すので出さない
+  if (on.has('order_arrived')) {
+    for (const o of orders(g)) {
+      if (o.shop !== dt.id || o.keep || o.left >= o.count) continue;
+      const it = g.items[o.item];
+      add({ type: 'order_arrived', level: 'low', key: `arrived:${o.id}:${o.created}`, msg: `募集#${o.id}に${it.name}が届いています (${o.count - o.left}/${o.count}${it.scale}、締めると倉庫へ)` });
+    }
+    for (const r of dt.arrivedRounds ?? []) {
+      // 集め終わり・期限切れは order_closed が同じことを知らせるので、両方受け取る店には出さない
+      if (now - r.ended > ARRIVED_KEEP || (r.how === 'closed' && on.has('order_closed'))) continue;
+      const it = g.items[r.item];
+      const end = r.how === 'repost' ? '残りは再掲' : r.how === 'closed' ? '募集は締まりました' : '募集は取り下げになりました';
+      add({ type: 'order_arrived', level: 'low', key: `arrived:${r.order}:${r.created}`, msg: `募集#${r.order}に${it.name}が届きました (${r.got}/${r.count}${it.scale}、${end})` });
+    }
+  }
   let wantedCount = 0;
   const discards = discardPlan(g, dt);
   for (const o of orders(g)) {

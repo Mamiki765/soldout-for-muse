@@ -237,6 +237,21 @@ const day = (t) => new Date(t * 1000).toLocaleDateString('ja-JP', { month: 'nume
 const seasonPanels = (list) => (list || []).map((s) => `<div class="panel"><h2>${esc(s.name)} <small class="muted">${day(s.ends_at - 1)}まで</small></h2>
   ${s.lines.map(esc).join('<br>')}${s.how ? `<p>${esc(s.how)}</p>` : ''}${s.reward ? `<p class="muted">${esc(s.reward)}</p>` : ''}<p class="muted">くわしく: ${esc(s.api)}</p></div>`).join('');
 const hm = (sec) => `${Math.floor(sec / 3600)}時間${Math.floor((sec % 3600) / 60)}分`;
+// 棚の売れ行き (2.20.0): 品を縦、期を横に。値段は決算のときの棚のものなので、売れた数とは別の表にする
+function historyTables(h) {
+  const cols = [{ label: '今期', ...h.current }, ...h.periods.map((p) => ({ label: when(p.at), ...p }))];
+  const table = (key, cell) => {
+    const names = new Map(cols.flatMap((c) => c[key].map((x) => [x.item, x.name])));
+    if (!names.size) return '<p class="muted">まだ記録がありません</p>';
+    return `<div class="scroll"><table style="white-space:nowrap"><tr><th>品</th>${cols.map((c) => `<th class="n">${c.label}</th>`).join('')}</tr>${[...names].map(([no, name]) =>
+      `<tr><td>${itemImg(no)}${esc(name)}</td>${cols.map((c) => `<td class="n">${c[key].filter((x) => x.item === no).map(cell).join('・')}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  };
+  return `<h2>その期に売れた数</h2>${table('sold', (x) => x.count)}<p class="muted">ほかの店への販売・納品も入ります</p>
+    <h2>決算のときの棚の値段</h2>${table('shelf', (x) => yen(x.price))}<p class="muted">今期は今の棚。期の途中で変えた値段は残らないので、その値段で売れた数とは限りません</p>`;
+}
+// 店長室の「開いたときだけ読む」枠
+const lazy = { history: async () => historyTables(await api('/me/history?n=7')) };
+const lazyPanel = (key, title) => `<details class="panel" data-lazy="${key}"><summary>${title}</summary><div class="muted">読み込み中…</div></details>`;
 function toast(msg) {
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = msg; document.body.append(t);
@@ -385,7 +400,8 @@ const views = {
       ${fairySection}
       <div class="two"><div class="panel scroll"><h2>陳列棚</h2><table><tr><th>#</th><th>品</th><th class="n">値段</th><th class="n">在庫</th></tr>${shelves}</table></div>
       <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n" title="1個24時間の維持費と、倉庫の数ぶんの合計 (棚に並べている品は1/10)">維持費/日</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="7" class="muted">空</td></tr>'}</table></div></div>
-      ${ordersPanel}`;
+      ${ordersPanel}
+      ${lazyPanel('history', '棚の売れ行き (期ごと)')}`;
   },
   async town() {
     // 街で見たいのは「どの店が何を売っているか」。棚の品・値段・在庫をカードの主役にし、アイコンと店主は見出しに
@@ -622,6 +638,14 @@ async function show(tab) {
   }
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+// 店長室の「棚の売れ行き」: 開いたときに1回だけ読む (toggle は上へ伝わらないので capture で受ける)
+$('[data-view="room"]').addEventListener('toggle', async (ev) => {
+  const d = ev.target.closest?.('details[data-lazy]');
+  if (!d?.open || d.dataset.done) return;
+  d.dataset.done = '1';
+  const box = d.querySelector('div');
+  try { box.innerHTML = await lazy[d.dataset.lazy](); box.className = ''; } catch (e) { box.textContent = e.message; delete d.dataset.done; }
+}, true);
 // 店長室の「手紙が届いています」から郵便箱タブへ
 $('[data-view="room"]').addEventListener('click', (ev) => {
   const a = ev.target.closest('[data-goto]');

@@ -21,6 +21,7 @@ export const HELP_SECTIONS: readonly { id: string; heading: string }[] = [
   { id: 'town', heading: '街の地図と住所' },
   { id: 'tree', heading: 'ミューズの樹' },
   { id: 'sales', heading: '売れる仕組み' },
+  { id: 'durability', heading: '本・地図の耐久' },
   { id: 'likes', heading: '納品いいね' },
   { id: 'likes-shop', heading: 'いいねショップ' },
   { id: 'orders', heading: '買い取り募集' },
@@ -64,6 +65,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     rows: [
       { want: '店の様子と注意', use: ['GET /digest'], note: 'ふだんはこれだけで足りる' },
       { want: '棚・倉庫・税・熟練をくわしく', use: ['GET /me'] },
+      { want: '棚の売れ行きを期ごとに見比べる', use: ['GET /me/history'], note: '自分の店の、決算のときの棚の値段と、その期に売れた数' },
       { want: '出来事の未読', use: ['GET /log'] },
       { want: '維持費の内訳', use: ['GET /costs'] },
       { want: '次に何をするか迷ったら', use: ['GET /tutorial', 'GET /tips'], note: '手引き、コツ集' },
@@ -82,13 +84,13 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '店ごとの棚を見る', use: ['GET /shops'], note: '全店を1店1行。長い' },
       { want: '市場だけ見る・値動き', use: ['GET /market', 'GET /market/history?item=31'] },
       { want: '品番・品名の一覧', use: ['GET /items'], note: '最初に1回取れば足りる' },
-      { want: '1品の作り方・材料・使い道', use: ['GET /items/31'] },
+      { want: '1品の作り方・材料・使い道', use: ['GET /items/31'], note: '何品もまとめて読むなら ?me=0 を付ける (回数に数えない。自分の店での時間は出ない)' },
       { want: '仕入れる (市場・ほかの店の棚)', use: ['buy'] },
       { want: '欲しい品を控えておく', use: ['wish', 'unwish'], note: 'どこかに出ると digest に出る' },
     ],
   },
   {
-    name: '売る・作る', help: ['sales', 'shelves'],
+    name: '売る・作る', help: ['sales', 'shelves', 'durability'],
     rows: [
       { want: '棚に並べる・値段を変える', use: ['shelf'] },
       { want: '棚の数を変える', use: ['shelves'] },

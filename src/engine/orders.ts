@@ -255,6 +255,17 @@ function handOver(g: Game, o: BuyOrder, buyer: Shop): { got: number; put: number
   return { got, put };
 }
 
+/** 終わった回を見張りに残しておく長さ (秒) */
+export const ARRIVED_KEEP = 24 * 3600;
+
+/** 1個でも届いた回が終わったことを控える (2.20.0、見張りの order_arrived 用)。数や created を書き換える前に呼ぶ */
+function noteArrivedRound(g: Game, o: BuyOrder, buyer: Shop, how: NonNullable<Shop['arrivedRounds']>[number]['how']): void {
+  const got = o.count - o.left;
+  if (got <= 0) return;
+  const kept = (buyer.arrivedRounds ?? []).filter((r) => g.now - r.ended <= ARRIVED_KEEP);
+  buyer.arrivedRounds = [...kept, { order: o.id, created: o.created, ended: g.now, item: o.item, got, count: o.count, how }];
+}
+
 /** 募集の期限の長さ (秒)。古い募集は出したときの長さから求める */
 function spanOf(o: BuyOrder): number {
   const h = o.hours ?? Math.round((o.expires - o.created) / 3600);
@@ -309,6 +320,7 @@ function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
     g.addTimeUsed(buyer, cost, t);
   }
   bump(stats.posted, buyer.id);
+  noteArrivedRound(g, o, buyer, 'repost');
   const { put } = handOver(g, o, buyer);
   if (o.renew === 'repost') o.repeat = (o.repeat ?? 1) - 1;
   o.renewed = (o.renewed ?? 0) + 1;
@@ -436,6 +448,9 @@ export function refundAutoReserve(dt: Shop, seconds: number): number {
   return returned;
 }
 
+/** 店主が自分で取り下げたときの言葉 */
+const OWNER_CANCEL = '取り下げました';
+
 /** 預けた資金と時間のうち、使わなかった分を返して募集を消す */
 export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason: string): string {
   const list = orders(g);
@@ -456,6 +471,8 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
     if (timeBack) recordAutoUnread(buyer, g.now, g.newLogs.at(-1)!, -timeBack);
     return msg;
   }
+  // 店主が自分で取り下げたときは、その返事に届いた数が出るので控えない
+  if (reason !== OWNER_CANCEL) noteArrivedRound(g, o, buyer, /^(集め終わりました|期限切れで終了)/.test(reason) ? 'closed' : 'canceled');
   const { got, put } = handOver(g, o, buyer);
   let back = o.escrow;
   let toStock = 0;
@@ -480,11 +497,26 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
   return msg;
 }
 
+/** 手動の募集が締まった記録 (closeOrder が書く「募集#番号 品名を○○」) の、DB から先に絞るための言葉。orderEndReason と合わせる (2.20.0) */
+export const ORDER_END_WORDS = ['を集め終わりました', 'を期限切れで終了', 'を取り下げました', '緊急で取り下げました', 'を締めました ('];
+
+/**
+ * 締まった募集に納品しようとした店へ出す理由 (2.20.0、第3回アンケート「締切前に消えた募集の理由が分からない」)。
+ * msg は募集した店の記録。届いた数・返金額・決算の支払いが足りなかったことはその店だけのものなので、ここでは言わない。締まった記録でなければ null
+ */
+export function orderEndReason(msg: string): string | null {
+  const m = /^募集#\d+ .*?(を集め終わりました|を期限切れで終了|を取り下げました|緊急で取り下げました|を締めました \()/.exec(msg);
+  if (!m) return null;
+  if (m[1] === 'を集め終わりました') return '欲しい数が集まったので締まりました';
+  if (m[1] === 'を期限切れで終了') return '期限が来て締まりました';
+  return '募集した店が取り下げました';
+}
+
 /** 募集を取り下げる */
 export function cancelOrder(g: Game, dt: Shop, id: number): string {
   const o = orders(g).find((x) => x.id === Math.trunc(id));
   if (!o || o.shop !== dt.id) throw new GameError('その募集はありません');
-  return closeOrder(g, o, dt, '取り下げました');
+  return closeOrder(g, o, dt, OWNER_CANCEL);
 }
 
 /**
@@ -662,8 +694,9 @@ export interface DeliverLine {
 /**
  * 納品 (1セット)。同じ募集主の募集なら、複数の品を1セットにまとめて渡せる。
  * 同じ相手へは1期1セットまで (逆向きは別に1セット)。応じた募集は1件ずつ「種類」と数えて1期10種類まで。
+ * endedLine: もう無い募集が、いつ・なぜ締まったかの文 (記録は保存側にあるので呼び手が渡す。2.20.0)
  */
-export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): string[] {
+export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[], endedLine?: (order: number) => string | null): string[] {
   if (!lines.length) throw new GameError('納品する募集を指定してください');
   if (lines.length > ORDER_RULES.linesPerSet) throw new GameError(`上限: 1セットに入れられるのは${ORDER_RULES.linesPerSet}種類までです (今${lines.length}種類)`);
   const buyer = g.shopById(Math.trunc(toId));
@@ -689,7 +722,9 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[]): 
       const other = g.shopById(o.shop);
       throw new GameError(`募集#${id}は${other ? other.shopname : '別の店'}の募集です。1セットに入れられるのは同じ店 (${buyer.shopname}) の募集だけなので、店ごとに分けて deliver してください`);
     }
-    if (!o || o.expires <= g.now) throw new GameError(`募集#${id}は${buyer.shopname}の募集ではありません (終わったかもしれません)`);
+    if (!o || o.expires <= g.now) throw new GameError(endedLine?.(id) ?? `募集#${id}は${buyer.shopname}の募集ではありません (終わったかもしれません)`);
+    // 休んでいる自動募集 (一覧からは消えている)。前は「所持上限のため」と出て、消えた理由が分からなかった (2.20.0)
+    if (o.keep && !(o.left > 0)) throw new GameError(`募集#${id}は自動募集で、今は休んでいます (相手の手持ちが足りたか、代金・時間が足りないか、改装中)。また必要になると一覧に戻ります`);
     assertNotKept(g, dt, o.item, '納品する');
     const item = g.items[o.item];
     let num = Math.trunc(line.count);

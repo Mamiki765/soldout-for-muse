@@ -1,6 +1,7 @@
 // SOLD OUT for Muse — 店の決算記録 (原作にない追加。2.1.0)。
 // 調べもの用。決算のたびに全店1行ずつ、その期の締めの姿 (順位・資金・売上・売れた品・棚など) を残す。
-// 画面・API には出さず、保存側が shop_history 表に書いて SHOP_HISTORY_KEEP 期で古いほうから消す。
+// 保存側が shop_history 表に書いて SHOP_HISTORY_KEEP 期で古いほうから消す。
+// 2.20.0 から、自分の店の分は GET /api/v1/me/history で読める (ほかの店の分は出さない)。
 // 街の店の JSON (world_shops) は今の姿だけなので、前の期と比べたいときはこちらを読む。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 

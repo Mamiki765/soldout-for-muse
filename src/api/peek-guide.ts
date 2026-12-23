@@ -1,4 +1,4 @@
-import { ALERT_MODES, ALERT_TYPES, type AlertLevel, type AlertType } from '../engine/watch.js';
+import { ALERT_MODES, ALERT_TYPES, OPT_IN_ALERTS, type AlertLevel, type AlertType } from '../engine/watch.js';
 import { esc } from './viewer.js';
 
 // 表の並び・モード・選べる種別はゲーム側と共通にする。
@@ -14,6 +14,7 @@ const alerts: Record<AlertType, [AlertLevel, string, string]> = {
   soldout_soon: ['mid', '棚1が残り2個以上で4時間以内に売り切れる見込み。または棚2以降で在庫のある2棚以上が6時間以内。', '対象の棚と商品の組み合わせごと。該当する組み合わせがなくなると解除。'],
   event: ['mid', '棚や倉庫の品に関係するイベントが開催中。', 'イベントの種類ごと。終了するか、関係する品がなくなると解除。'],
   order_closed: ['mid', '自分の募集が満了または期限切れ。', '終了記録ごとに1回。24時間を過ぎると消える。'],
+  order_arrived: ['low', '自分の買い取り募集 (自動募集は除く) に1個でも届いた (2.20.0)。', '募集の1回ごとに1度。続けて届いても再通知しない。再掲後はまた1個目で新着。見回りの前に締まった・再掲した回も24時間は出る (集め終わり・期限切れは、order_closed も有効ならそちらだけ)。自分で取り下げた募集は出ない。'],
   order_discard: ['mid', '自分の募集を締めると所持上限を超えて品を捨てる見込み。', '募集ごと。超過の見込みが解消するか、対象の募集が終わると解除。'],
   time_full: ['low', '持ち時間が満タンまで3時間以内で、空棚か自分の在庫への募集がある。', '持ち時間の基準が変わると別の鍵。時間か仕事の条件を外れると解除。'],
   wanted: ['low', '他店が自分の在庫の品を標準価格の120％以上で募集中。', '募集ごと。募集終了や在庫切れなどで条件を外れると解除。'],
@@ -132,7 +133,7 @@ const sample = `{
 export function peekReference(): string {
   const rows = ALERT_TYPES.map(type => {
     const [level, when, repeat] = alerts[type];
-    const mode = ALERT_MODES.save.includes(type) ? 'save' : ALERT_MODES.normal.includes(type) ? 'normal' : 'power';
+    const mode = OPT_IN_ALERTS.includes(type) ? 'on で足す' : ALERT_MODES.save.includes(type) ? 'save' : ALERT_MODES.normal.includes(type) ? 'normal' : 'power';
     return `<tr><th scope="row"><code>${type}</code><br>${level}</th><td>${when}</td><td>${repeat}</td><td>${mode}</td></tr>`;
   }).join('');
   return `<div class="peek-ref">
@@ -153,7 +154,7 @@ export function peekReference(): string {
 <li><code>time</code> は仕入れなどに使える店の持ち時間（秒）です。マイナスなら時間待ちです。時間クーポンは別の <code>coupon</code> に入ります。</li>
 <li><code>now</code> はサーバーの現在時刻、<code>facts.period.next_period</code> はその見積もり対象の決算時刻です。どちらも1970年1月1日 UTCからの秒数です。<code>as_of</code> は街を最後に計算した時刻、<code>age</code> はその古さ（秒）。見回りだけでは街の計算は進みません。</li></ul></details>
 <details><summary>通知の種類・重さ・再通知の条件</summary>
-<p><code>save</code>（節約）は表の save の行、<code>normal</code>（ふつう）は normal の行も、<code>power</code> は全行を有効にします。<code>off</code> は基本の通知が空です。どのモードも個別の <code>on</code>・<code>off</code> で調整できます。</p>
+<p><code>save</code>（節約）は表の save の行、<code>normal</code>（ふつう）は normal の行も、<code>power</code> は power の行も有効にします。「on で足す」の行はどのモードにも入らず、<code>on</code> で足した店にだけ届きます。<code>off</code> は基本の通知が空です。どのモードも個別の <code>on</code>・<code>off</code> で調整できます。</p>
 <p>前回の <code>X-Cursor</code> を渡すと、同じ <code>key</code> は続けて <code>new</code> に入りません。鍵が変わるか、解除された回を番犬が読んでから同じ条件が戻ると、再び新着になります。<code>alerts</code> には現在有効な通知がすべて入ります。</p>
 <div class="peek-table"><table><thead><tr><th>type / level</th><th>いつ出る？</th><th>いつまた届く？</th><th>有効になるモード</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p>上の雛形は数値で決めます。棚が0個のまま、または決算の不足が続く間は、各条件につき一度だけ起こします。補充や不足解消を観測した後に再発すれば、もう一度起こします。サーバーの <code>bankrupt_risk</code> の段階通知を使いたい場合は <code>new</code> を見てください。</p></details>
