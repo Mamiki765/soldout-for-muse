@@ -653,14 +653,6 @@ export class Store {
     return rows.map((r) => ({ id: r.id, time: r.time, mode: r.mode, from: r.from_id, to: r.to_id, msg: r.msg }));
   }
 
-  /** 募集 order が締まった記録 (どの店のものでも、新しい1件。ゲームが読む logs にある約2日の間だけ)。無ければ undefined (2.20.0) */
-  orderEndLog(order: number, words: string[]): { time: number; msg: string } | undefined {
-    const head = `募集#${order} `;
-    return this.db
-      .prepare(`SELECT time,msg FROM logs WHERE from_id > 0 AND mode = 0 AND substr(msg, 1, ?) = ? AND (${words.map(() => 'instr(msg, ?) > 0').join(' OR ')}) ORDER BY id DESC LIMIT 1`)
-      .get(head.length, head, ...words) as { time: number; msg: string } | undefined;
-  }
-
   /**
    * 未読の出来事を古い順に limit 件。自分の記録と街の記録で既読の位置が別 (sinceMe / sinceTown)。
    * 古い順に取るので、返した最後の id までは (その scope の) 全部を返したことになり、既読の位置をそこまで進められる (監査 A07)

@@ -2014,11 +2014,11 @@ export class App {
         let to = opt('to');
         if (to === undefined) {
           const first = ord.orders(g).find((o) => o.id === Math.trunc(lines[0]?.order ?? 0));
-          if (!first) throw new GameError(this.endedOrderLine(Math.trunc(lines[0]?.order ?? 0)) ?? 'その募集はありません (終わったかもしれません)');
+          if (!first) throw new GameError('その募集はありません (終わったかもしれません)');
           to = first.shop;
         }
         if (!this.store.isPartyShop(to) && this.party) throw new GameError('その店は募集を使えません');
-        return ord.deliver(g, dt, to, lines, (id) => this.endedOrderLine(id));
+        return ord.deliver(g, dt, to, lines);
       }
       case 'xmas': {
         // 2.3.0 聖夜の市: 街のクリスマスツリーへ納める。items: [{item, count}] か item / count
@@ -2159,13 +2159,6 @@ export class App {
         );
       }
     }
-  }
-
-  /** もう無い募集が、いつ・なぜ締まったか (納品を断るときの文。2.20.0)。記録が無ければ null */
-  private endedOrderLine(id: number): string | null {
-    const l = this.store.orderEndLog(id, ord.ORDER_END_WORDS);
-    const why = l && ord.orderEndReason(l.msg);
-    return why ? `募集#${id}はもうありません: ${v.jst(l.time)}に${why}` : null;
   }
 
   // ---------------------------------------------------------------------------

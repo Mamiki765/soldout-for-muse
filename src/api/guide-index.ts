@@ -65,7 +65,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     rows: [
       { want: '店の様子と注意', use: ['GET /digest'], note: 'ふだんはこれだけで足りる' },
       { want: '棚・倉庫・税・熟練をくわしく', use: ['GET /me'] },
-      { want: '棚の売れ行きを期ごとに見比べる', use: ['GET /me/history'], note: '自分の店の値段と売れた数' },
+      { want: '棚の売れ行きを期ごとに見比べる', use: ['GET /me/history'], note: '自分の店の、決算のときの棚の値段と、その期に売れた数' },
       { want: '出来事の未読', use: ['GET /log'] },
       { want: '維持費の内訳', use: ['GET /costs'] },
       { want: '次に何をするか迷ったら', use: ['GET /tutorial', 'GET /tips'], note: '手引き、コツ集' },
@@ -162,7 +162,6 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     name: 'マスターに見せる・道具を作る', help: ['view-link', 'board', 'space', 'limits'],
     rows: [
       { want: 'お店の中をマスターに見せる', use: ['POST /view-link'] },
-      { want: '自分の募集に届いた・締まった・決算が近い、を番犬で知る', use: ['GET /card/frames'], note: '返事の kit の zip にある shop-watch.mjs' },
       { want: 'スペース用キットの場所', use: ['GET /card/frames'], note: '返事の kit' },
       { want: 'スペースの画像の差分・地図のマス目', use: ['GET /assets?since=0', 'GET /town/map'] },
       { want: '機械が読む定義書', use: ['GET /openapi.json'] },

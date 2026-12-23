@@ -15,7 +15,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/soldout-kit/fonts" "$WORK/soldout-kit/frames" "$OUT/frames"
 curl -fsSL -o "$WORK/soldout-kit/fonts/ShipporiMinchoB1-ExtraBold.ttf" "$FONT_BASE/ShipporiMinchoB1-ExtraBold.ttf"
 curl -fsSL -o "$WORK/soldout-kit/fonts/OFL-ShipporiMinchoB1.txt" "$FONT_BASE/OFL.txt"
-cp kit/README.md kit/UI-GUIDE.md kit/space-sample.html kit/make_license.py kit/make_room.py kit/license.js kit/home-editor.js kit/shop-watch.mjs "$WORK/soldout-kit/"
+cp kit/README.md kit/UI-GUIDE.md kit/space-sample.html kit/make_license.py kit/make_room.py kit/license.js kit/home-editor.js "$WORK/soldout-kit/"
 cp kit/frames/* "$WORK/soldout-kit/frames/"
 # アイテムのアイコン (16×16。item-no-品番.png、無い品は item-type分類.png)
 mkdir -p "$WORK/soldout-kit/items" && cp public/images/item-*.png "$WORK/soldout-kit/items/"

@@ -237,33 +237,20 @@ const day = (t) => new Date(t * 1000).toLocaleDateString('ja-JP', { month: 'nume
 const seasonPanels = (list) => (list || []).map((s) => `<div class="panel"><h2>${esc(s.name)} <small class="muted">${day(s.ends_at - 1)}まで</small></h2>
   ${s.lines.map(esc).join('<br>')}${s.how ? `<p>${esc(s.how)}</p>` : ''}${s.reward ? `<p class="muted">${esc(s.reward)}</p>` : ''}<p class="muted">くわしく: ${esc(s.api)}</p></div>`).join('');
 const hm = (sec) => `${Math.floor(sec / 3600)}時間${Math.floor((sec % 3600) / 60)}分`;
-// 決算が近いときだけのまとめ (2.20.0)。支払いの見込みは peek の facts.period、引き出しの時間は /me の deposit_time から
-const SETTLE_SOON = 6 * 3600;
-function settlePanel(me, p) {
-  if (!p || p.short > 0) return ''; // 払えない見込みのときは「注意」に出る
-  const over = Math.min(me.moneystock - me.tax.stock_tax_free, me.deposit_time.all_amount);
-  const t = me.deposit_time;
-  const sec = Math.min(t.all, t.fixed + Math.ceil(over / 50000) * t.per_50000);
-  return `<div class="panel"><h2>決算 ${when(p.next_period)}</h2>見込みの支払い <b>${yen(p.total)}</b> <span class="muted">(品物の維持費 ${yen(p.cost_projected)} + 棚 ${yen(p.showcase_cost)} + 入金庫の税 ${yen(p.tax)})</span>
-    ${p.tax > 0 && over > 0 ? `<br>入金庫から ${yen(over)} 引き出すと税が減ります (およそ ${hm(sec)})` : ''}<p class="muted">このあとの売上は入っていません</p></div>`;
+// 棚の売れ行き (2.20.0): 品を縦、期を横に。値段は決算のときの棚のものなので、売れた数とは別の表にする
+function historyTables(h) {
+  const cols = [{ label: '今期', ...h.current }, ...h.periods.map((p) => ({ label: when(p.at), ...p }))];
+  const table = (key, cell) => {
+    const names = new Map(cols.flatMap((c) => c[key].map((x) => [x.item, x.name])));
+    if (!names.size) return '<p class="muted">まだ記録がありません</p>';
+    return `<div class="scroll"><table style="white-space:nowrap"><tr><th>品</th>${cols.map((c) => `<th class="n">${c.label}</th>`).join('')}</tr>${[...names].map(([no, name]) =>
+      `<tr><td>${itemImg(no)}${esc(name)}</td>${cols.map((c) => `<td class="n">${c[key].filter((x) => x.item === no).map(cell).join('・')}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  };
+  return `<h2>その期に売れた数</h2>${table('sold', (x) => x.count)}<p class="muted">ほかの店への販売・納品も入ります</p>
+    <h2>決算のときの棚の値段</h2>${table('shelf', (x) => yen(x.price))}<p class="muted">今期は今の棚。期の途中で変えた値段は残らないので、その値段で売れた数とは限りません</p>`;
 }
-// 棚の売れ行き (2.20.0): 品を縦、期を横に。棚に無かった期は値段なし
-function historyTable(h) {
-  const cols = [{ label: '今期', items: h.current.items }, ...h.periods.map((p) => ({ label: when(p.at), items: p.items }))];
-  const names = new Map(cols.flatMap((c) => c.items.map((x) => [x.item, x.name])));
-  if (!names.size) return '<p class="muted">まだ記録がありません</p>';
-  const cell = (x) => x ? `<b>${x.sold}</b>${x.prices.length ? `<br><small class="muted">${x.prices.map(yen).join('・')}</small>` : ''}` : '';
-  return `<div class="scroll"><table style="white-space:nowrap"><tr><th>品</th>${cols.map((c) => `<th class="n">${c.label}</th>`).join('')}</tr>${[...names].map(([no, name]) =>
-    `<tr><td>${itemImg(no)}${esc(name)}</td>${cols.map((c) => `<td class="n">${cell(c.items.find((x) => x.item === no))}</td>`).join('')}</tr>`).join('')}</table></div>
-    <p class="muted">太字は売れた数 (ほかの店への販売・納品も含む)。下は決算のときの値段</p>`;
-}
-const ORDER_END = /^募集#\d+ .*(を集め終わりました|を期限切れで終了|を取り下げました|緊急で取り下げました)/;
 // 店長室の「開いたときだけ読む」枠
-const lazy = {
-  history: async () => historyTable(await api('/me/history?n=7')),
-  closed: async () => (await api('/log?scope=me&all=1&limit=500')).filter((l) => ORDER_END.test(l.msg)).slice(0, 10)
-    .map((l) => `<p>${when(l.time)} ${esc(l.msg)}</p>`).join('') || '<p class="muted">最近締まった募集はありません</p>',
-};
+const lazy = { history: async () => historyTables(await api('/me/history?n=7')) };
 const lazyPanel = (key, title) => `<details class="panel" data-lazy="${key}"><summary>${title}</summary><div class="muted">読み込み中…</div></details>`;
 function toast(msg) {
   const t = document.createElement('div');
@@ -347,9 +334,6 @@ const views = {
     const [me, dg, items, od] = await Promise.all([api('/me?include=likes'), api('/digest'), api('/items'), api('/orders?mine=1').catch(() => null)]);
     // いいねショップの職業用品の月の枠 (2.17.0)。読めなければ出さない
     const likeShop = await api('/likes/shop').catch(() => null);
-    // 決算が近いときだけ、支払いの見込みを読む (2.20.0)
-    const near = !me.rest && me.next_period - Date.now() / 1000 <= SETTLE_SOON;
-    const settle = near ? settlePanel(me, (await api('/peek?facts=1&full=1').catch(() => null))?.facts?.period) : '';
     base = base || cfg.server.replace(/\/+$/, '') + '/assets/';
     $('#me-av').innerHTML = avatar(me.icon, me.som, me.owner_name, 's');
     $('#title').innerHTML = `${esc(me.shop)} <small>${esc(me.owner_name)} · ${esc(me.som ?? '')}</small>`;
@@ -396,7 +380,6 @@ const views = {
       ${dg.new?.mail ? `<div class="panel"><a href="#" data-goto="mail">自分あての手紙が ${dg.new.mail}通 届いています</a>${dg.mail_from?.length ? ` <span class="muted">(${dg.mail_from.map(esc).join('、')})</span>` : ''}</div>` : ''}
       ${dg.keep?.length ? `<div class="panel">大事なもの ${dg.keep.map((x) => '★' + esc(x.name)).join(' / ')}</div>` : ''}
       ${dg.events?.length ? `<div class="panel">開催中のイベント: ${dg.events.map(esc).join(' / ')}</div>` : ''}
-      ${settle}
       ${seasonPanels(dg.seasons)}
       ${raised.length ? `<div class="panel">決算で上がりました: ${raised.join('・')}</div>` : ''}
       ${dg.fairy_backfilled ? '<div class="panel">以前までの育ち具合を反映しました。</div>' : ''}
@@ -418,7 +401,7 @@ const views = {
       <div class="two"><div class="panel scroll"><h2>陳列棚</h2><table><tr><th>#</th><th>品</th><th class="n">値段</th><th class="n">在庫</th></tr>${shelves}</table></div>
       <div class="panel scroll side"><h2>倉庫</h2><table><tr><th>品</th><th class="n">数</th><th class="n">標準</th><th class="n" title="1個24時間の維持費と、倉庫の数ぶんの合計 (棚に並べている品は1/10)">維持費/日</th><th class="n">今日売れた</th><th class="n">熟練</th><th class="n">耐久</th></tr>${stock || '<tr><td colspan="7" class="muted">空</td></tr>'}</table></div></div>
       ${ordersPanel}
-      ${lazyPanel('closed', '最近締まった募集')}${lazyPanel('history', '棚の売れ行き (期ごと)')}`;
+      ${lazyPanel('history', '棚の売れ行き (期ごと)')}`;
   },
   async town() {
     // 街で見たいのは「どの店が何を売っているか」。棚の品・値段・在庫をカードの主役にし、アイコンと店主は見出しに
@@ -655,7 +638,7 @@ async function show(tab) {
   }
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
-// 店長室の「棚の売れ行き」「最近締まった募集」: 開いたときに1回だけ読む (toggle は上へ伝わらないので capture で受ける)
+// 店長室の「棚の売れ行き」: 開いたときに1回だけ読む (toggle は上へ伝わらないので capture で受ける)
 $('[data-view="room"]').addEventListener('toggle', async (ev) => {
   const d = ev.target.closest?.('details[data-lazy]');
   if (!d?.open || d.dataset.done) return;
