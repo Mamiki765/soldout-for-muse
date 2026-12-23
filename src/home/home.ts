@@ -6,6 +6,8 @@
 
 import art from './art.json' with { type: 'json' };
 import { decorData, fixedData, decorFiles, planFurniture, planUpgrade } from './furniture.js';
+import { EDITOR_FILE, FRONT_FILES, applyChanges, frontFile, geometry, readSaved, shapeOf, type FreeDesign, type People, type Place, type SavedLayout } from './free-layout.js';
+import { APP_VERSION } from '../updates.js';
 import type { Shop } from '../engine/types.js';
 import type { Game } from '../engine/game.js';
 import { readFile } from 'node:fs/promises';
@@ -59,7 +61,8 @@ const STATIC: Record<string, string> = {
   ...Object.fromEntries([...KIT_HOME_FILES].map(name => [name,name.endsWith('.png') ? 'image/png' : 'application/json'])),
   'layout.json': 'application/json',
   'art.json': 'application/json',
-  ...Object.fromEntries(decorFiles.map(name => [name,'image/png'])),
+  ...Object.fromEntries([...decorFiles, ...FRONT_FILES].map(name => [name,'image/png'])),
+  'home-editor.js': 'text/javascript; charset=utf-8',
   'HOUSING-BETA.md': 'text/markdown; charset=utf-8',
   'room-1.png': 'image/png',
   'jolly-96.webp': 'image/webp',
@@ -79,12 +82,15 @@ export async function homeStatic(name: string): Promise<{ data: Buffer; type: st
   if (!data) {
     const source = name === 'layout.json' || name === 'art.json'
       ? new URL(name, import.meta.url)
+      : name === 'home-editor.js' ? EDITOR_FILE
       : join(KIT_HOME_FILES.has(name) ? KIT_HOME : PUBLIC_HOME, name);
     data = await readFile(source);
     staticCache.set(name, data);
   }
   return { data, type };
 }
+
+type Moved = Partial<Record<'chara' | 'partner', { x: number; y: number; depth: number; spot?: null }>>;
 
 export class HomeService {
   private writes = new Map<string, number[]>();
@@ -94,6 +100,8 @@ export class HomeService {
     private readonly owners: OwnerHub,
     /** 静的な絵の URL の頭 (BASE_PATH 込み、末尾の / なし) */
     private readonly staticBase: string,
+    /** 自由配置 (2.19.0)。FREE_LAYOUT=off で止めると、保存した並びは残したまま標準の配置だけを出す */
+    private readonly freeLayout = true,
   ) {}
 
   private room(som: string): HomeRoom {
@@ -145,6 +153,10 @@ export class HomeService {
       const ps = r.partner_spot === null ? { no: null, x: cs.x + PARTNER_BESIDE.dx, y: cs.y + PARTNER_BESIDE.dy } : this.spot(r.partner_spot);
       partner = { kind: p.kind, name: ow.partner_name ?? ow.fairy_name, ...p.sprite, spot: ps.no, x: ps.x, y: ps.y, feet: feetOf(p.sprite.size[0]) };
     }
+    const decor = decorData(this.store,ow.som,this.staticBase,now);
+    const people: People = { chara };
+    if (partner) people.partner = partner;
+    const layout = this.layoutData(ow.som, decor, people);
     const co = this.owners.spriteOptions(ow, 'chara');
     const po = this.owners.spriteOptions(ow, 'partner');
     const housingGuide = {
@@ -161,10 +173,12 @@ export class HomeService {
       owner_name: ow.display_name,
       bg: { id: bgId, url: `${this.staticBase}/${bg.file}`, size: bg.size },
       spots: SPOTS,
-      decor: decorData(this.store,ow.som,this.staticBase,now),
+      decor: layout.layers ? { ...decor, layers: layout.layers } : decor,
       fixed: fixedData(this.store,ow.som),
-      chara,
-      partner,
+      // 自由配置のときは、立ち位置と重ねる順 (depth) を自由配置のものに替える
+      chara: { ...chara, ...layout.moved.chara },
+      partner: partner && { ...partner, ...layout.moved.partner },
+      layout: layout.view,
       // 選べるもの (chara_pick / partner_pick に送る値)
       choices: {
         chara: [...(co.own ? ['own'] : []), ...(co.seed ? ['seed'] : []), 'default'],
@@ -177,6 +191,151 @@ export class HomeService {
       kit: { ...housingGuide, note: 'これはハウジングの絵の作り方です (新しい名前は housing_guide)。スペース用キットの zip はここではなく GET /api/v1/card/frames の kit にあります' },
       rev: r.rev,
     };
+  }
+
+  /** 自由配置で置ける家具 (完成したもの) */
+  private freeDesigns(decor: ReturnType<typeof decorData>): Record<string, FreeDesign> {
+    const out: Record<string, FreeDesign> = {};
+    for (const o of decor.owned) {
+      const f = decor.catalog.find((c) => c.id === o.design);
+      if (f && o.ready_at <= decor.now) out[f.id] = { name: f.name, mount: f.mount, size: f.size, feet: f.feet, url: f.url, across_url: f.across_url, ...shapeOf(f.id) };
+    }
+    return out;
+  }
+
+  /** 標準の配置を、見た位置のまま自由配置の形にする */
+  private fromSlots(decor: ReturnType<typeof decorData>): SavedLayout {
+    const places: Record<string, Place> = {};
+    for (const o of decor.owned) {
+      const slot = decor.slots.find((s) => s.no === o.slot);
+      if (!slot || o.ready_at > decor.now) continue;
+      const turn = o.direction === 'across' ? { direction: 'across' as const } : {};
+      if (slot.mount !== 'tabletop') {
+        places[o.design] = { on: slot.mount as 'floor' | 'wall', x: slot.x, y: slot.y, ...turn };
+        continue;
+      }
+      const base = decor.owned.find((i) => slot.support !== null && i.slot === slot.support);
+      const baseSlot = decor.slots.find((s) => s.no === slot.support);
+      if (base && baseSlot) {
+        const shape = shapeOf(base.design);
+        const top = (base.direction === 'across' && shape.top_across) || shape.top!;
+        places[o.design] = { on: 'top', parent: base.design, dx: slot.x - baseSlot.x - top[0], dy: slot.y - baseSlot.y - top[1], ...turn };
+      } else {
+        const parent = Object.entries(geometry.FIXED_TOPS).sort(([, a], [, b]) => Math.hypot(a.x - slot.x, a.y - slot.y) - Math.hypot(b.x - slot.x, b.y - slot.y))[0];
+        places[o.design] = { on: 'top', parent: parent[0], dx: slot.x - parent[1].x, dy: slot.y - parent[1].y, ...turn };
+      }
+    }
+    return { v: 1, places, people: {} };
+  }
+
+  private savedLayout(som: string, decor: ReturnType<typeof decorData>) {
+    const row = this.store.homeLayout(som);
+    return { mode: row?.mode ?? 'slots' as const, exists: !!row, saved: row ? readSaved(row.json) : this.fromSlots(decor) };
+  }
+
+  /** 返事の layout と、自由配置のときの重ねる絵・立ち位置 */
+  private layoutData(som: string, decor: ReturnType<typeof decorData>, people: People) {
+    if (!this.freeLayout) return { view: null, moved: {} as Moved };
+    const designs = this.freeDesigns(decor);
+    const { mode, exists, saved } = this.savedLayout(som, decor);
+    const free = mode === 'free';
+    const who: People = {};
+    for (const id of ['chara', 'partner'] as const) if (people[id]) who[id] = { ...people[id], ...(saved.people[id] ?? {}) };
+    const url = (file: string) => `${this.staticBase}/${file}`;
+    const at = (p?: { x: number; y: number }) => (p ? { x: p.x, y: p.y } : null);
+    const view = {
+      mode,
+      // まだ一度も切り替えていなければ、items は標準の配置を写したもの (切り替えるとここから始まる)
+      saved: exists,
+      items: Object.keys(designs).map((id) => ({ id, place: saved.places[id] ?? null, shape: shapeOf(id) })),
+      people: { chara: saved.people.chara ?? null, partner: saved.people.partner ?? null },
+      // 番号の立ち位置に戻したときの座標 (好きな位置に立っているあいだ、chara.x・y は自由な位置のほう)
+      spots: { chara: at(people.chara), partner: at(people.partner) },
+      tops: [...Object.keys(geometry.FIXED_TOPS), ...Object.keys(designs).filter((id) => designs[id].top && saved.places[id]?.on === 'floor')],
+      floor: [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => geometry.toXY(u * geometry.FLOOR.u, v * geometry.FLOOR.v).map(Math.round)),
+      warnings: free ? geometry.warnings(designs, saved.places, who) : [],
+      fixed_front: Object.keys(geometry.FIXED).map((id) => ({ id, url: url(frontFile(id)) })),
+      editor: url(`home-editor.js?v=${APP_VERSION}`),
+    };
+    if (!free) return { view, moved: {} as Moved };
+    const all = geometry.compose(designs, saved.places, who, (id) => url(frontFile(id)));
+    // 自由な位置に立っているときは番号の立ち位置ではないので spot は null
+    const moved: Moved = {};
+    for (const s of all) if (s.person) moved[s.id as 'chara' | 'partner'] = { x: s.x, y: s.y, depth: s.depth, ...(saved.people[s.id as 'chara' | 'partner'] ? { spot: null } : {}) };
+    return { view, layers: all.filter((s) => !s.person), moved };
+  }
+
+  /**
+   * 自由配置の操作 (2.19.0)。
+   * layout_mode {mode:"free"|"slots", copy?} 表示を切り替える。copy:true なら標準の配置を写し直す
+   * layout_update {changes:[…], dry_run?} まとめて置いて、自由配置で表示する
+   */
+  editLayout(ow: Owner, body: Record<string, unknown>, now: number) {
+    if (!this.freeLayout) throw new GameError('自由配置はいま止めています。標準の配置 (枠の番号) を使ってください');
+    const cur = this.room(ow.som);
+    if (!Number.isSafeInteger(body.if_rev)) throw new GameError('配置の操作には現在の if_rev が必要です');
+    if (body.if_rev !== cur.rev) return { conflict: true as const, room: this.data(ow, now) };
+    const decor = decorData(this.store, ow.som, this.staticBase, now);
+    const old = this.savedLayout(ow.som, decor);
+    const designs = this.freeDesigns(decor);
+    let mode: 'slots' | 'free' = 'free', next = old.saved, stored: string[] = [];
+    if (body.action === 'layout_mode') {
+      if (body.mode !== 'free' && body.mode !== 'slots') throw new GameError('mode は free (自由配置) か slots (標準の配置) です');
+      if (body.copy !== undefined && typeof body.copy !== 'boolean') throw new GameError('copy は true か false です');
+      if (body.copy && body.mode !== 'free') throw new GameError('copy は mode が free のときに使います');
+      mode = body.mode;
+      if (body.copy) next = this.fromSlots(decor);
+    } else if (body.action === 'layout_update') {
+      ({ next, stored } = applyChanges(old.saved, designs, body.changes));
+    } else throw new GameError('action は layout_update (置く) か layout_mode (表示の切り替え) です');
+    const names = stored.map((id) => designs[id]?.name ?? id);
+    const notes = names.length ? [`台と一緒に収納しました: ${names.join('・')}`] : [];
+    const json = JSON.stringify(next);
+    if (body.dry_run === true) {
+      const d = this.data(ow, now);
+      const who: People = {};
+      for (const id of ['chara', 'partner'] as const) {
+        const p = d[id];
+        const spot = p && (next.people[id] ?? (old.saved.people[id] ? this.spotOf(cur, id) : { x: p.x, y: p.y }));
+        if (p && spot) who[id] = { ...p, ...spot };
+      }
+      return { conflict: false as const, dry: true as const, stored, warnings: geometry.warnings(designs, next.places, who), notes, room: d };
+    }
+    if (!old.exists || mode !== old.mode || json !== JSON.stringify(old.saved)) {
+      const recent = this.recentWrites(ow.som, now);
+      if (recent.length >= HOME_WRITES_PER_HOUR) return { limited: Math.max(1, recent[0] + 3600 - now) };
+      this.store.homeTransaction(() => {
+        if (!this.store.saveHomeRoom(cur, now, cur.rev)) throw new GameError('部屋が更新されました。読み直してください');
+        this.store.putHomeLayout(ow.som, mode, json, now);
+      });
+      this.recordWrite(ow.som, now, recent);
+    }
+    const room = this.data(ow, now);
+    return { conflict: false as const, stored, warnings: room.layout?.warnings ?? [], notes, room };
+  }
+
+  /** 番号の立ち位置の座標 */
+  private spotOf(r: HomeRoom, id: 'chara' | 'partner') {
+    const c = this.spot(r.chara_spot);
+    if (id === 'chara') return { x: c.x, y: c.y };
+    if (r.partner_spot === null) return { x: c.x + PARTNER_BESIDE.dx, y: c.y + PARTNER_BESIDE.dy };
+    const p = this.spot(r.partner_spot);
+    return { x: p.x, y: p.y };
+  }
+
+  /** 自由配置で表示しているあいだ、番号での配置は見た目に出ない。前からの操作が空振りに見えないように一言添える */
+  slotNote(som: string, body: Record<string, unknown>): string | undefined {
+    if (!this.freeLayout) return undefined;
+    const row = this.store.homeLayout(som);
+    if (row?.mode !== 'free') return undefined;
+    const back = '標準の配置を見せるには {"action":"layout_mode","mode":"slots"}';
+    if (body.action === 'place') return `いまは自由配置で表示しているので、枠への配置は見た目に出ません (標準の配置のほうに保存しました)。自由配置で動かすには layout_update、${back}`;
+    if (body.action !== undefined) return undefined;
+    const people = readSaved(row.json).people;
+    if ((body.chara_spot !== undefined && people.chara) || (body.partner_spot !== undefined && people.partner)) {
+      return `いまは自由配置の好きな位置に立っているので、番号の立ち位置は見た目に出ません。番号に戻すには layout_update で "place":null、${back}`;
+    }
+    return undefined;
   }
 
   editFurniture(ow: Owner, shop: Shop, body: Record<string,unknown>, g: Game, save: (write: () => void) => void) {

@@ -286,6 +286,10 @@ export class Store {
       chara_pick TEXT, partner_pick TEXT,
       rev INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
     )`);
+    // 2.19.0: 自由配置。標準の配置 (home_items の slot) とは別に持つ。rev は home_rooms のものを一緒に使う
+    this.db.exec(`CREATE TABLE IF NOT EXISTS home_layouts (
+      som TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('slots','free')),
+      json TEXT NOT NULL, updated_at INTEGER NOT NULL)`);
     // 2.0.2: 閉じた店を消さずに残す (閉じる直前の店の JSON)。救済と、同じ店主の次の店への引き継ぎに使う
     this.db.exec(`CREATE TABLE IF NOT EXISTS closed_shops (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, som TEXT,
@@ -907,6 +911,14 @@ export class Store {
   }
   putHomeFixed(som: string, design: string, rank: number, progress: number, delivered = '{}') {
     this.db.prepare('INSERT INTO home_fixed(som,design,rank,progress,delivered) VALUES(?,?,?,?,?) ON CONFLICT(som,design) DO UPDATE SET rank=excluded.rank,progress=excluded.progress,delivered=excluded.delivered').run(som,design,rank,progress,delivered);
+  }
+  /** 自由配置 (2.19.0)。無ければ、まだ一度も使っていない */
+  homeLayout(som: string) {
+    return this.db.prepare('SELECT mode,json FROM home_layouts WHERE som=?').get(som) as { mode: 'slots' | 'free'; json: string } | undefined;
+  }
+  putHomeLayout(som: string, mode: 'slots' | 'free', json: string, now: number) {
+    this.db.prepare(`INSERT INTO home_layouts(som,mode,json,updated_at) VALUES(?,?,?,?)
+      ON CONFLICT(som) DO UPDATE SET mode=excluded.mode,json=excluded.json,updated_at=excluded.updated_at`).run(som,mode,json,now);
   }
   homeTransaction(write: () => void) {
     this.db.exec('BEGIN IMMEDIATE');

@@ -374,7 +374,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     default: {
       const hm = /^\/view\/home\/(som\d{4,})$/.exec(path);
       if (hm) {
-        const b = homePage(app, hm[1], url.searchParams.get('mode') === 'edit');
+        const b = homePage(app, hm[1], url.searchParams.get('mode') ?? '');
         if (b === undefined) return { status: 404, headers, html: page('なし', menu, 'ページがありません') };
         title = '部屋';
         body = b;
@@ -953,11 +953,26 @@ function itemsPage(g: Game): string {
   return s;
 }
 
+/** 自由配置を画面の上で試す (2.19.0)。観戦は読むだけなので保存はせず、Muse に渡す文を作る */
+function layoutPage(d: ReturnType<App['home']['data']>, som: string): string {
+  const owned = new Set(d.layout!.items.map((i) => i.id));
+  const data = { bg: d.bg, rev: d.rev, chara: d.chara, partner: d.partner, layout: d.layout, decor: { catalog: d.decor.catalog.filter((c) => owned.has(c.id)) } };
+  return `<b style="font-size:18px">${esc(d.owner_name)} の部屋</b> <small>自由配置を試す</small> <a href="/view/home/${esc(som)}">[部屋に戻る]</a>
+<p><small>家具や店主を押して動かせます。この画面では保存されません。気に入ったら「Museに渡す文をコピー」で、お店の Muse に頼んでください。</small></p>
+<div id="home-layout"></div>
+<script type="application/json" id="home-layout-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
+<script src="${esc(d.layout!.editor)}"></script>
+<script>HomeLayout.mount(document.getElementById('home-layout'), JSON.parse(document.getElementById('home-layout-data').textContent));</script>`;
+}
+
 /** 共通の論理画素で部屋、家具、店主、相棒を重ねる。 */
-function homePage(app: App, som: string, edit: boolean): string | undefined {
+function homePage(app: App, som: string, mode: string): string | undefined {
   const ow = app.store.ownerBySom(som);
   if (!ow) return undefined;
   const d = app.home.data(ow, app.clock());
+  const edit = mode === 'edit';
+  const free = d.layout?.mode === 'free';
+  if (mode === 'layout' && d.layout) return layoutPage(d, som);
   const [w, h] = d.bg.size;
   const position = (x: number, y: number) => `left:${x}px;top:${y}px`;
   const sprite = (c: {url: string | null; size: number[]; x: number; y: number; feet: number[]; depth?: number}, alt: string) =>
@@ -967,7 +982,7 @@ function homePage(app: App, som: string, edit: boolean): string | undefined {
   if (d.partner) layers += sprite(d.partner,d.partner.name ?? '相棒');
   if (edit) {
     for (const s of d.spots) layers += `<span class="spot" title="人物" style="${position(s.x,s.y)}">${s.no}</span>`;
-    for (const s of d.decor.slots) {
+    if (!free) for (const s of d.decor.slots) {
       if (d.decor.owned.some(i => i.slot === s.no)) continue;
       layers += `<span class="spot decor-spot" title="${esc(s.name)}" style="${position(s.x,s.y)}">${s.no}</span>`;
     }
@@ -981,7 +996,7 @@ function homePage(app: App, som: string, edit: boolean): string | undefined {
 .home .decor-spot{background:#decddd;border-color:#8b5d88}
 </style>
 <b style="font-size:18px">${esc(d.owner_name)} の部屋</b> <small>${esc(d.som)}</small> <a href="/view/owner/${esc(som)}">[店主ページ]</a>
-${edit ? `<a href="/view/home/${esc(som)}">[閲覧モード]</a>` : `<a href="/view/home/${esc(som)}?mode=edit">[立ち位置・空き枠の番号を見る]</a>`}
+${edit ? `<a href="/view/home/${esc(som)}">[閲覧モード]</a>` : `<a href="/view/home/${esc(som)}?mode=edit">${free ? '[立ち位置の番号を見る]' : '[立ち位置・空き枠の番号を見る]'}</a>`}${d.layout ? ` <a href="/view/home/${esc(som)}?mode=layout">[自由配置を試す]</a>` : ''}
 <div class="home-scroll"><div class="home"><img src="${esc(d.bg.url)}" alt="部屋" width="${w}" height="${h}" style="left:0;top:0;z-index:0">${layers}</div></div>
 <small>店主 ${esc(d.owner_name)}${d.partner ? ` ／ 相棒 ${esc(d.partner.name ?? '')}` : ''}</small>`;
 }
