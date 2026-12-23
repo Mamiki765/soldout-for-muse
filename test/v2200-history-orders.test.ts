@@ -1,10 +1,14 @@
-// 2.20.0: 自分の店の期ごとの記録・休んでいる自動募集への納品
+// 2.20.0: 自分の店の期ごとの記録・募集に届いた知らせ・締まった募集の理由・休んでいる自動募集への納品
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
+import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
+import { openShop } from '../src/engine/actions.js';
+import { Game } from '../src/engine/game.js';
+import { cancelOrdersToPay, createOrder, ORDER_END_WORDS, orderEndReason, sweepOrders } from '../src/engine/orders.js';
+import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
 import { registerShop, startServer, type Started } from './helpers.js';
 
@@ -67,6 +71,52 @@ test('/me/history: 決算を越えると、その期の棚の値段と売れた�
   }
 });
 
+test('募集に届いた知らせ (order_arrived): どのプリセットにも出ず、on で足した店に募集ごとに1回', async () => {
+  const { s, buyer, seller, act, get } = await twoShops();
+  try {
+    const free = () => ((s.app as any).world.orderStats.pairs = {}); // 同じ店へは1期1セットなので、続けて納められるように
+    const deliver = async () => { free(); assert.match(await act(seller.auth, { type: 'deliver', order: 1, count: 1 }), /^OK/); };
+    let seen = '';
+    /** 新着の order_arrived の文 (番犬と同じく、前の印を渡して読む) */
+    const poll = async (): Promise<string[]> => {
+      const r = await get(buyer.auth, `/peek?format=json&full=1&seen=${seen}`);
+      seen = r.headers.get('x-cursor') ?? '';
+      return ((await r.json()) as any).new.filter((x: any) => x.type === 'order_arrived').map((x: any) => x.msg);
+    };
+    await act(buyer.auth, { type: 'order', item: LEATHER, price: STD, count: 10, hours: 24 });
+    await deliver();
+    for (const mode of ['save', 'normal', 'power']) {
+      await act(buyer.auth, { type: 'alerts', mode });
+      assert.deepEqual(await poll(), [], mode);
+    }
+    await act(buyer.auth, { type: 'alerts', mode: 'save', on: ['order_arrived'] });
+    assert.match((await poll()).join(), /^募集#1に獣の革が届いています \(1\/10/);
+    await deliver();
+    assert.deepEqual(await poll(), [], '続けて届いても知らせない');
+  } finally {
+    s.server.close();
+  }
+});
+
+test('締まった募集: 納品しようとした店には日時と理由だけ、自分の一覧には記録がそのまま出る', async () => {
+  const { s, buyer, seller, act, tick } = await twoShops();
+  try {
+    const order = { type: 'order', item: LEATHER, price: STD, count: 5, hours: 1 };
+    await act(buyer.auth, order);
+    await act(buyer.auth, { type: 'cancel_order', order: 1 });
+    const a = await act(seller.auth, { type: 'deliver', order: 1, count: 1 });
+    assert.match(a, /^NG .*募集#1はもうありません: .*取り下げました/);
+    assert.ok(!a.includes('返金'), '募集した店だけの数字は出さない');
+
+    await act(buyer.auth, order);
+    tick(2 * 3600);
+    assert.match(await act(seller.auth, { type: 'deliver', to: buyer.shopId, items: [{ order: 2, count: 1 }] }), /^NG .*募集#2はもうありません: .*期限が来て/);
+    assert.match(await act(seller.auth, { type: 'deliver', order: 99, count: 1 }), /^NG .*その募集はありません/);
+  } finally {
+    s.server.close();
+  }
+});
+
 test('休んでいる自動募集への納品は、所持上限ではなく休みだと答える', async () => {
   const { s, buyer, seller, act } = await twoShops();
   try {
@@ -76,4 +126,31 @@ test('休んでいる自動募集への納品は、所持上限ではなく休�
   } finally {
     s.server.close();
   }
+});
+
+function oneShop() {
+  const world = newWorld(T0, MAX_ITEM);
+  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
+  const dt = openShop(g, { name: 'a', shopname: '募集#5の店' });
+  dt.money = 3_000_000;
+  dt.time = T0 - 40 * 3600;
+  g.dt = dt;
+  return { world, g, dt };
+}
+
+test('締まった記録の文はどれも理由に直せて、資金が足りなかったことはほかの店に言わない', () => {
+  const { world, g, dt } = oneShop();
+  const req = { itemno: LEATHER, price: STD, count: 1, hours: 1 };
+  createOrder(g, dt, req);
+  sweepOrders(g, T0 + 3600);
+  createOrder(g, dt, req);
+  cancelOrdersToPay(g, dt, dt.money + dt.moneystock + 1);
+  assert.equal(world.orders!.length, 0);
+  const ends = g.newLogs.map((l) => l.msg).filter((m) => ORDER_END_WORDS.some((w) => m.includes(w)));
+  assert.equal(ends.length, 2);
+  for (const m of ends) {
+    assert.ok(orderEndReason(m), m);
+    assert.ok(!/決算|倒産|返金/.test(orderEndReason(m)!), m);
+  }
+  assert.ok(g.newLogs.filter((l) => !ends.includes(l.msg)).every((l) => orderEndReason(l.msg) === null), '募集を出した記録などは締まりではない');
 });

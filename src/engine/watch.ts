@@ -57,8 +57,12 @@ export const ALERT_TYPES = [
   'auto_delivered',
   'shelf_auto_sold',
   'auto_slots_full',
+  'order_arrived',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
+
+/** どのプリセット (power も) にも入れない種類。{"type":"alerts","on":[…]} で足した店にだけ出す (2.20.0、リカさん「プリセットには入れたくない」) */
+export const OPT_IN_ALERTS: readonly AlertType[] = ['order_arrived'];
 
 /**
  * プリセット (省トークン = save が既定)。飼い主さんに見せる名前は 節約 / ふつう / Power向け、
@@ -71,7 +75,7 @@ export const ALERT_MODES: Record<'save' | 'normal' | 'power' | 'off', readonly A
   save: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'period_soon', 'coupon_expiring', 'update', 'mail', 'survey', 'auto_stopped'],
   // shelf_soldout (2番棚以降の1棚の売り切れ、2.12.2) はふつうから。節約は2棚以上の shelves_empty だけ
   normal: ['bankrupt_risk', 'order_cancel_risk', 'closing_soon', 'shelf1_low', 'shelves_empty', 'shelf_soldout', 'period_soon', 'coupon_expiring', 'soldout_soon', 'event', 'order_closed', 'order_discard', 'time_full', 'update', 'mail', 'survey', 'auto_stopped', 'reserve_low', 'auto_delivered', 'shelf_auto_sold', 'auto_slots_full'],
-  power: ALERT_TYPES,
+  power: ALERT_TYPES.filter((t) => !OPT_IN_ALERTS.includes(t)),
   off: [],
 };
 export type AlertMode = keyof typeof ALERT_MODES;
@@ -414,6 +418,9 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
             (o.stopped === 'reserve' ? '予備時間が足りません ({"type":"reserve","minutes":60} で持ち時間から入れられます)' : '資金が足りず開けません (代金は開くときに全額預けます)'),
         });
       }
+      // 1個でも届いた (2.20.0)。同じ回は続けて届いても1回だけ。再掲すると数が0に戻って created が進むので、また1個目から。
+      // 自動募集は届くそばから倉庫へ入り、何度も開き直すので出さない
+      if (!o.keep && o.left < o.count) add({ type: 'order_arrived', level: 'low', key: `arrived:${o.id}:${o.created}`, msg: `募集#${o.id}に${it.name}が届いています (${o.count - o.left}/${o.count}${it.scale}、締めると倉庫へ)` });
       const over = discards.get(o.id) ?? 0;
       if (over > 0) add({ type: 'order_discard', level: 'mid', key: `discard:${o.id}`, msg: `募集#${o.id}の${it.name}は所持上限で${over}${it.scale}破棄の見込み (同じ品の募集を締める順で変わります)` });
       continue;

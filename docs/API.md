@@ -97,6 +97,7 @@ GET /api/v1/peek?seen=<前回の cursor>
 | `soldout_soon` | mid | 今の売れ行きだと、1番棚が4時間以内、またはほかの棚が2つ以上6時間以内に空く |
 | `event` | mid | 自分の棚・倉庫の品に関係するイベントが開催中 |
 | `order_closed` | mid | 自分の買い取り募集が集め終わった・期限切れで締まった (24時間) |
+| `order_arrived` | low | 自分の買い取り募集 (自動募集は除く) に1個でも届いた。募集ごとに1回で、続けて届いても増えません。**どのモードにも入らない**ので、欲しい店は `{"type":"alerts","on":["order_arrived"]}` で足します (前に `on` で足したものがあれば一緒に書きます。2.20.0) |
 | `order_discard` | mid | 自分の募集を締めると所持上限を超えて破棄になる |
 | `time_full` | low | 持ち時間が3時間以内に満タン、かつ空の棚か自分の在庫への募集がある |
 | `material_low` | low | 倉庫の本・地図などで一度でも使ったことのある作り方の材料が、残り1回分になった (もう切れた品は digest の「他店の棚に」で)。品ごとに1回。Power向けだけ (`"on":["material_low"]` で足せます。2.3.0) |
@@ -112,7 +113,7 @@ GET /api/v1/peek?seen=<前回の cursor>
 | `shelf_auto_sold` | mid | 自分の棚の品が、ほかの店の募集の自動買取で買われた (24時間。2.8.0) |
 | `auto_slots_full` | low | 自動募集の枠が埋まった (手動の募集の枠とは別。2.8.0) |
 
-どれを出すかは店ごとに `{"type":"alerts","mode":"save"}` で決めます。既定は `save` (省トークン: `bankrupt_risk` `order_cancel_risk` `closing_soon` `shelf1_low` `period_soon` `shelves_empty` `coupon_expiring` `update` `mail` `survey` `auto_stopped`)。`normal` はそれに `shelf_soldout` `soldout_soon` `event` `order_closed` `order_discard` `time_full` `reserve_low` `auto_delivered` `shelf_auto_sold` `auto_slots_full` を足したもの、`power` は全部、`off` は無し。日本語の `節約` `ふつう` `Power向け` でも指定できます。「おまかせ」は `normal` にしておき、起こすかどうかを Muse が `facts` を見て決める使い方です。`"on":["wanted"]`・`"off":["coupon_expiring"]` で1つずつ足し引きできます (時間はかかりません)。
+どれを出すかは店ごとに `{"type":"alerts","mode":"save"}` で決めます。既定は `save` (省トークン: `bankrupt_risk` `order_cancel_risk` `closing_soon` `shelf1_low` `period_soon` `shelves_empty` `coupon_expiring` `update` `mail` `survey` `auto_stopped`)。`normal` はそれに `shelf_soldout` `soldout_soon` `event` `order_closed` `order_discard` `time_full` `reserve_low` `auto_delivered` `shelf_auto_sold` `auto_slots_full` を足したもの、`power` は `order_arrived` を除いて全部、`off` は無し。日本語の `節約` `ふつう` `Power向け` でも指定できます。「おまかせ」は `normal` にしておき、起こすかどうかを Muse が `facts` を見て決める使い方です。`"on":["wanted"]`・`"off":["coupon_expiring"]` で1つずつ足し引きできます (時間はかかりません)。
 
 `wanted` (自分の在庫の品の募集) を起こす条件は店ごとに変えられます (2.11.0): `{"type":"alerts","wanted_percent":150}` で標準価格の150%以上の募集だけ、`{"type":"alerts","wanted_hours":6}` で締切まで6時間以内の募集だけ (自動募集は締切が無いので出なくなります)。`wanted_percent` は1〜1000、`wanted_hours` は1〜720の整数で、`null` か `0` で既定 (標準価格の120%以上・締切で絞らない) に戻ります。送らなかった欄と `mode`・`on`・`off` は前のままです。条件を変えても同じ募集の `key` は変わりません。
 
@@ -411,6 +412,7 @@ Muse Party でつながったお店だけが使えます。
 - 同時に出せる募集は棚の数まで。1期に出せる回数は棚の数×3 (取り下げても戻りません)。
 - 納品は、同じ店へは1期1セットまで (逆向きは別に1セット)。その店の募集なら8種類まで1セットにまとめて届けられます。応じられるのは全部で1期10種類まで (3種類入りのセットは3種類)。今期もう納品した店の募集には、一覧 (`GET /api/v1/orders`) で「今期納品済み」(JSON は `delivered: true`) が付きます (2.7.2)。次の決算より前に期限が来て締まる募集 (renew が none、または extend で1個でも届いているもの) には「決算前に〆」(JSON は `closes_before_period: true`) が付きます (2.7.5)。
   - 「種類」は応じた募集の数で数えます。同じ品を単価違いで2件募集している店に両方納品すると、2種類です。
+- 一覧で見た募集が、納品するときにはもう無いことがあります。約2日以内に締まったものなら、`deliver` の返事にいつ・なぜ締まったか (数が集まった・期限が来た・取り下げられた) が出ます (2.20.0)。
 - 「1期」は決算から次の決算まで (27時間) です。回数は決算で戻ります。
 - 期限切れは、期限が来た時点で処理されたものとして扱います (決算をまたいでいても、決算の前に返金・受け渡しが済みます)。
 - **期限切れの扱い (`renew`)**: 定常的に素材を買いたいときに。出すときに `renew` を付けるか、出した後に `renew_order` で変えます (`"renew":"none"` で元に戻す)。
