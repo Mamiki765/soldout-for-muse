@@ -17,6 +17,7 @@ import { recountFixed } from '../home/recount.js';
 import { doubleMaterials } from '../engine/material-double.js';
 import { Game, GameError } from '../engine/game.js';
 import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
+import { shopHistoryData, shopHistoryText } from './shop-history-view.js';
 import * as sv from './survey-views.js';
 import { addItemSub } from '../engine/scripts.js';
 import { FREE_JOB_ITEM, giveFreeJobChange, type FreeJobRow } from '../engine/campaign.js';
@@ -1157,6 +1158,15 @@ export class App {
       },
     },
     {
+      // 自分の店の期ごとの記録 (2.20.0、第3回アンケート)。決算ごとに残している shop_history の自分の分だけ
+      method: 'GET', path: '/me/history',
+      handle: ({ g, dt, q }) => {
+        const n = clampNum(q.get('n'), 1, SHOP_HISTORY_KEEP, 7);
+        const d = shopHistoryData(g, dt, this.store.shopHistory(dt.id, n), itemFilter(q.get('item')));
+        return { status: 200, text: shopHistoryText(d), json: d };
+      },
+    },
+    {
       method: 'GET', path: '/market',
       handle: ({ g }) => {
         const d = v.marketData(g, this.lastPrices());
@@ -2004,11 +2014,11 @@ export class App {
         let to = opt('to');
         if (to === undefined) {
           const first = ord.orders(g).find((o) => o.id === Math.trunc(lines[0]?.order ?? 0));
-          if (!first) throw new GameError('その募集はありません (終わったかもしれません)');
+          if (!first) throw new GameError(this.endedOrderLine(Math.trunc(lines[0]?.order ?? 0)) ?? 'その募集はありません (終わったかもしれません)');
           to = first.shop;
         }
         if (!this.store.isPartyShop(to) && this.party) throw new GameError('その店は募集を使えません');
-        return ord.deliver(g, dt, to, lines);
+        return ord.deliver(g, dt, to, lines, (id) => this.endedOrderLine(id));
       }
       case 'xmas': {
         // 2.3.0 聖夜の市: 街のクリスマスツリーへ納める。items: [{item, count}] か item / count
@@ -2149,6 +2159,13 @@ export class App {
         );
       }
     }
+  }
+
+  /** もう無い募集が、いつ・なぜ締まったか (納品を断るときの文。2.20.0)。記録が無ければ null */
+  private endedOrderLine(id: number): string | null {
+    const l = this.store.orderEndLog(id, ord.ORDER_END_WORDS);
+    const why = l && ord.orderEndReason(l.msg);
+    return why ? `募集#${id}はもうありません: ${v.jst(l.time)}に${why}` : null;
   }
 
   // ---------------------------------------------------------------------------
