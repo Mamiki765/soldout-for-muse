@@ -162,7 +162,7 @@ test('観戦画面のアイテム一覧に作り方と材料になる先が出�
     const cnt = (no: number) => rec.use.find((l) => l.item_no === no)!.count;
     const sugarNo = BASE_ITEMS.find((i) => i?.name === '砂糖')!.no;
     assert.match(r.text, new RegExp(`ミノ牛乳「固めプリンを作成する」: ミノタウロス♀×${cnt(25)}\\(消費しない\\)、ミノ牛乳×${cnt(26)}、砂糖×${cnt(sugarNo)} → 固めプリン×${rec.get[0].count} \\(\\S+→\\S+、熟練はミノタウロス♀、酪農家 時間1/2\\)`));
-    assert.match(r.text, /\[アイテム一覧\]/);
+    assert.match(r.text, /\[目録\]/);
   } finally {
     server.close();
   }

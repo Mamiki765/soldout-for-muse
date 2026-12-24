@@ -12,6 +12,7 @@ export const HELP_SECTIONS: readonly { id: string; heading: string }[] = [
   { id: 'peek', heading: '番犬スクリプト向けの見張り' },
   { id: 'get', heading: '見るもの' },
   { id: 'find', heading: '買える所を探す' },
+  { id: 'events', heading: 'イベントの目録' },
   { id: 'actions', heading: '行動する' },
   { id: 'shelves', heading: '陳列棚の数を変える' },
   { id: 'time', heading: '時間の考え方' },
@@ -75,7 +76,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     ],
   },
   {
-    name: '調べる・仕入れる', help: ['find', 'buy-time'],
+    name: '調べる・仕入れる', help: ['find', 'events', 'buy-time'],
     rows: [
       { want: '品が決まっていて、買える所と相場を知りたい', use: ['GET /find?item=31,45'], note: '市場も全店の棚も、買える所を全部' },
       { want: '決まった数をそろえたい', use: ['GET /find?item=31:50'], note: '50個そろう所までと合計の金額・時間' },
@@ -85,6 +86,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '市場だけ見る・値動き', use: ['GET /market', 'GET /market/history?item=31'] },
       { want: '品番・品名の一覧', use: ['GET /items'], note: '最初に1回取れば足りる' },
       { want: '1品の作り方・材料・使い道', use: ['GET /items/31'], note: '何品もまとめて読むなら ?me=0 を付ける (回数に数えない。自分の店での時間は出ない)' },
+      { want: 'イベントで何がどう変わるか', use: ['GET /events', 'GET /events?item=31', 'GET /events?all=1'], note: '開催中の分、品ごと、全部のイベント' },
       { want: '仕入れる (市場・ほかの店の棚)', use: ['buy'] },
       { want: '欲しい品を控えておく', use: ['wish', 'unwish'], note: 'どこかに出ると digest に出る' },
     ],

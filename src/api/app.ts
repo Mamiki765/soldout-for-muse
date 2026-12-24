@@ -38,6 +38,7 @@ import * as watch from '../engine/watch.js';
 import { idleShopLine, idleShopStat, IDLE_WARN_RATE } from '../engine/townwatch.js';
 import { plantTree, taxRanking, taxRankingText, treeData, treeText } from '../engine/tree.js';
 import * as xmas from '../engine/xmas.js';
+import { eventsData, eventsText } from '../engine/events-view.js';
 import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import { editKeep } from '../engine/keep.js';
 import * as tut from '../engine/tutorial.js';
@@ -1047,6 +1048,17 @@ export class App {
         // ?format=csv: 見出しつきの表 (2.7.3)。JSON の欄はつけない (Accept に JSON があっても表で返す)
         if (q.get('format') === 'csv') return { status: 200, text: v.itemsCsv(d), headers: { 'content-type': 'text/csv; charset=utf-8' } };
         return { status: 200, text: v.itemsText(d), json: d };
+      },
+    },
+    {
+      // イベントの目録 (2.21.0)。既定は開催中の分だけ、?all=1 で全部、?item= でその品に効くもの
+      method: 'GET', path: '/events',
+      handle: ({ q }) => {
+        const { g } = this.game();
+        const keys = (q.get('item') ?? '').split(/[,、]/).map((x) => x.trim()).filter(Boolean);
+        const items = keys.length ? new Set(keys.map(knownItem)) : undefined;
+        const d = eventsData(g, { all: q.get('all') === '1', items });
+        return { status: 200, text: eventsText(d, { items }), json: d };
       },
     },
     {
