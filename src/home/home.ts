@@ -13,6 +13,7 @@ import type { Game } from '../engine/game.js';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { GameError } from '../engine/game.js';
 import type { HomeRoom, Owner, Store } from '../store.js';
 import type { OwnerHub } from '../api/owners.js';
@@ -307,6 +308,9 @@ export class HomeService {
       this.store.homeTransaction(() => {
         if (!this.store.saveHomeRoom(cur, now, cur.rev)) throw new GameError('部屋が更新されました。読み直してください');
         this.store.putHomeLayout(ow.som, mode, json, now);
+        // 見えている家具の並びが変わったときだけ模様替えにする (店主・相棒が動いただけ、同じ並びのままの切り替えは数えない)
+        const seen = (m: 'slots' | 'free', l: SavedLayout) => (m === 'free' ? l : this.fromSlots(decor)).places;
+        if (!isDeepStrictEqual(seen(mode, next), seen(old.mode, old.saved))) this.store.markDecorated(ow.som, now);
       });
       this.recordWrite(ow.som, now, recent);
     }
@@ -351,6 +355,8 @@ export class HomeService {
     const write = () => {
       if (!this.store.saveHomeRoom(cur,now,cur.rev)) throw new GameError('部屋が更新されました。読み直してください');
       plan.write();
+      // 自由配置で見せているあいだの枠への配置は、見た目に出ないので数えない
+      if (body.action === 'place' && !(this.freeLayout && this.store.homeLayout(ow.som)?.mode === 'free')) this.store.markDecorated(ow.som,now);
     };
     if ('pay' in plan && plan.pay) {
       plan.pay();

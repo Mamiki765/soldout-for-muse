@@ -243,6 +243,13 @@ const QUERY: Record<string, { name: string; description: string; schema: Schema 
     { name: 'item', description: '品番か品名をカンマで。その品の今と、その品に効くイベントだけ', schema: { type: 'string' } },
     { name: 'all', description: '1 で、全部のイベントの対象と倍率も返す (item を付けたときは使わない)', schema: { type: 'string', enum: ['1'] } },
   ],
+  'GET /rooms': [
+    { name: 'sort', description: 'new で、模様替えの新しい順 (省くと自作の多い順)', schema: { type: 'string', enum: ['new'] } },
+    { name: 'page', description: '何ページ目か (1ページ10店)', schema: { type: 'integer', minimum: 1 } },
+  ],
+  'GET /home/:som': [
+    { name: 'quiet', description: '1 で、あしあとを残さずに見る', schema: { type: 'string', enum: ['1'] } },
+  ],
   'GET /find': [
     { name: 'item', description: '品番か品名をカンマで20品まで (日本語は URL エンコードして送る)。「31:50」のように数を付けると、その数がそろう所まで。for と一緒には使えない', schema: { type: 'string' } },
     { name: 'for', description: 'home で、固定家具に足りない品 (納める残り−手持ち) を探す', schema: { type: 'string', enum: ['home'] } },

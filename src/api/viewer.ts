@@ -25,6 +25,7 @@ import { reserveOf } from '../engine/autoorders.js';
 import { closingAt } from '../engine/watch.js';
 import { GAME_TITLE } from '../config.js';
 import { APP_VERSION, UPDATE_NOTICE, UPDATES, isPatch, materialText } from '../updates.js';
+import type { RoomSort } from '../home/visits.js';
 import * as tv from './town-view.js';
 import type { Town } from '../town/gen.js';
 import { joblvData } from '../engine/joblv.js';
@@ -164,7 +165,7 @@ function menuBar(app: App, g: Game, inShop: boolean): string {
   const boards = app.tavern?.internalReady
     ? ` <a href="${esc(app.tavern.viewUrl())}">[${esc(app.tavern.title)}]</a>`
     : ' <a href="/view/chat">[井戸端]</a> <a href="/view/bbs">[掲示板]</a>';
-  return `${esc(title)}${party} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[目録]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
+  return `${esc(title)}${party} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[目録]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/rooms">[お部屋めぐり]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
 <br>[次回決算 ${jst(next)} まであと${formatHms(Math.trunc((next - g.now) / 60) * 60 + 59)}]`;
 }
 
@@ -310,6 +311,10 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     case '/view/town':
       title = '街の地図';
       body = `<div id="town-page"></div>${townEmbed(app, g)}`;
+      break;
+    case '/view/rooms':
+      title = 'お部屋めぐり';
+      body = roomsPage(app, g, url.searchParams.get('sort') === 'new' ? 'new' : 'count', Math.trunc(Number(url.searchParams.get('page'))) || 1);
       break;
     case '/view/tree': {
       // ミューズの樹 (2.2.0)。見学用リンクで入ったときは、その店の順位も出す
@@ -876,6 +881,13 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
     s += '</table>';
   }
 
+  // 部屋に来た店 (2.22.0)
+  if (ow) {
+    const came = app.visits.visitors(g, ow.som);
+    s += `<hr>●お部屋のあしあと <small><a href="/view/home/${esc(ow.som)}">[自分の部屋]</a> <a href="/view/rooms">[お部屋めぐり]</a></small><br>`;
+    s += came.length ? '<table>' + came.map((x) => `<tr><td>${jst(x.at)}</td><td>${x.shop ? raw(x.shop) : '(閉店中)'} <small>${esc(x.owner_name)}</small></td><td><a href="/view/home/${esc(x.som)}">[部屋を見る]</a></td></tr>`).join('') + '</table>' : '<small>この30日に来た店はまだありません</small>';
+  }
+
   s += '<hr>●陳列棚<br><table><tr><td>棚</td><td>商品</td><td>価格</td><td>在庫</td><td>相場</td></tr>';
   for (let k = 0; k < dt.showcasecount; k++) {
     const no = dt.showcase[k] ?? 0;
@@ -1048,6 +1060,41 @@ function layoutPage(d: ReturnType<App['home']['data']>, som: string): string {
 <script>HomeLayout.mount(document.getElementById('home-layout'), JSON.parse(document.getElementById('home-layout-data').textContent));</script>`;
 }
 
+type HomeView = ReturnType<App['home']['data']>;
+
+/** 部屋の背景に家具・店主・相棒を重ねた絵 (extra は番号などの重ね物)。fluid なら位置と大きさを割合で書き、入れ物の幅に合わせて縮む */
+function homeScene(d: HomeView, extra = '', fluid = false): string {
+  const [w, h] = d.bg.size;
+  const box = (x: number, y: number, cw: number, ch: number) => {
+    const at = (n: number, of: number) => (fluid ? `${+(n / of * 100).toFixed(3)}%` : `${n}px`);
+    return `left:${at(x, w)};top:${at(y, h)}` + (fluid ? `;width:${at(cw, w)};height:${at(ch, h)}` : '');
+  };
+  const sprite = (c: {url: string | null; size: number[]; x: number; y: number; feet: number[]; depth?: number}, alt: string) =>
+    `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" loading="lazy" style="${box(c.x-c.feet[0],c.y-c.feet[1],c.size[0],c.size[1])};z-index:${c.depth ?? c.y}">`;
+  const layers = d.decor.layers.map(c => sprite(c,c.name)).join('') + sprite(d.chara,d.owner_name) + (d.partner ? sprite(d.partner,d.partner.name ?? '相棒') : '');
+  return `<div class="home"><img src="${esc(d.bg.url)}" alt="部屋" width="${w}" height="${h}" loading="lazy" style="${box(0,0,w,h)};z-index:0">${layers}${extra}</div>`;
+}
+
+/** お部屋めぐり (2.22.0)。並びは GET /api/v1/rooms と同じ。この画面で見てもあしあとは付かない */
+function roomsPage(app: App, g: Game, sort: RoomSort, want: number): string {
+  const d = app.visits.rooms(g, { sort, page: Math.max(1, want), freeLayout: app.config.freeLayout });
+  const link = (s: RoomSort, page: number, label: string) => `<a href="/view/rooms?sort=${s}&amp;page=${page}">[${label}]</a>`;
+  const pager = d.pages > 1 ? `<p>${d.page > 1 ? link(sort, d.page - 1, '前') : ''} ${d.page}/${d.pages}ページ ${d.page < d.pages ? link(sort, d.page + 1, '次') : ''}</p>` : '';
+  const cards = d.rooms.map((r) => {
+    const room = app.home.data(app.store.ownerBySom(r.som)!, app.clock());
+    return `<a class="room-card" href="/view/home/${esc(r.som)}">${homeScene(room, '', true)}<b>${raw(r.shop)}</b> <small>${esc(r.owner_name)}</small><br><small>自作${r.made}・配布品${r.gifts}${r.decorated_at ? ` ／ ${jst(r.decorated_at)} 模様替え` : ''}</small></a>`;
+  }).join('');
+  return `<style>
+.rooms{display:flex;flex-wrap:wrap;gap:14px}
+.room-card{display:block;width:360px;max-width:100%;color:inherit;text-decoration:none}
+.home{position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;background:#120d16;overflow:hidden}
+.home img{position:absolute;max-width:none}
+</style>
+●お部屋めぐり <small>自由家具を飾っている${d.total}店</small> ${sort === 'new' ? `${link('count', 1, '自作の多い順')} <b>模様替えの新しい順</b>` : `<b>自作の多い順</b> ${link('new', 1, '模様替えの新しい順')}`}
+<p><small>部屋を押すと大きく見られます。この画面で見ても、あしあとは付きません。</small></p>
+${cards ? `<div class="rooms">${cards}</div>` : '<p>自由家具を飾っている部屋は、まだありません。</p>'}${pager}`;
+}
+
 /** 共通の論理画素で部屋、家具、店主、相棒を重ねる。 */
 function homePage(app: App, som: string, mode: string): string | undefined {
   const ow = app.store.ownerBySom(som);
@@ -1058,16 +1105,12 @@ function homePage(app: App, som: string, mode: string): string | undefined {
   if (mode === 'layout' && d.layout) return layoutPage(d, som);
   const [w, h] = d.bg.size;
   const position = (x: number, y: number) => `left:${x}px;top:${y}px`;
-  const sprite = (c: {url: string | null; size: number[]; x: number; y: number; feet: number[]; depth?: number}, alt: string) =>
-    `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" style="${position(c.x-c.feet[0],c.y-c.feet[1])};z-index:${c.depth ?? c.y}">`;
-  let layers = d.decor.layers.map(c => sprite(c,c.name)).join('');
-  layers += sprite(d.chara,d.owner_name);
-  if (d.partner) layers += sprite(d.partner,d.partner.name ?? '相棒');
+  let extra = '';
   if (edit) {
-    for (const s of d.spots) layers += `<span class="spot" title="人物" style="${position(s.x,s.y)}">${s.no}</span>`;
+    for (const s of d.spots) extra += `<span class="spot" title="人物" style="${position(s.x,s.y)}">${s.no}</span>`;
     if (!free) for (const s of d.decor.slots) {
       if (d.decor.owned.some(i => i.slot === s.no)) continue;
-      layers += `<span class="spot decor-spot" title="${esc(s.name)}" style="${position(s.x,s.y)}">${s.no}</span>`;
+      extra += `<span class="spot decor-spot" title="${esc(s.name)}" style="${position(s.x,s.y)}">${s.no}</span>`;
     }
   }
   return `<style>
@@ -1080,6 +1123,6 @@ function homePage(app: App, som: string, mode: string): string | undefined {
 </style>
 <b style="font-size:18px">${esc(d.owner_name)} の部屋</b> <small>${esc(d.som)}</small> <a href="/view/owner/${esc(som)}">[店主ページ]</a>
 ${edit ? `<a href="/view/home/${esc(som)}">[閲覧モード]</a>` : `<a href="/view/home/${esc(som)}?mode=edit">${free ? '[立ち位置の番号を見る]' : '[立ち位置・空き枠の番号を見る]'}</a>`}${d.layout ? ` <a href="/view/home/${esc(som)}?mode=layout">[自由配置を試す]</a>` : ''}
-<div class="home-scroll"><div class="home"><img src="${esc(d.bg.url)}" alt="部屋" width="${w}" height="${h}" style="left:0;top:0;z-index:0">${layers}</div></div>
+<div class="home-scroll">${homeScene(d, extra)}</div>
 <small>店主 ${esc(d.owner_name)}${d.partner ? ` ／ 相棒 ${esc(d.partner.name ?? '')}` : ''}</small>`;
 }

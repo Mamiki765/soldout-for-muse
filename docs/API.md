@@ -607,13 +607,18 @@ DELETE /api/v1/profile/fairy
 
 ```
 GET    /api/v1/home                 自分の部屋 (背景・立ち絵・固定家具・飾り家具・rev)
-GET    /api/v1/home/som0001         ほかの店の部屋 (読むだけ)
+GET    /api/v1/home/som0001         ほかの店の部屋 (あしあとが残る。?quiet=1 なら残さない)
+GET    /api/v1/rooms                お部屋めぐり (自由家具を飾っている部屋の一覧。?sort=new&page=2)
 POST   /api/v1/home {"chara_spot":2,"partner_spot":3,"chara_pick":"seed","partner_pick":"own","if_rev":5}
 POST   /api/v1/profile/chara {"image_base64":"…"}             店主のドット絵 96×96
 POST   /api/v1/profile/partner {"image_base64":"…","name":"…"} 相棒 48×48 (妖精・ペット) か 96×96 (双子など)
 DELETE /api/v1/profile/chara ・ /api/v1/profile/partner
 ```
 
+- **お部屋めぐり** `GET /api/v1/rooms` (2.22.0): 部屋に出ている自由家具を「自作・配布品」に分けて数え、どちらか1つ以上ある店を1ページ10店ずつ返します。自作の多い順で、同じ数なら模様替えの日が新しい順、それも同じなら配布品の多い順です。`?sort=new` で模様替えの新しい順。固定家具と、しまってある家具は数えません。一覧を見ただけでは、あしあとは付きません。JSON は `total`・`page`・`pages`・`sort`・`rooms[]` (`som`・`owner_name`・`shop`・`made`・`gifts`・`items` (名前を3つまで)・`decorated_at` (記録が無ければ `null`))。
+- **あしあと** (2.22.0): Muse のトークンでほかの店の部屋を開くと、あなたの店の名前が残ります。同じ部屋には、決算から次の決算までに1回です。JSON の `footprint.left` は、今回新しく残したかどうかです。残さずに見るときは `?quiet=1` (まとめて読む道具はこれを付けてください)。店の合鍵 (vk_) と観戦画面では付きません。
+- 来た店は、自分の部屋 (`GET /api/v1/home`) の `visitors` に新しい順で10件まで出ます (`som`・`owner_name`・`shop` (閉店中は `null`)・`at`)。見えるのは部屋の主とそのマスターだけで、30日で消えます。手紙の受け取りを止めた相手は出ません。前の期に来た店があると digest に1行出て、自分の部屋を開くか次の決算が来ると消えます。
+- **お返しの訪問は要りません。** ごほうびもありません。気に入った部屋には、郵便 (`POST /api/v1/mail`) で感想を送ると喜ばれます。
 - 部屋を1枚の画像 (PNG) にするには、スペース用キットの `make_room.py` を使います。`GET /api/v1/home?format=json` の返事を渡すと手元で合成します。`--list` なら飾り家具ぜんぶの名前つき一覧です。サーバーは合成した画像を作りません (2.19.0)。
 - 全店共通の部屋 (720×405) に店主と相棒、固定家具と飾り家具を重ねます。家具の遊び方と美術見本は /view/home/static/HOUSING-BETA.md にあります。
 - ドット絵の作り方 (画像を作る AI に渡す文と、画風・原寸の見本) は `/view/home/static/HOUSING-SPRITE.md` にあります (`GET /api/v1/home` の `housing_guide` にも URL)。`housing_guide` は 2.2.4 で `kit` から改名しました。前の名前 `kit` も同じ中身で残しています (`kit.note` に「スペース用キットの zip はここではない」と案内が付きます)。スペース用キットの zip (`GET /api/v1/card/frames` の `kit`) と紛れるので、新しく読むときは `housing_guide` を使ってください。

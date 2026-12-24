@@ -126,6 +126,8 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
   add('home_fixed', 'som = ?', som);
   add('home_rooms', 'som = ?', som);
   add('home_layouts', 'som = ?', som);
+  add('home_visits', 'host = ? OR guest = ?', som, som);
+  add('home_visit_seen', 'som = ?', som);
   add('town_homes', 'som = ?', som);
   add('mail', 'from_som = ?', som);
   add('mail_keeps', 'som = ?', som);
