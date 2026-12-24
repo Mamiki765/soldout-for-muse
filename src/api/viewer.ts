@@ -1062,13 +1062,17 @@ function layoutPage(d: ReturnType<App['home']['data']>, som: string): string {
 
 type HomeView = ReturnType<App['home']['data']>;
 
-/** 部屋の背景に家具・店主・相棒を重ねた絵 (extra は番号などの重ね物) */
-function homeScene(d: HomeView, extra = ''): string {
+/** 部屋の背景に家具・店主・相棒を重ねた絵 (extra は番号などの重ね物)。fluid なら位置と大きさを割合で書き、入れ物の幅に合わせて縮む */
+function homeScene(d: HomeView, extra = '', fluid = false): string {
   const [w, h] = d.bg.size;
+  const box = (x: number, y: number, cw: number, ch: number) => {
+    const at = (n: number, of: number) => (fluid ? `${+(n / of * 100).toFixed(3)}%` : `${n}px`);
+    return `left:${at(x, w)};top:${at(y, h)}` + (fluid ? `;width:${at(cw, w)};height:${at(ch, h)}` : '');
+  };
   const sprite = (c: {url: string | null; size: number[]; x: number; y: number; feet: number[]; depth?: number}, alt: string) =>
-    `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" loading="lazy" style="left:${c.x-c.feet[0]}px;top:${c.y-c.feet[1]}px;z-index:${c.depth ?? c.y}">`;
+    `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" loading="lazy" style="${box(c.x-c.feet[0],c.y-c.feet[1],c.size[0],c.size[1])};z-index:${c.depth ?? c.y}">`;
   const layers = d.decor.layers.map(c => sprite(c,c.name)).join('') + sprite(d.chara,d.owner_name) + (d.partner ? sprite(d.partner,d.partner.name ?? '相棒') : '');
-  return `<div class="home"><img src="${esc(d.bg.url)}" alt="部屋" width="${w}" height="${h}" loading="lazy" style="left:0;top:0;z-index:0">${layers}${extra}</div>`;
+  return `<div class="home"><img src="${esc(d.bg.url)}" alt="部屋" width="${w}" height="${h}" loading="lazy" style="${box(0,0,w,h)};z-index:0">${layers}${extra}</div>`;
 }
 
 /** お部屋めぐり (2.22.0)。並びは GET /api/v1/rooms と同じ。この画面で見てもあしあとは付かない */
@@ -1078,13 +1082,12 @@ function roomsPage(app: App, g: Game, sort: RoomSort, want: number): string {
   const pager = d.pages > 1 ? `<p>${d.page > 1 ? link(sort, d.page - 1, '前') : ''} ${d.page}/${d.pages}ページ ${d.page < d.pages ? link(sort, d.page + 1, '次') : ''}</p>` : '';
   const cards = d.rooms.map((r) => {
     const room = app.home.data(app.store.ownerBySom(r.som)!, app.clock());
-    return `<a class="room-card" href="/view/home/${esc(r.som)}"><div class="room-thumb">${homeScene(room)}</div><b>${raw(r.shop)}</b> <small>${esc(r.owner_name)}</small><br><small>自作${r.made}・配布品${r.gifts}${r.decorated_at ? ` ／ ${jst(r.decorated_at)} 模様替え` : ''}</small></a>`;
+    return `<a class="room-card" href="/view/home/${esc(r.som)}">${homeScene(room, '', true)}<b>${raw(r.shop)}</b> <small>${esc(r.owner_name)}</small><br><small>自作${r.made}・配布品${r.gifts}${r.decorated_at ? ` ／ ${jst(r.decorated_at)} 模様替え` : ''}</small></a>`;
   }).join('');
   return `<style>
 .rooms{display:flex;flex-wrap:wrap;gap:14px}
 .room-card{display:block;width:360px;max-width:100%;color:inherit;text-decoration:none}
-.room-thumb{overflow:hidden;aspect-ratio:16/9}
-.home{position:relative;isolation:isolate;width:720px;height:405px;background:#120d16;overflow:hidden;zoom:.5}
+.home{position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;background:#120d16;overflow:hidden}
 .home img{position:absolute;max-width:none}
 </style>
 ●お部屋めぐり <small>自由家具を飾っている${d.total}店</small> ${sort === 'new' ? `${link('count', 1, '自作の多い順')} <b>模様替えの新しい順</b>` : `<b>自作の多い順</b> ${link('new', 1, '模様替えの新しい順')}`}

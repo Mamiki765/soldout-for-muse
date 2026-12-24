@@ -118,15 +118,31 @@ test('模様替えの時刻は、家具を置く・しまうと進み、立ち�
     const put = await t.call(a.auth, 'POST', '/home', { action: 'place', id, slot: null, if_rev: moved.json.room.rev });
     assert.equal(put.status, 200);
     assert.equal(at(), start + 600);
+    // 自由配置へ切り替えただけ・戻しただけで、見た目が同じなら進まない (PR 278 のレビュー)
+    t.clock.now += 600;
+    let sw = await t.call(a.auth, 'POST', '/home', { action: 'place', id, slot, if_rev: put.json.room.rev });
+    const placed = at();
+    assert.equal(placed, t.clock.now);
+    for (const mode of ['free', 'slots', 'free']) {
+      t.clock.now += 600;
+      sw = await t.call(a.auth, 'POST', '/home', { action: 'layout_mode', mode, if_rev: sw.json.room.rev });
+      assert.equal(sw.status, 200, JSON.stringify(sw.json));
+      assert.equal(sw.json.room.layout.mode, mode);
+      assert.equal(at(), placed, mode);
+    }
     // 自由配置: 家具を動かすと進み、店主だけ動かしても進まない
     t.clock.now += 600;
-    let r = await t.call(a.auth, 'POST', '/home', { action: 'layout_update', if_rev: put.json.room.rev, changes: [{ id, place: { on: 'floor', x: 330, y: 300 } }] });
+    let r = await t.call(a.auth, 'POST', '/home', { action: 'layout_update', if_rev: sw.json.room.rev, changes: [{ id, place: { on: 'floor', x: 330, y: 300 } }] });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.equal(at(), start + 1200);
+    const free = t.clock.now;
+    assert.equal(at(), free);
     t.clock.now += 600;
     r = await t.call(a.auth, 'POST', '/home', { action: 'layout_update', if_rev: r.json.room.rev, changes: [{ id: 'chara', place: { x: 309, y: 317 } }] });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.equal(at(), start + 1200);
+    assert.equal(at(), free);
+    // 並びの違う標準の配置へ戻すと、見た目が変わるので進む
+    r = await t.call(a.auth, 'POST', '/home', { action: 'layout_mode', mode: 'slots', if_rev: r.json.room.rev });
+    assert.equal(at(), t.clock.now);
   } finally {
     t.server.close();
   }
