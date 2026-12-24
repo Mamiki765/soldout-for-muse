@@ -953,7 +953,7 @@ function eventsPage(g: Game): string {
   const now = eventsNow(g);
   const open = new Set(now.events.map((e) => e.code));
   const itemLink = (i: EventItem) => `<a class="nw" href="/view/items#i${i.item}">${i.hidden ? '' : itemIcon(g, i.item)}${esc(i.name)}</a>`;
-  let s = catalogTabs('events') + '<small>倍率はふだんを1とした数です。「値段」は標準価格、「お客さん」はその品を買いに来る住民の数 (棚の値段をそのときの標準価格に合わせた場合の目安)。違うイベントが同じ品に重なると、倍率は掛け算になります。</small><hr>';
+  let s = catalogTabs('events') + '<small>倍率はふだんを1とした数です。「値段」は標準価格、「お客さん」はその品を買いに来る住民の数 (棚の値段をそのときの標準価格に合わせた場合の目安)、「人気」はイベントが品ごとに変えるぶん (ほかに標準価格と需給でも変わります)。違うイベントが同じ品に重なると、倍率は掛け算になります。</small><hr>';
   s += '●いま開催中<br>';
   if (!now.events.length) s += '開催中のイベントはありません';
   s += now.events.map((e) => `<a class="evn" href="#e-${e.code}">${esc(e.name)}${e.strength ? ` 強さ×${e.strength.toFixed(2)}` : ''}</a>`).join(' ');
