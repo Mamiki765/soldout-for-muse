@@ -29,6 +29,7 @@ import type { Town } from '../town/gen.js';
 import { joblvData } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { FAIRY_SIZE } from './owners.js';
+import { effectRows, effectWords, eventBook, eventsNow, overlapWord, type EventEffect, type EventItem } from '../engine/events-view.js';
 import { treeData } from '../engine/tree.js';
 import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
@@ -91,6 +92,14 @@ small{font-size:11px}
 .lb{color:#666699;font-size:12px}
 .no{color:#666699;display:inline-block;min-width:2em}
 .nw{white-space:nowrap}
+.ctabs{display:flex;gap:4px;margin:4px 0 6px;border-bottom:2px solid #ccddff}
+.ctabs>*{padding:4px 18px;border:1px solid #ccddff;border-bottom:none;border-radius:6px 6px 0 0;background:#eef4ff}
+.ctabs>b{background:#ccddff}
+.ef{display:inline-block;white-space:nowrap;border-radius:3px;padding:0 6px;margin:1px 4px 1px 0;font-size:12px}
+.ef.up{background:#ffe3d6;color:#8a2a00}
+.ef.dn{background:#d9e4f7;color:#1f3f7a}
+.evn{display:inline-block;background:#fff1b8;color:#5a4300!important;border-radius:3px;padding:0 6px;font-size:12px}
+.ic:target{outline:2px solid #e0a000}
 .top{display:flex;gap:12px;align-items:flex-start}
 .hero{display:block;width:100%;max-width:760px;height:auto;aspect-ratio:16/9;border-radius:6px;margin:6px 0}
 .floors{max-width:760px;margin:6px 0;position:relative}
@@ -99,9 +108,9 @@ small{font-size:11px}
 .floors label{cursor:pointer;padding:2px 12px;border:1px solid #c9b48a;border-bottom:none;border-radius:6px 6px 0 0;background:#efe6d2;color:#6b5a3a;font-size:13px}
 .floors .hero{margin:0;display:none}
 .floors .f-event{aspect-ratio:2/1}
-#fl-event:checked~.tabs label[for=fl-event],#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2],#fl3:checked~.tabs label[for=fl3]{background:#fff;color:#333;font-weight:bold}
-#fl-event:checked~.f-event,#fl1:checked~.f1,#fl2:checked~.f2,#fl3:checked~.f3{display:block}
-#fl-event:focus-visible~.tabs label[for=fl-event],#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2],#fl3:focus-visible~.tabs label[for=fl3]{outline:2px solid #6b5a3a}
+#fl-event:checked~.tabs label[for=fl-event],#fl1:checked~.tabs label[for=fl1],#fl2:checked~.tabs label[for=fl2],#fl3:checked~.tabs label[for=fl3],#fl4:checked~.tabs label[for=fl4]{background:#fff;color:#333;font-weight:bold}
+#fl-event:checked~.f-event,#fl1:checked~.f1,#fl2:checked~.f2,#fl3:checked~.f3,#fl4:checked~.f4{display:block}
+#fl-event:focus-visible~.tabs label[for=fl-event],#fl1:focus-visible~.tabs label[for=fl1],#fl2:focus-visible~.tabs label[for=fl2],#fl3:focus-visible~.tabs label[for=fl3],#fl4:focus-visible~.tabs label[for=fl4]{outline:2px solid #6b5a3a}
 .top .main{flex:1;min-width:0}
 .top .side{width:300px;position:sticky;top:8px}
 @media (max-width:960px){.top{display:block}.top .side{width:auto;position:static}}
@@ -154,7 +163,7 @@ function menuBar(app: App, g: Game, inShop: boolean): string {
   const boards = app.tavern?.internalReady
     ? ` <a href="${esc(app.tavern.viewUrl())}">[${esc(app.tavern.title)}]</a>`
     : ' <a href="/view/chat">[井戸端]</a> <a href="/view/bbs">[掲示板]</a>';
-  return `${esc(title)}${party} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[アイテム一覧]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
+  return `${esc(title)}${party} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[目録]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
 <br>[次回決算 ${jst(next)} まであと${formatHms(Math.trunc((next - g.now) / 60) * 60 + 59)}]`;
 }
 
@@ -330,8 +339,8 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
       body = likesShopPage(g);
       break;
     case '/view/items':
-      title = 'アイテム一覧';
-      body = itemsPage(g);
+      title = '目録';
+      body = url.searchParams.get('tab') === 'events' ? eventsPage(g) : itemsPage(g);
       break;
     case '/view/orders':
       title = '買い取り募集';
@@ -583,10 +592,10 @@ function homeLine(app: App, town: Town, som: string): string {
 }
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
-/** 酒場の1F〜3F。札で切り替え、非表示の階の画像は開くときに読む (JS なし) */
-const TOP_FLOORS = ['top-2.8.0-1f.jpg', 'top-2.8.0-2f.jpg', 'top-2.8.0-3f.jpg'];
+/** 酒場の1F〜4F。札で切り替え、非表示の階の画像は開くときに読む (JS なし) */
+const TOP_FLOORS = ['top-20261223-1f.jpg', 'top-20261223-2f.jpg', 'top-20261223-3f.jpg', 'top-20261223-4f.jpg'];
 /** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 */
-const TOP_FLOORS_XMAS = ['top-2.8.0-christmas-1f.jpg', 'top-2.8.0-christmas-2f.jpg', 'top-2.8.0-christmas-3f.jpg'];
+const TOP_FLOORS_XMAS = ['top-20261223-christmas-1f.jpg', 'top-20261223-christmas-2f.jpg', 'top-20261223-christmas-3f.jpg', 'top-20261223-christmas-4f.jpg'];
 
 export function topFloorFiles(g: Game): string[] {
   return xmasOpen(g) ? TOP_FLOORS_XMAS : TOP_FLOORS;
@@ -917,21 +926,75 @@ function myOrdersTable(g: Game, dt: Shop): string {
   return s;
 }
 
-/** アイテム一覧 (原作にない追加)。作り方・材料になる先まで1ページで見せる。隠した品は「品番 ？？？」 */
+/** 目録の札 (品 / イベント。2.21.0) */
+function catalogTabs(on: 'items' | 'events'): string {
+  const tab = (id: string, href: string, label: string) => (id === on ? `<b>${label}</b>` : `<a href="${href}">${label}</a>`);
+  return `●目録<div class="ctabs">${tab('items', '/view/items', '品')}${tab('events', '/view/items?tab=events', 'イベント')}</div>`;
+}
+
+/** イベントでの変わり方の札。上がる・増えるは暖色、下がる・減るは寒色。色だけに頼らず言葉でも書く */
+function effectChips(e: EventEffect | null): string {
+  if (!e) return '';
+  const up = (e.price ?? 1) > 1;
+  const chips: [string, boolean][] = [];
+  if (e.price !== undefined) chips.push([`値段 ${e.price}倍`, up]);
+  if (e.customers !== undefined) chips.push([`お客さん ${e.customers}倍`, e.customers > 1]);
+  if (e.popularity !== undefined || e.supply) {
+    const { popularity, supply } = e;
+    for (const w of effectWords({ popularity, supply })) chips.push([w, supply ? supply === 'in' : popularity! > 1]);
+  }
+  return chips.map(([w, good]) => `<span class="ef ${good ? 'up' : 'dn'}">${w}</span>`).join('');
+}
+
+const eventLink = (e: { code: string; name: string }) => `<a href="/view/items?tab=events#e-${e.code}">${esc(e.name)}</a>`;
+
+/** 目録のイベントの札: 開催中 (重なった分も掛けた値) と、全部のイベント */
+function eventsPage(g: Game): string {
+  const now = eventsNow(g);
+  const open = new Set(now.events.map((e) => e.code));
+  const itemLink = (i: EventItem) => `<a class="nw" href="/view/items#i${i.item}">${i.hidden ? '' : itemIcon(g, i.item)}${esc(i.name)}</a>`;
+  let s = catalogTabs('events') + '<small>倍率はふだんを1とした数です。「値段」は標準価格、「お客さん」はその品を買いに来る住民の数 (棚の値段をそのときの標準価格に合わせた場合の目安)、「人気」はイベントが品ごとに変えるぶん (ほかに標準価格と需給でも変わります)。違うイベントが同じ品に重なると、倍率は掛け算になります。</small><hr>';
+  s += '●いま開催中<br>';
+  if (!now.events.length) s += '開催中のイベントはありません';
+  s += now.events.map((e) => `<a class="evn" href="#e-${e.code}">${esc(e.name)}${e.strength ? ` 強さ×${e.strength.toFixed(2)}` : ''}</a>`).join(' ');
+  if (now.items.length) {
+    s += '<table><tr><td>品</td><td>標準価格</td><td>変わり方</td><td>イベント</td></tr>';
+    for (const i of now.items) {
+      const price = i.price_now === i.price_std ? `￥${comma(i.price_std)}` : `￥${comma(i.price_std)}→<b>￥${comma(i.price_now)}</b>`;
+      s += `<tr><td>${itemLink(i)}</td><td class="nw">${price}</td><td>${effectChips(i.effect)}</td><td>${i.events.map((e) => `<span class="nw">${esc(e.name)}</span>`).join('＋')}</td></tr>`;
+    }
+    s += '</table>';
+  }
+  s += '<hr>●すべてのイベント<br><small>万引き・強盗・補助金・雑誌の紹介・宝くじの抽選は、その場で終わる出来事なので載せていません。</small>';
+  for (const e of eventBook()) {
+    s += `<div class="ic" id="e-${e.code}"><div><b>${esc(e.name)}</b>${open.has(e.code) ? ' <span class="evn">開催中</span>' : ''}${e.start_message ? ` <small>「${esc(e.start_message)}」</small>` : ''}</div>`;
+    if (e.note) s += `<div class="ib">${esc(e.note)}</div>`;
+    for (const x of effectRows(e.effects)) s += `<div class="ib">${effectChips(x.effect)} ${x.items.map(itemLink).join('、')}</div>`;
+    if (e.never_with.length) s += `<div class="ib"><span class="lb">同時に来ない</span> ${e.never_with.map((o) => `<a href="#e-${o.code}">${esc(o.name)}</a>`).join('、')}</div>`;
+    if (e.overlaps.length) s += `<div class="ib"><span class="lb">同じ品に重なることがある</span> ${e.overlaps.map((o) => `<a href="#e-${o.code}">${esc(o.name)}</a><small>（${esc(overlapWord(e, o))}）</small>`).join('、')}</div>`;
+    s += '</div>';
+  }
+  return s;
+}
+
+/** 目録の品の札 (原作にない追加)。作り方・材料になる先まで1ページで見せる。隠した品は「品番 ？？？」 */
 function itemsPage(g: Game): string {
   const mats = (l: { item: number; name: string; count: number; consume: number; wear?: number }[]) =>
     l.map((n) => `${esc(n.name)}×${n.count}${n.consume === 100 ? '' : n.consume === 0 ? (n.wear ? `(消費しない・1セットごとに耐久${n.wear}%減る)` : '(消費しない)') : `(${n.consume}%で消費)`}`).join('、') || '－';
   const gets = (l: { name: string; count: number; chance: number; extra_chance?: number }[]) =>
     l.map((n) => `${esc(n.name)}×${n.count}${n.chance === 100 ? '' : `(各${n.chance}%)`}${n.extra_chance ? ` ＋1個(${n.extra_chance}%)` : ''}`).join('、') || '－';
   // スマホ幅でも読めるように、表ではなく1品ずつの箱にする (横に並べると作り方の列が細くなり、行が縦に伸びる)
-  let s = '●アイテム一覧<hr><small>標準価格はイベントの影響を含まない値です。今の値は市場で見られます。作り方の時間は「熟練0%→100%」。</small>';
+  const now = new Map(eventsNow(g).items.map((i) => [i.item, i]));
+  const byItem = new Map<number, { code: string; name: string }[]>();
+  for (const e of eventBook()) for (const x of e.effects) for (const i of x.items) byItem.set(i.item, [...(byItem.get(i.item) ?? []), e]);
+  let s = catalogTabs('items') + '<small>標準価格はイベントの影響を含まない値です。開催中のイベントで変わっている品には「いま」の行が付きます (倍率はふだんを1とした数)。作り方の時間は「熟練0%→100%」。</small><hr>';
   for (const row of itemsData(g)) {
     if ('hidden' in row) {
-      s += `<div class="ic"><span class="no">${row.item}</span> ${esc(row.name)}</div>`;
+      s += `<div class="ic" id="i${row.item}"><span class="no">${row.item}</span> ${esc(row.name)}</div>`;
       continue;
     }
     if ('teaser' in row) {
-      s += `<div class="ic"><span class="no">${row.item}</span> ${esc(row.name)} <small>準備中</small></div>`;
+      s += `<div class="ic" id="i${row.item}"><span class="no">${row.item}</span> ${esc(row.name)} <small>準備中</small></div>`;
       continue;
     }
     const d = itemDetailData(g, row.item);
@@ -945,9 +1008,13 @@ function itemsPage(g: Game): string {
     const byTool = new Map<string, string[]>();
     for (const u of d.used_in) byTool.set(u.tool, [...(byTool.get(u.tool) ?? []), u.name]);
     const used = [...byTool].map(([tool, names]) => `${esc(tool)}: ${names.map(esc).join('・')}`).join(' ／ ');
-    s += `<div class="ic"><div><span class="no">${row.item}</span> ${itemIcon(g, row.item)}<b>${esc(d.name)}</b> <small><span class="nw">${esc(d.type)}</span> ／ <span class="nw">標準￥${comma(d.price)}</span> ／ <span class="nw">維持費￥${comma(d.cost)}</span> ／ <span class="nw">上限${d.limit}</span>${d.flags.map((f) => ` ／ <span class="nw">${esc(f)}</span>`).join('')}</small></div>`;
+    s += `<div class="ic" id="i${row.item}"><div><span class="no">${row.item}</span> ${itemIcon(g, row.item)}<b>${esc(d.name)}</b> <small><span class="nw">${esc(d.type)}</span> ／ <span class="nw">標準￥${comma(d.price)}</span> ／ <span class="nw">維持費￥${comma(d.cost)}</span> ／ <span class="nw">上限${d.limit}</span>${d.flags.map((f) => ` ／ <span class="nw">${esc(f)}</span>`).join('')}</small></div>`;
+    const n = now.get(row.item);
+    if (n) s += `<div class="ib"><span class="evn">いま</span> ${n.price_now === n.price_std ? '' : `標準<b>￥${comma(n.price_now)}</b> `}${effectChips(n.effect)} <small>${n.events.map(eventLink).join('＋')}</small></div>`;
     s += `<div class="ib"><span class="lb">作り方・入手</span>${how.length ? '<ul>' + how.map((h) => `<li>${h}</li>`).join('') + '</ul>' : ' －'}</div>`;
     if (used) s += `<div class="ib"><span class="lb">材料になる先</span> ${used}</div>`;
+    const evs = byItem.get(row.item);
+    if (evs) s += `<div class="ib"><span class="lb">効くイベント</span> ${evs.map(eventLink).join('、')}</div>`;
     s += '</div>';
   }
   return s;

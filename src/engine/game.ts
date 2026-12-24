@@ -5,7 +5,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { couponBonus, doorTime, rank } from '../home/fixed.js';
-import { BASE_ITEMS, CATALOG, EVENTS, MAX_ITEM, type ItemDef } from '../data/catalog.js';
+import { BASE_ITEMS, CATALOG, EVENTS, MAX_ITEM, type EventParam, type ItemDef } from '../data/catalog.js';
 import type { GameConfig } from '../config.js';
 import type { BuyOrder, LogEntry, Shop, World } from './types.js';
 import type { Rng } from './rng.js';
@@ -130,15 +130,7 @@ export class Game {
     for (const p of ev.params) {
       const item = this.items[p.item_no] as unknown as Record<string, number>;
       if (!item) continue;
-      const cur = Number(item[p.key] ?? 0);
-      switch (p.op) {
-        case '+': item[p.key] = cur + p.value; break;
-        case '-': item[p.key] = cur - p.value; break;
-        case '*': item[p.key] = cur * p.value; break;
-        case '/': item[p.key] = Math.trunc(cur / p.value); break;
-        case '=': item[p.key] = p.value; break;
-        default: throw new Error('未知のイベント演算子: ' + p.op);
-      }
+      applyParam(item, p);
     }
   }
 
@@ -509,6 +501,19 @@ export class Game {
     const now = this.world.lasttime + offset;
     const next = now + this.config.oneDayTime - (now % this.config.oneDayTime);
     return next - offset;
+  }
+}
+
+/** イベントの定義の1行を品に当てる。目録 (events-view.ts) も同じ計算を使う */
+export function applyParam(item: Record<string, number>, p: EventParam): void {
+  const cur = Number(item[p.key] ?? 0);
+  switch (p.op) {
+    case '+': item[p.key] = cur + p.value; break;
+    case '-': item[p.key] = cur - p.value; break;
+    case '*': item[p.key] = cur * p.value; break;
+    case '/': item[p.key] = Math.trunc(cur / p.value); break;
+    case '=': item[p.key] = p.value; break;
+    default: throw new Error('未知のイベント演算子: ' + p.op);
   }
 }
 
