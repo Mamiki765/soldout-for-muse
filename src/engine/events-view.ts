@@ -49,7 +49,7 @@ const ALL_SHOPS = '営業中の全店の人気が少しずつ上がる';
 const NOTES: Record<string, string> = {
   happy: ALL_SHOPS,
   [XMAS_EVENT]: '毎年12/1〜12/25。街のクリスマスツリーへの納品もできる',
-  [XMAS_GLOW_EVENT]: `${ALL_SHOPS}。ツリーの全段がそろうと始まり、12/25まで。納めるほど強くなる`,
+  [XMAS_GLOW_EVENT]: `${ALL_SHOPS}。ツリーの全段がそろうと始まり、12/25まで。納めるほど強くなる。開いている間は祝福の光は新しく始まらない (先に始まっていれば重なる)`,
 };
 const RUMOR_NOTE = '「禁断の書」で業種の悪い噂を流されると起きる';
 
@@ -129,8 +129,11 @@ export interface EventEntry {
 }
 
 const ref = (e: EventDef) => ({ code: e.code, name: eventName(e.code) });
-/** くじ・日付で起きるイベントどうしで、同じ組か (同じ組はどれか1つしか開かない)。噂で起きるものは組に関係なく重なる */
-const sameGroup = (a: EventDef, b: EventDef) => a !== b && a.group === b.group && !RUMOR(a) && !RUMOR(b);
+/**
+ * くじで始まるイベントどうしで、同じ組か (くじは、同じ組が開いている間は始まらない)。
+ * 噂で起きるものと聖夜の輝き (ツリーがそろうと、祝福の光が開いていても始まる) は、組に関係なく重なる
+ */
+const sameGroup = (a: EventDef, b: EventDef) => a !== b && a.group === b.group && a.auto_start && b.auto_start;
 
 let book: { list: EventEntry[]; version: number } | undefined;
 

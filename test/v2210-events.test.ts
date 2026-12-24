@@ -52,13 +52,16 @@ test('違うイベントが同じ品に重なると、今の値は掛け算に�
   }
 });
 
-test('同じ組のイベントは「同時に来ない」に、お互いに載る。重なる方には載らない', () => {
-  const auto = LISTED_EVENTS.filter((e) => !e.code.startsWith('kill-'));
+test('くじで始まる同じ組のイベントは「同時に来ない」に、お互いに載る。重なる方には載らない', () => {
+  const auto = LISTED_EVENTS.filter((e) => e.auto_start);
   for (const a of auto) {
     const never = entry(a.code).never_with.map((x) => x.code).sort();
     assert.deepEqual(never, auto.filter((b) => b !== a && b.group === a.group).map((b) => b.code).sort(), a.code);
     for (const o of entry(a.code).overlaps) assert.ok(!never.includes(o.code));
   }
+  // 祝福の光の間にツリーがそろうと、聖夜の輝きも開いて両方続く。「同時に来ない」とは書かない
+  assert.deepEqual(entry('xmas-glow').never_with, []);
+  assert.ok(!entry('happy').never_with.some((x) => x.code === 'xmas-glow'));
 });
 
 test('終わる時刻は日付で決まっている行事だけ。くじのイベントの終わり・起きやすさ・起きる条件は出さない', () => {
