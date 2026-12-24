@@ -286,6 +286,10 @@ export class Store {
       chara_pick TEXT, partner_pick TEXT,
       rev INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
     )`);
+    // 2.22.0: 模様替えの時刻 (お部屋めぐりの並び)。updated_at は家財を納めても動くので別に持つ。はじめは今の updated_at を写す
+    if (!new Set(this.db.prepare('PRAGMA table_info(home_rooms)').all().map((row) => row.name)).has('decorated_at')) {
+      this.db.exec('ALTER TABLE home_rooms ADD COLUMN decorated_at INTEGER NOT NULL DEFAULT 0; UPDATE home_rooms SET decorated_at = updated_at');
+    }
     // 2.19.0: 自由配置。標準の配置 (home_items の slot) とは別に持つ。rev は home_rooms のものを一緒に使う
     this.db.exec(`CREATE TABLE IF NOT EXISTS home_layouts (
       som TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('slots','free')),
@@ -953,6 +957,11 @@ export class Store {
         chara_pick = excluded.chara_pick, partner_pick = excluded.partner_pick, rev = excluded.rev, updated_at = excluded.updated_at`)
       .run(r.som, r.bg, r.chara_spot, r.partner_spot, r.chara_pick, r.partner_pick, rev, now);
     return this.homeRoom(r.som)!;
+  }
+
+  /** 模様替えの時刻を進める (家具を置いた・動かした・しまったとき。2.22.0) */
+  markDecorated(som: string, now: number): void {
+    this.db.prepare('UPDATE home_rooms SET decorated_at = ? WHERE som = ?').run(now, som);
   }
 
   // ---- 画像 (アイコン・許可証)。ファイル名は不変。差し替えた古いものは後で消す ----

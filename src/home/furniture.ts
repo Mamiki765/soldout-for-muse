@@ -59,6 +59,13 @@ export function giftDesigns() {
   return catalog.filter(f => f.gift).map(f => ({id: f.id, name: f.name, gift: f.gift!}));
 }
 
+/** 部屋に出ている自由家具の名前を、作ったものと配布品 (gift) に分ける。並びは layout.json の順 (2.22.0) */
+export function displayedFurniture(ids: readonly string[]): { made: string[]; gifts: string[] } {
+  const set = new Set(ids);
+  const list = catalog.filter(f => set.has(f.id));
+  return {made: list.filter(f => !f.gift).map(f => f.name), gifts: list.filter(f => f.gift).map(f => f.name)};
+}
+
 export function decorData(store: Store, som: string, url: string, now: number) {
   const owned = store.homeItems(som);
   const slots = slotsFor(owned);

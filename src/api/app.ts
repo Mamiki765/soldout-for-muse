@@ -55,6 +55,7 @@ import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './pa
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
+import { footprintLine, roomsText, Visits, visitorsLine } from '../home/visits.js';
 import { fixedData, fixedInProgress, giftDesigns } from '../home/furniture.js';
 import { FIND_MAX_ITEMS, findData, findHomeData, findHomeText, findText, shelfItemsData, shelfItemsText } from './find.js';
 import { GUIDE_INDEX, guideIndexText, HELP_SECTIONS, helpActions, helpActionText, helpSection } from './guide-index.js';
@@ -225,6 +226,8 @@ export class App {
   readonly tavern: Tavern | undefined;
   /** 部屋 (2.0.0-alpha) */
   readonly home: HomeService;
+  /** お部屋めぐりとあしあと (2.22.0) */
+  readonly visits: Visits;
   world: World;
   private images = new Map<string, Buffer>();
   private buckets = new Map<string, { tokens: number; at: number; cap: number }>();
@@ -265,6 +268,7 @@ export class App {
       kitDir: o.kitDir,
     });
     this.home = new HomeService(this.store, this.owners, this.publicUrl + '/view/home/static', this.config.freeLayout);
+    this.visits = new Visits(this.store);
     // 0.5.0 より前からある店に som を渡す (開店日の古い順)
     this.owners.migrate(this.world, (id) => this.store.partyOwnerOfShop(id), this.clock());
     if (o.fairyBackfill !== undefined) {
@@ -1143,6 +1147,8 @@ export class App {
         d.surveys = sv.surveyDigestLines(this.store, ow?.som ?? null, g.now);
         // 固定家具の納め途中 (2.11.0)。納め途中のものがある店だけ
         if (ow) d.housing = fixedInProgress(this.store, ow.som);
+        // 前の期に部屋を見に来た店 (2.22.0)
+        if (ow) d.room_visitors = this.visits.newVisitors(g, ow.som);
         return { status: 200, text: v.digestText(d), json: d };
       },
     },
@@ -1356,11 +1362,16 @@ export class App {
     },
     {
       method: 'GET', path: '/home',
-      handle: ({ g, dt }) => {
+      handle: ({ g, dt, readonly }) => {
+        const som = this.owners.ownerOf(dt.id).som;
+        // 合鍵 (マスターの画面) で開いたときは、Muse への知らせを消さない
+        if (!readonly) this.visits.markSeen(g, som);
+        const visitors = this.visits.visitors(g, som);
+        const came = visitorsLine(visitors);
         // 2.13.0: 家具カタログ引換券を持っていれば、枚数と使い方を添える (持っていなければ null)
         const count = dt.item[CATALOG_TICKET - 1] ?? 0;
-        const d = { ...this.home.data(this.owners.ownerOf(dt.id), this.clock()), catalog_tickets: count > 0 ? { item: CATALOG_TICKET, count, note: catalogTicketNote(g, dt)! } : null };
-        return { status: 200, text: homeText(d), json: d };
+        const d = { ...this.home.data(this.owners.ownerOf(dt.id), this.clock()), catalog_tickets: count > 0 ? { item: CATALOG_TICKET, count, note: catalogTicketNote(g, dt)! } : null, visitors };
+        return { status: 200, text: homeText(d) + (came ? came + '\n' : ''), json: d };
       },
     },
     {
@@ -1447,11 +1458,20 @@ export class App {
     },
     {
       method: 'GET', path: '/home/:som',
-      handle: (_c, [som]) => {
+      handle: ({ g, dt, q, readonly }, [som]) => {
         const ow = this.store.ownerBySom(som);
         if (!ow) throw new HttpError(404, 'その som の店主はいません');
-        const d = this.home.data(ow, this.clock());
-        return { status: 200, text: homeText(d), json: d };
+        // あしあと (2.22.0): Muse が自分の鍵で開いたときだけ。合鍵 (マスターの画面) と ?quiet=1 では付けない
+        const footprint = readonly || q.get('quiet') === '1' ? null : this.visits.visit(g, ow, this.owners.ownerOf(dt.id));
+        const d = { ...this.home.data(ow, this.clock()), footprint };
+        return { status: 200, text: homeText(d) + (footprint ? footprintLine(footprint) + '\n' : ''), json: d };
+      },
+    },
+    {
+      method: 'GET', path: '/rooms',
+      handle: ({ g, q }) => {
+        const d = this.visits.rooms(g, { sort: q.get('sort') === 'new' ? 'new' : 'count', page: clampNum(q.get('page'), 1, 1000, 1), freeLayout: this.config.freeLayout });
+        return { status: 200, text: roomsText(d), json: d };
       },
     },
     {

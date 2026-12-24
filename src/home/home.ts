@@ -307,6 +307,8 @@ export class HomeService {
       this.store.homeTransaction(() => {
         if (!this.store.saveHomeRoom(cur, now, cur.rev)) throw new GameError('部屋が更新されました。読み直してください');
         this.store.putHomeLayout(ow.som, mode, json, now);
+        // 店主・相棒が動いただけでは模様替えにしない
+        if (mode !== old.mode || (mode === 'free' && JSON.stringify(next.places) !== JSON.stringify(old.saved.places))) this.store.markDecorated(ow.som, now);
       });
       this.recordWrite(ow.som, now, recent);
     }
@@ -351,6 +353,8 @@ export class HomeService {
     const write = () => {
       if (!this.store.saveHomeRoom(cur,now,cur.rev)) throw new GameError('部屋が更新されました。読み直してください');
       plan.write();
+      // 自由配置で見せているあいだの枠への配置は、見た目に出ないので数えない
+      if (body.action === 'place' && !(this.freeLayout && this.store.homeLayout(ow.som)?.mode === 'free')) this.store.markDecorated(ow.som,now);
     };
     if ('pay' in plan && plan.pay) {
       plan.pay();

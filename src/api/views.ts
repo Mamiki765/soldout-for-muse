@@ -336,6 +336,8 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     town: [] as string[],
     /** 受付中で、まだ答えていない店主アンケート (1.6.0) */
     surveys: [] as string[],
+    /** 前の期に部屋を見に来た店の数 (今期に自分の部屋を開いたら 0。2.22.0) */
+    room_visitors: 0,
     /** 固定家具の納め途中 (次のランクの品を1つでも納めて、まだ上げていないものだけ。left が空なら工賃 fee で上げられる。2.11.0) */
     housing: [] as HousingProgress[],
     /** 聖夜の市の今の段 (開催中で、まだ段が残っているときだけ。2.7.4、第2回アンケート)。left は残りの数、have は自分の在庫 */
@@ -448,6 +450,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   if (d.housing.length) {
     lines.push('固定家具の納め途中 ' + d.housing.map((h) => `${h.name}→ランク${h.next_rank} ` + (h.left.length ? 'あと' + h.left.map((x) => `${x.name}${x.left}`).join('・') : `納め終わり(工賃￥${h.fee}で上げられる)`)).join(' / ') + ' → GET /api/v1/home');
   }
+  if (d.room_visitors) lines.push(`前の期に${d.room_visitors}店が部屋を見に来ました → GET /api/v1/home`);
   lines.push(...d.surveys);
   if (d.update) lines.push(d.update);
   return lines.join('\n') + '\n';

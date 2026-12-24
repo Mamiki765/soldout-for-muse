@@ -598,8 +598,18 @@ async function openLayout() {
   };
   start(shownHome);
 }
+// 部屋に来た店 (2.22.0)。店名はほかの人が付けた文字なので、必ず esc を通す
+function visitorsView(list) {
+  if (!list) return ''; // 前の版のサーバー
+  const day = (t) => new Date(t * 1000).toLocaleDateString('ja-JP', {timeZone:'Asia/Tokyo', month:'numeric', day:'numeric'});
+  return `<section class="home-controls"><details${list.length ? ' open' : ''}><summary>あしあと (${list.length})</summary>${list.length
+    ? `<table>${list.map((v) => `<tr><td>${day(v.at)}</td><td>${esc(v.shop ?? '(閉店中)')} <span class="muted">${esc(v.owner_name)} · ${esc(v.som)}</span></td></tr>`).join('')}</table>`
+    : '<p class="muted">この30日に来た店はまだありません</p>'}</details></section>`;
+}
 function homeView(h) {
   const hg = h.housing_guide || h.kit || {}; // 2.2.4 で kit から改名 (古いサーバーでも動くように前の名前も見る)
+  // 来た店 (2.22.0) は読んだときの返事にだけ付く。配置を直した返事には無いので、前のを残す
+  if (!h.visitors) h.visitors = shownHome?.visitors;
   shownHome = h;
   const write = CONNECTED;
   const opt = (list, labels, cur) => list.map((k) => `<option value="${k}"${k === cur ? ' selected' : ''}>${labels[k]}</option>`).join('');
@@ -611,6 +621,7 @@ function homeView(h) {
       <button class="btn ghost" data-home-mode="chara">${homeEdit === 'chara' ? '立ち位置を隠す' : '立ち位置を変える'}</button>
       ${h.decor ? `<button class="btn ghost" data-home-mode="decor">${homeEdit === 'decor' ? '空き枠を隠す' : '空き枠を見る'}</button>` : ''}
     </div>` : ''}
+    ${visitorsView(h.visitors)}
     ${layoutControls(h,write)}
     ${decorControls(h.decor,write)}
     ${fixedControls(h.fixed,write)}
