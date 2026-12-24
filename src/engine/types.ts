@@ -160,10 +160,22 @@ export interface Shop {
   autoStopAt?: number;
   /** これまで改装中だった秒数の合計。不在閉店の延長 (営業日数ぶん) の計算から引く */
   resttotal?: number;
+  /** 自分の宝くじが最後に抽選されたときのまとめ (2.21.1)。まだ無ければ無い */
+  lottery?: LotteryResult;
   /** 点数 (保存しない。SortDT で再計算) */
   point: number;
   /** 1=営業中 0=閉店処理済み (保存しない) */
   status: number;
+}
+
+/** 宝くじの抽選1回ぶんのまとめ (engine/lottery.ts)。宝くじと宝くじ（いいね）を合わせて数える */
+export interface LotteryResult {
+  at: number;
+  tickets: number;
+  /** 1等から順の当たり本数 */
+  hits: number[];
+  /** 賞金の合計 (円) */
+  yen: number;
 }
 
 /** 決算で引いた維持費の明細 (engine/costs.ts) */
@@ -255,6 +267,8 @@ export interface World {
   treeLotteryYen?: number;
   /** 実装以降に街全体で外れた券の累計。内部記録のみ。 */
   lotteryMisses?: number;
+  /** 前回の宝くじの抽選の時刻 (2.21.1)。まだ記録がなければ無い */
+  lotteryAt?: number;
   /** 今期ここまでの相場・市場の単価の最安・最高 (engine/prices.ts。0.6.0 から。決算で空になる) */
   mstat?: PriceStat;
 }

@@ -82,7 +82,7 @@ export interface AppOptions {
   ratePerMinute?: number;
   /** 登録 (register) のトークンごとの上限 (1分あたり) */
   registerPerMinute?: number;
-  /** Muse Party への確認 (覚えていないトークンだけ) の全体の上限 (1分あたり) */
+  /** Muse Party への確認 (覚えていないトークンだけ) の全体の上限 (1分あたり)。再起動の直後は全店ぶんを確かめ直すので、店の数に余裕を持たせる (2.21.1) */
   partyChecksPerMinute?: number;
   /** 画像フォルダ (public/images) */
   imagesDir?: string;
@@ -242,7 +242,7 @@ export class App {
     this.maxChat = o.maxChat ?? 20;
     this.ratePerMinute = o.ratePerMinute ?? 60;
     this.registerPerMinute = o.registerPerMinute ?? 6;
-    this.partyChecksPerMinute = o.partyChecksPerMinute ?? 30;
+    this.partyChecksPerMinute = o.partyChecksPerMinute ?? 300;
     this.imagesDir = o.imagesDir;
     this.source = o.sourceDir ? new SourceTree(o.sourceDir) : undefined;
     // Party に聞きに行くのは「覚えていないトークン」のときだけ。その回数を全体で数える (毎回違うトークンで来られても Party に殺到しない)
