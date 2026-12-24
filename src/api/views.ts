@@ -12,11 +12,12 @@ import { isKept, keepList } from '../engine/keep.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
 import { shownPeople, type Shop } from '../engine/types.js';
-import { bookDurability } from '../engine/scripts.js';
+import { bookDurability, LOTTERY_ITEMS } from '../engine/scripts.js';
 import { checkUses, itemUseTime, loadUses, runLimit, type RtUse } from '../engine/use.js';
 import { maxDeposit } from '../engine/actions.js';
 import { shelfNoticeOn, tutorialDigest, tutorialDigestLines } from '../engine/tutorial.js';
 import { onShelf, onShelfLine } from '../engine/onshelf.js';
+import { lotteryData, lotteryInfo, lotteryLine } from '../engine/lottery.js';
 import { inWarehouseLine, inWarehouses } from '../engine/surplus.js';
 import { discardPlan, lastPeriodLossLine, ORDER_CANCEL_RISK_MSG, periodEstimate, shelvesEmptyIn, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
 import { AUTO_RULES_LINE, autoSlots, ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_LINE, orderStats, orderView, orders, renewLabel, thanksHint, wantedFor } from '../engine/orders.js';
@@ -514,6 +515,8 @@ export function meData(g: Game, dt: Shop) {
     // stock_tax_free: 入金庫の税がかからない額 (100万円＋出金箱のランクごとの加算。2.3.0、目安箱・アンケートの声で)
     tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: SALE_RATE_NOTE, stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
     next_period: g.nextPeriodTime(),
+    // 宝くじ (2.21.1、目安箱#79・#80)
+    lottery: lotteryData(g, dt),
     comment: dt.comment,
     // 観戦画面の店長室にある項目 (スペースで同じ画面を作れるように。0.5.0)
     wins: dt.rankingcount,
@@ -549,6 +552,11 @@ export function meText(d: ReturnType<typeof meData>): string {
   if (d.held.length) {
     lines.push('# 募集で届いて預かり中 (倉庫の数には入っていない。締めると倉庫へ) 品番 名前 数 募集');
     lines.push(...d.held.map((h) => `${h.item} ${h.name} ${h.count} ${h.orders.map((id) => '#' + id).join(',')}`));
+  }
+  // 宝くじを持っているか、抽選されたことのある店だけ (2.21.1)
+  const lot = d.lottery;
+  if (lot.holding || lot.last_result) {
+    lines.push(`宝くじ 所持${lot.holding}枚 ${lotteryLine(lot, jst)}` + (lot.last_result ? ` | 自分の前回(${jst(lot.last_result.at)}) ${lot.last_result.text}` : ''));
   }
   const joblv = Object.entries(d.joblv);
   if (joblv.length) {
@@ -1054,6 +1062,8 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
     // 2.2.1: 市場の掘り出し物に今あれば、その単価と1回買う時間 (秒)
     ...(dt && bargainCase ? { bargain_price: bargainCase.price, bargain_deal_time: g.buyTime(itemno, bargainCase.price, true) } : {}),
     ...(note ? { note } : {}),
+    // 宝くじだけ: 街の前回の抽選 (2.21.1)
+    ...(LOTTERY_ITEMS().includes(itemno) ? { lottery: lotteryInfo(g) } : {}),
     /** 値動き (0.6.0)。history を渡したときだけ */
     ...(history ? { prices: itemPricesData(g, itemno, history) } : {}),
     ...(it.expitem ? { skill_item: { item: it.expitem, name: shownName(it.expitem) } } : {}),
@@ -1105,6 +1115,7 @@ export function itemDetailText(d: ReturnType<typeof itemDetailData>): string {
   const natural = d.market ? '市場に入ってくる' : `市場への自然入荷なし (${ways ? `${ways}。` : ''}お客に売れた品が掘り出し物として市場に戻ることや、行事で入ることはあります)`;
   const how = [natural, d.note].filter(Boolean).join('。');
   if (how) lines.push('入手: ' + how);
+  if (d.lottery) lines.push(lotteryLine(d.lottery, jst));
   if (d.market_deal_time !== undefined) lines.push(`市場でいま単価${d.market_price}、あなたが買うと1回${dur(d.market_deal_time)} (何個買っても1回ぶん)`);
   if (d.bargain_deal_time !== undefined) lines.push(`市場の掘り出し物でいま単価${d.bargain_price}、あなたが買うと1回${dur(d.bargain_deal_time)} (buy に "bargain":true)`);
   if (d.prices) lines.push(...itemPricesLines(d.prices));

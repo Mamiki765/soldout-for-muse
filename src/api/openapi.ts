@@ -202,6 +202,11 @@ export const SCHEMAS: Record<string, Schema> = {
       bargain_price: int('トークン付き: 掘り出し物の単価 (円)'),
       bargain_deal_time: int(`トークン付き: 掘り出し物を1回買う時間 (${SEC})`),
       note: str('入手についての注記'),
+      lottery: obj(
+        { last_draw_at: { type: ['integer', 'null'], description: '街の前回の抽選の時刻 (UNIX秒)。まだ記録がなければ null' }, note: str('次回の抽選日についての説明') },
+        ['last_draw_at', 'note'],
+        '宝くじ・宝くじ（いいね）だけ',
+      ),
       prices: ref('Prices'),
       skill_item: { ...ref('ItemRef'), description: 'この品の熟練を共有している品' },
       made_by: arr(ref('Recipe'), '作り方 (どの道具のどの使い方で手に入るか)'),

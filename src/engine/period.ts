@@ -14,6 +14,7 @@ import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
 import { awardLikes, exchangeCarried } from './likes.js';
 import { cancelOrdersToPay } from './orders.js';
+import { givePrize } from './prize.js';
 import { closePeriodShops } from './shop-history.js';
 import { settleTree, treeExpDownCut } from './tree.js';
 
@@ -215,13 +216,7 @@ function updateResetBefore(g: Game): void {
 function topGetItem(g: Game, dt: Shop, list: Prize[], head: string): void {
   const getitem = list[Math.trunc(g.rand(list.length))];
   g.writeLog(2, 0, 0, head + dt.shopname + 'さんには' + getitem[0] + 'が贈られました');
-  for (const [itemno, count] of getitem[1]) {
-    const cnt = g.addItem(dt, itemno, count);
-    const item = g.items[itemno];
-    g.writeLog(0, dt.id, 0, head + '賞品として' + item.name + 'を' + count + item.scale + '獲得しました');
-    const trashed = count - cnt;
-    if (trashed) g.writeLog(0, dt.id, 0, 'しかし最大所持数以上だったので' + trashed + item.scale + '破棄しました');
-  }
+  for (const [itemno, count] of getitem[1]) givePrize(g, dt, head, itemno, count);
 }
 
 /** @@FUNCUPDATE UpdateResetAfter: 決算直後の処理 (熟練度の合計が多すぎると技術書を失う) */

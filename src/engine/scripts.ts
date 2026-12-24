@@ -7,7 +7,8 @@
 import { rank, shelfCost } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import type { Game, RtItem } from './game.js';
-import type { Shop } from './types.js';
+import { lotteryResultText } from './lottery.js';
+import type { LotteryResult, Shop } from './types.js';
 import { formatHms, itemUseTime, type RtUse } from './use.js';
 
 /** 1.0.0 の飼い葉桶 (干し草を与えて搾るの牛乳が 頭数×1本 増える) */
@@ -746,12 +747,15 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
     let paperCount = 0;
     let paperPrizes = 0;
     let misses = 0;
+    g.world.lotteryAt = at;
     for (const dt of g.shops) {
+      const sum: LotteryResult = { at, tickets: 0, hits: Array(LOTTERY_TIERS.length + 1).fill(0), yen: 0 };
       // 宝くじ (11) と、いいねショップの宝くじ（いいね）(2.17.0) は同じ抽選で同じ当たり方
       for (const itemno of tickets) {
         const count = dt.item[itemno - 1];
         dt.item[itemno - 1] = 0;
         if (!count) continue;
+        sum.tickets += count;
         if (itemno === paper) {
           paperCount += count;
           const yen = BigInt(count) * BigInt(rankPerTicket);
@@ -775,6 +779,8 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
             const hit = tier + 1;
             const getmoney = LOTTERY_TIERS[tier][1];
             if (itemno === paper) paperPrizes += getmoney;
+            sum.hits[tier]++;
+            sum.yen += getmoney;
             const toMoney = payLottery(g, dt, getmoney);
             log(g, 0, dt.id, `${g.items[itemno].name}で${hit}等￥${getmoney}が当たり、` + lotteryWhere(getmoney, toMoney));
             log(g, hit <= 3 ? 1 : 2, 0, `${dt.shopname}が${hit}等￥${getmoney}を当てました！`);
@@ -783,10 +789,17 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
         // 6等はよく当たるので、街の噂には流さず、お店の明細に1行だけまとめる
         if (small) {
           const getmoney = small * price;
+          sum.hits[LOTTERY_TIERS.length] += small;
+          sum.yen += getmoney;
           if (itemno === paper) paperPrizes += getmoney;
           const toMoney = payLottery(g, dt, getmoney);
           log(g, 0, dt.id, `${g.items[itemno].name}で6等が${small}枚当たり、￥${getmoney}が` + lotteryWhere(getmoney, toMoney));
         }
+      }
+      // 賞金は売上と混ざって資金に入るので、合計を1行にまとめて残す (2.21.1、目安箱#79)
+      if (sum.tickets) {
+        dt.lottery = sum;
+        log(g, 0, dt.id, `宝くじ${lotteryResultText(sum)}`);
       }
     }
     // 店ごと・券ごとではなく、街の抽選1回分で差し引く。赤字は樹に持ち込まない。

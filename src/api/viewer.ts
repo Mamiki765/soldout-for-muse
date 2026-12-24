@@ -9,6 +9,7 @@ import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
+import { lotteryLine } from '../engine/lottery.js';
 import { LIKE_RULES, JOB_GOODS_RULE, jobLikesLine, likeData, likeRanking, likeShopLineup, periodEarned } from '../engine/likes.js';
 import { isKept } from '../engine/keep.js';
 import { getMarketStatus, getWholeStore } from '../engine/market.js';
@@ -977,6 +978,17 @@ function eventsPage(g: Game): string {
   return s;
 }
 
+/**
+ * 使うとどうなるか (2.21.1): 品を作る使い方は出来る品の「作り方」に出ているので、効果のある使い方 (成果の品がないもの) と、
+ * その品だけを使う引き換え (ギフト券・福袋など) を出す。説明が名前や品の説明と同じなら出さない。多い品はたたんでおく
+ */
+function effectUses(d: ReturnType<typeof itemDetailData>): string {
+  const uses = d.uses.filter((u) => u.info && u.info !== u.name && u.info !== d.info && (!u.gets.length || (u.needs.length === 1 && u.needs[0].item === d.item)));
+  if (!uses.length) return '';
+  const list = '<ul>' + uses.map((u) => `<li>${esc(u.name)}: ${esc(u.info)}</li>`).join('') + '</ul>';
+  return `<div class="ib">${uses.length > 5 ? `<details><summary class="lb">使うと (${uses.length}とおり)</summary>${list}</details>` : `<span class="lb">使うと</span>${list}`}</div>`;
+}
+
 /** 目録の品の札 (原作にない追加)。作り方・材料になる先まで1ページで見せる。隠した品は「品番 ？？？」 */
 function itemsPage(g: Game): string {
   const mats = (l: { item: number; name: string; count: number; consume: number; wear?: number }[]) =>
@@ -1011,6 +1023,10 @@ function itemsPage(g: Game): string {
     s += `<div class="ic" id="i${row.item}"><div><span class="no">${row.item}</span> ${itemIcon(g, row.item)}<b>${esc(d.name)}</b> <small><span class="nw">${esc(d.type)}</span> ／ <span class="nw">標準￥${comma(d.price)}</span> ／ <span class="nw">維持費￥${comma(d.cost)}</span> ／ <span class="nw">上限${d.limit}</span>${d.flags.map((f) => ` ／ <span class="nw">${esc(f)}</span>`).join('')}</small></div>`;
     const n = now.get(row.item);
     if (n) s += `<div class="ib"><span class="evn">いま</span> ${n.price_now === n.price_std ? '' : `標準<b>￥${comma(n.price_now)}</b> `}${effectChips(n.effect)} <small>${n.events.map(eventLink).join('＋')}</small></div>`;
+    // 品の説明 (2.21.1。それまで API にしか出ていなかった)
+    s += `<div class="ib">${esc(d.info)}</div>`;
+    if (d.lottery) s += `<div class="ib">${esc(lotteryLine(d.lottery, jst))}</div>`;
+    s += effectUses(d);
     s += `<div class="ib"><span class="lb">作り方・入手</span>${how.length ? '<ul>' + how.map((h) => `<li>${h}</li>`).join('') + '</ul>' : ' －'}</div>`;
     if (used) s += `<div class="ib"><span class="lb">材料になる先</span> ${used}</div>`;
     const evs = byItem.get(row.item);

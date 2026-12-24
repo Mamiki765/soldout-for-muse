@@ -3,6 +3,7 @@
 
 import { BASE_ITEMS, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
+import { givePrize } from './prize.js';
 import { addItemSub } from './scripts.js';
 import type { Shop } from './types.js';
 
@@ -199,11 +200,8 @@ export function awardLikes(g: Game, at: number): void {
     const list = LIKE_PRIZES[i];
     const prize = list[Math.trunc(g.rand(list.length))];
     const [itemno, count] = prize.pick[Math.trunc(g.rand(prize.pick.length))];
-    const item = g.items[itemno];
-    const got = g.addItem(s, itemno, count);
     g.writeLog(1, 0, 0, `納品いいね第${i + 1}位：${s.shopname}さん (${row.likes}いいね)${i === 0 ? ' に記念の花印と' : ' に'}${prize.name}を贈りました。`);
-    g.writeLog(0, s.id, 0, `納品いいね第${i + 1}位の賞品として${item.name}を${count}${item.scale}獲得しました` +
-      (got < count ? ` (最大所持数を超えた${count - got}${item.scale}は破棄)` : ''));
+    givePrize(g, s, `納品いいね第${i + 1}位の`, itemno, count);
   }
 }
 
