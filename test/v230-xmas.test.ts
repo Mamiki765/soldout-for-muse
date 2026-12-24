@@ -16,7 +16,7 @@ import {
 } from '../src/engine/xmas.js';
 import { giftDesigns } from '../src/home/furniture.js';
 import { topFloorFiles, xmasProgress } from '../src/api/viewer.js';
-import { existsSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { registerShop, startServer } from './helpers.js';
 
 const JST = 9 * 3600;
@@ -329,9 +329,20 @@ test('観戦トップの酒場の絵は、聖夜の市の間だけクリスマ�
   const normal = topFloorFiles(out);
   const xmas = topFloorFiles(g);
   assert.notDeepEqual(xmas, normal);
-  assert.ok(normal.length > 0);
-  assert.equal(xmas.length, normal.length, '階の数は同じ');
-  for (const f of [...normal, ...xmas]) assert.ok(existsSync('public/images/' + f), f);
+  // 何階まであるかは、用意した絵 (public/images の同じ版の …-1f.jpg・…-2f.jpg …) で決まる。用意した階は1つも漏らさず、下の階から順に出す
+  const prepared = (list: string[]) => {
+    const version = list[0].replace(/-1f\.jpg$/, '');
+    const floors = readdirSync('public/images').filter((f) => f.startsWith(version + '-') && /^\d+f\.jpg$/.test(f.slice(version.length + 1)));
+    const no = (f: string) => Number(/-(\d+)f\.jpg$/.exec(f)![1]);
+    return floors.sort((a, b) => no(a) - no(b));
+  };
+  for (const list of [normal, xmas]) {
+    assert.match(list[0], /-1f\.jpg$/, '1F から始まる');
+    assert.deepEqual(list, prepared(list), '用意した階の絵が全部、順番どおり');
+    list.forEach((f, i) => assert.match(f, new RegExp(`-${i + 1}f\\.jpg$`), '階が飛ばない'));
+  }
+  const floorOf = (f: string) => f.slice(f.lastIndexOf('-'));
+  assert.deepEqual(xmas.map(floorOf), normal.map(floorOf), '通常版とクリスマス版で階がそろっている');
 });
 
 test('観戦トップのイベントタブとバナーは聖夜の市の間だけ表示する', async () => {
@@ -345,10 +356,18 @@ test('観戦トップのイベントタブとバナーは聖夜の市の間だ�
     now = at(2026, 12, 1, 1);
     const inside = await (await fetch(s.base + '/soldout/')).text();
     assert.match(inside, /id="fl-event" checked/);
-    // 絵のある階はどれも、札と、その札を選んだときに絵を出す決まり (CSS) がある
-    const floors = topFloorFiles(openFixture().g).map((_, i) => i + 1);
-    assert.ok(inside.includes('<label for="fl-event">イベント</label>' + floors.map((f) => `<label for="fl${f}">${f}F</label>`).join('')));
-    for (const f of floors) assert.ok(inside.includes(`#fl${f}:checked~.f${f}`), `${f}F の札で絵が出る`);
+    assert.ok(inside.includes('<div class="tabs"><label for="fl-event">イベント</label>'), 'イベントの札がいちばん前');
+    // どの階も、札・絵・その札を選んだときに絵を出す決まり (CSS) がそろっていて、階の順に並ぶ。通常版もクリスマス版も同じ
+    for (const [html, files] of [[outside, topFloorFiles(fixture(OUT).g)], [inside, topFloorFiles(openFixture().g)]] as const) {
+      const labels = [...html.matchAll(/<label for="fl(\d+)">(\d+)F<\/label>/g)].map((m) => [m[1], m[2]]);
+      assert.deepEqual(labels, files.map((_, i) => [String(i + 1), String(i + 1)]));
+      const shown = [...html.matchAll(/<img class="hero f(\d+)" src="\/soldout\/images\/([^"]+)"/g)].map((m) => [m[1], m[2]]);
+      assert.deepEqual(shown, files.map((f, i) => [String(i + 1), f]));
+      for (const [n] of shown) {
+        assert.ok(html.includes(`id="fl${n}"`), `${n}F を選べる`);
+        assert.ok(html.includes(`#fl${n}:checked~.f${n}`), `${n}F の札で絵が出る`);
+      }
+    }
     const imagePath = '/soldout/images/xmas-banner-2.4.0.png';
     assert.ok(inside.includes('src="' + imagePath + '"'));
     const image = await fetch(s.base + imagePath);

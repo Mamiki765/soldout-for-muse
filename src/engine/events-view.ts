@@ -124,7 +124,7 @@ export interface EventEntry {
   effects: { effect: EventEffect | null; items: EventItem[] }[];
   /** 同じ組で、同時には来ないイベント */
   never_with: { code: string; name: string }[];
-  /** 同時に来ることがあり、同じ品に効くイベントと、その品 (倍率は掛け算になる)。噂で起きるものは倍率に触らないので入れない */
+  /** 同時に来ることがあり、同じ品に効くイベントと、その品 (倍率は掛け算になる) */
   overlaps: { code: string; name: string; items: EventItem[] }[];
 }
 
@@ -148,7 +148,7 @@ export function eventBook(): EventEntry[] {
       const key = JSON.stringify(effect);
       (groups.get(key) ?? groups.set(key, { effect, items: [] }).get(key)!).items.push(itemRef(no));
     }
-    const overlaps = LISTED_EVENTS.filter((o) => o !== e && !sameGroup(e, o) && !RUMOR(e) && !RUMOR(o)).flatMap((o) => {
+    const overlaps = LISTED_EVENTS.filter((o) => o !== e && !sameGroup(e, o)).flatMap((o) => {
       const items = [...effects.get(e)!.keys()].filter((no) => isPublicItem(no) && effects.get(o)!.has(no)).map(itemRef);
       return items.length ? [{ ...ref(o), items }] : [];
     });
@@ -227,6 +227,12 @@ export function effectRows(effects: EventEntry['effects']): EventEntry['effects'
   return [...rows.values()];
 }
 
+/** 重なる品の書き方。そのイベントの品ぜんぶに重なるなら、品名を並べない */
+export function overlapWord(e: EventEntry, o: EventEntry['overlaps'][number]): string {
+  const all = e.effects.reduce((n, x) => n + x.items.length, 0);
+  return all > 1 && o.items.length === all ? '対象の品ぜんぶ' : o.items.map((i) => i.name).join('・');
+}
+
 export interface EventsData {
   now: EventsNow;
   /** 目録。?all=1 か ?item= のときだけ */
@@ -265,7 +271,7 @@ export function eventsText(d: EventsData, opt: { items?: ReadonlySet<number> } =
       }
       if (e.never_with.length) lines.push('  同時に来ない: ' + e.never_with.map((o) => o.name).join('・'));
       // 品で絞ったときは、その品に重なるものがそのまま並ぶので書かない
-      if (!opt.items && e.overlaps.length) lines.push('  同じ品に重なることがある: ' + e.overlaps.map((o) => `${o.name}(${o.items.map((i) => i.name).join('・')})`).join('、'));
+      if (!opt.items && e.overlaps.length) lines.push('  同じ品に重なることがある: ' + e.overlaps.map((o) => `${o.name}(${overlapWord(e, o)})`).join('、'));
     }
   } else lines.push('全部のイベントの対象と倍率は ?all=1、品ごとは ?item=品番');
   return lines.join('\n') + '\n';

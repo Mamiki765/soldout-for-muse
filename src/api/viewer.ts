@@ -29,7 +29,7 @@ import type { Town } from '../town/gen.js';
 import { joblvData } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { FAIRY_SIZE } from './owners.js';
-import { effectRows, effectWords, eventBook, eventsNow, type EventEffect, type EventItem } from '../engine/events-view.js';
+import { effectRows, effectWords, eventBook, eventsNow, overlapWord, type EventEffect, type EventItem } from '../engine/events-view.js';
 import { treeData } from '../engine/tree.js';
 import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
@@ -971,7 +971,7 @@ function eventsPage(g: Game): string {
     if (e.note) s += `<div class="ib">${esc(e.note)}</div>`;
     for (const x of effectRows(e.effects)) s += `<div class="ib">${effectChips(x.effect)} ${x.items.map(itemLink).join('、')}</div>`;
     if (e.never_with.length) s += `<div class="ib"><span class="lb">同時に来ない</span> ${e.never_with.map((o) => `<a href="#e-${o.code}">${esc(o.name)}</a>`).join('、')}</div>`;
-    if (e.overlaps.length) s += `<div class="ib"><span class="lb">同じ品に重なることがある</span> ${e.overlaps.map((o) => `<a href="#e-${o.code}">${esc(o.name)}</a><small>（${o.items.map((i) => esc(i.name)).join('・')}）</small>`).join('、')}</div>`;
+    if (e.overlaps.length) s += `<div class="ib"><span class="lb">同じ品に重なることがある</span> ${e.overlaps.map((o) => `<a href="#e-${o.code}">${esc(o.name)}</a><small>（${esc(overlapWord(e, o))}）</small>`).join('、')}</div>`;
     s += '</div>';
   }
   return s;

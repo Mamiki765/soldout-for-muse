@@ -6,7 +6,10 @@ import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, EVENTS, MAX_ITEM, overrideItemVisibility } from '../src/data/catalog.js';
 import { LISTED_EVENTS, eventBook, eventName, eventsData, eventsNow, type EventEffect } from '../src/engine/events-view.js';
+import { openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
+import { turnProc } from '../src/engine/turn.js';
+import { XMAS_STAGES, openXmasSeason, startXmasGlow } from '../src/engine/xmas.js';
 import { newWorld } from '../src/engine/types.js';
 import { startServer } from './helpers.js';
 
@@ -46,22 +49,60 @@ test('違うイベントが同じ品に重なると、今の値は掛け算に�
         const x = effectIn(a.code, item)!, y = effectIn(o.code, item)!;
         near(n.effect.price ?? 1, (x.price ?? 1) * (y.price ?? 1), `${a.name}+${o.name} ${n.name} 値段`);
         near(n.effect.customers ?? 1, (x.customers ?? 1) * (y.customers ?? 1), `${a.name}+${o.name} ${n.name} お客さん`);
+        near(n.effect.popularity ?? 1, (x.popularity ?? 1) * (y.popularity ?? 1), `${a.name}+${o.name} ${n.name} 人気`);
         assert.deepEqual(new Set(n.events.map((e) => e.code)), new Set([a.code, o.code]));
       }
     }
   }
 });
 
-test('くじで始まる同じ組のイベントは「同時に来ない」に、お互いに載る。重なる方には載らない', () => {
-  const auto = LISTED_EVENTS.filter((e) => e.auto_start);
-  for (const a of auto) {
-    const never = entry(a.code).never_with.map((x) => x.code).sort();
-    assert.deepEqual(never, auto.filter((b) => b !== a && b.group === a.group).map((b) => b.code).sort(), a.code);
-    for (const o of entry(a.code).overlaps) assert.ok(!never.includes(o.code));
+test('「同時に来ない」は、街の計算を動かしたとおり: 開いている間は始まらないものだけが、お互いに載る', () => {
+  /** くじが必ず当たる街を1回計算して、開いているイベント。open は先に開けておくもの */
+  const drawAll = (open?: string) => {
+    const w = newWorld(T0, MAX_ITEM);
+    openShop(new Game(w, DEFAULT_CONFIG, { next: () => 0 }, T0), { name: 't', shopname: '試験' });
+    if (open) w.events[open] = T0 + 10 * 86400;
+    turnProc(new Game(w, DEFAULT_CONFIG, { next: () => 0 }, T0 + 600));
+    return new Set(Object.keys(w.events));
+  };
+  const usual = drawAll();
+  assert.ok(usual.size > 1, 'くじが当たっている');
+  for (const a of eventBook()) {
+    const never = a.never_with.map((x) => x.code);
+    for (const o of never) assert.ok(entry(o).never_with.some((x) => x.code === a.code), `${o} の側にも ${a.code}`);
+    for (const o of a.overlaps) assert.ok(!never.includes(o.code));
+    if (!EVENTS.get(a.code)!.auto_start) continue; // くじ以外 (日付・ツリー・噂) は次の test
+    const now = drawAll(a.code);
+    assert.ok(now.has(a.code));
+    for (const o of never) assert.ok(!now.has(o), `${a.code} の間に ${o} が始まった`);
+    for (const o of usual) if (o !== a.code && !now.has(o)) assert.ok(never.includes(o), `${a.code} の間は ${o} が始まらないのに、載っていない`);
   }
-  // 祝福の光の間にツリーがそろうと、聖夜の輝きも開いて両方続く。「同時に来ない」とは書かない
-  assert.deepEqual(entry('xmas-glow').never_with, []);
+});
+
+test('祝福の光の間にツリーがそろうと、聖夜の輝きも開いて両方続く。「同時に来ない」とは書かない', () => {
+  const now = Date.UTC(2026, 11, 20) / 1000;
+  const w = newWorld(now, MAX_ITEM);
+  const g = new Game(w, DEFAULT_CONFIG, { next: () => 0.2 }, now);
+  openXmasSeason(g, now);
+  w.events.happy = now + 3600;
+  w.xmas!.stage = XMAS_STAGES.length;
+  assert.ok(startXmasGlow(g));
+  assert.ok('happy' in w.events && 'xmas-glow' in w.events);
   assert.ok(!entry('happy').never_with.some((x) => x.code === 'xmas-glow'));
+  assert.ok(!entry('xmas-glow').never_with.some((x) => x.code === 'happy'));
+});
+
+test('噂のイベントも、同じ品に効くものとの重なりに、お互いに載る', () => {
+  const touches = (code: string) => new Set(EVENTS.get(code)!.params.map((p) => p.item_no));
+  for (const a of LISTED_EVENTS.filter((e) => e.code.startsWith('kill-'))) {
+    for (const b of LISTED_EVENTS) {
+      if (a === b) continue;
+      const shared = [...touches(a.code)].filter((no) => touches(b.code).has(no)).sort();
+      const listed = (x: string, y: string) => (entry(x).overlaps.find((o) => o.code === y)?.items ?? []).map((i) => i.item).sort();
+      assert.deepEqual(listed(a.code, b.code), shared, `${a.code} と ${b.code}`);
+      assert.deepEqual(listed(b.code, a.code), shared, `${b.code} と ${a.code}`);
+    }
+  }
 });
 
 test('終わる時刻は日付で決まっている行事だけ。くじのイベントの終わり・起きやすさ・起きる条件は出さない', () => {
