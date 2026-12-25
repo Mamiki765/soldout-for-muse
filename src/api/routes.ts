@@ -1,7 +1,7 @@
 // SOLD OUT for Muse — API の入口の表 (2.0.2)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 //
-// 入口は app.ts の表 (publicRoutes / shopGetRoutes など) に1行ずつ書く。ここはその形と、パスの照合だけ。
+// 入口は 表 (public-routes.ts と shop-routes.ts) に1行ずつ書く。ここはその形と、パスの照合だけ。
 // 表に載っていない入口は 404 になる。表と docs/API.md のずれは test/routes.test.ts が拾う。
 
 export type RouteMethod = 'GET' | 'POST' | 'DELETE' | 'ANY';

@@ -3,12 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
-import { newWorld } from '../src/engine/types.js';
+import { BASE_ITEMS } from '../src/data/catalog.js';
 import { useItemAction } from '../src/engine/use.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const MT_MAP = 12;
@@ -19,12 +16,7 @@ const hunt = uses.find((u) => u.name === '狩り場で獣を狩る')!;
 const pasture = uses.find((u) => u.name === '牧草地で草を刈る')!;
 
 function fixture(job: string) {
-  const g = new Game(newWorld(T0, MAX_ITEM), { ...DEFAULT_CONFIG, couponTime: 0 }, { next: () => 0.1 }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.job = job;
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
-  return { g, dt };
+  return openOneShop({ now: T0, rand: 0.1, config: { couponTime: 0 }, each: { job } });
 }
 
 /** 熟練100%・職ボーナスありの、標準価格での1時間あたりの値打ち */

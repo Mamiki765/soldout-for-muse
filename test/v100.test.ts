@@ -3,13 +3,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
-import { newWorld } from '../src/engine/types.js';
 import { useItemAction } from '../src/engine/use.js';
 import { V100 } from '../src/updates.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const MINO = 25;
@@ -18,12 +15,7 @@ const HAY = 115;
 const TROUGH = 131;
 
 function fixture(r = 0.2) {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, { next: () => r }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
-  return { g, dt };
+  return openOneShop({ now: T0, rand: r });
 }
 const FEED = BASE_ITEMS[MINO].uses.find((x) => x.name === '干し草を与えて搾る')!.no;
 

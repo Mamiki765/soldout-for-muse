@@ -6,12 +6,10 @@
 //              一度でも使ったことのある道具 (熟練 > 0) に限る (使ったことのない本まで入れるとうるさい)
 // 隠し品・購入不可 (nobuy)・自分の店は除く。乱数は使わず、読むだけ (peek からも呼ぶ)。
 import { resaleStock } from './resale.js';
-import { isPublicItem } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { orders } from './orders.js';
 import type { Shop } from './types.js';
-import { scaleUseMaterials } from './scripts.js';
-import { loadUses } from './use.js';
+import { buyable, recipeMaterials } from './recipe-materials.js';
 
 export interface OnShelf {
   item: number;
@@ -51,11 +49,6 @@ function shelfIndex(g: Game, dt: Shop): Map<number, { shops: number; cheapest: n
   return idx;
 }
 
-/** 買える品か (隠し品・購入不可・無い品番を除く) */
-function buyable(g: Game, no: number): boolean {
-  return no >= 1 && no <= g.maxItem && isPublicItem(no) && !g.itemFlag(no, 'nobuy');
-}
-
 /** 欲しい品のうち、ほかの店の棚にあるもの。A (募集) を先、B (材料) を後、それぞれ品番順 */
 export function onShelf(g: Game, dt: Shop, now?: number): OnShelf[] {
   const idx = shelfIndex(g, dt);
@@ -90,18 +83,9 @@ export function onShelf(g: Game, dt: Shop, now?: number): OnShelf[] {
 
   // B: 材料だけ足りない作り方
   const want = new Set<number>();
-  for (let tool = 1; tool <= g.maxItem; tool++) {
-    if (!(dt.item[tool - 1] > 0) || !g.items[tool]?.uses?.length) continue;
-    for (const u of loadUses(g, tool)) {
-      const exp = dt.exp[u.expno] ?? 0;
-      if (!(exp > 0) || exp < u.needexp) continue;
-      scaleUseMaterials(dt, u);
-      for (const l of u.use) {
-        // 使う品そのもの (ミノ牛乳を10使う発酵など) も、足りなければ材料として数える
-        if (!(l.count > 0)) continue;
-        if ((dt.item[l.no - 1] ?? 0) < l.count && buyable(g, l.no)) want.add(l.no);
-      }
-    }
+  for (const m of recipeMaterials(g, dt)) {
+    // 使う品そのもの (ミノ牛乳を10使う発酵など) や、使っても減らない道具 (本執筆キットの入門書など) も、足りなければ数える
+    if (m.stock < m.count && buyable(g, m.item)) want.add(m.item);
   }
   for (const no of [...want].sort((a, b) => a - b)) put(no, 'recipe');
   return [...out.values()];

@@ -4,24 +4,19 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, CATALOG, MAX_ITEM, itemNoByName } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
+import { BASE_ITEMS, CATALOG, itemNoByName } from '../src/data/catalog.js';
+import { openShop } from '../src/engine/actions.js';
 import { HANDY, HANDY_EXP_SUM_MAX, MERCHANT_JOB_MULTIPLIER } from '../src/engine/jobs.js';
 import { settleShop } from '../src/engine/period.js';
 import { jobView } from '../src/engine/tutorial.js';
-import { newWorld } from '../src/engine/types.js';
 import { checkUses, itemUseTime, loadUses, useItemAction } from '../src/engine/use.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const BOOK = itemNoByName('転職のススメ');
 
 function fixture(job = '') {
-  const g = new Game(newWorld(T0, MAX_ITEM), DEFAULT_CONFIG, { next: () => 0.2 }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
+  const { g, dt } = openOneShop({ now: T0 });
   dt.job = job;
   return { g, dt };
 }

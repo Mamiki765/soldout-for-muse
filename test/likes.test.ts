@@ -14,7 +14,7 @@ import {
 import { orderStats } from '../src/engine/orders.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
-import { registerShop, startServer } from './helpers.js';
+import { openTown, registerShop, startServer } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const { mint, perPeriod, winners } = LIKE_RULES;
@@ -22,9 +22,7 @@ const cost = BigInt(LIKE_RULES.price);
 const slot = mint - 1;
 
 function setup(n = 1, now = T0) {
-  const g = new Game(newWorld(now, MAX_ITEM), cfg, seededRng(1), now);
-  const shops = Array.from({ length: n }, (_, i) => openShop(g, { name: 'n' + i, shopname: 'お店' + i }));
-  return { g, shops };
+  return openTown({ now, config: cfg, shops: Array.from({ length: n }, (_, i) => ['n' + i, 'お店' + i] as const), fullTime: false });
 }
 
 test('旧版の今期の受取分だけ枠を引き継ぎ、交換しきれない残高は次の決算へ', () => {

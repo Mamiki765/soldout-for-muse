@@ -8,31 +8,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { itemDetailData, itemDetailText } from '../src/api/views.js';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, MAX_ITEM } from '../src/data/catalog.js';
-import { buy, enterShop, openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
+import { BASE_ITEMS } from '../src/data/catalog.js';
+import { buy } from '../src/engine/actions.js';
 import { PROGRESS_THRESHOLDS } from '../src/engine/joblv.js';
 import { MERCHANT_JOB_MULTIPLIER } from '../src/engine/jobs.js';
 import { seedWholeStore } from '../src/engine/market.js';
 import { addMerchantYen, MERCHANT_CAP_PER_PERIOD, settleMerchant } from '../src/engine/merchant.js';
-import { newWorld } from '../src/engine/types.js';
 import { useItemAction, useResultMessages } from '../src/engine/use.js';
 import { Store } from '../src/store.js';
 import { V140, V150, V170 } from '../src/updates.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const WOODWORK = 17;
 const LACQUER = 138;
 
 function fixture(job = 'woodwork') {
-  const g = new Game(newWorld(T0, MAX_ITEM), DEFAULT_CONFIG, { next: () => 0.1 }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.job = job;
-  dt.time = T0 - 48 * 3600;
-  dt.money = 500_000;
-  enterShop(g, dt, true);
-  return { g, dt };
+  return openOneShop({ now: T0, rand: 0.1, each: { job, money: 500_000 } });
 }
 
 test('木工品3つの製作は熟練の条件で初めて開き、市場からは熟練なしでも仕入れられる。職が違っても熟練を積めば作れる', () => {
