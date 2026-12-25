@@ -99,7 +99,8 @@ async function town(name, { party }) {
         q.setReadBigInts(true);
         readers.set(t, q);
       }
-      tables[t] = hash(q.all().map((r) => stable({ ...r })).join('\n'));
+      // 街の JSON (json 列) は欄の並び順の違いを見ない (保存から読み直すと並びだけ変わることがある)
+      tables[t] = hash(q.all().map((r) => stable(typeof r.json === 'string' ? { ...r, json: JSON.parse(r.json) } : { ...r })).join('\n'));
     }
     return tables;
   };
@@ -143,15 +144,18 @@ async function town(name, { party }) {
       await settle();
       note(`${seconds}秒たつ`, {});
     },
-    /** 仕込み: メモリの街を直接書き換えて、次の5分の計算で保存させる */
+    /** 仕込み: メモリの街を直接書き換えて、すぐ保存する (メモリだけの変更を残すと、失敗のあと保存から読み直す版で違いに見える) */
     async setup(what, edit) {
       edit(app.world);
+      app.persist([], clock.now);
       clock.now += 300;
       app.tick();
       await settle();
       note(`仕込み: ${what}`, {});
     },
     shop: (id) => app.world.shops.find((s) => s.id === id),
+    /** メモリの街を直接書き換えたら、そのつど保存する (理由は setup と同じ) */
+    save: () => app.persist([], clock.now),
   };
   const report = await scenario(t);
   server.closeAllConnections();

@@ -3,7 +3,7 @@
 //
 // 入口や行動を足したのにここに見本が無いと、最後の「漏れの確かめ」で止まる。
 
-const JOBS = ['weapon', 'farm', 'drug', '', 'mining', 'cook', 'magic', 'book', 'sewing', 'wood'];
+const JOBS = ['sword', 'farm', 'drug', '', 'mining', 'cook', 'magic', 'book', 'sewing', 'wood'];
 const NAMES = ['mute', 'lapis', 'peri', 'ruri', 'kohaku', 'sango', 'hisui', 'akane', 'shion', 'nagi', 'tsumugi', 'koyuki'];
 const V = '/api/v1';
 
@@ -63,6 +63,7 @@ export async function scenario(t) {
     dt.money = 50_000_000;
     dt.moneystock = 3_000_000;
     dt.time = t.clock.now - 40 * 3600;
+    t.save();
   };
   await t.setup('店ごとに違う職・在庫・棚・熟練', () => {
     shops.forEach((s, i) => {
@@ -273,6 +274,7 @@ export async function scenario(t) {
     for (const n of x.needs ?? []) {
       const m = (x.accepts ?? []).find((y) => String(y.need) === String(n.item)) ?? { item: n.item };
       t.shop(a.id).item[m.item - 1] = 5000;
+      t.save();
       await home({ action: 'contribute', id: x.id, item: m.item, count: n.left, if_rev: await rev() });
     }
     await home({ action: 'upgrade', id: x.id, rank: x.rank + 1, if_rev: await rev() });
@@ -376,6 +378,7 @@ export async function scenario(t) {
   await call('GET', '/view/shop?pt=t1');
   await call('GET', '/view/shop?pt=t1');
   t.shop(a.id).item.fill(0, 130, 135);
+  t.save();
   t.tickets.set('g1', ['o-mute', 'gift']);
   t.tickets.set('g2', ['o-mute', 'gift']);
   for (const x of ['g1', 'g2', 'g3']) await call('POST', '/view/gift?pt=' + x, { body: 'csrf=x' });
@@ -390,6 +393,7 @@ export async function scenario(t) {
     const s = crafts[(i / 20) % crafts.length];
     rich(s, 0.5);
     for (const it of items) t.shop(s.id).exp[it.no] = 1000;
+    t.save();
     await t.pass(300);
     await act(s.token, { actions: uses.slice(i, i + 20) });
   }
