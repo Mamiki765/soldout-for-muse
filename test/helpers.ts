@@ -110,7 +110,7 @@ export interface TownOptions {
   world?: World;
   /** 開いた店すべてに入れる値 (お金・職・棚の数など)。店に入る (enter) 前に入れる */
   each?: Partial<Pick<Shop, 'money' | 'job' | 'showcasecount'>>;
-  /** 持ち時間を満タン (48時間ぶん) にする。既定は true */
+  /** 持ち時間を満タン (街の設定の上限 maxStockTime ぶん) にする。既定は true */
   fullTime?: boolean;
   /** 開いた店に順に入る (enterShop)。最後の店が「いまの店」になる。既定は false */
   enter?: boolean;
@@ -122,7 +122,7 @@ export function openTown(o: TownOptions): { world: World; g: Game; shops: Shop[]
   const g = new Game(world, { ...DEFAULT_CONFIG, ...o.config }, typeof rand === 'number' ? { next: () => rand } : rand, now);
   const shops = names.map(([name, shopname]) => openShop(g, { name, shopname }));
   for (const dt of shops) {
-    if (fullTime) dt.time = now - 48 * 3600;
+    if (fullTime) dt.time = now - g.config.maxStockTime;
     Object.assign(dt, o.each);
     if (o.enter) enterShop(g, dt, true);
   }

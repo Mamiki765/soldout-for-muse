@@ -470,8 +470,10 @@ export async function scenario(t) {
     const closed = !t.party && r.method === 'POST' && (r.path === '/chat' || r.path === '/bbs');
     if (!(best < 300) && !closed) missing.push(`${r.method} ${r.path} (${best === Infinity ? '呼んでいない' : best})`);
   }
-  const known = word.text.match(/使える type: ([^\n]*)/)?.[1] ?? '';
-  for (const x of known.split(/GET /)[0].replace(/\([^)]*\)/g, ' ').match(/[a-z_]+/g) ?? []) if (!acted.has(x)) missing.push(`行動 ${x} (成功した例がない)`);
+  // 行動の一覧は「知らない行動です」の案内から読む。読めなければ確かめを飛ばさずに止める
+  const known = (word.text.match(/使える type: ([^\n]*)/)?.[1] ?? '').split(/GET /)[0].replace(/\([^)]*\)/g, ' ').match(/[a-z_]+/g) ?? [];
+  if (!known.length) missing.push('行動の一覧 (「使える type: …」の案内を読めないので、どの行動を試したか確かめられない)');
+  for (const x of known) if (!acted.has(x)) missing.push(`行動 ${x} (成功した例がない)`);
   if (missing.length) throw new Error('見本の足りない所:\n  ' + missing.join('\n  '));
   return { digest };
 }
