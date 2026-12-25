@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_CONFIG, GAME_TITLE, type GameConfig } from '../config.js';
-import { BASE_ITEMS, isPublicItem, itemNoByName, itemVisibility, MAX_ITEM } from '../data/catalog.js';
+import { isPublicItem, itemNoByName, itemVisibility, MAX_ITEM } from '../data/catalog.js';
 import { carryOver, freeJobDue, rebuiltThisPeriod } from '../engine/carry.js';
 import * as act from '../engine/actions.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
@@ -57,7 +57,7 @@ import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
 import { footprintLine, roomsText, Visits, visitorsLine } from '../home/visits.js';
 import { fixedData, fixedInProgress, giftDesigns } from '../home/furniture.js';
-import { FIND_MAX_ITEMS, findData, findHomeData, findHomeText, findText, shelfItemsData, shelfItemsText } from './find.js';
+import { findData, findHomeData, findHomeText, findText, shelfItemsData, shelfItemsText } from './find.js';
 import { GUIDE_INDEX, guideIndexText, HELP_SECTIONS, helpActions, helpActionText, helpSection } from './guide-index.js';
 import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
@@ -65,6 +65,8 @@ import * as tv from './town-view.js';
 import { Tavern, TavernError, type PartySuggestion, type TavernMessage } from './tavern.js';
 import { findRoute, type Route, type RouteMethod } from './routes.js';
 import { buildOpenApi, type OpenApiRoute } from './openapi.js';
+import { acceptsJson, clampNum, decodePathId, type GetCtx, HttpError, isYes, pickKey, type PublicCtx, type Reply, type ShopCtx, type ShopGetRoute, type ShopPostRoute } from './http.js';
+import { findAsks, itemByName, itemFilter, knownItem, LEGACY_ITEM_NAMES } from './item-input.js';
 
 export interface AppOptions {
   store: Store;
@@ -110,34 +112,6 @@ export interface AppOptions {
   tavern?: Tavern;
   /** 指定した起動時だけ、欠けている職・商人ポイントを移し替える。空配列なら現在の保存だけで試算する。 */
   fairyBackfill?: readonly FairyBackfillSnapshot[];
-}
-
-interface Reply {
-  status: number;
-  text?: string;
-  json?: unknown;
-  html?: string;
-  headers?: Record<string, string>;
-  /** 画像などのバイナリ */
-  binary?: { data: Buffer; type: string };
-}
-
-/** 認証なしの入口に渡すもの */
-interface PublicCtx { req: IncomingMessage; q: URLSearchParams; method: string; p: string }
-/** 店のトークンの入口に渡すもの */
-interface ShopCtx { req: IncomingMessage; q: URLSearchParams; p: string; shopId: number; readonly: boolean; wantJson: boolean }
-interface GetCtx extends ShopCtx { g: Game; dt: Shop }
-interface PostCtx extends ShopCtx { body: Record<string, unknown> }
-/** viewKey: 合鍵 (vk_) で読んだとき。'all' = 未読だけでなく全部を読む (既読を動かさない)、'deny' = 合鍵では読めない */
-type ShopGetRoute = Route<GetCtx, Reply> & { viewKey?: 'all' | 'deny' };
-/** bodyLimit: 本文の上限 (既定 64KB)。turn: false = 本文を読んだあと経過時間ぶんを計算しない (入口が自分で計算する) */
-type ShopPostRoute = Route<PostCtx, Reply> & { bodyLimit?: number; turn?: false };
-
-class HttpError extends Error {
-  /** retryAfter: 何秒待てばよいか (Retry-After ヘッダーと JSON の retry_after に載せる) */
-  constructor(readonly status: number, message: string, readonly retryAfter?: number) {
-    super(message);
-  }
 }
 
 /** API と画像の CORS (スペースから直接読むため。cookie は使わない)。
@@ -3298,75 +3272,6 @@ const ACTION_HINTS: Record<string, string> = {
   wake: '改装からの再開は reopen です',
 };
 
-/** 確認の返事。true / "true" / 1 / "yes" / "ok" / "はい" などを「はい」とみなす */
-function isYes(x: unknown): boolean {
-  if (x === true || x === 1) return true;
-  if (typeof x !== 'string') return false;
-  return ['true', '1', 'yes', 'y', 'ok', 'confirm', 'はい'].includes(x.trim().toLowerCase());
-}
-
-/** API の入力で受け付ける旧商品名。商品一覧には正式名だけを出す。 */
-const LEGACY_ITEM_NAMES = new Map([
-  ['タイムシガレット', 'タイムシガレット（ココア味）'],
-  ['『調香の手引き』', '調香の手引き'],
-  ['『乳菓のレシピ』', '乳菓のレシピ'],
-]);
-
-/** 商品名 (または商品コード) から品番 */
-function itemByName(nameIn: string): number {
-  // 倉庫の表示から名前を写すと「★」(大事なもの) が付いてくることがあるので外して読む (2.0.0)
-  const name = nameIn.replace(/^[★☆]\s*/, '');
-  const canonicalName = LEGACY_ITEM_NAMES.get(name) ?? name;
-  for (let no = 1; no <= MAX_ITEM; no++) {
-    const it = BASE_ITEMS[no];
-    if (it && (it.name === canonicalName || it.code === name) && isPublicItem(no)) return no;
-  }
-  throw new GameError(`「${name}」という商品はありません。品番か、GET /api/v1/items の名前で書いてください`);
-}
-
-
-/**
- * 一覧を品で絞る item の読み方: 品番か品名、カンマで何品でも (2.18.0)。書いていなければ undefined (絞らない)。
- * 前は品番1つしか読めず、品名や「1,2」だと黙って全部を返していた。品番の数字は、無い品でも前と同じく「0件」にする
- */
-function itemFilter(raw: string | null): ReadonlySet<number> | undefined {
-  const keys = (raw ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  if (!keys.length || keys.every((k) => k === '0')) return undefined;
-  return new Set(keys.map((k) => (/^\d+$/.test(k) ? Number(k) : knownItem(k))));
-}
-
-/** 品番か品名から品番。無い品・まだ出ていない品は 404 */
-function knownItem(key: string): number {
-  const no = v.findItem(key);
-  if (no === undefined || itemVisibility(no) === 'teaser') throw new HttpError(404, `そんなアイテムはないです。(${key})`);
-  return no;
-}
-
-/** /find の item: 「品番か品名」か「品番か品名:買う数」をカンマで。同じ品は1つにまとめ、数は足す */
-function findAsks(raw: string | null): { item: number; want?: number }[] {
-  const keys = (raw ?? '').split(/[,、]/).map((x) => x.trim()).filter(Boolean);
-  if (!keys.length) throw new HttpError(400, 'item に品番か品名を書いてください。例 ?item=31,45 (買える所を全部)、?item=31:50 (50個そろう所まで)、?for=home (固定家具に足りない品)');
-  const asks = new Map<number, number | undefined>();
-  for (const key of keys) {
-    const [name, count, ...more] = key.split(/[:：]/).map((x) => x.trim());
-    const item = knownItem(name);
-    if (count === undefined) {
-      if (!asks.has(item)) asks.set(item, undefined);
-      continue;
-    }
-    const want = /^\d{1,9}$/.test(count) ? Number(count) : 0;
-    if (more.length || !want) throw new HttpError(400, `買う数は1以上の数字で書いてください (${key})。例 ?item=31:50`);
-    asks.set(item, (asks.get(item) ?? 0) + want);
-  }
-  if (asks.size > FIND_MAX_ITEMS) throw new HttpError(400, `item は${FIND_MAX_ITEMS}品までです`);
-  return [...asks].map(([item, want]) => ({ item, ...(want === undefined ? {} : { want }) }));
-}
-
-function clampNum(s: string | null, min: number, max: number, d: number): number {
-  const n = s === null ? d : Number(s);
-  if (!Number.isFinite(n)) return d;
-  return Math.max(min, Math.min(max, Math.trunc(n)));
-}
 
 function countAbove(last: number, seen: number, count: () => number): number {
   return last > seen ? count() : 0;
@@ -3390,41 +3295,6 @@ function timeTail(r: { cost?: { time: number }; left?: { time: number; coupon: n
 }
 
 /** use の結果。0回で終わったときは成功扱いにせず NG で返す (何も変わっていない) */
-/**
- * 同じ意味の名前 (from / shop など) のうち、書かれているものを1つ返す。どれも無ければ undefined。
- * 違う値で2つ以上書かれていたら、どちらのつもりか分からないので止める
- */
-/** パスの id を読む。壊れた %エンコードは 400 (URIError で 500 にしない。2.6.2) */
-function decodePathId(raw: string): string {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    throw new HttpError(400, 'パスの書き方が壊れています (%エンコードを確かめてください)');
-  }
-}
-
-function pickKey(a: Record<string, unknown>, keys: string[], what: string): string | undefined {
-  const given = keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== '');
-  if (given.length > 1 && new Set(given.map((k) => (typeof a[k] === 'object' && a[k] !== null ? JSON.stringify(a[k]) : String(a[k])))).size > 1) {
-    throw new GameError(`${given.join(' と ')} に違う値が書かれています。${what} は1つだけ書いてください`);
-  }
-  return given[0];
-}
-
-/**
- * Accept に application/json があるか (q=0 は頼んでいないものとする)。
- * 前は先頭が application/json のときだけ JSON で、"text/plain, application/json" などは文字で返していた (2.2.4、アンケート2回目)
- */
-export function acceptsJson(accept: string | undefined): boolean {
-  if (!accept) return false;
-  return accept.split(',').some((part) => {
-    const [type, ...params] = part.trim().toLowerCase().split(';').map((x) => x.trim());
-    if (type !== 'application/json') return false;
-    const q = params.find((p) => p.startsWith('q='));
-    return !q || Number(q.slice(2)) > 0;
-  });
-}
-
 function usedOrFail(g: Game, dt: Shop, u: RtUse): string[] {
   const msg = useResultMessages(g, dt, u);
   if (!u.result.count) throw new GameError(msg.join(' / '));
