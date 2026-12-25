@@ -965,12 +965,14 @@ export class App {
    * 開店して、店・ログ・認証 (link) を同じトランザクションで保存する。
    * 保存に失敗したら、メモリの街も開店前に戻る (persist が保存してある街を読み直す)
    */
-  private openAndSave(g: Game, req: { name: string; shopname: string }, link: (shopId: number) => void, carryFrom?: Shop): Shop {
+  private openAndSave(g: Game, req: { name: string; shopname: string }, link: (shopId: number) => void, carryFrom?: Shop, som?: string): Shop {
     const shop = act.openShop(g, req, freeJobDue(carryFrom));
     // 開店したての店は今の説明書 (help) から始めるので、今までの更新は読んだものとして数える
     shop.user[READ_VERSION] = APP_VERSION;
     // 同じ店主の前の店から、妖精さん (商人) と職のレベルを引き継ぐ (2.0.2)。街と一緒に保存されるよう、保存の前に入れる
     carryOver(g, shop, carryFrom);
+    // 前の店のベッドは、開店した時刻から数える。link の中 (店の行を書いたあと) で入れると保存に載らないので、ここで入れる
+    if (som && this.store.homeRanks(som).bed) shop.user._housing_bed_since = String(g.now);
     this.persist(g.newLogs, g.now, () => link(shop.id));
     g.newLogs.length = 0;
     return shop;
@@ -1007,7 +1009,7 @@ export class App {
       const ow = this.owners.onOpen(g.shopById(id)!, who.ownerId, who.name, g.now);
       if (prevOwner) g.shopById(id)!.likes = this.store.ownerLikes(ow.som);
       this.town.onOpen(ow.som, g.now);
-    }, carryFrom);
+    }, carryFrom, prevOwner?.som);
     // 閉じている間に家財の数が減っていたら、ここで直す (2.1.0)
     const som = this.store.ownerByShop(shop.id)?.som;
     if (som) this.recountFixed(som);
