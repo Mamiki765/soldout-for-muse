@@ -3,12 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, EVENTS, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
-import { newWorld } from '../src/engine/types.js';
+import { BASE_ITEMS, EVENTS } from '../src/data/catalog.js';
 import { useItemAction } from '../src/engine/use.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const MINE_MAP = 9;
@@ -18,12 +15,7 @@ const JET = 140;
 const BROOCH = 141;
 
 function fixture(job: string) {
-  const g = new Game(newWorld(T0, MAX_ITEM), { ...DEFAULT_CONFIG, couponTime: 0 }, { next: () => 0.1 }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.job = job;
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
-  return { g, dt };
+  return openOneShop({ now: T0, rand: 0.1, config: { couponTime: 0 }, each: { job } });
 }
 
 test('石炭・黒玉の原石は原料、黒玉のブローチは装飾品。市場には湧かず、初期投入もしない', () => {

@@ -4,16 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
+import { itemNoByName } from '../src/data/catalog.js';
 import { onShelf, onShelfLine } from '../src/engine/onshelf.js';
 import { createOrder } from '../src/engine/orders.js';
-import { seededRng } from '../src/engine/rng.js';
 import { setTutorial } from '../src/engine/tutorial.js';
-import { newWorld, type Shop } from '../src/engine/types.js';
+import { type Shop } from '../src/engine/types.js';
 import { digestData, digestText } from '../src/api/views.js';
 import { peekData } from '../src/engine/watch.js';
+import { openTown } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
@@ -28,15 +26,12 @@ function shelve(s: Shop, slot: number, item: number, price: number, stock: numbe
 }
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const me = openShop(g, { name: 'me', shopname: '紅茶と栞' });
-  const a = openShop(g, { name: 'aa', shopname: '山師の店' });
-  const b = openShop(g, { name: 'bb', shopname: '鍛冶屋' });
-  for (const s of [me, a, b]) {
-    s.time = T0 - 48 * 3600;
-    s.money = 1_000_000;
-  }
+  const { world, g, shops: [me, a, b] } = openTown({
+    now: T0,
+    shops: [['me', '紅茶と栞'], ['aa', '山師の店'], ['bb', '鍛冶屋']],
+    config: DEFAULT_CONFIG,
+    each: { money: 1_000_000 },
+  });
   return { world, g, me, a, b };
 }
 

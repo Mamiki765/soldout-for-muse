@@ -4,15 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
-import { Game, GameError } from '../src/engine/game.js';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
+import { type Game, GameError } from '../src/engine/game.js';
 import { LIKE_RULES, likeData } from '../src/engine/likes.js';
 import { createOrder, deliver, ORDER_RULES, orderPriceWarning, shelfOrderHint, wantedFor, wantedLine } from '../src/engine/orders.js';
-import { seededRng } from '../src/engine/rng.js';
-import { newWorld, type Shop, type World } from '../src/engine/types.js';
 import { digestData } from '../src/api/views.js';
 import { v170 } from './v170.js';
+import type { Shop, World } from '../src/engine/types.js';
+import { actAs, openTown } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
@@ -48,30 +47,20 @@ test('1.7.0: 近くの山への地図はどの行き先でも薬草が1行だけ
   }
 });
 
+const act = <T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T): T => actAs(world, dt, now, fn, DEFAULT_CONFIG);
+
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g0 = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const buyer = openShop(g0, { name: 'a', shopname: '買う店' });
-  const buyer2 = openShop(g0, { name: 'b', shopname: '買う店2' });
-  const buyer3 = openShop(g0, { name: 'c', shopname: '買う店3' });
-  const buyer4 = openShop(g0, { name: 'e', shopname: '買う店4' });
-  const seller = openShop(g0, { name: 'd', shopname: '採る店' });
-  for (const s of [buyer, buyer2, buyer3, buyer4, seller]) {
-    s.showcasecount = 3;
-    s.time = T0 - 48 * 3600;
-    s.money = 5_000_000;
-  }
+  const { world, shops: [buyer, buyer2, buyer3, buyer4, seller] } = openTown({
+    now: T0,
+    shops: [['a', '買う店'], ['b', '買う店2'], ['c', '買う店3'], ['e', '買う店4'], ['d', '採る店']],
+    config: DEFAULT_CONFIG,
+    each: { money: 5_000_000, showcasecount: 3 },
+  });
   seller.item[HERB - 1] = 2000;
   seller.item[LEATHER - 1] = 500;
   return { world, buyer, buyer2, buyer3, buyer4, seller };
 }
 
-function act<T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T): T {
-  const g = new Game(world, DEFAULT_CONFIG, seededRng(2), now);
-  const me = g.shopById(dt.id)!;
-  enterShop(g, me, true);
-  return fn(g, me);
-}
 
 test('1.7.0: 募集の単価は標準価格の上限%まで、注意の%を超えると採算の注意 (納品側の売却税つき)', () => {
   const { world, buyer } = setup();

@@ -8,26 +8,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { MAX_ITEM } from '../src/data/catalog.js';
-import { openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
 import { turnPeriod } from '../src/engine/period.js';
-import { seededRng } from '../src/engine/rng.js';
 import { shopPeriodRow } from '../src/engine/shop-history.js';
-import { newWorld } from '../src/engine/types.js';
 import { bestRecord, rankingData, rankingText } from '../src/api/views.js';
 import { Store } from '../src/store.js';
-import { registerShop, startServer } from './helpers.js';
+import { openTown, registerShop, startServer } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
 
 function town() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const a = openShop(g, { name: 'a', shopname: 'A商店' });
-  const b = openShop(g, { name: 'b', shopname: 'B商店' });
-  for (const s of [a, b]) s.money = 10_000_000;
+  const { world, g, shops: [a, b] } = openTown({
+    now: T0,
+    shops: [['a', 'A商店'], ['b', 'B商店']],
+    config: DEFAULT_CONFIG,
+    each: { money: 10_000_000 },
+    fullTime: false,
+  });
   return { world, g, a, b };
 }
 

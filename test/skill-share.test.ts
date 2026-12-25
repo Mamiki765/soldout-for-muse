@@ -3,25 +3,18 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
-import { newWorld } from '../src/engine/types.js';
+import { BASE_ITEMS } from '../src/data/catalog.js';
 import { openXmasSeason } from '../src/engine/xmas.js';
 import { useItemAction } from '../src/engine/use.js';
 import { itemDetailData, itemDetailText } from '../src/api/views.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const MILK = 26;
 const MINO = 25;
 
 function fixture(job = '') {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, { next: () => 0.2 }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
+  const { g, dt } = openOneShop({ now: T0 });
   // 2.3.0: 聖夜の市の季節の使い方 (期間中だけ) も「どの使い方でも」に入るので、聖夜の市を開いた街で確かめる
   openXmasSeason(g, Date.UTC(2026, 11, 15) / 1000);
   dt.job = job;

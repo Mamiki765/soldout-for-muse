@@ -5,14 +5,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
 import { MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
+import { enterShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { onShelf, onShelfLine } from '../src/engine/onshelf.js';
 import { LIKE_RULES } from '../src/engine/likes.js';
 import { createOrder } from '../src/engine/orders.js';
 import { seededRng } from '../src/engine/rng.js';
-import { newWorld, type Shop, type World } from '../src/engine/types.js';
+import { type Shop, type World } from '../src/engine/types.js';
 import { editWish, wishedFor, wishedLine } from '../src/engine/wish.js';
+import { openTown } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
@@ -21,15 +22,7 @@ const LEATHER = 2;
 const IRON = 5;
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g0 = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const shops = ['一の店', '二の店', '三の店', '四の店'].map((s, i) => openShop(g0, { name: 'w' + i, shopname: s }));
-  for (const s of shops) {
-    s.showcasecount = 3;
-    s.time = T0 - 48 * 3600;
-    s.money = 5_000_000;
-  }
-  return { world, shops };
+  return openTown({ now: T0, config: DEFAULT_CONFIG, shops: ['一の店', '二の店', '三の店', '四の店'].map((s, i) => ['w' + i, s] as const), each: { money: 5_000_000, showcasecount: 3 } });
 }
 function act<T>(world: World, dt: Shop, fn: (g: Game, me: Shop) => T, now = T0 + 60): T {
   const g = new Game(world, DEFAULT_CONFIG, seededRng(2), now);

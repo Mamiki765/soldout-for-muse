@@ -4,16 +4,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { CATALOG, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { openShop } from '../src/engine/actions.js';
+import { CATALOG, itemNoByName } from '../src/data/catalog.js';
 import { costReportData, costReportText, itemCostLines, COST_REPORT_KEEP } from '../src/engine/costs.js';
 import { Game } from '../src/engine/game.js';
 import { createOrder, deliver } from '../src/engine/orders.js';
 import { seededRng } from '../src/engine/rng.js';
 import { turnProc } from '../src/engine/turn.js';
-import { newWorld, type Shop, type World } from '../src/engine/types.js';
+import { type Shop, type World } from '../src/engine/types.js';
 import { jst } from '../src/api/views.js';
-import { fakePartyVerifier, registerVia } from './helpers.js';
+import { fakePartyVerifier, openTown, registerVia } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
@@ -27,14 +26,12 @@ const OFF = DEFAULT_CONFIG.tzOffset - DEFAULT_CONFIG.dateReviseTime;
 const P1 = (Math.floor((T0 + OFF) / D) + 1) * D - OFF;
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g0 = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const a = openShop(g0, { name: 'ruri', shopname: '瑠璃のしおり堂' });
-  const b = openShop(g0, { name: 'yama', shopname: '山師の店' });
-  for (const s of [a, b]) {
-    s.time = T0 - 48 * 3600;
-    s.money = 10_000_000;
-  }
+  const { world, shops: [a, b] } = openTown({
+    now: T0,
+    shops: [['ruri', '瑠璃のしおり堂'], ['yama', '山師の店']],
+    config: DEFAULT_CONFIG,
+    each: { money: 10_000_000 },
+  });
   return { world, a, b };
 }
 

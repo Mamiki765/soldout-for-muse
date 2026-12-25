@@ -6,7 +6,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { App, type AppOptions } from '../src/api/app.js';
-import { seededRng } from '../src/engine/rng.js';
+import { DEFAULT_CONFIG, type GameConfig } from '../src/config.js';
+import { MAX_ITEM } from '../src/data/catalog.js';
+import { enterShop, openShop } from '../src/engine/actions.js';
+import { Game } from '../src/engine/game.js';
+import { seededRng, type Rng } from '../src/engine/rng.js';
+import { newWorld, type Shop, type World } from '../src/engine/types.js';
 import type { PartyVerifier } from '../src/api/party.js';
 import { Store } from '../src/store.js';
 
@@ -90,4 +95,50 @@ export async function registerVia(url: string, body: Record<string, unknown>): P
     }
   }
   return new Response(out, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'text/plain' } });
+}
+
+export interface TownOptions {
+  /** 街の時刻 (秒) */
+  now: number;
+  /** 開く店の [ログイン名, 店名]。既定は「試験商店」1店 */
+  shops?: readonly (readonly [name: string, shopname: string])[];
+  /** 街の設定。書いた所だけ既定の設定から変える */
+  config?: Partial<GameConfig>;
+  /** 乱数。数を渡すと、いつもその数を返す (0以上1未満)。既定は種 1 */
+  rand?: number | Rng;
+  /** 前に作った街で続ける */
+  world?: World;
+  /** 開いた店すべてに入れる値 (お金・職・棚の数など)。店に入る (enter) 前に入れる */
+  each?: Partial<Pick<Shop, 'money' | 'job' | 'showcasecount'>>;
+  /** 持ち時間を満タン (48時間ぶん) にする。既定は true */
+  fullTime?: boolean;
+  /** 開いた店に順に入る (enterShop)。最後の店が「いまの店」になる。既定は false */
+  enter?: boolean;
+}
+
+/** HTTP を通さない街をメモリの上に作り、店を開く。在庫など、そのテストだけの下ごしらえは返ってきた店に足す */
+export function openTown(o: TownOptions): { world: World; g: Game; shops: Shop[] } {
+  const { now, shops: names = [['test', '試験商店']], rand = seededRng(1), world = newWorld(now, MAX_ITEM), fullTime = true } = o;
+  const g = new Game(world, { ...DEFAULT_CONFIG, ...o.config }, typeof rand === 'number' ? { next: () => rand } : rand, now);
+  const shops = names.map(([name, shopname]) => openShop(g, { name, shopname }));
+  for (const dt of shops) {
+    if (fullTime) dt.time = now - 48 * 3600;
+    Object.assign(dt, o.each);
+    if (o.enter) enterShop(g, dt, true);
+  }
+  return { world, g, shops };
+}
+
+/** 「試験商店」1店だけの街で、その店に入ったところ。乱数はいつも 0.2 */
+export function openOneShop(o: Omit<TownOptions, 'shops' | 'enter' | 'fullTime'>): { world: World; g: Game; dt: Shop } {
+  const { world, g, shops: [dt] } = openTown({ rand: 0.2, ...o, enter: true });
+  return { world, g, dt };
+}
+
+/** 街の時刻を now にして、店 dt として行動する (乱数の種は 2) */
+export function actAs<T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T, config: GameConfig = DEFAULT_CONFIG): T {
+  const g = new Game(world, config, seededRng(2), now);
+  const me = g.shopById(dt.id)!;
+  enterShop(g, me, true);
+  return fn(g, me);
 }

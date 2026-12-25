@@ -6,12 +6,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, MAX_ITEM, itemNoByName } from '../src/data/catalog.js';
-import { openShop } from '../src/engine/actions.js';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
 import { Game } from '../src/engine/game.js';
 import { seededRng } from '../src/engine/rng.js';
 import { BOOK_LIFE_MAX, BOOK_LIFE_MIN, TURN_FUNCS, bookDurability } from '../src/engine/scripts.js';
-import { newWorld, type Shop } from '../src/engine/types.js';
+import { type Shop } from '../src/engine/types.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const NAYUTA = itemNoByName('ナユタの首飾り');
@@ -20,10 +20,7 @@ const PERIOD = DEFAULT_CONFIG.oneDayTime;
 const turnFn = TURN_FUNCS[BASE_ITEMS[NAYUTA].code];
 
 function fixture(seed = 1) {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, seededRng(seed), T0);
-  const shops = ['a', 'b', 'c'].map((n) => openShop(g, { name: n, shopname: '試験商店' + n }));
-  return { g, shops };
+  return openTown({ now: T0, rand: seededRng(seed), shops: ['a', 'b', 'c'].map((n) => [n, '試験商店' + n] as const), fullTime: false });
 }
 
 function display(dt: Shop, shelf: number, price: number, count: number): void {
