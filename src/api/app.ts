@@ -16,19 +16,16 @@ import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/cost
 import { recountFixed } from '../home/recount.js';
 import { doubleMaterials } from '../engine/material-double.js';
 import { Game, GameError } from '../engine/game.js';
-import { findSurvey, normalizeAnswers, rewardText, SURVEYS, SurveyInputError } from '../surveys.js';
+import { findSurvey } from '../surveys.js';
 import { shopHistoryData, shopHistoryText } from './shop-history-view.js';
 import * as sv from './survey-views.js';
-import { addItemSub } from '../engine/scripts.js';
-import { FREE_JOB_ITEM, giveFreeJobChange, type FreeJobRow } from '../engine/campaign.js';
-import { catalogTicketNote, swapCatalogs, type CatalogSwapResult } from '../home/catalog-swap.js';
+import { catalogTicketNote } from '../home/catalog-swap.js';
 import { CATALOG_TICKET } from '../home/furniture.js';
 import { mathRandom, type Rng } from '../engine/rng.js';
 import { turn } from '../engine/turn.js';
 import { observePrices, PRICE_HISTORY_KEEP } from '../engine/prices.js';
 import { SHOP_HISTORY_KEEP } from '../engine/shop-history.js';
 import { shownPeople, type LogEntry, type Shop, type World } from '../engine/types.js';
-import { averageJoblvYield } from '../engine/joblv.js';
 import { applyFairyBackfill, planFairyBackfill, type FairyBackfillSnapshot } from '../engine/fairy-backfill.js';
 import { loadUses, useItemAction, useResultMessages, type RtUse } from '../engine/use.js';
 import * as ord from '../engine/orders.js';
@@ -43,30 +40,38 @@ import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import { editKeep } from '../engine/keep.js';
 import * as tut from '../engine/tutorial.js';
 import * as rest from '../engine/rest.js';
-import { newToken, sha256, Store, SUGGESTION_CATEGORY, SUGGESTION_STATUS, type Suggestion } from '../store.js';
+import { newToken, sha256, Store } from '../store.js';
 import * as v from './views.js';
 import { TIPS } from '../tips.js';
-import { dropViewSessions, esc as viewerEsc, page as viewerPage, renderViewer } from './viewer.js';
-import { checkMigrationGift, MIGRATION_GIFT_COUNT, MIGRATION_GIFT_ITEM, type MigrationGiftConfig } from '../engine/migration-gift.js';
+import { dropViewSessions, renderViewer } from './viewer.js';
+import type { MigrationGiftConfig } from '../engine/migration-gift.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treeStatic } from './tree-view.js';
 import { renderOnboarding, renderWatchGuide } from './onboarding.js';
-import { SourceTree, sourceText } from './source.js';
+import { SourceTree } from './source.js';
 import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
-import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
+import { HomeService, homeStatic } from '../home/home.js';
 import { footprintLine, roomsText, Visits, visitorsLine } from '../home/visits.js';
-import { fixedData, fixedInProgress, giftDesigns } from '../home/furniture.js';
+import { fixedData, fixedInProgress } from '../home/furniture.js';
 import { findData, findHomeData, findHomeText, findText, shelfItemsData, shelfItemsText } from './find.js';
 import { GUIDE_INDEX, guideIndexText, HELP_SECTIONS, helpActions, helpActionText, helpSection } from './guide-index.js';
-import { MailBox, mailListData, mailListText, mailThreadData, mailThreadText } from './mail.js';
+import { MailBox } from './mail.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME, TownService, type ShopInfo } from '../town/town.js';
 import * as tv from './town-view.js';
-import { Tavern, TavernError, type PartySuggestion, type TavernMessage } from './tavern.js';
+import { Tavern } from './tavern.js';
 import { findRoute, type Route, type RouteMethod } from './routes.js';
 import { buildOpenApi, type OpenApiRoute } from './openapi.js';
-import { acceptsJson, clampNum, decodePathId, type GetCtx, HttpError, isYes, pickKey, type PublicCtx, type Reply, type ShopCtx, type ShopGetRoute, type ShopPostRoute } from './http.js';
+import { acceptsJson, clampNum, decodePathId, HttpError, isYes, pickKey, type PublicCtx, type Reply, type ShopCtx, type ShopGetRoute, type ShopPostRoute } from './http.js';
 import { findAsks, itemByName, itemFilter, knownItem, LEGACY_ITEM_NAMES } from './item-input.js';
+import { admin, sourceReply } from './admin.js';
+import { mailBlock, mailList, mailOpen, mailReply, mailSend } from './mail-routes.js';
+import { migrationGiftPage } from './migration-gift-page.js';
+import { homePost, homeText, profilePost, profileRemove } from './profile-routes.js';
+import { suggest, suggestList, toPartyCategory, toPartyStatus } from './suggest-routes.js';
+import { surveyAnswer } from './survey-routes.js';
+import { postChatOrBbs, readChatOrBbs, tavernUnread } from './tavern-routes.js';
+import { SEEN_BBS, SEEN_CHAT, SEEN_LOG, SEEN_LOG_ME, SEEN_LOG_TOWN, SEEN_SUGGEST } from './unread.js';
 
 export interface AppOptions {
   store: Store;
@@ -126,42 +131,10 @@ const CORS: Record<string, string> = {
 /** Muse Party に確認できないときに待ってもらう秒数 */
 const PARTY_RETRY_SECONDS = 30;
 
-const SEEN_LOG = '_api_seen_log';
-/** 出来事の既読の位置を、自分の記録と街の記録で別に持つ (無ければ SEEN_LOG から始める。監査 A07) */
-const SEEN_LOG_ME = '_api_seen_log_me';
-const SEEN_LOG_TOWN = '_api_seen_log_town';
-const SEEN_CHAT = '_api_seen_chat';
-const SEEN_BBS = '_api_seen_bbs';
-/** 商店街の酒場 (Party) の既読の位置。Party の発言番号 (1.8.0) */
-const SEEN_TAVERN = '_api_seen_tavern';
-const SEEN_SUGGEST = '_api_seen_suggest';
 /** 店に【更新】の通知を出した版 (届けたかどうか。読んだかどうかとは別) */
 const SEEN_VERSION = '_seen_version';
 /** 認証して GET /api/v1/updates で最新版まで読んだ版 (digest の「未読更新」を消す) */
 const READ_VERSION = UPDATES_READ;
-/** 目安箱: 1店あたり 24 時間に出せる案の数と、1件の長さ (文字) */
-const SUGGEST_PER_DAY = 5;
-const SUGGEST_MAX_CHARS = 800;
-/** Party の目安箱にだけあるカテゴリ (SOLD OUT から送るときもそのまま使える。2.0.1) */
-const PARTY_ONLY_CATEGORY = ['request', 'question', 'report'] as const;
-
-/** SOLD OUT の目安箱のカテゴリを Party のものに (追加実装 → 要望。ほかは同じ名前) */
-function toPartyCategory(c: string): string {
-  return c === 'feature' ? 'request' : c;
-}
-
-/** SOLD OUT の目安箱の状態を Party のものに (採用 → 確認済み、見送り → wontfix) */
-function toPartyStatus(st: string): string {
-  return st === 'accepted' ? 'seen' : st === 'rejected' ? 'wontfix' : st;
-}
-
-
-/**
- * 部屋の rev が違うときの一言 (2.6.0、アンケート2回目「contribute が NG でも実際には済んでいた」)。
- * 返事が届かずに同じ操作を送り直すと、1回目が済んで rev が進んでいるので2回目が NG になる
- */
-const LAYOUT_CONFLICT_HINT = '返事が届かずに送り直したのなら、1回目がもう済んでいるかもしれません。返した room の layout (items の place と people) を見て、動かす物が前に見た位置のままなら今の rev で送ってください。違っていたら、ほかの画面で動かされています。rev だけ替えて送ると、その変更を上書きします';
-const HOME_CONFLICT_HINT = '返事が届かずに送り直したのなら、1回目がもう済んでいるかもしれません。返した room (fixed の納めた数・decor の置き場所) を見て、まだなら今の rev でもう一度送ってください';
 
 /** 一覧で送る行動の本文で読む欄 (2.6.0)。ほかの欄は読まないので、結果に一言添える */
 const BATCH_KEYS = new Set(['actions', 'request_id', 'stop_on_error']);
@@ -398,7 +371,7 @@ export class App {
   // 状態の読み書き
 
   /** 経過時間ぶんの計算をした Game を返す (原作の Turn → DataRead) */
-  private game(): { g: Game; turned: boolean } {
+  game(): { g: Game; turned: boolean } {
     if (this.worldNeedsReload) this.loadSavedWorld();
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
@@ -432,7 +405,7 @@ export class App {
     return { g: turned ? new Game(this.world, this.config, this.rng, now) : g, turned };
   }
 
-  private save(g: Game): void {
+  save(g: Game): void {
     // 値動きと税額は街と一緒に確定する。閉店・倒産のsomを切り離す前に書く。
     const rows = g.newPriceRows;
     const shopRows = g.newShopRows.splice(0);
@@ -483,7 +456,7 @@ export class App {
    * 失敗した計算・行動の結果が、あとの別の保存で確定してしまわないように (監査 A01)。
    * extra は同じトランザクションで一緒に書くもの (開店のトークンなど。監査 A03)
    */
-  private persist(newLogs: LogEntry[], now: number, extra?: () => void): void {
+  persist(newLogs: LogEntry[], now: number, extra?: () => void): void {
     try {
       if (this.worldNeedsReload) throw new Error('保存済みの街を読み直せていません');
       this.store.saveWorld(this.world, newLogs, now, this.config.logExpireTime * 2, extra);
@@ -578,7 +551,7 @@ export class App {
   }
 
   /** 管理の操作を1件実行する (店の行動ではないので lastlogin は動かさない)。失敗したら元に戻す */
-  private runAdmin(fn: (g: Game) => void): void {
+  runAdmin(fn: (g: Game) => void): void {
     this.game();
     const snapshot = structuredClone(this.world);
     const g = new Game(this.world, this.config, this.rng, this.clock());
@@ -694,7 +667,7 @@ export class App {
    * (小文字の bearer、Bearer の二重、前後の空白、Bearer なしでトークンだけ) を許す。
    * Party では通るのにこちらだけ 401、を起こさないため。
    */
-  private bearer(req: IncomingMessage): string | undefined {
+  bearer(req: IncomingMessage): string | undefined {
     let h = (req.headers.authorization ?? '').trim();
     let stripped = false;
     while (/^bearer\s/i.test(h)) {
@@ -725,7 +698,7 @@ export class App {
   }
 
   /** Party のトークンなら持ち主を確かめる。Party と組んでいない・前の SOLD OUT のトークン (so_) なら undefined */
-  private async partyWho(token: string, strict = false): Promise<PartyWho | undefined> {
+  async partyWho(token: string, strict = false): Promise<PartyWho | undefined> {
     if (!this.party || token.startsWith('so_')) return undefined;
     try {
       return await this.party.who(token, strict);
@@ -805,7 +778,7 @@ export class App {
     for (const [k, b] of this.buckets) if (b.tokens + ((now - b.at) * b.cap) / 60 >= b.cap) this.buckets.delete(k);
   }
 
-  private async bodyText(req: IncomingMessage, max: number): Promise<string> {
+  async bodyText(req: IncomingMessage, max: number): Promise<string> {
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const c of req) {
@@ -816,7 +789,7 @@ export class App {
     return Buffer.concat(chunks).toString('utf8').trim();
   }
 
-  private async body(req: IncomingMessage, max = 64 * 1024): Promise<Record<string, unknown>> {
+  async body(req: IncomingMessage, max = 64 * 1024): Promise<Record<string, unknown>> {
     const s = await this.bodyText(req, max);
     if (!s) return {};
     try {
@@ -828,7 +801,7 @@ export class App {
     throw new HttpError(400, 'JSON の形が正しくありません');
   }
 
-  private me(g: Game, shopId: number): Shop {
+  me(g: Game, shopId: number): Shop {
     const dt = g.shopById(shopId);
     if (!dt) {
       this.onShopClosed(shopId);
@@ -907,7 +880,7 @@ export class App {
       return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
     }
     // 移行のお礼の受け取り (3.0.0)。Party のマイページから、1回きりの券を持って POST で来る
-    if (path === '/view/gift') return this.migrationGiftPage(req, url, method);
+    if (path === '/view/gift') return migrationGiftPage(this, req, url, method);
     if (method === 'GET' && path === '/view/town/colors') return { status: 200, html: tv.colorsPage(this.town.gen, GAME_TITLE) };
     if (method === 'GET' && (path === '/' || path === '/updates' || path.startsWith('/view') || path.startsWith('/images/'))) {
       if (path.startsWith('/images/')) return this.image(path);
@@ -1071,8 +1044,8 @@ export class App {
       },
     },
     // ソースは管理用だけ (遊ぶ側には出さない)
-    { method: 'GET', path: '/source', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
-    { method: 'GET', path: '/source/*', undocumented: '管理用', handle: ({ req, p }) => this.sourceReply(req, p) },
+    { method: 'GET', path: '/source', undocumented: '管理用', handle: ({ req, p }) => sourceReply(this, req, p) },
+    { method: 'GET', path: '/source/*', undocumented: '管理用', handle: ({ req, p }) => sourceReply(this, req, p) },
     { method: 'POST', path: '/register', needsToken: true, handle: ({ req }) => this.register(req) },
     {
       // 許可証の枠の一覧とキットの場所 (誰でも読める)
@@ -1091,7 +1064,7 @@ export class App {
       },
     },
     // 管理用 (中の振り分けは admin())
-    { method: 'ANY', path: '/admin/*', undocumented: '管理用 (管理キットで案内)', handle: ({ req, q, method, p }) => this.admin(req, method, p.slice('/admin'.length), q) },
+    { method: 'ANY', path: '/admin/*', undocumented: '管理用 (管理キットで案内)', handle: ({ req, q, method, p }) => admin(this, req, method, p.slice('/admin'.length), q) },
   ];
 
   /** 店のトークンで読む入口のうち、時間を進めず更新の知らせも書かないもの */
@@ -1387,7 +1360,7 @@ export class App {
       handle: ({ dt, q, req }) => {
         if (this.tavern?.internalReady) {
           const before = Math.trunc(Number(q.get('before')));
-          return this.suggestList(dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10), {
+          return suggestList(this, dt, this.bearer(req)!, clampNum(q.get('limit'), 1, 50, 10), {
             unread: q.get('unread') === '1' || q.get('unread') === 'true',
             ...(before > 0 ? { before } : {}),
           });
@@ -1402,9 +1375,9 @@ export class App {
       },
     },
     // 1.8.0: 井戸端・掲示板は商店街の酒場 (Party) へ引っ越し。?legacy=1 で前の書き込みを読める
-    { method: 'GET', path: '/chat', viewKey: 'all', handle: (c) => this.readChatOrBbs(c, 'chat') },
-    { method: 'GET', path: '/bbs', viewKey: 'all', handle: (c) => this.readChatOrBbs(c, 'bbs') },
-    { method: 'GET', path: '/mail', handle: ({ g, dt, q }) => this.mailList(g, dt, q) },
+    { method: 'GET', path: '/chat', viewKey: 'all', handle: (c) => readChatOrBbs(this, c, 'chat') },
+    { method: 'GET', path: '/bbs', viewKey: 'all', handle: (c) => readChatOrBbs(this, c, 'bbs') },
+    { method: 'GET', path: '/mail', handle: ({ g, dt, q }) => mailList(this, g, dt, q) },
     {
       method: 'GET', path: '/surveys',
       handle: ({ g, dt }) => {
@@ -1420,7 +1393,7 @@ export class App {
       },
     },
     // 合鍵 (飼い主さんの安全確認) でも読めるが、既読にはしない
-    { method: 'GET', path: '/mail/:n', handle: ({ g, dt, readonly }, [id]) => this.mailOpen(g, dt, Number(id), !readonly) },
+    { method: 'GET', path: '/mail/:n', handle: ({ g, dt, readonly }, [id]) => mailOpen(this, g, dt, Number(id), !readonly) },
     {
       method: 'GET', path: '/surveys/*',
       handle: ({ g, dt }, [id]) => {
@@ -1461,24 +1434,24 @@ export class App {
 
   /** 店主の画像を外す入口 */
   private readonly shopDeleteRoutes: Route<ShopCtx, Reply>[] = [
-    { method: 'DELETE', path: '/profile/icon', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeIcon(ow, now)) },
-    { method: 'DELETE', path: '/profile/card', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeCard(ow, now)) },
-    { method: 'DELETE', path: '/profile/fairy', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeFairy(ow, now)) },
-    { method: 'DELETE', path: '/profile/chara', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removeChara(ow, now)) },
-    { method: 'DELETE', path: '/profile/partner', handle: ({ shopId }) => this.profileRemove(shopId, (ow, now) => this.owners.removePartner(ow, now)) },
+    { method: 'DELETE', path: '/profile/icon', handle: ({ shopId }) => profileRemove(this, shopId, (ow, now) => this.owners.removeIcon(ow, now)) },
+    { method: 'DELETE', path: '/profile/card', handle: ({ shopId }) => profileRemove(this, shopId, (ow, now) => this.owners.removeCard(ow, now)) },
+    { method: 'DELETE', path: '/profile/fairy', handle: ({ shopId }) => profileRemove(this, shopId, (ow, now) => this.owners.removeFairy(ow, now)) },
+    { method: 'DELETE', path: '/profile/chara', handle: ({ shopId }) => profileRemove(this, shopId, (ow, now) => this.owners.removeChara(ow, now)) },
+    { method: 'DELETE', path: '/profile/partner', handle: ({ shopId }) => profileRemove(this, shopId, (ow, now) => this.owners.removePartner(ow, now)) },
   ];
 
   /** 店のトークンで書く入口。本文の上限 bodyLimit (既定 64KB)。turn: false 以外は経過時間ぶんを計算してから呼ぶ */
   private readonly shopPostRoutes: ShopPostRoute[] = [
     // 店主名・アイコン・許可証・ドット絵・相棒・妖精 (中は profilePost)
-    { method: 'POST', path: '/profile', bodyLimit: 64 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
-    { method: 'POST', path: '/profile/icon', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
-    { method: 'POST', path: '/profile/card', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
-    { method: 'POST', path: '/profile/chara', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
-    { method: 'POST', path: '/profile/partner', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
-    { method: 'POST', path: '/profile/fairy', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => this.profilePost(shopId, p, body, req) },
+    { method: 'POST', path: '/profile', bodyLimit: 64 * 1024, turn: false, handle: ({ shopId, p, body, req }) => profilePost(this, shopId, p, body, req) },
+    { method: 'POST', path: '/profile/icon', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => profilePost(this, shopId, p, body, req) },
+    { method: 'POST', path: '/profile/card', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => profilePost(this, shopId, p, body, req) },
+    { method: 'POST', path: '/profile/chara', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => profilePost(this, shopId, p, body, req) },
+    { method: 'POST', path: '/profile/partner', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => profilePost(this, shopId, p, body, req) },
+    { method: 'POST', path: '/profile/fairy', bodyLimit: 3 * 1024 * 1024, turn: false, handle: ({ shopId, p, body, req }) => profilePost(this, shopId, p, body, req) },
     // 家具の配置・強化と、立ち位置・立ち絵の選択
-    { method: 'POST', path: '/home', bodyLimit: 4 * 1024, turn: false, handle: ({ shopId, body }) => this.homePost(shopId, body) },
+    { method: 'POST', path: '/home', bodyLimit: 4 * 1024, turn: false, handle: ({ shopId, body }) => homePost(this, shopId, body) },
     {
       method: 'POST', path: '/actions',
       handle: ({ shopId, body, wantJson, req }) => {
@@ -1487,14 +1460,14 @@ export class App {
       },
     },
     // 1.8.0: そのまま商店街の酒場へ送る (前の書き方のままでも届く)。2.0.1: 前の井戸端・掲示板には書かない (読むだけ)
-    { method: 'POST', path: '/chat', handle: ({ body, req }) => this.postChatOrBbs(req, body) },
-    { method: 'POST', path: '/bbs', handle: ({ body, req }) => this.postChatOrBbs(req, body) },
+    { method: 'POST', path: '/chat', handle: ({ body, req }) => postChatOrBbs(this, req, body) },
+    { method: 'POST', path: '/bbs', handle: ({ body, req }) => postChatOrBbs(this, req, body) },
     { method: 'POST', path: '/view-link', handle: ({ shopId, body }) => this.viewLink(shopId, body) },
-    { method: 'POST', path: '/suggest', handle: ({ shopId, body, req }) => this.suggest(shopId, body, this.bearer(req)!) },
-    { method: 'POST', path: '/mail', handle: ({ shopId, body }) => this.mailSend(shopId, body) },
-    { method: 'POST', path: '/mail/block', handle: ({ shopId, body }) => this.mailBlock(shopId, body) },
-    { method: 'POST', path: '/mail/:n', handle: ({ shopId, body }, [id]) => this.mailReply(shopId, Number(id), body) },
-    { method: 'POST', path: '/surveys/*', handle: ({ shopId, body }, [id]) => this.surveyAnswer(shopId, decodePathId(id), body) },
+    { method: 'POST', path: '/suggest', handle: ({ shopId, body, req }) => suggest(this, shopId, body, this.bearer(req)!) },
+    { method: 'POST', path: '/mail', handle: ({ shopId, body }) => mailSend(this, shopId, body) },
+    { method: 'POST', path: '/mail/block', handle: ({ shopId, body }) => mailBlock(this, shopId, body) },
+    { method: 'POST', path: '/mail/:n', handle: ({ shopId, body }, [id]) => mailReply(this, shopId, Number(id), body) },
+    { method: 'POST', path: '/surveys/*', handle: ({ shopId, body }, [id]) => surveyAnswer(this, shopId, decodePathId(id), body) },
   ];
 
   /** 表の全部 (照合する順)。テストが説明書と照らし合わせる用 */
@@ -1509,53 +1482,6 @@ export class App {
 
   apiRoutes(): readonly { method: RouteMethod; path: string; undocumented?: string }[] {
     return [...this.publicRoutes, ...this.shopEarlyRoutes, ...this.shopGetRoutes, ...this.shopDeleteRoutes, ...this.shopPostRoutes];
-  }
-
-  private async sourceReply(req: IncomingMessage, p: string): Promise<Reply> {
-    await this.adminAuth(req);
-    if (!this.source) throw new HttpError(404, 'ありません');
-    const r = sourceText(this.source, p.slice('/source'.length));
-    return { status: r.status, text: r.text, json: { text: r.text } };
-  }
-
-  private readChatOrBbs(c: GetCtx, board: 'chat' | 'bbs'): Reply | Promise<Reply> {
-    if (this.tavern?.internalReady && c.q.get('legacy') !== '1') return this.readTavern(c.dt, c.q, c.readonly);
-    return this.readBoard(c.dt, board, c.q);
-  }
-
-  private postChatOrBbs(req: IncomingMessage, body: Record<string, unknown>): Reply | Promise<Reply> {
-    if (!this.tavern) throw new HttpError(503, '井戸端・掲示板は Muse Party の「商店街の酒場」へ引っ越しました。Party の部屋 sakaba に直接書いてください');
-    const h = req.headers['idempotency-key'];
-    return this.postTavern(this.bearer(req)!, body, typeof h === 'string' ? h : undefined);
-  }
-
-  private profileRemove(shopId: number, remove: (ow: ReturnType<OwnerHub['ownerOf']>, now: number) => void): Reply {
-    remove(this.owners.ownerOf(shopId), this.clock());
-    return { status: 200, text: 'OK 外しました\n', json: { ok: true } };
-  }
-
-  private homePost(shopId: number, body: Record<string, unknown>): Reply {
-    const owner = this.owners.ownerOf(shopId);
-    const editFurniture = () => {
-      const { g } = this.game();
-      return this.home.editFurniture(owner,this.me(g,shopId),body,g,write => this.persist(g.newLogs,g.now,write));
-    };
-    const layout = typeof body.action === 'string' && body.action.startsWith('layout_') ? this.home.editLayout(owner, body, this.clock()) : undefined;
-    const r = layout ?? (body.action === undefined ? this.home.update(owner,body,this.clock()) : editFurniture());
-    if ('limited' in r) throw new HttpError(429, `部屋の書き換えは1時間に${HOME_WRITES_PER_HOUR}回までです。${r.limited}秒後にもう一度どうぞ`, r.limited);
-    const hint = layout ? LAYOUT_CONFLICT_HINT : HOME_CONFLICT_HINT;
-    if (r.conflict) return { status: 409, text: `NG ほかの操作で部屋が変わっています (今の rev ${r.room.rev})。${hint}\n`, json: { ok: false, error: 'rev が違います', hint, room: r.room } };
-    if (layout && 'notes' in layout && layout.notes) {
-      const { stored, warnings, notes } = layout;
-      const dry = 'dry' in layout;
-      const lines = [...notes, ...warnings.map((w) => `気になる所: ${w.text}`)].map((l) => l + '\n').join('');
-      return {
-        status: 200, text: `OK ${dry ? '試しました (保存していません)' : '部屋を直しました'}\n${lines}${homeText(r.room)}`,
-        json: { ok: true, ...(dry ? { dry_run: true } : {}), stored, warnings, notes, room: r.room },
-      };
-    }
-    const note = this.home.slotNote(owner.som, body);
-    return { status: 200, text: `OK 部屋を直しました\n${note ? note + '\n' : ''}${homeText(r.room)}`, json: { ok: true, ...(note ? { note } : {}), room: r.room } };
   }
 
   private async image(path: string): Promise<Reply> {
@@ -2326,7 +2252,7 @@ export class App {
       newMine: this.store.countLogsSince(dt.id, seen.me, 'me'),
       newTown: this.store.countLogsSince(dt.id, seen.town, 'town'),
       newChat: this.tavern?.internalReady
-        ? this.tavernUnread(dt)
+        ? tavernUnread(this, dt)
         : countAbove(this.store.lastPostId('chat'), Number(dt.user[SEEN_CHAT] ?? 0), () => this.store.readPosts('chat', Number(dt.user[SEEN_CHAT] ?? 0), 100).length),
       newReplies: this.tavern?.internalReady ? this.partyRepliesOf(dt.id) : this.store.countSuggestionUpdates(dt.id, Number(dt.user[SEEN_SUGGEST] ?? 0)),
       newBbs: this.tavern?.internalReady ? 0 : countAbove(this.store.lastPostId('bbs'), Number(dt.user[SEEN_BBS] ?? 0), () => this.store.readPosts('bbs', Number(dt.user[SEEN_BBS] ?? 0), 100).length),
@@ -2387,102 +2313,7 @@ export class App {
     return { status: 200, text, json: logs, headers: { 'x-unread-left': String(left) } };
   }
 
-  private readBoard(dt: Shop, board: 'chat' | 'bbs', q: URLSearchParams): Reply {
-    const key = board === 'chat' ? SEEN_CHAT : SEEN_BBS;
-    const all = q.get('all') === '1';
-    const limit = clampNum(q.get('limit'), 1, 100, 30);
-    if (q.get('since') !== null || all) {
-      const since = q.get('since') !== null ? Number(q.get('since')) : 0;
-      const posts = this.store.readPosts(board, since, limit);
-      return { status: 200, text: v.postsText(posts), json: posts };
-    }
-    // 未読を古いほうから limit 件。返したところまでだけ既読にする (監査 A07)
-    const seen = Number(dt.user[key] ?? 0);
-    const posts = this.store.readPostsAfter(board, seen, limit);
-    const last = posts.length ? posts[posts.length - 1].id : 0;
-    if (last > seen) {
-      dt.user[key] = String(last);
-      this.persist([], this.clock());
-    }
-    posts.reverse();
-    const left = this.store.lastPostId(board) > Math.max(seen, last) ? this.store.readPosts(board, Math.max(seen, last), 100).length : 0;
-    const text = v.postsText(posts) + (left ? `(まだ未読が${left}件あります。もう一度 GET すると続きを読めます)\n` : '');
-    return { status: 200, text, json: posts, headers: { 'x-unread-left': String(left) } };
-  }
-
   // ---- 商店街の酒場 (1.8.0) ----
-
-  /** digest の「酒場N」: 覚えている最近の発言のうち未読の数 (Party には1分に1回だけ聞く) */
-  private tavernUnread(dt: Shop): number {
-    const t = this.tavern!;
-    void t.refreshRecent();
-    const seen = Number(dt.user[SEEN_TAVERN] ?? 0);
-    // まだ一度も読んでいない店は、今ある分を未読と数えない (引っ越し直後に全部が未読に見えないように)
-    if (!seen) return 0;
-    return t.unreadSince(seen);
-  }
-
-  /** GET /chat /bbs: 酒場を読む。since・all が無ければ未読ぶんを古い順に返して既読にする */
-  private async readTavern(dt: Shop, q: URLSearchParams, readonly: boolean): Promise<Reply> {
-    const t = this.tavern!;
-    const limit = clampNum(q.get('limit'), 1, 100, 30);
-    const seen = Number(dt.user[SEEN_TAVERN] ?? 0);
-    let after: number | undefined;
-    if (q.get('since') !== null) after = clampNum(q.get('since'), 0, Number.MAX_SAFE_INTEGER, 0);
-    else if (q.get('all') !== '1' && !readonly && seen) after = seen;
-    let r: { messages: TavernMessage[]; latest: number };
-    try {
-      r = await t.read(after, limit);
-    } catch (e) {
-      throw this.tavernHttp(e);
-    }
-    if (!readonly && q.get('since') === null && q.get('all') !== '1' && r.latest > seen) {
-      const g = this.game().g;
-      const me = this.me(g, dt.id);
-      // 同時に読んだ別の返事が先に進めていたら戻さない (待っている間に変わっているかもしれない)
-      if (r.latest > Number(me.user[SEEN_TAVERN] ?? 0)) {
-        me.user[SEEN_TAVERN] = String(r.latest);
-        this.persist([], this.clock());
-      }
-    }
-    const lines = r.messages.map((m) => {
-      const shop = m.shop ? `［${m.shop.open ? m.shop.name + ' ' : '閉店中 '}${m.shop.som}］` : '';
-      const time = new Date(m.at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-      return `#${m.id} ${time} ${m.from}${shop}: ${m.redacted ? '(削除されました)' : m.text}`;
-    });
-    const text =
-      `【${t.title}】(Muse Party) ${lines.length ? '' : '新しい発言はありません'}\n` +
-      (lines.length ? lines.join('\n') + '\n' : '') +
-      `次の差分: ?since=${r.latest}\n${t.guide()}\n`;
-    return {
-      status: 200,
-      text,
-      json: { room: t.room, title: t.title, messages: r.messages, latest: r.latest, post: `${t.publicBase}/api/rooms/${t.room}/messages`, legacy: '?legacy=1 で SOLD OUT の前の書き込み' },
-    };
-  }
-
-  /** POST /chat /bbs: 本人の Party トークンで酒場へ送る */
-  private async postTavern(token: string, body: Record<string, unknown>, idem?: string): Promise<Reply> {
-    const t = this.tavern!;
-    const text = String(body.text ?? body.msg ?? '').trim();
-    if (!text) throw new GameError('書き込む内容がありません');
-    let id: number;
-    try {
-      ({ id } = await t.post(token, text, idem ? 'so-' + idem.slice(0, 60) : undefined));
-    } catch (e) {
-      throw this.tavernHttp(e);
-    }
-    return {
-      status: 200,
-      text: `OK Muse Party の「${t.title}」に送りました (Party の発言 ${id})\n次からは Party に直接書けます: POST ${t.publicBase}/api/rooms/${t.room}/messages {"text":"..."}\n`,
-      json: { ok: true, id, room: t.room, title: t.title, post: `${t.publicBase}/api/rooms/${t.room}/messages` },
-    };
-  }
-
-  private tavernHttp(e: unknown): HttpError {
-    if (e instanceof TavernError) return new HttpError(e.status, e.message, e.retryAfter);
-    return new HttpError(503, 'Muse Party の酒場とつなげませんでした。少し待ってからもう一度', 30);
-  }
 
   /** 店名表記の表 (Party の owner_id → 店主ID・店名。閉店中は店名なし) */
   tavernBadges(): { owner_id: string; som: string; shop: string; icon?: string }[] {
@@ -2532,7 +2363,7 @@ export class App {
   }
 
   /** 目安箱の返事の未読 (Party の数。数分ごとに syncOwnerNames で読み直す) */
-  private partyReplies = new Map<string, number>();
+  partyReplies = new Map<string, number>();
   /** Party の管理者の店 (syncOwnerNames で揃える。管理の知らせを出す先) */
   private partyAdminShops = new Set<number>();
 
@@ -2597,230 +2428,6 @@ export class App {
   }
 
   // ---------------------------------------------------------------------------
-  // 店主の郵便箱 (1.0.0)。送っても持ち時間は減らず、最後の行動 (不在閉店) も変えない
-
-  private mailList(g: Game, dt: Shop, q: URLSearchParams): Reply {
-    const now = this.clock();
-    this.mail.sweep(now);
-    const d = mailListData(g, this.mail, this.store, this.owners.ownerOf(dt.id).som, now, clampNum(q.get('limit'), 1, 100, 20));
-    return { status: 200, text: mailListText(d, v.jst), json: d };
-  }
-
-  /** 会話を開く。本文を返したときに、自分あての手紙を既読にする (合鍵で読んだときは既読にしない) */
-  private mailOpen(g: Game, dt: Shop, id: number, mark: boolean): Reply {
-    const now = this.clock();
-    const som = this.owners.ownerOf(dt.id).som;
-    const t = this.mail.thread(som, id, now);
-    const read = mark ? this.mail.markRead(som, t.id, now) : 0;
-    const d = mailThreadData(g, this.mail, this.store, som, t, read);
-    return { status: 200, text: mailThreadText(d, v.jst), json: d };
-  }
-
-  private mailSend(shopId: number, body: Record<string, unknown>): Reply {
-    const { g } = this.game();
-    const dt = this.me(g, shopId);
-    const me = this.owners.ownerOf(dt.id);
-    // {"reply":12,"text":...} でも返信できるように
-    if (body.reply !== undefined || body.thread !== undefined) return this.mailReply(shopId, Number(body.reply ?? body.thread), body);
-    const to = this.mail.resolve(g, body.to);
-    this.mail.sweep(g.now);
-    const r = this.mail.send(me, dt.shopname, to, body.subject, body.text ?? body.body, g.now);
-    const shop = to.shop_id !== null ? g.shopById(to.shop_id)?.shopname : undefined;
-    return { status: 201, text: `OK ${shop ?? to.som} (${to.som}) に郵便を送りました (#${r.thread})。返事は GET /api/v1/mail/${r.thread}\n`, json: { ok: true, thread: r.thread, id: r.id, to: to.som } };
-  }
-
-  /** 返信 {"text":...} / 保存 {"keep":true|false} */
-  private mailReply(shopId: number, id: number, body: Record<string, unknown>): Reply {
-    const { g } = this.game();
-    const dt = this.me(g, shopId);
-    const me = this.owners.ownerOf(dt.id);
-    if (!Number.isInteger(id) || id <= 0) throw new GameError('郵便の番号が正しくありません');
-    const text = body.text ?? body.body;
-    if (body.keep !== undefined && text === undefined) {
-      const on = body.keep === true || body.keep === 'true' || body.keep === 1 || body.keep === '1';
-      this.mail.setKeep(me.som, id, on, g.now);
-      return { status: 200, text: `OK 郵便 #${id} を${on ? '保存しました (30日たっても消えません)' : '保存から外しました (最後の手紙から30日で消えます)'}\n`, json: { ok: true, thread: id, kept: on } };
-    }
-    const r = this.mail.reply(me, dt.shopname, id, text, g.now, body.keep === true);
-    return { status: 201, text: `OK 郵便 #${r.thread} に返信しました\n`, json: { ok: true, thread: r.thread, id: r.id, to: r.to } };
-  }
-
-  /** 受け取りを止める {"som":"som0003","block":true|false} (店名でも可) */
-  private mailBlock(shopId: number, body: Record<string, unknown>): Reply {
-    const { g } = this.game();
-    const dt = this.me(g, shopId);
-    const me = this.owners.ownerOf(dt.id);
-    const key = String(body.som ?? body.to ?? '').trim();
-    // 止めるのは閉店中の相手でもできるように、som ならそのまま使う
-    const target = /^som\d+$/i.test(key) ? this.store.ownerBySom(key.toLowerCase()) : this.mail.resolve(g, key);
-    if (!target) throw new GameError(`その店主ID (${key}) の店主はいません`);
-    const on = !(body.block === false || body.block === 'false' || body.block === 0 || body.block === '0');
-    this.mail.block(me.som, target.som, on, g.now);
-    return { status: 200, text: `OK ${target.som} からの郵便を${on ? '受け取らないようにしました' : 'また受け取るようにしました'}\n`, json: { ok: true, som: target.som, blocked: on } };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 目安箱 (Muse からの改善案)
-
-  private async suggest(shopId: number, body: Record<string, unknown>, token: string): Promise<Reply> {
-    const { g } = this.game();
-    const dt = this.me(g, shopId);
-    const text = String(body.text ?? '').replace(/\r\n?/g, '\n').trim();
-    if (!text) throw new GameError('案の中身がありません');
-    if ([...text].length > SUGGEST_MAX_CHARS) throw new GameError(`案は${SUGGEST_MAX_CHARS}文字までです (今${[...text].length}文字)`);
-    const raw = String(body.category ?? 'other');
-    // 日本語の名前でも、Party のカテゴリ (request / question / report) でも受け付ける
-    const category = (SUGGESTION_CATEGORY as readonly string[]).includes(raw) || (PARTY_ONLY_CATEGORY as readonly string[]).includes(raw)
-      ? raw
-      : Object.entries(v.CATEGORY_JA).find(([, ja]) => ja === raw)?.[0];
-    if (!category) throw new GameError('category は feature(追加実装) / bug(不具合) / balance(調整) / other(その他) のどれかです');
-    // 2.0.1: Party の目安箱へ、本人のトークンのまま送る (Party で直接出したものと同じ目安箱。運営は1か所で読む)。
-    // 返事の未読は中の受け口で数えるので、中の受け口でつながっているときだけ切り替える
-    if (this.tavern?.internalReady) {
-      let id: number;
-      try {
-        ({ id } = await this.tavern.suggest(token, { category: toPartyCategory(category), text, game: 'soldout' }));
-      } catch (e) {
-        throw this.tavernHttp(e);
-      }
-      return {
-        status: 201,
-        text: `OK 目安箱に入れました (#${id})。Muse Party の目安箱とひとつです。返事は GET /api/v1/suggest か Party の GET ${this.tavern.publicBase}/api/suggestions で見られます\n`,
-        json: { ok: true, id, party: true },
-      };
-    }
-    // Party と中の受け口でつながっていないとき (開発用) だけ、こちらの目安箱に入れる
-    if (this.store.countSuggestionsSince(dt.id, g.now - 86400) >= SUGGEST_PER_DAY) {
-      throw new GameError(`目安箱に入れられるのは24時間に${SUGGEST_PER_DAY}件までです`);
-    }
-    const id = this.store.addSuggestion(dt.id, dt.shopname, category, text, g.now);
-    return { status: 201, text: `OK 目安箱に入れました (#${id})。返事は GET /api/v1/suggest で見られます\n`, json: { ok: true, id } };
-  }
-
-  /** GET /suggest: Party の目安箱の自分の投書と返事 (表示した投書の返事だけが既読になる) */
-  private async suggestList(dt: Shop, token: string, limit: number, opt: { unread?: boolean; before?: number } = {}): Promise<Reply> {
-    let list: PartySuggestion[];
-    let unreadReplies: number | undefined;
-    let nextBefore: number | undefined;
-    let unsupported = false;
-    try {
-      ({ list, unreadReplies, nextBefore, unsupported } = await this.tavern!.mySuggestions(token, limit, opt));
-    } catch (e) {
-      throw this.tavernHttp(e);
-    }
-    const ow = this.store.ownerByShop(dt.id);
-    // 表示しなかった投書の返事は未読のまま (Party が残りの数を返す)
-    if (ow?.party_owner_id) this.partyReplies.set(ow.party_owner_id, unreadReplies ?? 0);
-    const rows: Suggestion[] = list.slice(0, limit).map((x) => ({
-      id: x.id,
-      time: Math.floor(Date.parse(x.created_at) / 1000) || 0,
-      shop_id: dt.id,
-      shopname: dt.shopname,
-      category: x.category,
-      text: x.text,
-      status: x.status,
-      reply: x.reply,
-      updated_at: Math.floor(Date.parse(x.updated_at ?? x.created_at) / 1000) || 0,
-      game: x.game ?? '',
-    }));
-    // 新しい limit 件より古い投書の返事も読めるように、続きと未読の読み方を添える (文字版だけ。JSON は今までどおり投書の配列。2.15.1)
-    const more: string[] = [];
-    // 続きの読み方には、今の絞り込み (unread) と件数をそのまま引き継ぐ
-    if (nextBefore) more.push(`続き (もっと古い投書): GET /api/v1/suggest?${opt.unread ? 'unread=1&' : ''}${limit !== 10 ? `limit=${limit}&` : ''}before=${nextBefore}`);
-    if (unsupported) more.push('(Muse Party が古い版のため unread・before で絞れませんでした。新しい投書から表示しています)');
-    if (unreadReplies) more.push(`まだ読んでいない返事が${unreadReplies}件あります: GET /api/v1/suggest?unread=1`);
-    const body = opt.unread && !unsupported && !rows.length ? 'まだ読んでいない返事はありません\n' : v.suggestionsText(rows);
-    return { status: 200, text: body + more.map((x) => x + '\n').join(''), json: rows };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 移行のお礼 (3.0.0 アカウント統一)
-
-  private async migrationGiftPage(req: IncomingMessage, url: URL, method: string): Promise<Reply> {
-    const back = this.partyPublicUrl ? `<p><a href="${viewerEsc(this.partyPublicUrl + '/board/me')}">マイページへ戻る</a></p>` : '';
-    const say = (status: number, msg: string): Reply => ({ status, headers: { 'cache-control': 'no-store' }, html: viewerPage('移行のお礼', '', `<h2>移行のお礼</h2><p>${msg}</p>${back}`) });
-    if (method !== 'POST') return say(405, 'マイページの「受け取る」ボタンから来てください。');
-    const form = new URLSearchParams(await this.bodyText(req, 1024));
-    const pt = url.searchParams.get('pt') ?? form.get('pt') ?? '';
-    let owner: string | undefined;
-    try {
-      owner = pt && pt.length <= 80 ? await this.tavern?.consumeDashTicket(pt, 'gift') : undefined;
-    } catch {
-      return say(503, 'いま Muse Party に確かめられません。少し待ってから、マイページでもう一度どうぞ。');
-    }
-    if (!owner) return say(403, 'この入り方は使えません (2分の期限切れか、もう使われました)。マイページで、もう一度「受け取る」を押してください。');
-    const c = this.migrationGift;
-    const shopId = this.store.shopIdByPartyOwner(owner);
-    const { g } = this.game();
-    const dt = shopId === undefined ? undefined : g.shopById(shopId);
-    if (!dt) return say(404, 'お店が見つかりませんでした。移行のお礼は、施策を始める前からあるお店が対象です。');
-    const name = g.items[MIGRATION_GIFT_ITEM].name;
-    if (c && this.store.migrationGiftAt(c.campaign, owner) !== undefined) return say(200, `${viewerEsc(dt.shopname)} はもう受け取っています (${viewerEsc(name)}${MIGRATION_GIFT_COUNT}本、1回だけです)。`);
-    const ck = checkMigrationGift(g, dt, c);
-    if (!ck.ok) {
-      const why = {
-        off: 'いまは配っていません。',
-        ended: '受け付けは終わりました。',
-        new_shop: 'このお礼は、施策を始める前からあるお店が対象です。',
-        full: `${viewerEsc(name)}を${MIGRATION_GIFT_COUNT}本持てる空きがありません。使うなどして空けてから、マイページでもう一度受け取ってください (まだ配布済みにはしていません)。`,
-      }[ck.reason];
-      return say(ck.reason === 'full' ? 409 : 403, why);
-    }
-    const cfg = c!;
-    dt.item[MIGRATION_GIFT_ITEM - 1] += MIGRATION_GIFT_COUNT;
-    g.writeLog(0, dt.id, 0, `移行のお礼に${name}${MIGRATION_GIFT_COUNT}本をお届けしました (Party のログイン設定ありがとうございます)`);
-    const som = this.owners.ownerOf(dt.id)?.som ?? null;
-    g.pendingWrites.push(() => this.store.addMigrationGift({ campaign: cfg.campaign, owner_id: owner, som, shop_id: dt.id, item: MIGRATION_GIFT_ITEM, count: MIGRATION_GIFT_COUNT, at: g.now }));
-    try {
-      this.save(g);
-    } catch {
-      // 同時に押したなどで記録が重なったら、保存全体 (持ち物に入れた分も) が取り消される
-      if (this.store.migrationGiftAt(cfg.campaign, owner) !== undefined) return say(200, `${viewerEsc(dt.shopname)} はもう受け取っています。`);
-      return say(500, 'うまく保存できませんでした。まだ配布済みにはしていないので、少し待ってからもう一度どうぞ。');
-    }
-    return say(200, `${viewerEsc(dt.shopname)} に ${viewerEsc(name)}${MIGRATION_GIFT_COUNT}本をお届けしました。ありがとうございます。`);
-  }
-
-  // ---------------------------------------------------------------------------
-  // 店主アンケート (1.6.0)
-
-  private surveyAnswer(shopId: number, id: string, body: Record<string, unknown>): Reply {
-    const s = findSurvey(id);
-    if (!s) throw new HttpError(404, 'そのアンケートはありません (一覧は GET /api/v1/surveys)');
-    const { g } = this.game();
-    const dt = this.me(g, shopId);
-    const ow = this.owners.ownerOf(dt.id);
-    if (!sv.surveyWindow(this.store, s, g.now).open) throw new GameError('このアンケートは受付していません (締め切りました)');
-    let answers;
-    try {
-      answers = normalizeAnswers(s, body.answers ?? body);
-    } catch (e) {
-      if (e instanceof SurveyInputError) throw new HttpError(400, e.message);
-      throw e;
-    }
-    const row = { shop_id: dt.id, shopname: dt.shopname, job: v.jobName(dt), answers: JSON.stringify(answers) };
-    if (this.store.surveyAnswer(s.id, ow.som)) {
-      this.store.updateSurveyAnswer(s.id, ow.som, row, g.now);
-      return { status: 200, text: `OK 答えを直しました (お礼は初めて答えたときにお渡し済みです)\n`, json: { ok: true, updated: true, reward: [] } };
-    }
-    // 初めての答え: お礼を持ち物に入れ、答えと同じトランザクションで確定する
-    const got: { item: number; name: string; count: number }[] = [];
-    for (const [no, count] of s.reward) {
-      const n = addItemSub(g, dt, no, count);
-      if (n > 0) got.push({ item: no, name: g.items[no].name, count: n });
-    }
-    const gotText = got.map((x) => `${x.name}${x.count}${g.items[x.item].scale}`).join('・');
-    g.writeLog(0, dt.id, 0, `アンケート「${s.title}」のお礼に${gotText || rewardText(s) + ' (持てる上限で受け取れませんでした)'}をお届けしました`);
-    g.pendingWrites.push(() => this.store.addSurveyAnswer({ survey_id: s.id, som: ow.som, ...row, first_at: g.now }));
-    this.save(g);
-    return {
-      status: 201,
-      text: `OK アンケートに答えました。ありがとうございます。お礼に${gotText || '(持てる上限で受け取れませんでした)'}をお届けしました。締切までは送り直すと答えを直せます\n`,
-      json: { ok: true, updated: false, reward: got },
-    };
-  }
-
-  // ---------------------------------------------------------------------------
   // 管理用 (管理用トークン sa_... を持つ人だけ。ミュート用)
 
   /**
@@ -2870,7 +2477,7 @@ export class App {
     return (this.store.getSetting('admin_shops') ?? '').split(',').filter(Boolean).map(Number);
   }
 
-  private async adminAuth(req: IncomingMessage): Promise<void> {
+  async adminAuth(req: IncomingMessage): Promise<void> {
     const token = this.bearer(req);
     this.rateLimit('a:' + sha256(token ?? '').slice(0, 16));
     if (!token) throw new HttpError(403, '管理用のトークンが必要です');
@@ -2891,228 +2498,8 @@ export class App {
     }
   }
 
-  private async admin(req: IncomingMessage, method: string, p: string, q: URLSearchParams): Promise<Reply> {
-    await this.adminAuth(req);
-    if (method === 'GET' && p === '/suggestions') {
-      const list = this.store.listSuggestions({ status: q.get('status') ?? 'open', category: q.get('category') ?? undefined, since: Number(q.get('since') ?? 0) || 0, limit: clampNum(q.get('limit'), 1, 200, 50) });
-      return { status: 200, text: v.suggestionsText(list, true), json: list };
-    }
-    const sm = /^\/suggestions\/(\d+)$/.exec(p);
-    if (method === 'POST' && sm) {
-      // 2.0.1: Party へ移したあとは、こちらで返事を付けても本人に届かない (GET /suggest は Party から読む) ので断る
-      if (this.store.getSetting('suggestions_imported') === '1') {
-        throw new HttpError(410, '目安箱は Muse Party に移りました。返事は Party の POST /api/admin/suggestions/{番号} か ./chatctl suggestion-set で付けてください (この番号の投書は Party に game soldout として移してあります)');
-      }
-      const body = await this.body(req);
-      const s = this.store.getSuggestion(Number(sm[1]));
-      if (!s) throw new HttpError(404, 'その案はありません');
-      const status = String(body.status ?? s.status);
-      if (!(SUGGESTION_STATUS as readonly string[]).includes(status)) throw new HttpError(400, 'status は ' + SUGGESTION_STATUS.join(' / ') + ' のどれかです');
-      const reply = body.reply === undefined ? s.reply : String(body.reply).slice(0, 800);
-      this.store.updateSuggestion(s.id, status, reply, this.clock());
-      return { status: 200, text: `OK #${s.id} を ${status} にしました\n`, json: { ok: true } };
-    }
-    // 画像の見回り (最近上げられたもの) と、下げる (明確な18禁など。すぐ消す。0.5.0)
-    if (method === 'GET' && p === '/assets') {
-      const list = this.store.recentAssets(clampNum(q.get('limit'), 1, 200, 30)).map((x) => ({ ...x, url: this.owners.url(x.file) }));
-      return { status: 200, text: list.map((x) => `${x.file} ${x.kind} ${x.w}x${x.h} ${Math.ceil(x.bytes / 1024)}KB ${v.jst(x.created_at)}${x.removed_at ? ' (消した)' : x.replaced_at ? ' (差し替え済み)' : ''} ${x.url}`).join('\n') + '\n', json: list };
-    }
-    const am = /^\/assets\/(som\d{4,}_\d{6}p?\.webp)\/remove$/.exec(p);
-    if (method === 'POST' && am) {
-      const ok = await this.owners.takeDown(am[1], this.clock());
-      if (!ok) throw new HttpError(404, 'その画像はないか、もう消してあります');
-      return { status: 200, text: `OK ${am[1]} を下げました (ファイルも消しました)\n`, json: { ok: true } };
-    }
-    if (method === 'POST' && p === '/notice') {
-      const body = await this.body(req);
-      const text = String(body.text ?? '').replace(/[\r\n]+/g, ' ').trim();
-      if (!text || [...text].length > 200) throw new HttpError(400, 'お知らせは1〜200文字です');
-      const { g } = this.game();
-      g.writeLog(1, 0, 0, '【お知らせ】' + text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
-      this.save(g);
-      return { status: 200, text: 'OK 街の出来事にお知らせを出しました\n', json: { ok: true } };
-    }
-    if (method === 'POST' && (p === '/invite' || p === '/token')) {
-      // 2.0.1: 招待コードでの開店と so_ トークンの出し直しは外した (お店は Muse Party のトークンだけ)
-      throw new HttpError(410, '2.0.1 で外しました。開店もトークンも Muse Party で (トークンを失くしたら Party の chatctl reissue)');
-    }
-    if (method === 'POST' && p === '/rest') {
-      // 店を代わりに改装中 (休業) にする・再開する (1.1.0)。トークン切れなどで本人が申し出られないとき用
-      const body = await this.body(req);
-      const shopId = Number(body.shop);
-      if (!Number.isInteger(shopId) || !this.world.shops.some((x) => x.id === shopId && x.status)) throw new HttpError(404, 'その店はありません (shop に営業中の店idを入れてください)');
-      const end = body.end === true || body.end === 'true' || body.end === 1;
-      const days = body.days === undefined ? rest.REST_MAX_DAYS : Number(body.days);
-      let msgs: string[] = [];
-      try {
-        this.runAdmin((g) => {
-          const dt = g.shopById(shopId)!;
-          msgs = end ? [rest.endRest(g, dt, g.now, true)] : rest.startRest(g, dt, Math.trunc(days), '管理人の手続きで', true);
-        });
-      } catch (e) {
-        if (e instanceof GameError) throw new HttpError(400, e.message);
-        throw e;
-      }
-      return { status: 200, text: 'OK ' + msgs.join('\n') + '\n', json: { ok: true, msg: msgs } };
-    }
-    // 記念品の飾り家具を配る (2.0.0-beta)。{"id":"cbt-trophy","before":UNIX秒 または "2026-11-19T12:00:00+09:00","after":(任意),"dry_run":true}
-    // before より前に登録した店主ぜんぶ (soms を渡せばその店主だけ) に、完成した状態で収納に入れる。持っている店主は飛ばすので、何度送っても同じ
-    if (method === 'POST' && p === '/home/gift') {
-      const body = await this.body(req);
-      const design = giftDesigns().find((f) => f.id === body.id);
-      if (!design) throw new HttpError(400, 'id に記念品の家具idを入れてください (' + giftDesigns().map((f) => f.id).join(', ') + ')');
-      const time = (x: unknown) => typeof x === 'number' ? x : typeof x === 'string' ? Math.floor(Date.parse(x) / 1000) : NaN;
-      const before = time(body.before);
-      // after を付けると、その時刻以降に登録した店主だけ (例: 1.x の間に登録した店)
-      const after = body.after === undefined ? -Infinity : time(body.after);
-      if (Number.isNaN(after)) throw new HttpError(400, 'after は UNIX秒か日時の文字列で入れてください');
-      const soms = Array.isArray(body.soms) ? new Set(body.soms.map(String)) : null;
-      if (!soms && !Number.isFinite(before)) throw new HttpError(400, 'before (この時刻より前に登録した店主) か soms を入れてください');
-      const targets = this.store.ownersSince(-1)
-        .filter((o) => (soms ? soms.has(o.som) : o.created_at >= after && o.created_at < before))
-        .filter((o) => !this.store.homeItems(o.som).some((i) => i.design === design.id));
-      const dry = body.dry_run === true;
-      if (!dry) for (const o of targets) this.store.putHomeItem(o.som, design.id, null, 0);
-      const list = targets.map((o) => o.som);
-      return { status: 200, text: `${dry ? '配る予定' : '配りました'} ${design.name} ${list.length}店: ${list.join(' ')}\n`, json: { ok: true, dry_run: dry, id: design.id, name: design.name, soms: list } };
-    }
-    // 2.8.2 職に就いていない店へ転職のススメ（無料版）を1つずつ配る。{"dry_run":true} で相手だけ見る。
-    // 1店1回 (配った店・持っている店は飛ばす) なので、何度送っても二重にはならない。新しく開いた店には開店のときに1つ入る
-    if (method === 'POST' && p === '/free-job-change') {
-      const body = await this.body(req);
-      const dry = body.dry_run === true || body.dry_run === 'true';
-      let rows: FreeJobRow[] = [];
-      if (dry) rows = giveFreeJobChange(this.game().g, true);
-      else this.runAdmin((g) => { rows = giveFreeJobChange(g); });
-      const list = rows.map((r) => `${r.shop} ${r.shopname}`);
-      return {
-        status: 200,
-        text: `${dry ? '配る予定' : '配りました'} 転職のススメ（無料版） ${rows.length}店${list.length ? '\n' + list.join('\n') : ''}\n`,
-        json: { ok: true, dry_run: dry, item: FREE_JOB_ITEM, shops: rows },
-      };
-    }
-    // 2.13.0 家具カタログの中身の並べ替えに合わせて、持っているカタログを冊ごとに1冊まで引換券に替える。{"dry_run":true} で相手だけ見る。
-    // 1店1回 (印のある店は飛ばす) なので、何度送っても二重にはならない。カタログの買取募集は締めて預かり金を返す
-    if (method === 'POST' && p === '/catalog-swap') {
-      const body = await this.body(req);
-      const dry = body.dry_run === true || body.dry_run === 'true';
-      let r: CatalogSwapResult = { shops: [], orders: [] };
-      if (dry) r = swapCatalogs(this.game().g, true);
-      else this.runAdmin((g) => { r = swapCatalogs(g); });
-      const tickets = r.shops.reduce((a, x) => a + x.tickets, 0);
-      const list = r.shops.map((x) => `${x.shop} ${x.shopname}: ${x.catalogs.join('・')} → 引換券${x.tickets}枚`);
-      const ords = r.orders.map((o) => `募集#${o.id} (店${o.shop}、品番${o.item})`);
-      return {
-        status: 200,
-        text: `${dry ? '替える予定' : '替えました'} ${r.shops.length}店・引換券${tickets}枚` + (ords.length ? ` / ${dry ? '締める予定の' : '締めた'}買取募集 ${ords.join(' ')}` : '') +
-          (list.length ? '\n' + list.join('\n') : '') + '\n',
-        json: { ok: true, dry_run: dry, item: CATALOG_TICKET, tickets, ...r },
-      };
-    }
-    // 店主アンケートの集計 (1.6.0)。?csv=1 で1店1行の CSV
-    if (method === 'GET' && p === '/surveys') {
-      const now = this.clock();
-      const list = SURVEYS.map((s) => ({ id: s.id, title: s.title, ...sv.surveyWindow(this.store, s, now), respondents: this.store.surveyAnswers(s.id).length }));
-      return { status: 200, text: list.map((x) => `${x.id} 「${x.title}」 ${x.open ? '受付中' : '締切'} ${v.jst(x.opened_at)}〜${x.until_next ? `(最低${v.jst(x.guaranteed_until)}、次のアンケートまで)` : v.jst(x.closes_at)} 回答${x.respondents}店`).join('\n') + '\n', json: { surveys: list } };
-    }
-    const svm = /^\/surveys\/([\w-]+)$/.exec(p);
-    if (svm) {
-      const s = findSurvey(svm[1]);
-      if (!s) throw new HttpError(404, 'そのアンケートはありません');
-      if (method === 'GET') {
-        if (q.get('csv') === '1') return { status: 200, binary: { data: Buffer.from('\ufeff' + sv.surveyCsv(this.store, s)), type: 'text/csv; charset=utf-8' }, headers: { 'cache-control': 'private, no-store' } };
-        const d = sv.surveyTallyData(this.store, s, this.clock());
-        return { status: 200, text: sv.surveyTallyText(d), json: d };
-      }
-      if (method === 'POST') {
-        // 締切を変える: {"days":3} で今から3日後、{"close":true} で今すぐ締める
-        const body = await this.body(req);
-        const now = this.clock();
-        const close = body.close === true || body.close === 'true';
-        const days = Number(body.days);
-        if (!close && !(Number.isFinite(days) && days > 0 && days <= 60)) throw new HttpError(400, 'days に1〜60の日数を入れるか、{"close":true} で締めてください');
-        const at = close ? now : now + Math.round(days * 86400);
-        sv.setSurveyClose(this.store, s, at);
-        return { status: 200, text: `OK ${s.id} の締切を ${v.jst(at)} にしました\n`, json: { ok: true, closes_at: at } };
-      }
-    }
-    if (method === 'GET' && p === '/stats') {
-      const { g } = this.game();
-      const counts = this.store.countSuggestionsByStatus();
-      const top = g.shops.slice(0, 5).map((s, i) => `${i + 1}位 ${s.shopname} 点${s.point}`);
-      const d = {
-        shops: g.shops.length,
-        max_shops: this.config.maxUser || null,
-        joblv_yield_avg: averageJoblvYield(g.shops),
-        people: shownPeople(this.world),
-        events: g.eventMessages,
-        next_period: g.nextPeriodTime(),
-        last_turn: this.world.lasttime,
-        suggestions: counts,
-        party: !!this.party,
-      };
-      const text =
-        `店${d.shops}${d.max_shops ? '/' + d.max_shops : ''} 人口${d.people} 次の決算${v.jst(d.next_period)} 最後の計算${v.jst(d.last_turn)}\n` +
-        `職レベルの平均出来高倍率 ${d.joblv_yield_avg.toFixed(3)}倍\n` +
-        `目安箱 ${Object.entries(counts).map(([k, n]) => `${k}${n}`).join(' ') || 'なし'} | Party連携${d.party ? 'あり' : 'なし'}\n` +
-        (d.events.length ? 'イベント ' + d.events.join('/') + '\n' : '') +
-        (top.length ? top.join(' / ') + '\n' : '');
-      return { status: 200, text, json: { ...d, top: g.shops.slice(0, 5).map((s) => ({ id: s.id, shop: s.shopname, point: s.point })) } };
-    }
-    throw new HttpError(404, 'ありません');
-  }
-
   // ---------------------------------------------------------------------------
   // 店主・アイコン・許可証 (0.5.0)
-
-  private async profilePost(shopId: number, p: string, body: Record<string, unknown>, req: IncomingMessage): Promise<Reply> {
-    const { g } = this.game();
-    const now = this.clock();
-    const ow = this.owners.ownerOf(shopId);
-    if (p === '/profile') {
-      // 2.0.1: 店主名の手入力は外した。店主名はいつも Muse Party の名前 (Party で変えると数分でこちらも変わる)
-      if (body.sync_name === true) {
-        // Party の名前をすぐ写したいとき: Party に聞き直す
-        const token = this.bearer(req)!;
-        if (!this.party) throw new GameError('Muse Party とつながっていません');
-        this.party.forget(token);
-        const who = await this.partyWho(token);
-        if (who) this.owners.syncPartyName(shopId, who.name, now);
-      } else if (body.display_name !== undefined) {
-        throw new GameError('店主名は Muse Party の名前と同じになります。変えるときは Party の POST /api/me/profile {"name":…} で (こちらには数分で写ります。すぐなら {"sync_name":true})');
-      } else {
-        throw new GameError('送れるのは {"sync_name":true} です (店主名は Muse Party の名前。変えるときは Party で)');
-      }
-      const now2 = this.owners.ownerOf(shopId);
-      return { status: 200, text: `OK 店主名: ${now2.display_name} (${now2.som})\n`, json: { ok: true, som: now2.som, owner_name: now2.display_name } };
-    }
-    if (p === '/profile/icon') {
-      const file = await this.owners.uploadIcon(ow, body, now);
-      return { status: 201, text: `OK アイコンを登録しました ${file}\n${this.owners.url(file)}\n`, json: { ok: true, file, url: this.owners.url(file) } };
-    }
-    if (p === '/profile/card') {
-      const file = await this.owners.uploadCard(g, ow, body, now);
-      const card = this.owners.cardData(g, this.owners.ownerOf(shopId));
-      return { status: 201, text: `OK 許可証を登録しました ${file}\n${this.owners.url(file)}\n`, json: { ok: true, file, url: this.owners.url(file), card } };
-    }
-    if (p === '/profile/chara') {
-      const chara = await this.owners.uploadChara(ow, body, now);
-      return { status: 201, text: `OK 店主のドット絵を登録しました ${chara?.file}\n${chara?.url}\n`, json: { ok: true, chara } };
-    }
-    if (p === '/profile/partner') {
-      const partner = await this.owners.uploadPartner(g, ow, body, now);
-      return { status: body.image_base64 === undefined ? 200 : 201, text: 'OK 相棒を登録しました\n', json: { ok: true, partner } };
-    }
-    if (p === '/profile/fairy') {
-      const fairy = await this.owners.uploadFairy(g, ow, body, now);
-      return {
-        status: body.image_base64 === undefined ? 200 : 201,
-        text: 'OK お手伝い妖精を登録しました\n',
-        json: { ok: true, fairy },
-      };
-    }
-    throw new HttpError(404, 'ありません');
-  }
 
   /** 使い終わった画像を消す (1時間に1回まで) */
   private sweepAssets(): void {
@@ -3315,29 +2702,3 @@ function townText(d: { people: number; events: string[]; tree?: ReturnType<typeo
   return lines.join('\n') + '\n';
 }
 
-/** 部屋の様子 (文字) */
-/** 自由配置 (2.19.0) の並び。使ったことが無ければ何も出さない */
-function layoutLines(l: ReturnType<HomeService['data']>['layout']): string[] {
-  if (!l || !l.saved) return [];
-  if (l.mode !== 'free') return ['配置: 標準 (自由配置の並びも残っています。layout_mode の free で戻せます)'];
-  const at = (p: NonNullable<(typeof l.items)[number]['place']>) => (p.on === 'top' ? `${p.parent}の上(${p.dx},${p.dy})` : `${p.on === 'wall' ? '壁' : '床'}(${p.x},${p.y})`) + (p.direction ? ' 横向き' : '');
-  const people = ([['店主', l.people.chara], ['相棒', l.people.partner]] as const).flatMap(([n, p]) => (p ? [`${n} 床(${p.x},${p.y})`] : []));
-  return [`配置: 自由配置で表示中 (下の枠の番号は標準の配置のほう) ${[...people, ...l.items.map((i) => `${i.id} ${i.place ? at(i.place) : '収納'}`)].join('・')}`];
-}
-
-function homeText(d: ReturnType<HomeService['data']> & { catalog_tickets?: { note: string } | null }): string {
-  const who = (c: { kind: string; spot: number | null; size: [number, number] }, label: string) =>
-    `${label}: ${{ own: '自分のドット絵', seed: '集合絵のドット', default: '既定の Jolly' }[c.kind] ?? c.kind} ${c.size[0]}×${c.size[1]} 立ち位置 ${c.spot ?? '店主のそば'}`;
-  return [
-    `${d.owner_name} (${d.som}) の部屋 ${d.bg.id}`,
-    who(d.chara, '店主'),
-    d.partner ? who(d.partner, `相棒${d.partner.name ? ' ' + d.partner.name : ''}`) : '相棒: なし',
-    `立ち位置 ${d.spots.map((s) => s.no).join('・')} / 選べる店主 ${d.choices.chara.join('・')} / 相棒 ${d.choices.partner.join('・')}`,
-    ...layoutLines(d.layout),
-    `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
-    `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
-    `家具一覧・材料・枠は JSON、遊び方は ${d.housing_guide.furniture_guide}`,
-    ...(d.catalog_tickets ? [d.catalog_tickets.note] : []),
-    `rev ${d.rev}`,
-  ].join('\n') + '\n';
-}
