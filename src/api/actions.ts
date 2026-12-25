@@ -22,6 +22,7 @@ import type { App } from './app.js';
 import { HttpError, isYes, pickKey, type Reply } from './http.js';
 import { itemByName, LEGACY_ITEM_NAMES } from './item-input.js';
 import { requestRecord, saveRequestOnly, writeRequestRecord } from './request-record.js';
+import { unreadCounts } from './unread.js';
 import * as v from './views.js';
 
 /** 一覧で送る行動の本文で読む欄 (2.6.0)。ほかの欄は読まないので、結果に一言添える */
@@ -121,7 +122,7 @@ export function actions(app: App, shopId: number, body: Record<string, unknown>,
     if (dt) {
       act.enterShop(g, dt, false);
       const ow = app.store.ownerByShop(dt.id);
-      const d = v.digestData(g, dt, app.unreadCounts(dt), app.digestNotice(dt), app.lastPrices(), ow?.fairy_name);
+      const d = v.digestData(g, dt, unreadCounts(app, dt), app.digestNotice(dt), app.lastPrices(), ow?.fairy_name);
       digest = d;
       tail = v.digestText(d);
     }

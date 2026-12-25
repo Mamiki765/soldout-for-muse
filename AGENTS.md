@@ -11,7 +11,7 @@
 
 ## API の入口
 
-- 入口 (`/api/v1/...`) は `src/api/app.ts` の表 (`publicRoutes`・`shopGetRoutes`・`shopPostRoutes` など) に1行ずつ書く。表に無い入口は 404。
+- 入口 (`/api/v1/...`) は表に1行ずつ書く。認証なし・管理用は `src/api/public-routes.ts` (`publicRoutes`)、店のトークンで使うものは `src/api/shop-routes.ts` (`shopGetRoutes`・`shopPostRoutes` など)。表に無い入口は 404。
 - 入口を足す・外すときは `docs/API.md` も直す。表と説明書のずれは `test/routes.test.ts` が赤にする。説明書に載せない管理用の入口は、表の行に `undocumented` で理由を書く。
 
 ## 返事の形を変えるとき
