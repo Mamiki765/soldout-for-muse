@@ -19,7 +19,7 @@ import { addMerchantYen, MERCHANT_CAP_PER_PERIOD, settleMerchant } from '../src/
 import { newWorld } from '../src/engine/types.js';
 import { useItemAction, useResultMessages } from '../src/engine/use.js';
 import { Store } from '../src/store.js';
-import { V140, V150, V170 } from '../src/updates.js';
+import { UPDATES, V140, V150, V170 } from '../src/updates.js';
 
 const T0 = 1_800_000_000;
 const WOODWORK = 17;
@@ -115,7 +115,7 @@ test('1.4.0・1.5.0・1.7.0の新しい品のアイコンは16×16のPNG。1.5.0
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [16, 16]);
   }
   // 1.4.0 の4品の初期投入 (漆24滴・木工品各1点) は上の seedWholeStore で確かめている。
-  // seed-market は品を足したいちばん新しい版を見る (2.2.0 からはミュートハンマー。1.7.0 のツルハシ・オノはもう対象外)。
+  // seed-market は、市場に入る品を足したいちばん新しい版だけを見る。どの版かは更新履歴から読む (版を足すたびに書き換えない)。
   // 石炭・黒玉 (1.5.0) は市場に湧かない品なので0のまま
   const dir = mkdtempSync(join(tmpdir(), 'soldout-v140-balance-'));
   const db = join(dir, 'seed.sqlite');
@@ -125,13 +125,20 @@ test('1.4.0・1.5.0・1.7.0の新しい品のアイコンは16×16のPNG。1.5.0
   try {
     const first = seed();
     assert.equal(first.status, 0, first.stderr);
-    assert.match(first.stdout, /158 ミュートハンマー: 0 → 1 \(\+1\)/, "店0の街では市場の上限 (wslimit×店数) で1つに収まる");
-    assert.doesNotMatch(first.stdout, /山師のツルハシ/, 'いちばん新しい版の品だけを入れる');
+    const seeded = (u: (typeof UPDATES)[number]) => (u.new_items ?? []).map((it) => it.item).filter((no) => (BASE_ITEMS[no].seedmarket ?? 0) > 0 || BASE_ITEMS[no].plus > 0);
+    const [latest, ...older] = UPDATES.map(seeded).filter((xs) => xs.length);
+    assert.ok(latest.length && older.length);
+    for (const no of latest) assert.ok(first.stdout.includes(`${no} ${BASE_ITEMS[no].name}: 0 → `), first.stdout);
+    for (const no of older.flat().filter((x) => !latest.includes(x))) assert.ok(!first.stdout.includes(`\n${no} `), 'いちばん新しい版の品だけを入れる');
     const store = new Store(db);
     try {
       const w = store.loadWorld(T0);
       assert.deepEqual(w.wholestore.slice(138,143), [0, 0, 0, 0, 0]);
-      assert.equal(w.wholestore[157], 1);
+      for (const no of latest) {
+        const n = w.wholestore[no - 1];
+        assert.ok(n > 0 && n <= Math.max(1, BASE_ITEMS[no].wslimit), `店0の街でも市場の上限 (wslimit×店数、店0は1店ぶん) に収まる: ${no} ${n}`);
+      }
+      for (const no of older.flat().filter((x) => !latest.includes(x))) assert.equal(w.wholestore[no - 1], 0, String(no));
     } finally {
       store.close();
     }

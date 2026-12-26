@@ -11,6 +11,7 @@ import type { BuyOrder, LogEntry, Shop, World } from './types.js';
 import type { Rng } from './rng.js';
 import type { ShopPeriodRow } from './shop-history.js';
 import type { PeriodPriceRow } from './prices.js';
+import { SALE_TAX_BASE_PERCENT } from './jobs.js';
 import { addMerchantYen, merchantTime } from './merchant.js';
 import { treeStockBonus } from './tree.js';
 import { XMAS_GLOW_EVENT, glowInfo } from './xmas-glow.js';
@@ -356,12 +357,12 @@ export class Game {
     return count;
   }
 
-  /** 原作 GetUserTaxRate */
+  /** 原作 GetUserTaxRate。2.23.0 から職ごとの割引 (行商人) を掛けて、小数は切り捨て */
   userTaxRate(dt: Shop): number {
     let taxrate = Math.trunc(dt.profitstock / 20000);
     if (taxrate < 0) taxrate = 0;
     if (taxrate > 50) taxrate = 50;
-    return taxrate;
+    return Math.trunc((taxrate * (SALE_TAX_BASE_PERCENT[dt.job] ?? 100)) / 100);
   }
 
   /** 原作 GetSaleTax。[税率, 税額] */
