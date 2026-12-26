@@ -1,15 +1,16 @@
 // 値動きの記録 (0.6.0): 今期の最安・最高、決算ごとの記録、/market の前期比、/market/history、digest の値動き
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BASE_ITEMS } from '../src/data/catalog.js';
+import { BASE_ITEMS, EVENTS, isPublicItem } from '../src/data/catalog.js';
 import { PRICE_HISTORY_KEEP, type PeriodPriceRow } from '../src/engine/prices.js';
 import { Store } from '../src/store.js';
 import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const start = (clock: () => number) => startServer({ clock, seed: 11 });
 
-/** 値動きを見る品 (丸太)。値段が変わるイベントの少ない、ふつうに売れる素材 */
-const GOODS = 4;
+/** 値動きを見る品: お客が買い、たくさん持てて、値段の変わるイベントがどれも効かない品 (売れ方やイベントの乱数で結果が変わらないように) */
+const priceEvents = new Set([...EVENTS.values()].flatMap((e) => e.params.filter((p) => p.key === 'price').map((p) => p.item_no)));
+const GOODS = BASE_ITEMS.find((it) => it && it.popular > 0 && it.price >= 100 && it.limit >= 1000 && isPublicItem(it.no) && !it.functurn && !priceEvents.has(it.no))!.no;
 
 type Prices = {
   market: number; shelf_lo: number; shelf_hi: number; shops: number;

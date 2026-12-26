@@ -4,15 +4,22 @@
 import { createHash } from 'node:crypto';
 import { BASE_ITEMS, type ItemDef } from '../data/catalog.js';
 import { progressAt } from './joblv.js';
-import { JOB_PARENT, MERCHANT_JOB_MULTIPLIER } from './jobs.js';
+import { GATHER_TOOLS, type GatherTool } from './gather-tools.js';
+import { JOB_PARENT, MERCHANT_JOB_MULTIPLIER, SALE_TAX_BASE_PERCENT } from './jobs.js';
 import type { Shop } from './types.js';
 
 export const MERCHANT_YEN_PER_POINT = 1000;
 export const MERCHANT_CAP_PER_PERIOD = 2000;
-export const MERCHANT_BALANCE_FINGERPRINT = 'd6e0c2349c782ee6f7e90125d9224ca8c96b41110ab4c7f28f3f3d7491af9129';
+export const MERCHANT_BALANCE_FINGERPRINT = '2b747ebd4724f82e9391d0bdca1d6101847dad920e89317e78b3c51b7e57b9cd';
 
-/** 計算に使う職バランスの数値。説明文や翻訳の更新では変わらない。 */
-export function merchantBalanceFingerprint(items: ItemDef[] = BASE_ITEMS): string {
+/**
+ * 計算に使う職バランスの数値。説明文や翻訳の更新では変わらない。
+ * 2.23.0 から、レシピの外にある職の強さ (採る職の道具・職ごとの売上税の割引) も含める
+ */
+export function merchantBalanceFingerprint(
+  items: readonly ItemDef[] = BASE_ITEMS,
+  { gatherTools = GATHER_TOOLS, saleTaxPercent = SALE_TAX_BASE_PERCENT }: { gatherTools?: readonly GatherTool[]; saleTaxPercent?: Readonly<Record<string, number>> } = {},
+): string {
   const recipes = items.map((it) => [
     it.no, it.expitem, it.price, it.popular, it.limit, it.cost,
     it.uses.map((u) => [
@@ -22,7 +29,8 @@ export function merchantBalanceFingerprint(items: ItemDef[] = BASE_ITEMS): strin
       u.jobs.map(({ job, key, op, value }) => [job, key, op, value]),
     ]),
   ]);
-  return createHash('sha256').update(JSON.stringify([recipes, JOB_PARENT, MERCHANT_CAP_PER_PERIOD, MERCHANT_JOB_MULTIPLIER])).digest('hex');
+  const tools = gatherTools.map(({ book, tool, percent, wear, skip }) => [book, tool, percent, wear, skip]);
+  return createHash('sha256').update(JSON.stringify([recipes, JOB_PARENT, MERCHANT_CAP_PER_PERIOD, MERCHANT_JOB_MULTIPLIER, tools, saleTaxPercent])).digest('hex');
 }
 
 export function merchantData(dt: Shop) {

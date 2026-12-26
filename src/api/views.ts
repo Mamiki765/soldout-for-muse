@@ -60,7 +60,7 @@ export const pct = (rank: number) => Math.trunc(rank / 100);
  * 原作どおり、決算ごとに直近の期の利益をならした額 (profitstock) 2万円につき1%、最大50%
  */
 export const SALE_RATE_NOTE = '基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして2万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります';
-/** 職の割引がある店 (行商人) には、割引を添える (2.24.0)。sale_rate は割引したあとの率 */
+/** 職の割引がある店 (行商人) には、割引を添える (2.23.0)。sale_rate は割引したあとの率 */
 export function saleRateNote(job: string): string {
   const pct = SALE_TAX_BASE_PERCENT[job];
   return pct === undefined ? SALE_RATE_NOTE : `${SALE_RATE_NOTE}。${CATALOG.jobTypes[job]}はこの率が${100 - pct}%引きです (sale_rate は引いたあと)`;

@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — 2.24.0 行商人の基本の売上税率の割引の決まり。割引の%は SALE_TAX_BASE_PERCENT から読む (AGENTS.md「テストの決まり」)
+// SOLD OUT for Muse — 2.23.0 行商人の基本の売上税率の割引の決まり。割引の%は SALE_TAX_BASE_PERCENT から読む (AGENTS.md「テストの決まり」)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';
@@ -40,6 +40,19 @@ test('行商人の率は、ほかの職より高くならず、利益が大き�
   }
   assert.ok(last > 0, '税がなくなるわけではない');
   assert.ok(last < rate('', PROFITS.at(-1)!));
+});
+
+test('行商人の率は、どの利益でも「ほかの職の率 × SALE_TAX_BASE_PERCENT」の小数を切り捨てた値と同じ', () => {
+  const pct = SALE_TAX_BASE_PERCENT.peddle;
+  assert.ok(pct > 0 && pct < 100);
+  // 利益を2万円 (率1%ぶん) ごとに、上限を超えるところまで全部見る
+  let cut = 0;
+  for (let p = -20_000; p <= 1_200_000; p += 20_000) {
+    const exact = (rate('', p) * pct) / 100;
+    assert.equal(rate('peddle', p), Math.floor(exact), String(p));
+    if (!Number.isInteger(exact)) cut++;
+  }
+  assert.ok(cut > 0, '切り捨ての起きる利益も通っている');
 });
 
 test('割引は基本の率だけ: 標準より高く並べて上がる分の税は、行商人もほかの職と同じだけ上がる', () => {

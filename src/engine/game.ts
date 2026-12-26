@@ -357,7 +357,7 @@ export class Game {
     return count;
   }
 
-  /** 原作 GetUserTaxRate。2.24.0 から職ごとの割引 (行商人) を掛けて、小数は切り捨て */
+  /** 原作 GetUserTaxRate。2.23.0 から職ごとの割引 (行商人) を掛けて、小数は切り捨て */
   userTaxRate(dt: Shop): number {
     let taxrate = Math.trunc(dt.profitstock / 20000);
     if (taxrate < 0) taxrate = 0;

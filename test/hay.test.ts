@@ -183,6 +183,23 @@ test('干し草を与えて搾る: 牛乳は所持上限を超えず、超えた
   assert.match(g.newLogs.find((l) => l.msg.includes('捨てました'))?.msg ?? '', /持てる上限で\d+本は捨てました/, '明細にも残る');
 });
 
+test('搾乳の明細 (2.23.0): 所持上限を超えて搾ると、どの搾り方でも、増えた本数と捨てた本数が1行に残る', () => {
+  const limit = BASE_ITEMS[MILK].limit;
+  for (const def of BASE_ITEMS[MINO].uses.filter((u) => u.no <= FEED)) {
+    const { g, dt } = fixture();
+    dt.item[MINO - 1] = 20;
+    dt.item[HAY - 1] = 20;
+    dt.item[MILK - 1] = limit - 1;
+    const u = useItemAction(g, dt, MINO, def.no, { count: 1 });
+    const made = Number(/ミノ牛乳を(\d+)本精製しました/.exec(u.result.function_return!)![1]);
+    assert.ok(made > 1, '上限を超える本数を搾っている');
+    assert.equal(dt.item[MILK - 1], limit);
+    const lines = g.newLogs.filter((l) => l.msg.includes(BASE_ITEMS[MILK].name));
+    assert.equal(lines.length, 1);
+    assert.ok(lines[0].msg.includes(`${BASE_ITEMS[MILK].name}+1`) && lines[0].msg.includes(`${made - 1}本は捨てました`), lines[0].msg);
+  }
+});
+
 test('搾乳の明細 (2.23.0): 搾っても、干し草を与えて搾っても、お店の明細は1回の使用で1行だけ', () => {
   const { g, dt } = fixture();
   dt.item[MINO - 1] = 10;
