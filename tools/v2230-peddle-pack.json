@@ -1,0 +1,104 @@
+{
+  "note": "2.23.0 行商人の道具 (リカさん 2026-12-26「まず行商人には飼い葉桶ポジのがねえ」「道具 +20%」)。採る4職のうち行商人だけ、持っていると本業がはかどる消耗品がなかった。剣の市場までの地図のどの行き先でも、仕入れられる量 (取れる確率) が+20% (職レベルの出来高と足し算)、1回ごとに5%傷む。値段・傷みはツルハシ・オノと同じ。+10%では行商人の稼ぎがほとんど動かず、+20%で中くらいの店の税引き前が約96→112万円/決算 (試算 soldout/tools/job-balance-v222/ped3.py)。作るのは革細工屋 (道具を作る剣屋・木工細工屋に続いて)。名前は仮。効き目はエンジン (src/engine/gather-tools.ts) で、effect と同じ値",
+  "add_items": [
+    {
+      "code": "peddlepack",
+      "cost": 2000,
+      "flag": "",
+      "func": null,
+      "funcbuy": null,
+      "funcsale": null,
+      "functurn": null,
+      "info": "行商人の相棒。持っていると、剣の市場までの地図のどの行き先でも、仕入れられる量が2割増える。使うたびに少しずつ傷む。",
+      "limit": 20,
+      "local_func": null,
+      "local_funcbuy": null,
+      "local_funcsale": null,
+      "local_functurn": null,
+      "name": "行商の背負い鞄",
+      "no": 174,
+      "param": null,
+      "plus": -3600,
+      "point": 1000,
+      "popular": 259200,
+      "price": 20000,
+      "pricebase": 100,
+      "pricehalf": 200,
+      "scale": "個",
+      "seedmarket": 20,
+      "sort": 0,
+      "type": 10,
+      "uses": [],
+      "wslimit": 1
+    }
+  ],
+  "add_uses": {
+    "16": [
+      {
+        "action": "作りまくる",
+        "arg": null,
+        "argmessage": null,
+        "argselect": null,
+        "exp": 10,
+        "exptime": 1800,
+        "func": "lostbook",
+        "func_before": null,
+        "func_info": null,
+        "get": [
+          {
+            "count": 1,
+            "item_no": 174,
+            "proba": 1000
+          }
+        ],
+        "info": "行商の背負い鞄を作成します",
+        "jobs": [
+          {
+            "job": "tool",
+            "key": "times",
+            "op": "/",
+            "value": 2
+          }
+        ],
+        "local_func": null,
+        "local_func_before": null,
+        "local_func_info": null,
+        "money": 0,
+        "name": "行商の背負い鞄を作成する",
+        "needexp": 300,
+        "ngmsg": "作成に失敗しました…",
+        "no": 9,
+        "okmsg": "行商の背負い鞄を作りました",
+        "params": [
+          "50",
+          null,
+          null,
+          null
+        ],
+        "scale": "セット",
+        "time": 3600,
+        "use": [
+          {
+            "count": 4,
+            "item_no": 101,
+            "proba": 1000
+          },
+          {
+            "count": 4,
+            "item_no": 80,
+            "proba": 1000
+          }
+        ]
+      }
+    ]
+  },
+  "effect": [
+    {
+      "book": 14,
+      "tool": 174,
+      "percent": 20,
+      "wear": 0.05,
+      "skip": []
+    }
+  ]
+}

@@ -1,11 +1,15 @@
 // 値動きの記録 (0.6.0): 今期の最安・最高、決算ごとの記録、/market の前期比、/market/history、digest の値動き
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BASE_ITEMS } from '../src/data/catalog.js';
 import { PRICE_HISTORY_KEEP, type PeriodPriceRow } from '../src/engine/prices.js';
 import { Store } from '../src/store.js';
 import { startServer, registerVia, fakePartyVerifier } from './helpers.js';
 
 const start = (clock: () => number) => startServer({ clock, seed: 11 });
+
+/** 値動きを見る品 (丸太)。値段が変わるイベントの少ない、ふつうに売れる素材 */
+const GOODS = 4;
 
 type Prices = {
   market: number; shelf_lo: number; shelf_hi: number; shops: number;
@@ -21,8 +25,10 @@ test('値動き: 期中の最安・最高を行動のたびに更新し、決算
     const auth = { authorization: 'Bearer ' + reg.token };
     const act = (actions: unknown[]) => fetch(base + '/api/v1/actions?format=json', { method: 'POST', headers: auth, body: JSON.stringify({ actions }) });
     now += 2 * 3600;
+    // できたばかりの街の市場に20個以上あるのは宝くじだけで、抽選が来ると決算の前に全部無くなる。ふつうの品を市場に置いて使う
+    app.world.wholestore[GOODS - 1] = 100;
     const market = (await (await fetch(base + '/api/v1/market?format=json', { headers: auth })).json()) as { items: { item: number; stock: number; price: number; std: number }[] };
-    const pick = market.items.find((x) => x.stock >= 20)!;
+    const pick = market.items.find((x) => x.item === GOODS)!;
     assert.ok(pick);
     let r = await act([{ type: 'buy', item: pick.item, count: 20 }, { type: 'shelf', slot: 1, item: pick.item, percent: 200 }]);
     assert.equal(r.status, 200);
@@ -42,6 +48,8 @@ test('値動き: 期中の最安・最高を行動のたびに更新し、決算
 
     // 決算をまたぐ
     // (2時間+30時間で、決算の時刻しだいで1回か2回またぐ)
+    // 乱数の並びで決算の前に売り切れることがあるので、棚の品を持てるだけ持たせておく (確かめたいのは値動きの記録で、売れ方ではない)
+    app.world.shops[0].item[pick.item - 1] = BASE_ITEMS[pick.item].limit;
     now += 30 * 3600;
     await fetch(base + '/api/v1/digest', { headers: auth });
     d = (await (await fetch(base + `/api/v1/items/${pick.item}?format=json`)).json()) as { prices: Prices };

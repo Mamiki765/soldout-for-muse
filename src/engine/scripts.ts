@@ -210,8 +210,8 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     if (usecount) {
       itemUseItem(dt, u, 25, usecount, g.items[25].name + 'が' + (p1 === 1 ? '寿命' : '過労') + 'で天に召されました');
     }
+    // 明細には useItemAction が1行残す (2.23.0 より前は、ここでも書いて2行になっていた)
     const ret = 'ミノ牛乳を' + val + '本精製しました';
-    log(g, 0, dt.id, ret);
     return heads > 0 ? `${ret}<br>${durabilityLine(g, dt, 25, '寿命', 'いつ天に召されてもおかしくない')}` : ret;
   },
 
@@ -244,7 +244,11 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     u.result.additem.push({ item_no: 26, count: got });
     u.result.addmsg.push('ミノ牛乳を精製しました');
     let ret = 'ミノ牛乳を' + val + '本精製しました';
-    if (got < val) ret += ' (持てる上限で' + (val - got) + '本は捨てました)';
+    if (got < val) {
+      const lost = '持てる上限で' + (val - got) + '本は捨てました';
+      ret += ' (' + lost + ')';
+      u.result.logmsg = [lost];
+    }
     if (broken) {
       itemUseItem(dt, u, TROUGH, broken, g.items[TROUGH].name + 'が壊れました');
       ret += ' (' + g.items[TROUGH].name + 'が' + broken + '個壊れました)';
@@ -255,7 +259,6 @@ export const USE_FUNCS: Record<string, UseFunc> = {
       while (died < heads && wearStep(g, dt, 25, 0)) died++;
     }
     if (died) itemUseItem(dt, u, 25, died, g.items[25].name + 'が寿命で天に召されました');
-    log(g, 0, dt.id, ret);
     const lines = [ret];
     if (heads > 0) lines.push(durabilityLine(g, dt, 25, '寿命', 'いつ天に召されてもおかしくない'));
     if (hadTrough) lines.push(durabilityLine(g, dt, TROUGH, '耐久', 'いつ壊れてもおかしくない'));

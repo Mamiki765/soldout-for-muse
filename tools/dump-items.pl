@@ -153,6 +153,8 @@ apply_diff('v2170-like-lottery.json');
 apply_diff('v2171-lottery.json');
 # 2.18.0: おしごと福袋の職なし・なんでも屋の中身を、ほかの職より少し得なくらいに (ハッカ味16本→8本)
 apply_diff('v2180-job-bag-mint.json');
+# 2.23.0: 行商人の道具 (行商の背負い鞄 174) と、革細工入門の作り方。効き目は src/engine/gather-tools.ts
+apply_diff('v2230-peddle-pack.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

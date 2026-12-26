@@ -180,6 +180,23 @@ test('干し草を与えて搾る: 牛乳は所持上限を超えず、超えた
   const u = useItemAction(g, dt, MINO, FEED, { count: 1 });
   assert.equal(dt.item[MILK - 1], limit);
   assert.match(u.result.function_return!, /持てる上限で\d+本は捨てました/);
+  assert.match(g.newLogs.find((l) => l.msg.includes('捨てました'))?.msg ?? '', /持てる上限で\d+本は捨てました/, '明細にも残る');
+});
+
+test('搾乳の明細 (2.23.0): 搾っても、干し草を与えて搾っても、お店の明細は1回の使用で1行だけ', () => {
+  const { g, dt } = fixture();
+  dt.item[MINO - 1] = 10;
+  dt.item[HAY - 1] = 30;
+  const milking = BASE_ITEMS[MINO].uses.filter((u) => u.no <= FEED); // 乳を搾る2つと、干し草を与えて搾る
+  for (const def of milking) {
+    const before = g.newLogs.length;
+    const milk = dt.item[MILK - 1];
+    const u = useItemAction(g, dt, MINO, def.no, { count: 1 });
+    assert.equal(u.result.count, 1, def.name ?? '');
+    const mine = g.newLogs.slice(before).filter((l) => l.msg.includes(BASE_ITEMS[MILK].name));
+    assert.equal(mine.length, 1, def.name + JSON.stringify(mine));
+    assert.ok(mine[0].msg.includes(`${BASE_ITEMS[MILK].name}+${dt.item[MILK - 1] - milk}`), '増えた本数が出る');
+  }
 });
 
 test('放牧地で草を刈る: 材料なしで干し草が取れ、牛は減らず、熟練で時間は変わらず、酪農家は半分', () => {
