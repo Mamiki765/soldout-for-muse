@@ -599,7 +599,7 @@ function homeLine(app: App, town: Town, som: string): string {
 
 /** トップ: 全員をアイコン付きで順位順に並べる (箱庭のように。0.5.0)。出来事は PC では右の列に置いて、スクロールしても見える */
 /** 酒場の1F〜4F。札で切り替え、非表示の階の画像は開くときに読む (JS なし) */
-const TOP_FLOORS = ['top-20261223-1f.jpg', 'top-20261223-2f.jpg', 'top-20261223-3f.jpg', 'top-20261223-4f.jpg'];
+const TOP_FLOORS = ['top-20261226-1f.jpg', 'top-20261226-2f.jpg', 'top-20261226-3f.jpg', 'top-20261226-4f.jpg'];
 /** 聖夜の市が開いている間 (毎年12/1〜25) のクリスマス版 */
 const TOP_FLOORS_XMAS = ['top-20261223-christmas-1f.jpg', 'top-20261223-christmas-2f.jpg', 'top-20261223-christmas-3f.jpg', 'top-20261223-christmas-4f.jpg'];
 
