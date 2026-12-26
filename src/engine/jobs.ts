@@ -14,6 +14,13 @@ export const MERCHANT_JOB_MULTIPLIER: Readonly<Record<string, number>> = {
   handy: 1.3,
 };
 
+/**
+ * 2.24.0 基本の売上税率 (最近の利益で上がる分) に掛ける%。載っていない職は100。売れた時点の職で決まる。
+ * 行商人だけ軽くして、仕入れて売る商いの個性にする (リカさん 2026-12-26)。標準より高く並べた分の税には掛けない。
+ * 下げすぎると、ほかの職が看板だけ行商人に替えて同じ品を作るほうが得になる (試算 soldout/tools/job-balance-v222/tax3.py)
+ */
+export const SALE_TAX_BASE_PERCENT: Readonly<Record<string, number>> = { peddle: 75 };
+
 /** 2.0.0 14番目の職「なんでも屋」。13職の職ボーナスは付かず、職ボーナスのあるレシピ全部が少し速くなる */
 export const HANDY = 'handy';
 /** 熟練の合計がこれ以下なら、なんでも屋の熟練の減りが軽くなる (技術書を失う線と同じ) */

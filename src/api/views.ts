@@ -24,7 +24,7 @@ import { AUTO_RULES_LINE, autoSlots, ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_
 import { autoBothOff, autoLogNow, reserveOf } from '../engine/autoorders.js';
 import type { BoardPost, StoredLog, Suggestion } from '../store.js';
 import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
-import { JOB_CHILDREN } from '../engine/jobs.js';
+import { JOB_CHILDREN, SALE_TAX_BASE_PERCENT } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
@@ -60,6 +60,11 @@ export const pct = (rank: number) => Math.trunc(rank / 100);
  * 原作どおり、決算ごとに直近の期の利益をならした額 (profitstock) 2万円につき1%、最大50%
  */
 export const SALE_RATE_NOTE = '基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして2万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります';
+/** 職の割引がある店 (行商人) には、割引を添える (2.24.0)。sale_rate は割引したあとの率 */
+export function saleRateNote(job: string): string {
+  const pct = SALE_TAX_BASE_PERCENT[job];
+  return pct === undefined ? SALE_RATE_NOTE : `${SALE_RATE_NOTE}。${CATALOG.jobTypes[job]}はこの率が${100 - pct}%引きです (sale_rate は引いたあと)`;
+}
 
 /** 耐久0%の品に添える一言 (2.6.0、アンケート2回目「壊れたのかまだ使えるのか分からない」) */
 export const DURABILITY_ZERO_NOTE = 'まだ使えます。0%のあとの寿命は1個ごとにまちまちで、いつ壊れてもおかしくありません。この%は使っている1個のもので、壊れると1個減り、残り (予備) の次の1個は新品から使います';
@@ -516,7 +521,7 @@ export function meData(g: Game, dt: Shop) {
     pay: { today: dt.paytoday, yesterday: dt.payyesterday },
     cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) },
     // stock_tax_free: 入金庫の税がかからない額 (100万円＋出金箱のランクごとの加算。2.3.0、目安箱・アンケートの声で)
-    tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: SALE_RATE_NOTE, stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
+    tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: saleRateNote(dt.job), stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
     next_period: g.nextPeriodTime(),
     // 宝くじ (2.21.1、目安箱#79・#80)
     lottery: lotteryData(g, dt),
