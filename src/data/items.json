@@ -21637,7 +21637,7 @@
          "funcbuy" : null,
          "funcsale" : null,
          "functurn" : null,
-         "info" : "行商人の相棒。持っていると、剣の市場までの地図のどの行き先でも、仕入れられる量が2割増える。使うたびに少しずつ傷む。",
+         "info" : "行商人の相棒。持っていると、『剣市への地図』のどの行き先でも、仕入れられる量が2割増える。使うたびに少しずつ傷む。",
          "limit" : 20,
          "local_func" : null,
          "local_funcbuy" : null,

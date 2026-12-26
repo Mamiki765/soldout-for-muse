@@ -112,7 +112,7 @@ test('2.23.0 採る4職: 地図で採る・仕入れる職には、どの地図�
   }
 });
 
-test('2.23.0 行商の背負い鞄: 革細工入門の熟練で開き、剣の市場までの地図のどの行き先にも効く。1回ごとに傷む', () => {
+test('2.23.0 行商の背負い鞄: 革細工入門の熟練で開き、剣市への地図のどの行き先にも効く。1回ごとに傷む', () => {
   const recipe = BASE_ITEMS[LEATHER_BOOK].uses.find((u) => u.get[0]?.item_no === PACK_TOOL.tool)!;
   assert.ok(recipe.needexp && recipe.needexp > 0);
   const { g, dt } = fixture('peddle');
