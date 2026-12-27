@@ -138,6 +138,41 @@ test('版・店が変わったとき、前回から長くあいたときは全�
   } finally { t.close(); }
 });
 
+test('部屋に来た店: 同じ期なら1回だけ、決算をまたいだら同じ数でもまた出す', { skip }, async () => {
+  const t = await setup();
+  try {
+    const d = { ...t.rich, room_visitors: 2 };
+    assert.match(t.run(d), /2店が部屋を見に来た/);
+    assert.doesNotMatch(t.run(d), /部屋を見に来た/);
+    assert.match(t.run({ ...d, next_period: d.next_period + 97200 }), /2店が部屋を見に来た/);
+  } finally { t.close(); }
+});
+
+const NOTICES = [
+  [401, { error: 'token_reissued', message: 'これはマスターへの伝言です。作り直されました', cancel_until: '2026-12-30T10:00:00+09:00', cancel: '取り消し方' }],
+  [403, { error: 'key_disputed', message: 'これはマスターへの伝言です。止めてあります', cancel_until: null }],
+] as const;
+/** 伝言・期限・そのほかの欄を1つも落とさず、マスターに伝えるよう言う */
+const toldAll = (text: string, body: Record<string, string | null>) => {
+  for (const [k, v] of Object.entries(body)) if (v && k !== 'error') assert.ok(text.includes(v), `${k}: ${text}`);
+  assert.match(text, /マスターに伝えて/);
+};
+
+test('鍵の知らせが保存されていたら、伝言と期限を標準出力に出し、控えを変えない', { skip }, async () => {
+  const t = await setup();
+  try {
+    t.run(t.rich);
+    const before = readFileSync(t.state, 'utf8');
+    for (const [, body] of NOTICES) {
+      const r = t.raw(JSON.stringify(body));
+      assert.notEqual(r.status, 0);
+      toldAll(r.stdout, body);
+      assert.equal(readFileSync(t.state, 'utf8'), before);
+    }
+    assert.match(t.raw('NG これはマスターへの伝言です\n').stdout, /マスターへの伝言/, '文字版で取ったとき');
+  } finally { t.close(); }
+});
+
 test('digest でない返事・読めないファイルでは失敗し、控えを変えない', { skip }, async () => {
   const t = await setup();
   try {
@@ -153,8 +188,10 @@ test('digest でない返事・読めないファイルでは失敗し、控え�
 test('--fetch: 環境変数の鍵で本物のサーバーから取る。鍵は控えにも出力にも残らない。転送には付いて行かない', { skip }, async () => {
   const t = await setup();
   try {
+    // 行き先は道具の引数では変えられないので、手元のサーバーへ向けるのはテストの中だけ
+    const point = `import sys; sys.path.insert(0, ${JSON.stringify(resolve('kit'))}); import digest_light as d; d.URL = sys.argv.pop(1); d.main()`;
     const go = (url: string) => new Promise<{ status: number | null; text: string }>((done) => {
-      const p = spawn('python3', ['-B', TOOL, '--fetch', '--url', url, '--state', t.state], { env: { ...process.env, SOLDOUT_TOKEN: t.shop.token, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } });
+      const p = spawn('python3', ['-B', '-c', point, url, '--fetch', '--state', t.state], { env: { ...process.env, SOLDOUT_TOKEN: t.shop.token, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } });
       let text = '';
       p.stdout.on('data', (x) => (text += x)); p.stderr.on('data', (x) => (text += x));
       p.on('close', (status) => done({ status, text }));
@@ -175,6 +212,18 @@ test('--fetch: 環境変数の鍵で本物のサーバーから取る。鍵は�
     assert.notEqual(moved.status, 0);
     assert.equal(followed, false);
     assert.ok(!moved.text.includes(t.shop.token));
+    const before = readFileSync(t.state, 'utf8');
+    for (const [status, body] of NOTICES) {
+      const deny = createServer((_req, res) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); });
+      await new Promise<void>((r) => deny.listen(0, '127.0.0.1', r));
+      const r = await go(`http://127.0.0.1:${(deny.address() as { port: number }).port}/`);
+      deny.close();
+      assert.notEqual(r.status, 0);
+      toldAll(r.text, body);
+      assert.equal(readFileSync(t.state, 'utf8'), before);
+    }
+    const other = spawnSync('python3', ['-B', TOOL, '--fetch', '--url', 'http://127.0.0.1:9/', '--state', t.state], { encoding: 'utf8' });
+    assert.match(other.stderr, /unrecognized arguments/, '鍵の行き先は引数で変えられない');
   } finally { t.close(); }
 });
 

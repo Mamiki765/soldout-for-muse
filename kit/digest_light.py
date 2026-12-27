@@ -145,7 +145,8 @@ def light(cur, old=None):
             out.append('決算で上がったレベル ' + ' '.join(ups))
     if cur.get('fairy_backfilled'):
         out.append('妖精さんに今までの働きぶんを入れました')
-    if cur.get('room_visitors') and cur['room_visitors'] != before.get('room_visitors'):
+    # 前の期に来た数なので、決算をまたいだら同じ数でも別の来客
+    if cur.get('room_visitors') and (new_period or cur['room_visitors'] != before.get('room_visitors')):
         out.append(f"前の期に{cur['room_visitors']}店が部屋を見に来た → GET /api/v1/home")
 
     # 1行の案内。数字だけの違い (店の数など) は同じとみなす
@@ -227,12 +228,40 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(url):
+def fetch():
+    """鍵を付けるので、行き先は公式の URL だけ (引数で変えられるようにしない)"""
     headers = {'User-Agent': 'soldout-kit', 'Accept': 'application/json'}
     if os.environ.get('SOLDOUT_TOKEN'):  # 金庫が通信のときに鍵を付ける所では要らない
         headers['Authorization'] = 'Bearer ' + os.environ['SOLDOUT_TOKEN']
-    with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url, headers=headers), timeout=30) as r:
+    with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(URL, headers=headers), timeout=30) as r:
         return r.read().decode('utf-8')
+
+
+def refusal(raw):
+    """digest の代わりに返ってきた断りの文。鍵が作り直された・止められている知らせは、マスターへの伝言なので全部見せる"""
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return raw.strip()[:2000] if raw.startswith('NG ') else ''  # 文字版で取ったとき
+    if not isinstance(d, dict) or not isinstance(d.get('error'), str):
+        return ''
+    if d['error'] not in ('token_reissued', 'key_disputed'):
+        return d['error']
+    lines = ['【鍵の知らせ】' + ('鍵が作り直されました' if d['error'] == 'token_reissued' else '鍵が止められています') + '。まずマスターに伝えてください。取り消しは、マスターの返事があったあとでだけ送ります。']
+    if d.get('message'):
+        lines.append(str(d['message']))
+    if d.get('cancel_until'):
+        lines.append(f"取り消せる期限: {d['cancel_until']}")
+    rest = {k: v for k, v in d.items() if k not in ('error', 'message', 'cancel_until') and v is not None}
+    if rest:
+        lines.append(json.dumps(rest, ensure_ascii=False))
+    return '\n'.join(lines)
+
+
+def give_up(text):
+    """控えに触らずに終わる。Muse が読むのは標準出力なので、そちらに出す"""
+    sys.stdout.buffer.write((text + '\n').encode('utf-8'))
+    sys.exit(1)
 
 
 def load_state(path):
@@ -249,7 +278,6 @@ def main():
     p = argparse.ArgumentParser(description='前回から変わったところだけの軽い digest')
     p.add_argument('file', nargs='?', help='GET /api/v1/digest?format=json の返事を保存したファイル (- なら標準入力)')
     p.add_argument('--fetch', action='store_true', help='自分で取りに行く (鍵は環境変数 SOLDOUT_TOKEN)')
-    p.add_argument('--url', default=URL, help='--fetch の行き先')
     p.add_argument('--state', default=os.path.join(HERE, 'digest-light-state.json'), help='前回の控えの置き場所')
     p.add_argument('--full', action='store_true', help='変わっていないものも全部出す')
     a = p.parse_args()
@@ -257,19 +285,28 @@ def main():
         p.error('digest を保存したファイルか --fetch の、どちらか1つを渡してください')
     try:
         if a.fetch:
-            raw = fetch(a.url)
+            raw = fetch()
         elif a.file == '-':
             raw = sys.stdin.buffer.read().decode('utf-8')
         else:
             with open(a.file, encoding='utf-8') as f:
                 raw = f.read()
-        cur = json.loads(raw)
     except urllib.error.HTTPError as e:
-        sys.exit(f'digest を取れませんでした: HTTP {e.code} (控えはそのまま)')
+        try:
+            why = refusal(e.read().decode('utf-8', 'replace'))
+        except OSError:
+            why = ''
+        give_up(f'digest を取れませんでした: HTTP {e.code} (控えはそのまま)' + (f'\n{why}' if why else ''))
     except (OSError, ValueError) as e:
-        sys.exit(f'digest を読めませんでした: {e} (控えはそのまま。?format=json を付けて取った返事を渡してください)')
+        give_up(f'digest を読めませんでした: {e} (控えはそのまま)')
+    try:
+        cur = json.loads(raw)
+    except ValueError as e:
+        why = refusal(raw)
+        give_up(f'digest を読めませんでした: {why or e} (控えはそのまま。?format=json を付けて取った返事を渡してください)')
     if not isinstance(cur, dict) or 'shelves' not in cur or 'next_period' not in cur:
-        sys.exit('digest の返事ではありません (控えはそのまま)' + (f": {cur['error']}" if isinstance(cur, dict) and isinstance(cur.get('error'), str) else ''))
+        why = refusal(raw)
+        give_up('digest の返事ではありません (控えはそのまま)' + (f'\n{why}' if why else ''))
 
     state = load_state(a.state)
     now = time.time()
