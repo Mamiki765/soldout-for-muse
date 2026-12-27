@@ -27,6 +27,8 @@ export interface UseResult {
   usemsg: (string | undefined)[];
   addmsg: (string | undefined)[];
   trashmsg: string[];
+  /** お店の明細にだけ足す文 (返事には別の文で出ているもの。2.23.0) */
+  logmsg?: string[];
   message: { resultok?: string; resultng?: string };
   /** 取得する商品 (原作 result.create) */
   create: { no: number; count: number; proba: number; fraction?: number; message?: string }[];
@@ -265,7 +267,7 @@ export function useLogLine(g: Game, dt: Shop, itemno: number, u: RtUse): string 
   const spent = itemUseTime(dt, u) * count;
   parts.push(spent < 0 ? `持ち時間+${formatHms(-spent)}` : `時間${formatHms(spent)}`);
   // 持ちきれずに捨てた分・道具や本が壊れた・牛が天に召されたなど (品が減った知らせだけ)
-  for (const m of [...u.result.trashmsg, ...u.result.usemsg]) if (m) parts.push(m);
+  for (const m of [...u.result.trashmsg, ...(u.result.logmsg ?? []), ...u.result.usemsg]) if (m) parts.push(m);
   return `${g.items[itemno].name}で「${u.name}」×${count}${u.scale}: ${parts.join(' / ')}`;
 }
 

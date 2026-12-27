@@ -1,4 +1,5 @@
-// SOLD OUT for Muse — 1.7.0 採る2職の道具 (ツルハシ・オノ)。データは tools/v170-tool-jobs.json の gather_tools。
+// SOLD OUT for Muse — 1.7.0 採る職の道具 (ツルハシ・オノ)。データは tools/v170-tool-jobs.json の gather_tools。
+// 2.23.0 行商人の背負い鞄。データは tools/v2230-peddle-pack.json の effect。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 export interface GatherTool {
@@ -17,6 +18,7 @@ export interface GatherTool {
 export const GATHER_TOOLS: readonly GatherTool[] = [
   { book: 9, tool: 142, percent: 10, wear: 0.05, skip: [] },
   { book: 12, tool: 143, percent: 10, wear: 0.05, skip: [] },
+  { book: 14, tool: 174, percent: 20, wear: 0.05, skip: [] },
 ];
 
 /** この使い方に効く道具 (なければ undefined) */

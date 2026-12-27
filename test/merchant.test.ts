@@ -8,6 +8,8 @@ import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, MAX_ITEM, itemNoByName } from '../src/data/catalog.js';
 import { buy, deposit, editShowcase, enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
+import { GATHER_TOOLS } from '../src/engine/gather-tools.js';
+import { SALE_TAX_BASE_PERCENT } from '../src/engine/jobs.js';
 import { PROGRESS_THRESHOLDS } from '../src/engine/joblv.js';
 import { addMerchantYen, merchantBalanceFingerprint, MERCHANT_BALANCE_FINGERPRINT, MERCHANT_CAP_PER_PERIOD, MERCHANT_YEN_PER_POINT, settleMerchant } from '../src/engine/merchant.js';
 import { cancelOrder, createOrder, deliver } from '../src/engine/orders.js';
@@ -41,6 +43,20 @@ test('商人ポイント上限の指紋は現行バランスと一致し、レ�
     ? { ...it, uses: it.uses.map((u, i) => i ? u : { ...u, exptime: u.exptime + 1 }) }
     : it);
   assert.throws(() => verifyFingerprint(changed), /補正表と上限を出し直して、表と指紋を両方更新/);
+});
+
+test('指紋は、レシピの外にある職の強さ (採る職の道具の効き目・傷み、売上税の割引) の変更も検出する (2.23.0)', () => {
+  const now = merchantBalanceFingerprint();
+  for (const [i, t] of GATHER_TOOLS.entries()) {
+    for (const change of [{ percent: t.percent + 1 }, { wear: t.wear / 2 }]) {
+      const gatherTools = GATHER_TOOLS.map((x, k) => (k === i ? { ...x, ...change } : x));
+      assert.notEqual(merchantBalanceFingerprint(BASE_ITEMS, { gatherTools }), now, `${BASE_ITEMS[t.tool].name} ${Object.keys(change)}`);
+    }
+  }
+  for (const job of Object.keys(SALE_TAX_BASE_PERCENT)) {
+    const saleTaxPercent = { ...SALE_TAX_BASE_PERCENT, [job]: SALE_TAX_BASE_PERCENT[job] - 1 };
+    assert.notEqual(merchantBalanceFingerprint(BASE_ITEMS, { saleTaxPercent }), now, job);
+  }
 });
 
 test('複数回の端数を決算で合算し、今期の上限・レベル上昇の通知・次期への切り替えを守る', () => {

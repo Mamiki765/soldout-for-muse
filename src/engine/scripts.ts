@@ -39,6 +39,9 @@ export function addItemSub(g: Game, dt: Shop, itemno: number, count: number): nu
   return count;
 }
 
+/** 搾った牛乳を持ちきれずに捨てた本数の文 */
+const milkLostText = (n: number): string => '持てる上限で' + n + '本は捨てました';
+
 /** item::AddItem($itemno,$count,$msg) */
 function itemAddItem(g: Game, dt: Shop, u: RtUse, itemno: number, count: number, msg: string): void {
   count = addItemSub(g, dt, itemno, count);
@@ -197,7 +200,10 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     let val = p1 * count;
     val *= dt.item[25 - 1];
     val = Math.trunc(g.rand(val)) + 1;
+    const milkBefore = dt.item[26 - 1];
     itemAddItem(g, dt, u, 26, val, 'ミノ牛乳を精製しました');
+    const milkLost = val - (dt.item[26 - 1] - milkBefore);
+    if (milkLost > 0) u.result.logmsg = [milkLostText(milkLost)];
     // 1.1.0: 原作は1回ごとに p1*p1/1000 で1頭ずつ天に召されていた。本と同じ耐久値制にして、
     // 搾るたびに p1*p1/1000×回数 だけ老い、寿命 (0.7〜1.3) に届くごとに1頭。平均の頭数は原作と同じ
     const useproba = p1 * p1;
@@ -210,8 +216,8 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     if (usecount) {
       itemUseItem(dt, u, 25, usecount, g.items[25].name + 'が' + (p1 === 1 ? '寿命' : '過労') + 'で天に召されました');
     }
+    // 明細には useItemAction が1行残す (2.23.0 より前は、ここでも書いて2行になっていた)
     const ret = 'ミノ牛乳を' + val + '本精製しました';
-    log(g, 0, dt.id, ret);
     return heads > 0 ? `${ret}<br>${durabilityLine(g, dt, 25, '寿命', 'いつ天に召されてもおかしくない')}` : ret;
   },
 
@@ -244,7 +250,11 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     u.result.additem.push({ item_no: 26, count: got });
     u.result.addmsg.push('ミノ牛乳を精製しました');
     let ret = 'ミノ牛乳を' + val + '本精製しました';
-    if (got < val) ret += ' (持てる上限で' + (val - got) + '本は捨てました)';
+    if (got < val) {
+      const lost = milkLostText(val - got);
+      ret += ' (' + lost + ')';
+      u.result.logmsg = [lost];
+    }
     if (broken) {
       itemUseItem(dt, u, TROUGH, broken, g.items[TROUGH].name + 'が壊れました');
       ret += ' (' + g.items[TROUGH].name + 'が' + broken + '個壊れました)';
@@ -255,7 +265,6 @@ export const USE_FUNCS: Record<string, UseFunc> = {
       while (died < heads && wearStep(g, dt, 25, 0)) died++;
     }
     if (died) itemUseItem(dt, u, 25, died, g.items[25].name + 'が寿命で天に召されました');
-    log(g, 0, dt.id, ret);
     const lines = [ret];
     if (heads > 0) lines.push(durabilityLine(g, dt, 25, '寿命', 'いつ天に召されてもおかしくない'));
     if (hadTrough) lines.push(durabilityLine(g, dt, TROUGH, '耐久', 'いつ壊れてもおかしくない'));
