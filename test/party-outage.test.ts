@@ -67,7 +67,7 @@ test('非常モードでは、ふだんの操作だけ前に確かめた鍵で�
     return t.startsWith('bad') ? undefined : { ownerId: 'o-' + t, name: t, gen: 0 };
   }, undefined, undefined, (known) => void counted.push(known), undefined, undefined, (id) => store.partyKeyGen(id), undefined, undefined,
   { load: (h) => store.seenKey(h), save: (h, w, at) => store.saveSeenKey(h, w, at, 72 * HOUR), drop: (h) => store.dropSeenKey(h) },
-  (at, now) => outage.covers(at, now));
+  outage);
   let auth = boot();
   let now = T0;
   const who = async (t: string, mode: 'usual' | 'strict' | 'fresh' = 'usual') => (await auth.who(t, mode, () => now))?.ownerId;
@@ -105,6 +105,64 @@ test('非常モードでは、ふだんの操作だけ前に確かめた鍵で�
   await assert.rejects(who('a'));
 });
 
+test('戻ったら、まだ新しい確認結果も使わず、次に来たときに全員確かめ直す。再起動しても・お店が止まっていても同じ', async () => {
+  for (const restart of [false, true]) {
+    const store = new Store(':memory:');
+    let outage = new PartyOutage(store);
+    let up = true;
+    const asked: string[] = [];
+    const boot = () => new PartyAuth(async (t): Promise<PartyWho | undefined> => {
+      asked.push(t);
+      if (!up) throw new Error('down');
+      return { ownerId: 'o-' + t, name: t, gen: 0 };
+    }, undefined, undefined, undefined, 0, undefined, undefined, undefined, undefined,
+    { load: (h) => store.seenKey(h), save: (h, w, at) => store.saveSeenKey(h, w, at, 72 * HOUR), drop: (h) => store.dropSeenKey(h) }, outage);
+    let auth = boot();
+    const at = (t: string, now: number) => auth.who(t, 'usual', () => now);
+    for (const t of ['a', 'b']) await at(t, T0); // 落ちる直前に確かめた (ふだんなら30分は聞き直さない)
+    watchDown(outage, T0 + MIN, T0 + MIN + AFTER);
+    let back = T0 + AFTER + 2 * MIN;
+    if (restart) {
+      // 非常モードのままお店が止まり、数え直しになってから Party が戻った
+      back += 20 * MIN;
+      outage = new PartyOutage(store);
+      outage.note(false, back - MIN);
+      assert.equal(outage.active(back - MIN), false);
+    }
+    outage.note(true, back);
+    if (restart) outage = new PartyOutage(store);
+    if (restart) auth = boot();
+    asked.length = 0;
+    up = false;
+    await assert.rejects(at('a', back + MIN), '確かめられなければ、戻る前の結果では通さない');
+    up = true;
+    for (const t of ['a', 'b', 'a', 'b']) assert.equal((await at(t, back + 2 * MIN))?.ownerId, 'o-' + t);
+    assert.deepEqual(asked, ['a', 'a', 'b'], '1人1回だけ確かめ直す');
+  }
+});
+
+test('10分たたずに戻ったときは、非常モードに入っていないので、覚えている結果をそのまま使う', () => {
+  const store = new Store(':memory:');
+  const o = new PartyOutage(store);
+  watchDown(o, T0, T0 + AFTER - MIN);
+  o.note(true, T0 + AFTER);
+  assert.equal(o.recoveredAt, 0);
+});
+
+test('非常モードのあいだは、鍵の確認だけ応答していても、やり直せない操作と管理は断る', async () => {
+  const outage = new PartyOutage(new Store(':memory:'));
+  let asked = 0;
+  const auth = new PartyAuth(async () => (asked++, { ownerId: 'o-a', name: 'a' }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, outage);
+  await auth.who('a', 'usual', () => T0);
+  watchDown(outage, T0 + MIN, T0 + MIN + AFTER);
+  const now = T0 + MIN + AFTER;
+  for (const mode of ['fresh', 'strict'] as const) await assert.rejects(auth.who('a', mode, () => now), mode);
+  assert.equal((await auth.who('a', 'usual', () => now))?.ownerId, 'o-a');
+  assert.equal(asked, 1);
+  outage.note(true, now + MIN);
+  assert.equal((await auth.who('a', 'fresh', () => now + MIN))?.ownerId, 'o-a');
+});
+
 test('サーバーを通して: Party が落ち続けると営業を続けられ、やり直せない操作だけ断り、戻ると自動で終わる', async (t) => {
   let status = 200;
   let calls = 0;
@@ -113,11 +171,12 @@ test('サーバーを通して: Party が落ち続けると営業を続けられ
     if (status === 0) throw new Error('down');
     return new Response('{}', { status });
   }) as unknown as typeof fetch;
+  let authUp = false; // 鍵の確認だけ応答する
   let who: PartyWho | undefined = { ownerId: 'o-1', name: 'かぎ子' };
   const boot = (store?: Store) => startServer({
     store,
     partyVerifier: async () => {
-      if (status === 0) throw new Error('down');
+      if (status === 0 && !authUp) throw new Error('down');
       return who;
     },
     tavern: new Tavern({ partyUrl: 'http://party', publicUrl: 'http://party', internalKey: 'k', fetchImpl: net }),
@@ -143,6 +202,10 @@ test('サーバーを通して: Party が落ち続けると営業を続けられ
   assert.equal((await call('/me')).status, 200);
   const r = await call('/actions', { actions: [{ type: 'comment', text: '営業中' }, { type: 'unkeep', item: itemNoByName('干し草') }] });
   assert.deepEqual(r.json.results!.map((x) => x.ok), [true, false]);
+  authUp = true;
+  so.app.party!.resume(); // 届かなかったあとの20秒の控えが過ぎた
+  const half = await call('/actions', { actions: [{ type: 'comment', text: '営業中2' }, { type: 'unkeep', item: itemNoByName('干し草') }] });
+  assert.deepEqual(half.json.results!.map((x) => x.ok), [true, false], '鍵の確認だけ応答していても断る');
   status = 200;
   who = undefined; // 落ちているあいだに使えなくなった鍵
   await so.app.watchParty(now + MIN);

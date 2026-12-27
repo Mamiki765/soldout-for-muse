@@ -4,6 +4,7 @@
 // Party に鍵を確かめられないと、お店は最後の確認から1時間で止まる。Party そのものが落ちているなら、
 // そのあいだに鍵が止められることも無いので、前に確かめてあった鍵で、最後の確認から24時間まで営業を続けられるようにする。
 // 入るかどうかは Party の中の受け口 (/healthz) だけで見る。1つずつの鍵の失敗や混雑 (429) では入らない。
+// 非常モードのあいだ、やり直せない操作と管理は、鍵の確認だけ応答していても断る。戻ったら、戻る前の確認結果はどれも使わず、次に来たときに確かめ直す。
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -27,17 +28,25 @@ export interface OutageStore {
 }
 
 const SETTING = 'party_outage';
+/** 最後に非常モードから戻った時刻。再起動しても、戻る前の確認結果を使わないように残す */
+const RECOVERED_SETTING = 'party_recovered_at';
 
 export class PartyOutage {
-  /** since: 続けて落ちているのを最初に見た時刻、last: 最後に見た時刻。動いていれば undefined */
-  private down: { since: number; last: number } | undefined;
+  /**
+   * since: 続けて落ちているのを最初に見た時刻、last: 最後に見た時刻。動いていれば undefined。
+   * entered: 落ちてから一度でも非常モードに入ったか (お店が止まって数え直しても、Party が戻るまで消さない)
+   */
+  private down: { since: number; last: number; entered: boolean } | undefined;
+  /** これより前の確認結果は、もう使わない (最後に非常モードから戻った時刻。無ければ 0) */
+  recoveredAt: number;
 
   constructor(
     private readonly store: OutageStore,
     private readonly afterMs = EMERGENCY_AFTER_MIN * MINUTE,
   ) {
-    const m = /^(\d+) (\d+)$/.exec(store.getSetting(SETTING) ?? '');
-    if (m) this.down = { since: Number(m[1]), last: Number(m[2]) };
+    const m = /^(\d+) (\d+) ([01])$/.exec(store.getSetting(SETTING) ?? '');
+    if (m) this.down = { since: Number(m[1]), last: Number(m[2]), entered: m[3] === '1' };
+    this.recoveredAt = Number(store.getSetting(RECOVERED_SETTING) ?? 0);
   }
 
   /** Party が動いているかを見た結果を記録する。落ちていたのが戻ったところなら true */
@@ -45,13 +54,18 @@ export class PartyOutage {
     const was = this.active(now);
     if (up) {
       if (!this.down) return false;
+      if (this.down.entered) {
+        this.recoveredAt = now;
+        this.store.setSetting(RECOVERED_SETTING, String(now));
+      }
       this.down = undefined;
     } else {
       const d = this.down;
       const following = d && now >= d.last && now - d.last <= WATCH_GAP_MS;
-      this.down = { since: following ? d.since : now, last: now };
+      this.down = { since: following ? d.since : now, last: now, entered: d?.entered ?? false };
+      if (this.active(now)) this.down.entered = true;
     }
-    this.store.setSetting(SETTING, this.down && `${this.down.since} ${this.down.last}`);
+    this.store.setSetting(SETTING, this.down && `${this.down.since} ${this.down.last} ${this.down.entered ? 1 : 0}`);
     if (was !== this.active(now)) console.warn(was ? 'Party の非常モードを終えました' : 'Party が続けて落ちているので、非常モードに入りました (最後の確認から24時間までの鍵で営業を続けます)');
     return up;
   }

@@ -185,7 +185,7 @@ export class App {
             save: (hash, who, at) => this.store.saveSeenKey(hash, who, at, SEEN_KEY_KEEP_MS),
             drop: (hash) => this.store.dropSeenKey(hash),
           },
-          (checkedAt, now) => this.partyOutage.covers(checkedAt, now))
+          this.partyOutage)
       : undefined;
     this.partyPublicUrl = (o.partyPublicUrl ?? '').replace(/\/$/, '');
     this.migrationGift = o.migrationGift;

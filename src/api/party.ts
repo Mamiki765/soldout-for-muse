@@ -77,6 +77,16 @@ export interface SeenKeys {
   drop(hash: string): void;
 }
 
+/** Party が長く落ちたときの非常モード (party-outage.ts) */
+export interface PartyEmergency {
+  /** いま非常モードか */
+  active(now: number): boolean;
+  /** 非常モードで、checkedAt に最後に確かめられた鍵を通してよいか */
+  covers(checkedAt: number, now: number): boolean;
+  /** 最後に非常モードから戻った時刻。これより前の確認結果は使わない */
+  readonly recoveredAt: number;
+}
+
 /** 確かめ方。usual = ふだん、strict = 管理 API、fresh = やり直せない操作 */
 export type WhoMode = 'usual' | 'strict' | 'fresh';
 
@@ -86,7 +96,8 @@ export type WhoMode = 'usual' | 'strict' | 'fresh';
  * その前 (okTtl の6〜10割のどこか。店ごとに散らす) に聞き直し、Party に確かめられない (落ちている・混んでいる) 間だけ、残りの時間を前の結果で通す。
  * 管理 API (strict) は聞き直す時刻を過ぎた結果では通さない (停止・失効が反映されないまま管理できないように。監査 B01)。
  * やり直せない操作 (fresh) は、覚えている結果を使わず、毎回 Party に聞く。
- * 例外は、Party が長く落ちたときの非常モード (party-outage.ts)。落ちる前に確かめた鍵を、ふだんの操作 (usual) だけ通す
+ * 例外は、Party が長く落ちたときの非常モード (party-outage.ts)。落ちる前に確かめた鍵を、ふだんの操作 (usual) だけ通す。
+ * strict と fresh は、鍵の確認だけ応答していても断る。戻ったあとは、戻る前の結果はどれも使わず、次に来たときに聞き直す
  */
 export class PartyAuth {
   private cache = new Map<string, { who: PartyWho | undefined; until: number; checkedAt: number }>();
@@ -115,8 +126,7 @@ export class PartyAuth {
     private readonly inSync: () => boolean = () => true,
     private readonly unsyncedTtl = 10 * 60 * 1000,
     private readonly seen?: SeenKeys,
-    /** 非常モードで、その時刻に最後に確かめられた鍵を通してよいか */
-    private readonly emergency: (checkedAt: number, now: number) => boolean = () => false,
+    private readonly emergency?: PartyEmergency,
   ) {}
 
   /** Party が戻ったと分かった。控えずに、次に来た鍵から聞きに行く */
@@ -149,10 +159,14 @@ export class PartyAuth {
       this.drop(key);
       hit = undefined;
     }
+    if (mode !== 'usual' && this.emergency?.active(now)) throw new Error('party: 非常モードのあいだは、やり直せない操作と管理は受けません');
+    // 前に確かめたことのある鍵か (聞く回数の数え分けだけに使う)
+    const known = !!hit?.who;
+    if (hit && hit.checkedAt < (this.emergency?.recoveredAt ?? 0)) hit = undefined;
     const fresh = mode === 'fresh';
     if (!fresh && hit && hit.until > now && now - hit.checkedAt < this.staleMs && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return hit.who;
     // Party が長く落ちている。戻ったかは別に見ているので、ここでは聞きに行かない
-    if (mode === 'usual' && hit?.who && this.emergency(hit.checkedAt, now)) return hit.who;
+    if (mode === 'usual' && hit?.who && this.emergency?.covers(hit.checkedAt, now)) return hit.who;
     // 確かめられないときに使ってよい、前の結果
     const fallback = mode === 'usual' && hit?.who && now - hit.checkedAt < this.staleMs ? hit.who : undefined;
     if (now < this.downUntil) {
@@ -161,7 +175,7 @@ export class PartyAuth {
     }
     const sharing = fresh ? undefined : this.asking.get(key);
     try {
-      if (!sharing) this.beforeFetch?.(!!hit?.who);
+      if (!sharing) this.beforeFetch?.(known);
     } catch (e) {
       // 確認が混んでいるときも、前に確かめた結果があればそれで通す
       if (fallback) return fallback;
