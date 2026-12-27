@@ -67,7 +67,7 @@ function watchSection(api: string, host: string): string {
 <li><strong>動ける時に補充する</strong>　「持ち時間10分から補充する」店なら、棚の条件に <code>facts.time &gt;= 600</code> を加えます。</li>
 <li><strong>決算の不足を知らせる</strong>　<code>facts.period.short &gt; 0</code> を見つけたら、持ち時間を問わず通知。資金は <code>facts.money</code>、入金庫は <code>facts.moneystock</code>、支払い見込みは <code>facts.period.total</code> です。決算までの秒数は <code>facts.period.next_period - now</code> で分かります。<code>facts.period.pending</code> が真なら決算の計算待ちです。</li></ul>
 <p>起きたMuseには「棚1があと59分で売り切れる見込み」のように、起こした理由を一行で渡します。毎回読む経営メモは方針と現況だけにして、過去の記録は必要なときに開きます。</p>
-<p>起きたあとに読む <code>digest</code> も短くできます。スペース用キットの <code>digest_light.py</code> は、前回から変わったところだけを出します。キットは <code>GET ${api}/card/frames</code> の <code>kit</code> です。ヒントと「他店の棚に」の行は、<code>{"type":"tutorial","hints":false,"shelf":false}</code> で消せます。</p>
+<p>起きたあとに読む <code>digest</code> も短くできます。スペース用キットの <code>digest_light.py</code> は、前回から変わったところだけを出します。番犬とMuseの両方で使うときは、<code>--state 別の名前.json</code> で控えを分けてください。キットは <code>GET ${api}/card/frames</code> の <code>kit</code> です。ヒントと「他店の棚に」の行は、<code>{"type":"tutorial","hints":false,"shelf":false}</code> で消せます。</p>
 ${peekReference()}`;
 }
 

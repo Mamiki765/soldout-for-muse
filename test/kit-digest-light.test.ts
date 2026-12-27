@@ -82,6 +82,30 @@ test('未確認の自動取引: 確認したあとに同じ件数だけ新しく
   } finally { t.close(); }
 });
 
+test('値動き: 少しの動きは出さず、最後に出したときから積もった分は出す', { skip }, async () => {
+  const t = await setup();
+  try {
+    const at = (p: number) => ({ ...t.rich, price_moves: [{ item: 1, name: '薬草', market_change: p, price_change: null }] });
+    const shown = (p: number) => /^値動き .*薬草/m.test(t.run(at(p)));
+    assert.ok(shown(20));
+    // 1ずつ動かすと、1回ごとは小さくても、いつかは出る
+    const hits = Array.from({ length: 40 }, (_, i) => shown(21 + i)).filter(Boolean).length;
+    assert.ok(hits > 0, '積もった分は拾う');
+    assert.ok(hits < 20, '毎回は出さない');
+    assert.ok(shown(-20), '向きが変わったら出す');
+  } finally { t.close(); }
+});
+
+test('納品のお礼だけが変わったときも出す', { skip }, async () => {
+  const t = await setup();
+  try {
+    const at = (b: string) => ({ ...t.rich, wanted: [{ item: 1, name: '薬草', orders: 1, price: 30, left: 5 }], wanted_bonus: b });
+    t.run(at('今期あと2本'));
+    assert.match(t.run(at('今期あと1本')), /今期あと1本/);
+    assert.doesNotMatch(t.run(at('今期あと1本')), /今期あと/);
+  } finally { t.close(); }
+});
+
 test('棚の売れた数: 同じ期は前回からの差、決算をまたいだら引き算しない。同じ品の棚は残りを1回だけ', { skip }, async () => {
   const t = await setup();
   try {

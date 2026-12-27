@@ -15,6 +15,7 @@ URL = 'https://museimg.party/soldout/api/v1/digest?format=json'
 FULL_AFTER = 27 * 3600  # 1期
 SOON = 12 * 3600  # 売り切れまでこれより短い棚だけ、見込みを添える
 LIST_MAX = 5
+MOVE_STEP = 10  # 値動きは、最後に出したときからこれだけ (％の差) 動いたら、もう一度出す
 # 自分で扱う欄。ここに無い欄が増えて中身が変わったら、欄の名前だけ知らせる
 KNOWN = set('''shop rank shops rest popularity point money moneystock moneystock_time time time_full_in time_used coupon coupon_first
 coupon_reset next_period shelves new mail_from events warnings keep wanted wanted_bonus my_orders orders_slots auto_unread auto_today
@@ -30,6 +31,22 @@ def dur(sec):
 
 def jst(t):
     return time.strftime('%m/%d %H:%M', time.gmtime(t + 9 * 3600))
+
+
+def steady_moves(cur, old):
+    """値動きのうち、最後に出したときからあまり動いていないものは、出したときの値のままにする。
+    控えにもその値が残るので、少しずつ動いた分も積もれば出る。決算をまたいだら比べる元が替わるので、今の値を使う"""
+    if not old or old.get('next_period') != cur.get('next_period'):
+        return cur.get('price_moves') or []
+    shown = {x['item']: x for x in old.get('price_moves') or []}
+
+    def near(a, b):
+        return a == b if a is None or b is None else (a > 0) == (b > 0) and abs(a - b) < MOVE_STEP
+
+    def settle(x):
+        o = shown.get(x['item'])
+        return o if o and all(near(x.get(k), o.get(k)) for k in ('market_change', 'price_change')) else x
+    return [settle(x) for x in cur.get('price_moves') or []]
 
 
 def light(cur, old=None):
@@ -83,10 +100,11 @@ def light(cur, old=None):
     name = lambda x: x['name']
     changes('イベント', 'events', str, str)
     changes('大事なもの', 'keep', lambda x: x['item'], lambda x: '★' + x['name'])
-    # 納品のお礼 (ハッカ味の残り枠) は、変わったときだけ添える
+    changes('あなたの在庫が募集中', 'wanted', lambda x: (x['item'], x['price']), lambda x: f"{x['name']}@{x['price']}", name, tail=' → deliver')
+    # 納品のお礼 (ハッカ味の残り枠など) は、募集の品が同じでも、変わったら出す
     bonus = cur.get('wanted_bonus') or ''
-    bonus = '' if bonus == before.get('wanted_bonus') else bonus
-    changes('あなたの在庫が募集中', 'wanted', lambda x: (x['item'], x['price']), lambda x: f"{x['name']}@{x['price']}", name, tail=' → deliver' + (' ' + bonus if bonus else ''))
+    if cur.get('wanted') and bonus != (before.get('wanted_bonus') or ''):
+        out.append('納品のお礼 ' + (bonus or 'なし'))
     slots(cur, before, out)
     changes('自分の募集', 'my_orders', str, str, lambda s: re.split(r'残\d', s)[0], lambda s: re.match(r'#?\d*', s).group(), sep=' / ')
     # 店の数が動いただけでは出さない
@@ -98,9 +116,7 @@ def light(cur, old=None):
     def move(x):
         both = [('相場', x.get('market_change')), ('単価', x.get('price_change'))]
         return x['name'] + ''.join(f'{label}{v:+d}%' for label, v in both if v is not None)
-    # 上がった・下がったの向きが同じなら、％が少し動いただけでは出さない
-    way = lambda v: v and (v > 0) - (v < 0)
-    changes('値動き', 'price_moves', lambda x: (x['item'], way(x.get('market_change')), way(x.get('price_change'))), move, name)
+    changes('値動き', 'price_moves', lambda x: (x['item'], x.get('market_change'), x.get('price_change')), move, name)
     changes('固定家具の納め途中', 'housing', lambda x: json.dumps([x['id'], x['next_rank'], x['left']], sort_keys=True),
             lambda x: f"{x['name']}→ランク{x['next_rank']} " + ('あと' + '・'.join(f"{i['name']}{i['left']}" for i in x['left']) if x['left'] else f"納め終わり(工賃￥{x['fee']})"), name, sep=' / ')
     for s in cur.get('seasons') or []:
@@ -187,7 +203,7 @@ def shelves(cur, before, new_period):
 def slots(cur, before, out):
     """募集の枠・予備時間・今期の自動。使っている店だけ、変わったときだけ"""
     s, o = cur.get('orders_slots') or {}, before.get('orders_slots') or {}
-    if s and s != o and (s.get('posted') or s.get('reserve') or cur.get('my_orders')):
+    if s and s != o and (s.get('posted') or s.get('reserve') or o.get('reserve') or cur.get('my_orders')):
         out.append(f"募集の枠 掲示中{s['open']}/{s['open_max']}件(今期{s['posted']}/{s['posts_max']}回) 自動{s['auto']}/{s['auto_max']}件 予備時間{dur(s['reserve'])}")
     a = cur.get('auto_today')
     if a and a != before.get('auto_today'):
@@ -260,6 +276,7 @@ def main():
     old = state and state['digest']
     if a.full or not old or not 0 <= now - state['at'] < FULL_AFTER or old.get('version') != cur.get('version') or old.get('shop') != cur.get('shop'):
         old = None
+    cur['price_moves'] = steady_moves(cur, old)
     text = light(cur, old)
     with open(a.state + '.tmp', 'w', encoding='utf-8') as f:
         json.dump({'at': now, 'digest': cur}, f, ensure_ascii=False)
