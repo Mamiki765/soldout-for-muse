@@ -113,7 +113,9 @@ def light(cur, old=None):
 
     au = cur.get('auto_unread')
     if au:
-        if au.get('count') != (before.get('auto_unread') or {}).get('count'):
+        # 確認すると 0 から数え直すので、件数が同じでも始まりか中身が違えば別のもの。予備時間が動いただけなら同じとみなす
+        batch = lambda x: [x.get(k) for k in ('since', 'count', 'bought', 'bought_yen', 'delivered', 'delivered_yen', 'sold', 'sold_yen')]
+        if batch(au) != batch(before.get('auto_unread') or {}):
             got = [f"{x['name']}+{x['count']}" for x in au['bought']]
             gave = [f"{x['name']}−{x['count']}" for x in au['delivered'] + au['sold']]
             out.append(' '.join(filter(None, [f"未確認の自動取引 {au['count']}件", cut(got + gave), '→ GET /api/v1/log'])))

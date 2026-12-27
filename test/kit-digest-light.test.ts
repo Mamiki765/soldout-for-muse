@@ -71,6 +71,17 @@ test('増えたもの・中身が変わったもの・なくなったものを�
   } finally { t.close(); }
 });
 
+test('未確認の自動取引: 確認したあとに同じ件数だけ新しく取引しても、変わりなしにしない', { skip }, async () => {
+  const t = await setup();
+  try {
+    const batch = (since: number, name: string, time = 60) => ({ ...t.rich, auto_unread: { since, last: since, count: 1, time, refunded: 0, bought: [{ item: 1, name, count: 2 }], bought_yen: 10, delivered: [], delivered_yen: 0, sold: [], sold_yen: 0 } });
+    t.run(batch(100, '薬草'));
+    assert.ok(t.same(t.run(batch(100, '薬草', 90))).includes('未確認の自動取引'), '予備時間が動いただけなら同じ');
+    assert.match(t.run(batch(200, '薬草')), /未確認の自動取引 1件 薬草\+2/, '始まりが違う');
+    assert.match(t.run(batch(200, '魔石')), /未確認の自動取引 1件 魔石\+2/, '中身が違う');
+  } finally { t.close(); }
+});
+
 test('棚の売れた数: 同じ期は前回からの差、決算をまたいだら引き算しない。同じ品の棚は残りを1回だけ', { skip }, async () => {
   const t = await setup();
   try {
