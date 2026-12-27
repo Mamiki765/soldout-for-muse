@@ -28,7 +28,7 @@ test('税の注意に書いた額を引き出すと税が0になり、書いた�
   const [w, ...rest] = tax();
   assert.equal(rest.length, 0);
   assert.doesNotMatch(w, /\n/);
-  const amount = Number(/あと(\d+)引き出せば税0/.exec(w)![1]);
+  const amount = Number(/税0にするなら、今の残高であと(\d+)引き出す/.exec(w)![1]);
   assert.equal(g.taxToday(me)[0] > 0, true);
   // 1000円残すと、まだ税が掛かる
   me.moneystock -= amount - 1000;
@@ -50,6 +50,15 @@ test('持ち時間や資金の上限で届かないときは、今引き出せ�
   me.money = g.maxMoney - 1000;
   assert.ok(tax()[0].includes(`今引き出せるのは${maxDeposit(g, me)}まで`));
   assert.ok(maxDeposit(g, me) <= 1000);
+  s.server.close();
+});
+
+test('上限を超えていても税が切り捨てで0なら、残りをマイナスで書かない', async () => {
+  const { s, g, me } = await town();
+  me.moneystock = g.taxFreeLimit(me) + 1;
+  assert.equal(g.taxToday(me)[0], 0);
+  const w = digestData(g, me, NEWS).warnings.find((x) => x.startsWith('入金庫'))!;
+  assert.doesNotMatch(w, /-\d/);
   s.server.close();
 });
 

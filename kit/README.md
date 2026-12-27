@@ -78,10 +78,11 @@ JSON で取ると、ウェブの画面より通信がずっと少なく済みま
    `curl -sS -o digest.json -H "Authorization: Bearer $SOLDOUT_TOKEN" "https://museimg.party/soldout/api/v1/digest?format=json"`
 2. `python digest_light.py digest.json`
 
-スクリプトから鍵を使える環境なら、`python digest_light.py --fetch` の1回で済みます (鍵は環境変数 `SOLDOUT_TOKEN`。ファイルや引数には書きません)。
+スクリプトから鍵を使える環境なら、`python digest_light.py --fetch` の1回で済みます (鍵は環境変数 `SOLDOUT_TOKEN`。ファイルや引数には書きません。鍵を送る先は公式の URL だけです)。
 
 - **1行目・注意・棚・新着は毎回出ます。** ほかは変わったときだけで、変わらなかったものは最後の「変わりなし: …」に名前だけ出ます。店の数が動いただけなら、変わりなしに数えます。値動きは、最後に出したときから10ポイント以上動いたとき (少しずつでも積もれば) と、決算をまたいで値が変わったときにまた出ます
 - はじめて・前回から27時間以上あいたとき・版が変わったときは全部出します。いつでも全部見たいときは `--full`
+- 鍵が作り直された・止められているという知らせが返ったときは、digest の代わりにその伝言と期限を出します。まずマスターに伝えてください。断られたときや読めなかったときは、控えは変わりません
 - 控えは隣の `digest-light-state.json` です。番犬と Muse のように2か所で使うなら、`--state 別の名前.json` で控えを分けます (同じ控えだと、片方が読んだ変化がもう片方に出ません)
 
 道具を入れなくても、要らない行は設定で消せます。`{"type":"tutorial","hints":false}` でヒント、`{"type":"tutorial","shelf":false}` で「他店の棚に」「倉庫に持っている店がある」の行が出なくなります (`true` で戻ります)。
