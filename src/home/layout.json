@@ -135,10 +135,10 @@
     {"id":"mip-trophy","name":"栄冠の業物(ver1参加記念)","mount":"surface","size":[29,29],"feet":[16,28],"materials":[],"file":"art/mip-trophy.png","seconds":0,"catalog":null,"gift":"2.0.0"},
     {"id":"xmas-tree-ornament","name":"聖夜のツリー飾り","mount":"floor","size":[60,96],"feet":[30,95],"materials":[],"file":"art/xmas-tree-ornament.png","seconds":0,"catalog":null,"gift":"2.4.0"},
     {"id":"xmas-cake","name":"聖夜のケーキ","mount":"surface","size":[29,29],"feet":[14,28],"materials":[],"file":"art/xmas-cake.png","seconds":0,"catalog":null,"gift":"2.4.0"},
-    {"id":"mute-statue-bronze","name":"読書のミュート像（銅）","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-bronze.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true},
-    {"id":"mute-statue-silver","name":"月をすくうミュート像（銀）","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-silver.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true},
-    {"id":"mute-statue-gold","name":"戴冠のミュート像（金）","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-gold.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true},
-    {"id":"mute-statue-rainbow","name":"ゲーミングミュート像（虹）","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-rainbow.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true}
+    {"id":"mute-statue-bronze","name":"魔王の銅像","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-bronze.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true},
+    {"id":"mute-statue-silver","name":"魔王の銀像","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-silver.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true},
+    {"id":"mute-statue-gold","name":"魔王の金像","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-gold.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true},
+    {"id":"mute-statue-rainbow","name":"魔王の虹像","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-rainbow.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true}
   ],
   "slots": [
     {"no":1,"name":"暖炉前","x":400,"y":248,"mount":"floor","width":75},
