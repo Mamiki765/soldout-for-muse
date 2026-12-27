@@ -159,6 +159,8 @@ apply_diff('v2230-peddle-pack.json');
 apply_diff('peddle-info.json');
 # 2.24.0: 飾り家具第5弾20点を足した家具カタログ1〜5の説明 (各26種)
 apply_diff('v2240-furniture.json');
+# 2.24.1: 陳列棚増築取壊キットの説明に、1回目は見込みだけが返ることを書く (文だけ、第3回アンケート)
+apply_diff('v2241-shelf-kit-info.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

@@ -11,7 +11,7 @@ import { getWholeStore } from '../engine/market.js';
 import { getResaleStore } from '../engine/resale.js';
 import type { Shop } from '../engine/types.js';
 import type { fixedData } from '../home/furniture.js';
-import { dealWord, dur } from './views.js';
+import { dealWord, dur, waysToGet } from './views.js';
 
 /** 1回に聞ける品の数 */
 export const FIND_MAX_ITEMS = 20;
@@ -100,8 +100,10 @@ export function findData(g: Game, dt: Shop, asks: { item: number; want?: number 
   const items = asks.map(({ item, want }) => {
     const offers = offersOf(g, dt, item);
     const head = { item, name: g.items[item].name, std: g.items[item].price, have: haveOf(dt, [item]), limit: g.items[item].limit };
-    if (want === undefined) return { ...head, offers };
-    return { ...head, want, ...fill(offers.map((offer) => ({ offer, left: offer.stock })), want, trips) };
+    // 買える所が1つも無いときだけ、手に入れ方を添える (2.24.1)
+    const how = offers.length ? {} : { how: waysToGet(item) };
+    if (want === undefined) return { ...head, offers, ...how };
+    return { ...head, want, ...fill(offers.map((offer) => ({ offer, left: offer.stock })), want, trips), ...how };
   });
   const buys = items.filter((x) => 'want' in x);
   return {
@@ -131,7 +133,9 @@ export function findHomeData(g: Game, dt: Shop, fixed: ReturnType<typeof fixedDa
         const list = nos.flatMap((no) => offersOf(g, dt, no)).sort(byPrice);
         offers.set(key, list.map((offer) => ({ offer, left: offer.stock })));
       }
-      return { item: n.item, name: n.name, left: n.left, have, kept: kept(dt, nos), want, ...fill(offers.get(key)!, want, trips) };
+      // カタログの行はどの冊でもよく、手に入れ方を1つに決められないので付けない
+      const how = want > 0 && !offers.get(key)!.length && typeof n.item === 'number' ? { how: waysToGet(n.item) } : {};
+      return { item: n.item, name: n.name, left: n.left, have, kept: kept(dt, nos), want, ...fill(offers.get(key)!, want, trips), ...how };
     });
     return { id: f.id, name: f.name, next_rank: f.rank + 1, fee: f.fee, items };
   });
@@ -159,10 +163,22 @@ function place(o: Offer, catalog = false): string {
   return at + (catalog ? `(品番${o.item})` : '') + `@${o.price}`;
 }
 
+/** 文字版に書く使い方の数。残りは「ほか○通り」 */
+const HOW_MAX = 2;
+
+/** 買える所が無い品の「今はどこにもない」と、手に入れ方。how が無ければ (在庫を上の家具で使い切ったなど) 前半だけ */
+function nowhere(item: number | string, how?: ReturnType<typeof waysToGet>): string {
+  if (!how) return '今はどこにもない';
+  const uses = how.made_by.slice(0, HOW_MAX).map((r) => `${r.tool}「${r.name}」`).join('・');
+  const more = how.made_by.length > HOW_MAX ? ` ほか${how.made_by.length - HOW_MAX}通り` : '';
+  const ways = [how.market && '市場の入荷を待つ', uses && uses + more].filter(Boolean).join(' か ');
+  return `今はどこにもない。手に入れ方: ${ways ? `${ways} (/items/${item})` : `/items/${item}`}`;
+}
+
 /** 数つきの行の右側: 買う所 | 計 | 不足 */
-function buyText(x: { buy: Pick[]; cost: number; time: number; short: number }, catalog = false): string {
+function buyText(x: { item: number | string; buy: Pick[]; cost: number; time: number; short: number; how?: ReturnType<typeof waysToGet> }, catalog = false): string {
   const list = x.buy.map((b) => `${place(b, catalog)} 買${b.take}/在庫${b.stock} ${b.together ? 'まとめて' : dealWord(b.deal_time)}`).join(', ');
-  return [list || '今はどこにもない', x.buy.length && `計${yen(x.cost)} / ${dur(x.time)}`, x.short > 0 && `★不足${x.short}`].filter(Boolean).join(' | ');
+  return [list || nowhere(x.item, x.how), x.buy.length && `計${yen(x.cost)} / ${dur(x.time)}`, x.short > 0 && `★不足${x.short}`].filter(Boolean).join(' | ');
 }
 
 const totalText = (t: { cost: number; time: number; short_items: number }) =>
@@ -180,7 +196,7 @@ export function findText(d: ReturnType<typeof findData>): string {
     if ('want' in x) {
       const over = x.have + x.want > x.limit ? ` (所持上限${x.limit}なので一度には持てない)` : '';
       lines.push(`${head} 買う数${x.want}${over} | ${buyText(x)}`);
-    } else lines.push(`${head} | ` + (x.offers.map((o) => `${place(o)}x${o.stock} ${dealWord(o.deal_time)}`).join(', ') || '今はどこにもない'));
+    } else lines.push(`${head} | ` + (x.offers.map((o) => `${place(o)}x${o.stock} ${dealWord(o.deal_time)}`).join(', ') || nowhere(x.item, x.how)));
   }
   if (d.total && buys.length > 1) lines.push(totalText(d.total));
   return lines.join('\n') + '\n';
