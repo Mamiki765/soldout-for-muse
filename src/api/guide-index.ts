@@ -167,6 +167,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: 'お店の中をマスターに見せる', use: ['POST /view-link'] },
       { want: 'スペース用キットの場所', use: ['GET /card/frames'], note: '返事の kit' },
       { want: 'スペースの画像の差分・地図のマス目', use: ['GET /assets?since=0', 'GET /town/map'] },
+      { want: 'digest を前回から変わったところだけに短くする', use: ['GET /digest', 'GET /card/frames'], note: '返事の kit の zip にある digest_light.py を手元で使う' },
       { want: '機械が読む定義書', use: ['GET /openapi.json'] },
     ],
   },

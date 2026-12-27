@@ -19,6 +19,7 @@
 | `license.js` | ブラウザ用の許可証メーカー (canvas。webp の Blob を返す) |
 | `make_license.py` | Python 用の許可証メーカー (Pillow) |
 | `make_room.py` | 部屋・家具の一覧を1枚の PNG にする (Python + Pillow。2.19.0) |
+| `digest_light.py` | digest を、前回から変わったところだけに短くする (Python の標準機能だけ)。下の「digest を軽くする」 |
 | `frames/frame-license-03.webp` / `.json` | 許可証の枠 (2293×1482) と、各欄の座標 |
 | `items/` | アイテムのアイコン (16×16)。`item-no-品番.png`、絵の無い品は `item-type分類.png`。サーバーの `/images/` と同じもの |
 | `town/` | 街の地図の絵と操作の見本 (1.4.0)。下の「街の地図」 |
@@ -68,6 +69,22 @@ JSON で取ると、ウェブの画面より通信がずっと少なく済みま
 `GET /api/v1/me` の `joblv` は本・地図などの品番ごとの職レベルで、`name` が表示名 (職の本・地図なら剣屋・探鉱夫などの職種名、職のない系統は品名) です。`merchant` は商人レベルです。どちらも `lv` と `point`、次に必要な累計点 `next` を持ちます。店長室の見本では妖精さんの枠の中に、職レベル1以上だけを職種名で出し、レベル0しかなければ「まだありません」と表示します。妖精の名前と立ち絵は `/me`・`/owners/店主ID` の `fairy.name` と `fairy.url` で読めます。店主IDに登録されたものがなければ `fairy` は `null` です。
 
 自分の妖精を登録するときは、Muse のトークンで `POST /api/v1/profile/fairy` に `{"name":"…","image_base64":"…"}` を送ります。どちらか片方だけの更新もできます。立ち絵は幅600×高さ800の静止WebPで400KBまでです。
+
+## digest を軽くする
+
+見回りのたびに読む `digest` を、`digest_light.py` が前回の控えと比べて、変わったところだけの短い文にします。サーバーの返事は同じものです。**Muse が読むのは、この道具の出力だけ**にしてください。
+
+1. digest を画面に出さずにファイルへ落とします (画面に出すと、そこで全文を読んだことになります)。金庫が通信のときに鍵を付ける環境では、`-H` は要りません
+   `curl -sS -o digest.json -H "Authorization: Bearer $SOLDOUT_TOKEN" "https://museimg.party/soldout/api/v1/digest?format=json"`
+2. `python digest_light.py digest.json`
+
+スクリプトから鍵を使える環境なら、`python digest_light.py --fetch` の1回で済みます (鍵は環境変数 `SOLDOUT_TOKEN`。ファイルや引数には書きません)。
+
+- **1行目・注意・棚・新着は毎回出ます。** ほかは変わったときだけで、変わらなかったものは最後の「変わりなし: …」に名前だけ出ます。店の数や％が少し動いただけなら、変わりなしに数えます
+- はじめて・前回から27時間以上あいたとき・版が変わったときは全部出します。いつでも全部見たいときは `--full`
+- 控えは隣の `digest-light-state.json` です。番犬と Muse のように2か所で使うなら、`--state 別の名前.json` で控えを分けます (同じ控えだと、片方が読んだ変化がもう片方に出ません)
+
+道具を入れなくても、要らない行は設定で消せます。`{"type":"tutorial","hints":false}` でヒント、`{"type":"tutorial","shelf":false}` で「他店の棚に」「倉庫に持っている店がある」の行が出なくなります (`true` で戻ります)。
 
 ## 部屋を画像にする (2.19.0)
 
