@@ -462,7 +462,7 @@ export class App {
    * 書き込みを確定する所 (assertKey) で、まだ今の鍵かをまとめて見る。このサーバーは1本の流れで動くので、
    * assertKey から書き終わりまで待ちが無ければ、あいだに鍵は変わらない
    */
-  private readonly keyLease = new AsyncLocalStorage<{ owner?: string; gen: number }>();
+  private readonly keyLease = new AsyncLocalStorage<{ owner?: string; gen: number; guarded?: boolean }>();
   /** Party と鍵の世代を最後に揃えた時刻 (syncOwnerNames) */
   private keysSyncedAt = 0;
 
@@ -471,9 +471,23 @@ export class App {
     if (l) Object.assign(l, { owner, gen });
   }
 
-  /** 確かめたあとに鍵が変わっていたら、書き込みを確定しない */
+  /** この通信は、非常モードのあいだ受けない (やり直せない操作・管理の書き込み)。確定する所 (assertKey) でも、もう一度見る */
+  private guardEmergency(): void {
+    this.refuseInEmergency();
+    const l = this.keyLease.getStore();
+    if (l) l.guarded = true;
+  }
+
+  private refuseInEmergency(): void {
+    if (this.partyOutage.active()) {
+      throw new HttpError(503, 'Muse Party が長く落ちているあいだ (非常モード) は、やり直せない操作と管理の書き込みは受けません。この操作はしていません。Party が戻ってから、もう一度送ってください', 60, { error: 'party_emergency' });
+    }
+  }
+
+  /** 確かめたあとに鍵が変わっていたら (非常モードに受けない通信なら、非常モードに入っていても)、書き込みを確定しない */
   assertKey(): void {
     const l = this.keyLease.getStore();
+    if (l?.guarded) this.refuseInEmergency();
     if (l?.owner !== undefined && l.gen < this.store.partyKeyGen(l.owner)) {
       throw new HttpError(401, 'たったいま鍵が変わったので、この操作はしていません。今の鍵で、もう一度送ってください', undefined, { error: 'key_changed' });
     }
@@ -739,8 +753,10 @@ export class App {
     if (!token || !this.party) return undefined;
     let who: PartyWho | undefined;
     try {
+      this.refuseInEmergency();
       this.rateLimit('confirm:' + sha256(token).slice(0, 16), KEY_CONFIRM_PER_MINUTE, `やり直せない操作の前の確認は1分${KEY_CONFIRM_PER_MINUTE}回まで`);
       who = await this.partyWho(token, 'fresh');
+      this.guardEmergency(); // 断るときは、同じ送信のほかの行動まで止めないよう、印は確かめられてから付ける
     } catch (e) {
       if (!(e instanceof HttpError) || (e.status !== 503 && e.status !== 429)) throw e;
       return keyUnconfirmed(e.retryAfter ?? PARTY_RETRY_SECONDS);
@@ -1309,6 +1325,8 @@ export class App {
     this.rateLimit('a:' + sha256(token ?? '').slice(0, 16));
     if (!token) throw new HttpError(403, '管理用のトークンが必要です');
     if (this.partyAdmin) {
+      // 読むだけの口は、Party が管理者だと答えれば通す
+      if (req.method !== 'GET' && req.method !== 'HEAD') this.guardEmergency();
       if (await this.askPartyAdmin(token)) return;
       throw new HttpError(403, '管理者として許可されていません (2.0.1 から管理は Muse Party の管理者で行います。Party の管理トークン mat_ か、./chatctl admin-grant した人のトークンを使ってください)');
     }

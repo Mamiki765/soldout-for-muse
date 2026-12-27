@@ -87,6 +87,22 @@ export interface PartyEmergency {
   readonly recoveredAt: number;
 }
 
+/** 覚えている結果。checkedAt は、その答えをもらった照会を始めた時刻。seq は照会の番号 (前の起動の記録は 0) */
+interface Known {
+  who: PartyWho | undefined;
+  until: number;
+  checkedAt: number;
+  seq: number;
+}
+
+/** Party への照会1回。いつ・どの区切り (最後に非常モードから戻った時刻) で始めたかを持つ */
+interface Inquiry {
+  answer: Promise<PartyWho | undefined>;
+  startedAt: number;
+  epoch: number;
+  seq: number;
+}
+
 /** 確かめ方。usual = ふだん、strict = 管理 API、fresh = やり直せない操作 */
 export type WhoMode = 'usual' | 'strict' | 'fresh';
 
@@ -97,12 +113,13 @@ export type WhoMode = 'usual' | 'strict' | 'fresh';
  * 管理 API (strict) は聞き直す時刻を過ぎた結果では通さない (停止・失効が反映されないまま管理できないように。監査 B01)。
  * やり直せない操作 (fresh) は、覚えている結果を使わず、毎回 Party に聞く。
  * 例外は、Party が長く落ちたときの非常モード (party-outage.ts)。落ちる前に確かめた鍵を、ふだんの操作 (usual) だけ通す。
- * strict と fresh は、鍵の確認だけ応答していても断る。戻ったあとは、戻る前の結果はどれも使わず、次に来たときに聞き直す
+ * strict と fresh は、鍵の確認だけ応答していても断る。戻ったあとは、戻る前の結果も、戻る前に始めた照会の答えも使わず、次に来たときに聞き直す
  */
 export class PartyAuth {
-  private cache = new Map<string, { who: PartyWho | undefined; until: number; checkedAt: number }>();
+  private cache = new Map<string, Known>();
   /** いま聞いている途中のもの。同じトークンの通信が重なっても、聞くのは1回にする */
-  private asking = new Map<string, Promise<PartyWho | undefined>>();
+  private asking = new Map<string, Inquiry>();
+  private seq = 0;
   /** Party に届かなかったら、この時刻まで聞きに行かない (不調のあいだ毎回待たせない・追い打ちしない) */
   private downUntil = 0;
 
@@ -134,6 +151,11 @@ export class PartyAuth {
     this.downUntil = 0;
   }
 
+  /** 区切り。これより前に始めた照会の答えは使わない */
+  private get epoch(): number {
+    return this.emergency?.recoveredAt ?? 0;
+  }
+
   private outdated(who: PartyWho | undefined): boolean {
     return !!who && (who.gen ?? 0) < this.minGen(who.ownerId);
   }
@@ -159,10 +181,10 @@ export class PartyAuth {
       this.drop(key);
       hit = undefined;
     }
-    if (mode !== 'usual' && this.emergency?.active(now)) throw new Error('party: 非常モードのあいだは、やり直せない操作と管理は受けません');
+    this.refuseInEmergency(mode, now);
     // 前に確かめたことのある鍵か (聞く回数の数え分けだけに使う)
     const known = !!hit?.who;
-    if (hit && hit.checkedAt < (this.emergency?.recoveredAt ?? 0)) hit = undefined;
+    if (hit && this.epoch && hit.checkedAt <= this.epoch) hit = undefined;
     const fresh = mode === 'fresh';
     if (!fresh && hit && hit.until > now && now - hit.checkedAt < this.staleMs && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return hit.who;
     // Party が長く落ちている。戻ったかは別に見ているので、ここでは聞きに行かない
@@ -173,44 +195,74 @@ export class PartyAuth {
       if (fallback) return fallback;
       throw new Error('party: しばらく問い合わせを控えています');
     }
-    const sharing = fresh ? undefined : this.asking.get(key);
+    const epoch = this.epoch;
     try {
-      if (!sharing) this.beforeFetch?.(known);
+      if (fresh || !this.shared(key)) this.beforeFetch?.(known);
     } catch (e) {
       // 確認が混んでいるときも、前に確かめた結果があればそれで通す
       if (fallback) return fallback;
       throw e;
     }
+    let q: Inquiry;
     let who: PartyWho | undefined;
-    try {
-      who = await (sharing ?? (fresh ? this.verify(token) : this.ask(key, token)));
-      // 聞いているあいだに鍵が変わったという知らせが来ていたら、聞き直す
-      if (this.outdated(who)) who = await this.verify(token);
-      // 聞き直しても古い (Party の DB を前の控えに戻したときなど)。失効した鍵かもしれないので通さない
-      if (this.outdated(who)) throw new PartyStale();
-    } catch (e) {
-      if (e instanceof PartyBlocked || e instanceof PartyKeyNotice || e instanceof PartyStale) {
-        this.drop(key);
+    for (let first = true; ; first = false) {
+      q = fresh ? this.start(token, clock()) : this.shared(key) ?? this.ask(key, token, clock());
+      try {
+        who = await q.answer;
+      } catch (e) {
+        if (e instanceof PartyBlocked || e instanceof PartyKeyNotice) {
+          this.reject(key, q);
+          throw e;
+        }
+        // 戻る前に始めた照会が届かなかっただけなら、いまの Party に聞き直す
+        if (first && q.epoch !== this.epoch) continue;
+        this.downUntil = clock() + this.downMs;
+        // Party に届かないときは、前に確かめた結果があればそれを使う (待つあいだに、ほかの照会で使えないと分かっていなければ)
+        const latest = this.cache.get(key);
+        const same = !latest || latest.who?.ownerId === fallback?.ownerId;
+        if (fallback && same && epoch === this.epoch && !this.outdated(fallback)) return fallback;
         throw e;
       }
-      this.downUntil = clock() + this.downMs;
-      // Party に届かないときは、前に確かめた結果があればそれを使う
-      if (fallback && !this.outdated(fallback)) return fallback;
-      throw e;
+      if (!this.superseded(key, q, who)) break;
+      if (first) continue; // 聞いているあいだに事情が変わったので、聞き直す
+      // 聞き直しても古い (Party の DB を前の控えに戻したときなど)。失効した鍵かもしれないので通さない
+      this.reject(key, q);
+      throw new PartyStale();
     }
-    this.trim();
-    // 聞き直す時刻を散らす (再起動や決算のあとにまとめて確かめた店が、次も同時に来ないように)
-    this.cache.set(key, { who, until: now + (who ? this.okTtl * (0.6 + 0.4 * Math.random()) : this.ngTtl), checkedAt: now });
-    if (who) this.seen?.save(key, who, now);
-    else this.seen?.drop(key);
+    this.refuseInEmergency(mode, clock());
+    if ((this.cache.get(key)?.seq ?? 0) < q.seq) {
+      this.trim();
+      // 聞き直す時刻を散らす (再起動や決算のあとにまとめて確かめた店が、次も同時に来ないように)
+      this.cache.set(key, { who, until: q.startedAt + (who ? this.okTtl * (0.6 + 0.4 * Math.random()) : this.ngTtl), checkedAt: q.startedAt, seq: q.seq });
+      if (who) this.seen?.save(key, who, q.startedAt);
+      else this.seen?.drop(key);
+    }
     return who;
   }
 
+  /** やり直せない操作と管理は、非常モードのあいだ受けない。聞く前と、答えが返ったあとの両方で見る */
+  private refuseInEmergency(mode: WhoMode, now: number): void {
+    if (mode !== 'usual' && this.emergency?.active(now)) throw new Error('party: 非常モードのあいだは、やり直せない操作と管理は受けません');
+  }
+
+  /** その照会の答えは、もう古いか (鍵の世代が変わった・非常モードから戻る前に始めた・あとから始めた照会と食い違う) */
+  private superseded(key: string, q: Inquiry, who: PartyWho | undefined): boolean {
+    const later = this.cache.get(key);
+    return this.outdated(who) || q.epoch !== this.epoch || (!!later && later.seq > q.seq && later.who?.ownerId !== who?.ownerId);
+  }
+
+  /** 使えない鍵だと分かった。先に始めた照会の返事が遅れて届いても通し直さないよう、消さずに「正しくない」と覚える (次は必ず聞き直す) */
+  private reject(key: string, q: Inquiry): void {
+    if ((this.cache.get(key)?.seq ?? 0) > q.seq) return;
+    this.cache.set(key, { who: undefined, until: 0, checkedAt: q.startedAt, seq: q.seq });
+    this.seen?.drop(key);
+  }
+
   /** 再起動の前に確かめた記録。いまも正しいとは限らないので、Party に聞ける間は必ず聞き直す (until を過ぎた扱い) */
-  private recall(key: string): { who: PartyWho; until: number; checkedAt: number } | undefined {
+  private recall(key: string): Known | undefined {
     const s = this.seen?.load(key);
     if (!s) return undefined;
-    const hit = { ...s, until: 0 };
+    const hit = { ...s, until: 0, seq: 0 };
     this.cache.set(key, hit);
     return hit;
   }
@@ -220,10 +272,23 @@ export class PartyAuth {
     this.seen?.drop(key);
   }
 
-  private ask(key: string, token: string): Promise<PartyWho | undefined> {
-    const p = this.verify(token).finally(() => this.asking.delete(key));
-    this.asking.set(key, p);
-    return p;
+  private start(token: string, now: number): Inquiry {
+    return { answer: this.verify(token), startedAt: now, epoch: this.epoch, seq: ++this.seq };
+  }
+
+  /** 相乗りできる照会。非常モードから戻る前に始めたものには乗らない */
+  private shared(key: string): Inquiry | undefined {
+    const q = this.asking.get(key);
+    return q && q.epoch === this.epoch ? q : undefined;
+  }
+
+  private ask(key: string, token: string, now: number): Inquiry {
+    const q = this.start(token, now);
+    q.answer = q.answer.finally(() => {
+      if (this.asking.get(key) === q) this.asking.delete(key);
+    });
+    this.asking.set(key, q);
+    return q;
   }
 
   /** 覚えが増えすぎたら、正しくなかったトークンから忘れる (でたらめなトークンで、続けている店の覚えを流されないように) */
