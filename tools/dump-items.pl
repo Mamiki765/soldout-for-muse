@@ -155,6 +155,8 @@ apply_diff('v2171-lottery.json');
 apply_diff('v2180-job-bag-mint.json');
 # 2.23.0: 行商人の道具 (行商の背負い鞄 174) と、革細工入門の作り方。効き目は src/engine/gather-tools.ts
 apply_diff('v2230-peddle-pack.json');
+# 2.24.0: 飾り家具第5弾20点を足した家具カタログ1〜5の説明 (各26種)
+apply_diff('v2240-furniture.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

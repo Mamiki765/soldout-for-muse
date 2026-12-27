@@ -717,4 +717,4 @@ export class OwnerHub {
 }
 
 /** キットの zip の名前 (版を入れて不変にする) */
-export const KIT_ZIP = 'soldout-kit-2.23.0.zip';
+export const KIT_ZIP = 'soldout-kit-2.24.0.zip';

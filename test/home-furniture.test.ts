@@ -98,6 +98,13 @@ test('固定家具に納める品は、どれも作るか採るか、市場に�
   }
 });
 
+test('飾り家具の材料は、どれも作るか採るか、市場に自然に入荷して手に入る (賞品や行事でしか出ない品は使わない)', () => {
+  // ミノ牛乳はレシピの表ではなく、搾乳の処理 (src/engine/scripts.ts) で手に入る
+  const made = new Set<number>([26]);
+  for (const it of BASE_ITEMS) for (const u of it?.uses ?? []) for (const l of u.get) if (l.count > 0 && l.proba > 0) made.add(l.item_no);
+  for (const f of designs) for (const [no] of f.materials) assert.ok(made.has(no) || BASE_ITEMS[no].plus > 0, `${f.id} ${BASE_ITEMS[no].name}`);
+});
+
 test('ハウジングガイドの固定家具の表は、実際の納品リスト (RANK_ITEMS) と同じ (ずれたら node tools/housing/rank-table.mjs)', () => {
   const md = readFileSync('public/home/HOUSING-BETA.md', 'utf8');
   for (const table of rankTableMarkdown()) assert.ok(md.includes(table), table.split('\n')[0]);
