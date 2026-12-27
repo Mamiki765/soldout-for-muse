@@ -55,6 +55,7 @@ test('標準のどの枠のどの家具も、同じ見た位置のまま自由�
       assert.deepEqual([layer.x, layer.y], [before.x, before.y], `${id} 枠${slot} の位置`);
     };
     for (const f of all) {
+      t.own(f.id); // 限定の家具は、持っている店にだけ置ける枠が出る
       if (f.id !== 'coffee-table' && f.id !== 'side-table') {
         t.own('coffee-table', 1, 'across');
         t.own('side-table', 2);

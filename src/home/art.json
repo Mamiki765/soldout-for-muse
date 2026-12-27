@@ -126,9 +126,5 @@
   {"id":"copper-still","name":"薬草の銅製蒸留器","file":"copper-still.png","mount":"floor","size":[42,44],"feet":[27,43]},
   {"id":"apiary","name":"蜜蜂の巣箱","file":"apiary.png","mount":"floor","size":[40,42],"feet":[26,41]},
   {"id":"crystal-crate","name":"水晶の採掘箱","file":"crystal-crate.png","mount":"floor","size":[42,36],"feet":[27,35]},
-  {"id":"miners-lantern","name":"坑道のカンテラ","file":"miners-lantern.png","mount":"surface","size":[22,32],"feet":[11,31]},
-  {"id":"mute-statue-bronze","name":"読書のミュート像（銅）","file":"mute-statue-bronze.png","mount":"floor","size":[96,96],"feet":[48,95]},
-  {"id":"mute-statue-silver","name":"月をすくうミュート像（銀）","file":"mute-statue-silver.png","mount":"floor","size":[96,96],"feet":[48,95]},
-  {"id":"mute-statue-gold","name":"戴冠のミュート像（金）","file":"mute-statue-gold.png","mount":"floor","size":[96,96],"feet":[48,95]},
-  {"id":"mute-statue-rainbow","name":"ゲーミングミュート像（虹）","file":"mute-statue-rainbow.png","mount":"floor","size":[96,96],"feet":[48,95]}
+  {"id":"miners-lantern","name":"坑道のカンテラ","file":"miners-lantern.png","mount":"surface","size":[22,32],"feet":[11,31]}
 ]

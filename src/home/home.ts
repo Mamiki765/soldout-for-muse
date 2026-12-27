@@ -5,7 +5,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import art from './art.json' with { type: 'json' };
-import { decorData, fixedData, decorFiles, planFurniture, planUpgrade } from './furniture.js';
+import { decorData, fixedData, limitedArt, decorFiles, planFurniture, planUpgrade } from './furniture.js';
 import { EDITOR_FILE, FRONT_FILES, applyChanges, frontFile, geometry, readSaved, shapeOf, type FreeDesign, type People, type Place, type SavedLayout } from './free-layout.js';
 import { APP_VERSION } from '../updates.js';
 import type { Shop } from '../engine/types.js';
@@ -57,6 +57,8 @@ const KIT_HOME_FILES = new Set([
   'room-decorated.png', 'room-alternate.png', 'free-furniture.png', 'furniture-art.png', 'furniture-in-room.png',
   'fixed/architecture.png', 'fixed/fixtures.json',
   ...art.map(furniture => 'art/' + furniture.file),
+  // 限定の家具は、誰でも読める一覧 (art.json) には載せず、絵だけを配る
+  ...limitedArt,
 ]);
 const STATIC: Record<string, string> = {
   ...Object.fromEntries([...KIT_HOME_FILES].map(name => [name,name.endsWith('.png') ? 'image/png' : 'application/json'])),
