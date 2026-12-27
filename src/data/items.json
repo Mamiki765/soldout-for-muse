@@ -3401,12 +3401,12 @@
                "func_info" : null,
                "get" : [
                   {
-                     "count" : 6,
+                     "count" : 12,
                      "item_no" : 146,
                      "proba" : 1000
                   },
                   {
-                     "count" : 8,
+                     "count" : 6,
                      "item_no" : 147,
                      "proba" : 800
                   }
