@@ -8,27 +8,21 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, MAX_ITEM, isPublicItem } from '../src/data/catalog.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { seededRng } from '../src/engine/rng.js';
-import { newWorld, type Shop } from '../src/engine/types.js';
+import { type Shop } from '../src/engine/types.js';
 import { checkUses, loadUses, useItemAction, type RtUse } from '../src/engine/use.js';
 import { digestData, digestText, itemDetailData, itemDetailText } from '../src/api/views.js';
 import { ALERT_SETTING, WATCH_RULES, peekData } from '../src/engine/watch.js';
-import { registerShop, startServer } from './helpers.js';
+import { openTown, registerShop, startServer } from './helpers.js';
 
 const T0 = 1_800_000_000;
 type J = Record<string, any>;
 
 function fixture(seed = 1) {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, seededRng(seed), T0);
-  const a = openShop(g, { name: 'a', shopname: '試験商店A' });
-  a.time = g.now - g.config.maxStockTime;
-  a.money = 10_000_000;
-  enterShop(g, a, true);
+  const { g, shops: [a] } = openTown({ now: T0, rand: seededRng(seed), shops: [['a', '試験商店A']], each: { money: 10_000_000 }, enter: true });
   return { g, a };
 }
 

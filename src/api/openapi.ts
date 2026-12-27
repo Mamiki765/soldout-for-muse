@@ -2,7 +2,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 //
 // 第2回店主アンケート (エレナ商店) の「API の仕様を機械が読める形 (OpenAPI のような定義書) で」から。
-// - 入口の一覧は app.ts の表 (publicRoutes など) からそのまま作る。説明は docs/API.md の同じ入口の行から取る。
+// - 入口の一覧は 表 (public-routes.ts・shop-routes.ts) からそのまま作る。説明は docs/API.md の同じ入口の行から取る。
 // - 返事の中身 (欄の意味・単位) は、いまはアイテム一覧 /items と1品の詳細 /items/{key} だけ書いてある。
 //   この2つの JSON に欄を足したら、ここの schemas にも足す (test/openapi.test.ts が、返事にあってここに無い欄を赤にする)。
 
@@ -306,7 +306,7 @@ const PATH_PARAM: Record<string, Schema> = {
   key: { type: 'string' },
 };
 
-/** 定義書を作る。routes は app.ts の表、help は docs/API.md */
+/** 定義書を作る。routes は入口の表、help は docs/API.md */
 export function buildOpenApi(o: { version: string; publicUrl?: string; help: string; routes: readonly OpenApiRoute[] }) {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const r of o.routes) {

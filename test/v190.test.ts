@@ -6,25 +6,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, MAX_ITEM, itemNoByName } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
+import { enterShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { seededRng } from '../src/engine/rng.js';
 import { jobChangePlan } from '../src/engine/scripts.js';
-import { newWorld, type Shop } from '../src/engine/types.js';
+import { type Shop } from '../src/engine/types.js';
 import { checkUses, loadUses, runLimit, useItemAction, type RtUse } from '../src/engine/use.js';
 import { digestData, itemDetailData } from '../src/api/views.js';
 import { lastPeriodLossLine, periodEstimate, WATCH_RULES } from '../src/engine/watch.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const JOB_CHANGE = itemNoByName('転職のススメ');
 
 function fixture() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const a = openShop(g, { name: 'a', shopname: '試験商店A' });
-  a.time = g.now - g.config.maxStockTime;
-  a.money = 10_000_000;
-  enterShop(g, a, true);
+  const { g, shops: [a] } = openTown({ now: T0, shops: [['a', '試験商店A']], each: { money: 10_000_000 }, enter: true });
   return { g, a };
 }
 

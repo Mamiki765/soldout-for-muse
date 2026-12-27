@@ -9,10 +9,9 @@ import { isPublicItem } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { isKept } from './keep.js';
 import { orders } from './orders.js';
+import { buyable, recipeMaterials } from './recipe-materials.js';
 import { resaleStock } from './resale.js';
-import { scaleUseMaterials } from './scripts.js';
 import type { Shop } from './types.js';
-import { loadUses } from './use.js';
 
 /** 「使わない品」として出す、1品あたりの倉庫の維持費 (1日あたりの円) の下限 */
 export const SURPLUS_COST_MIN = 3000;
@@ -34,11 +33,6 @@ export interface InWarehouse {
   name: string;
   /** 作り方1回ぶん以上を倉庫に持っている、ほかの店の数 */
   shops: number;
-}
-
-/** 買える品か (隠し品・購入不可・無い品番を除く) */
-function buyable(g: Game, no: number): boolean {
-  return no >= 1 && no <= g.maxItem && isPublicItem(no) && !g.itemFlag(no, 'nobuy');
 }
 
 /** どこかの作り方で材料として使われる品 (道具の枠は除く)。品番 → 1回に使う最大の数 */
@@ -104,24 +98,15 @@ export function surplusHintText(g: Game, list: Surplus[]): string {
 }
 
 /**
- * 材料が足りない作り方の材料 (熟練が足りていて、一度でも使ったことのある本・道具だけ。onshelf.ts の B と同じ) と、ほしい物リストの品のうち、
+ * 材料が足りない作り方の材料 (recipe-materials.ts。使っても減らない道具は除く) と、ほしい物リストの品のうち、
  * ほかの店の棚にも市場にも無いが、ほかの店の倉庫に作り方1回ぶん以上あるもの。自分で募集を出している品は除く。
  * 持っている店の多い順に IN_WAREHOUSE_MAX 品まで (店名は出さない)
  */
 export function inWarehouses(g: Game, dt: Shop): InWarehouse[] {
   const need = new Map<number, number>();
   for (const no of dt.wish ?? []) need.set(no, 1);
-  for (let tool = 1; tool <= g.maxItem; tool++) {
-    if (!(dt.item[tool - 1] > 0) || !g.items[tool]?.uses?.length) continue;
-    for (const u of loadUses(g, tool)) {
-      const exp = dt.exp[u.expno] ?? 0;
-      if (!(exp > 0) || exp < u.needexp) continue;
-      scaleUseMaterials(dt, u);
-      for (const l of u.use) {
-        if (!(l.count > 0) || !(l.proba > 0)) continue;
-        if ((dt.item[l.no - 1] ?? 0) < l.count) need.set(l.no, Math.max(need.get(l.no) ?? 0, l.count));
-      }
-    }
+  for (const m of recipeMaterials(g, dt)) {
+    if (m.proba > 0 && m.stock < m.count) need.set(m.item, Math.max(need.get(m.item) ?? 0, m.count));
   }
   if (!need.size) return [];
   const mine = new Set<number>();

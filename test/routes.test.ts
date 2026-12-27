@@ -1,4 +1,4 @@
-// API の入口の表 (app.ts の publicRoutes など) が、説明書 docs/API.md と食い違っていないこと。
+// API の入口の表 (src/api/public-routes.ts・shop-routes.ts) が、説明書 docs/API.md と食い違っていないこと。
 // 入口を足して表か説明書の片方を直し忘れたら、ここが赤になる。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

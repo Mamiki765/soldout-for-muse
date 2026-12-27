@@ -158,7 +158,6 @@ export class OwnerHub {
       if (partyName && partyName !== had.display_name) f.display_name = partyName;
       this.store.updateOwner(had.som, f, now);
       shop.housingRanks = this.store.homeRanks(had.som);
-      if (shop.housingRanks.bed) shop.user._housing_bed_since = String(now);
       return this.store.ownerBySom(had.som)!;
     }
     return this.store.createOwner({

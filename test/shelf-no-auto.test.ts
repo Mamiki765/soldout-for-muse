@@ -4,14 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { staleAt } from '../src/engine/orders.js';
 import { addReserveAction, autoOrdersTick, autoSetting, createAutoOrder, shelfAutoAllowed } from '../src/engine/autoorders.js';
 import { seededRng } from '../src/engine/rng.js';
-import { newWorld, type Shop, type World } from '../src/engine/types.js';
+import { type Shop, type World } from '../src/engine/types.js';
 import { ordersData } from '../src/api/views.js';
+import { actAs, openTown } from './helpers.js';
 
 const CFG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = Math.floor(1_800_000_000 / 3600) * 3600;
@@ -21,15 +21,12 @@ const HERB = itemNoByName('薬草');
 const STD = BASE_ITEMS[LEATHER].price;
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g0 = new Game(world, CFG, seededRng(1), T0);
-  const buyer = openShop(g0, { name: 'ruri', shopname: '買い手' });
-  const seller = openShop(g0, { name: 'stia', shopname: '売り手' });
-  for (const s of [buyer, seller]) {
-    s.time = T0 - 48 * 3600;
-    s.money = 1_000_000;
-    s.showcasecount = 4;
-  }
+  const { world, shops: [buyer, seller] } = openTown({
+    now: T0,
+    shops: [['ruri', '買い手'], ['stia', '売り手']],
+    config: CFG,
+    each: { money: 1_000_000, showcasecount: 4 },
+  });
   return { world, buyer, seller };
 }
 
@@ -37,12 +34,7 @@ function shop(world: World, id: number): Shop {
   return world.shops.find((s) => s.id === id)!;
 }
 
-function act<T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T): T {
-  const g = new Game(world, CFG, seededRng(2), now);
-  const me = g.shopById(dt.id)!;
-  enterShop(g, me, true);
-  return fn(g, me);
-}
+const act = <T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T): T => actAs(world, dt, now, fn, CFG);
 
 /** 売り手の棚に革を並べ、買い手が単価以上の自動募集を出して、自動買取の時刻まで進める。売り手の棚に残った数を返す */
 function run(setSeller?: (g: Game, me: Shop) => unknown): { left: number; count: number } {

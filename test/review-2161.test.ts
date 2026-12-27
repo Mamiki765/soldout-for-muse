@@ -5,14 +5,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
 import { Game } from '../src/engine/game.js';
 import { AUTO_RULES, cancelOrdersToPay, createOrder, staleAt } from '../src/engine/orders.js';
 import { addReserveAction, createAutoOrder, editAutoDeliver } from '../src/engine/autoorders.js';
 import { turn } from '../src/engine/turn.js';
 import { seededRng } from '../src/engine/rng.js';
-import { newWorld, type Shop, type World } from '../src/engine/types.js';
+import { type Shop, type World } from '../src/engine/types.js';
+import { actAs, openTown } from './helpers.js';
 
 const CFG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = Math.floor(1_800_000_000 / 3600) * 3600;
@@ -21,27 +21,18 @@ const LEATHER = itemNoByName('獣の革');
 const STD = BASE_ITEMS[LEATHER].price;
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g0 = new Game(world, CFG, seededRng(1), T0);
-  const buyer = openShop(g0, { name: 'ruri', shopname: '瑠璃のしおり堂' });
-  const seller = openShop(g0, { name: 'yama', shopname: '山師の店' });
-  const other = openShop(g0, { name: 'kawa', shopname: '革屋' });
-  for (const s of [buyer, seller, other]) {
-    s.time = T0 - 48 * HOUR;
-    s.money = 1_000_000;
-    s.showcasecount = 4;
-  }
+  const { world, shops: [buyer, seller, other] } = openTown({
+    now: T0,
+    shops: [['ruri', '瑠璃のしおり堂'], ['yama', '山師の店'], ['kawa', '革屋']],
+    config: CFG,
+    each: { money: 1_000_000, showcasecount: 4 },
+  });
   return { world, buyer, seller, other };
 }
 
 const shop = (world: World, id: number): Shop => world.shops.find((s) => s.id === id)!;
 
-function act<T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T): T {
-  const g = new Game(world, CFG, seededRng(2), now);
-  const me = g.shopById(dt.id)!;
-  enterShop(g, me, true);
-  return fn(g, me);
-}
+const act = <T>(world: World, dt: Shop, now: number, fn: (g: Game, me: Shop) => T): T => actAs(world, dt, now, fn, CFG);
 
 test('決算の支払いが足りず取り下げた募集・休ませた自動募集の明細 (数量・返金額) は、観戦側も読む「前回の決算」に載らず、本人の明細には残る', () => {
   const { world, buyer } = setup();
