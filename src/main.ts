@@ -23,7 +23,7 @@
 //           IMAGES_DIR (public/images), HELP_PATH (docs/API.md), SOURCE_DIR (. / 空なら配布しない),
 //           PARTY_URL (Muse Party の URL。あれば Party のトークンで遊べる), PARTY_PUBLIC_URL (観戦画面のリンク先),
 //           PARTY_INTERNAL_URL (VM の中から Party へ届く URL), PARTY_INTERNAL_KEY (Party の INTERNAL_KEY と同じ値。商店街の酒場の噂・店名表記・引っ越し・読む口), PARTY_ROOM (sakaba),
-//           PARTY_EMERGENCY_AFTER_MIN (60。Party が続けて落ちてから、前に確かめた鍵で営業を続ける非常モードに入るまでの分数),
+//           PARTY_EMERGENCY_AFTER_MIN (10。Party が続けて落ちてから、前に確かめた鍵で営業を続ける非常モードに入るまでの分数),
 //           BASE_PATH (別サイトの下に置くときの頭。例 /soldout),
 //           ASSETS_ROOT (アイコン・許可証の保存先。既定 DB と同じフォルダの assets/), ASSETS_BASE_URL (その公開URL。既定 PUBLIC_URL/assets), KIT_DIR (kit)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.

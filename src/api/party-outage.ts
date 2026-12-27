@@ -2,25 +2,23 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 //
 // Party に鍵を確かめられないと、お店は最後の確認から1時間で止まる。Party そのものが落ちているなら、
-// そのあいだに鍵が止められることも無いので、落ちる前に確かめてあった鍵で営業を続けられるようにする。
+// そのあいだに鍵が止められることも無いので、前に確かめてあった鍵で、最後の確認から24時間まで営業を続けられるようにする。
 // 入るかどうかは Party の中の受け口 (/healthz) だけで見る。1つずつの鍵の失敗や混雑 (429) では入らない。
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 
 /** Party が続けて落ちてから、非常モードに入るまで (分)。環境変数 PARTY_EMERGENCY_AFTER_MIN で変えられる */
-export const EMERGENCY_AFTER_MIN = 60;
+export const EMERGENCY_AFTER_MIN = 10;
 /** Party が動いているかを見る間隔 */
 export const PARTY_WATCH_MS = MINUTE;
 /** 見られていない時間がこれより長く空いたら、続けて落ちていたとは言えないので数え直す (再起動・デプロイの間は続きとみなす) */
-const WATCH_GAP_MS = 10 * MINUTE;
-/** 非常モードで通すのは、落ちる前のこの時間のうちに Party で確かめられていた鍵だけ */
-const KNOWN_BEFORE_MS = 24 * HOUR;
-/** 非常モードを続ける長さの上限 */
-const EMERGENCY_MAX_MS = 24 * HOUR;
+const WATCH_GAP_MS = 5 * MINUTE;
+/** 非常モードでも、最後に Party で確かめられてからこの時間を超えた鍵は通さない (来るたびに、その時点で数える) */
+const EMERGENCY_KEY_MS = 24 * HOUR;
 
 /** 確かめられた鍵の記録を残しておく長さ。これより前の記録を使うことは無い */
-export const SEEN_KEY_KEEP_MS = KNOWN_BEFORE_MS + EMERGENCY_MAX_MS + 24 * HOUR;
+export const SEEN_KEY_KEEP_MS = 2 * EMERGENCY_KEY_MS;
 
 /** 落ちている間の記録の置き場 (再起動しても数え方が続くように、DB の設定に置く) */
 export interface OutageStore {
@@ -54,7 +52,7 @@ export class PartyOutage {
       this.down = { since: following ? d.since : now, last: now };
     }
     this.store.setSetting(SETTING, this.down && `${this.down.since} ${this.down.last}`);
-    if (was !== this.active(now)) console.warn(was ? 'Party の非常モードを終えました' : 'Party が続けて落ちているので、非常モードに入りました (落ちる前に確かめた鍵で営業を続けます)');
+    if (was !== this.active(now)) console.warn(was ? 'Party の非常モードを終えました' : 'Party が続けて落ちているので、非常モードに入りました (最後の確認から24時間までの鍵で営業を続けます)');
     return up;
   }
 
@@ -62,11 +60,11 @@ export class PartyOutage {
   active(now = Date.now()): boolean {
     const d = this.down;
     if (!d || now < d.last || now - d.last > WATCH_GAP_MS) return false;
-    return d.last - d.since >= this.afterMs && now < d.since + this.afterMs + EMERGENCY_MAX_MS;
+    return d.last - d.since >= this.afterMs;
   }
 
   /** 非常モードで、checkedAt に最後に確かめられた鍵を通してよいか */
   covers(checkedAt: number, now = Date.now()): boolean {
-    return this.active(now) && checkedAt >= this.down!.since - KNOWN_BEFORE_MS;
+    return this.active(now) && now - checkedAt <= EMERGENCY_KEY_MS;
   }
 }

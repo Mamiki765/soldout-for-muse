@@ -43,16 +43,16 @@ test('続けて落ちたときだけ入る。1回でも戻れば数え直し、�
   assert.equal(p.active(T0 + 5 * HOUR), false);
 });
 
-test('通すのは落ちる前の24時間以内に確かめた鍵だけで、24時間で打ち切る。入るまでの時間は変えられる', () => {
-  const o = new PartyOutage(new Store(':memory:'));
-  watchDown(o, T0, T0 + AFTER + 25 * HOUR);
-  // 打ち切りは、あとの時刻から見て決まる
-  assert.equal(o.active(T0 + AFTER + 25 * HOUR), false);
-  const p = new PartyOutage(new Store(':memory:'), 10 * MIN);
-  watchDown(p, T0, T0 + 10 * MIN);
-  const now = T0 + 10 * MIN;
-  assert.equal(p.covers(T0 - 23 * HOUR, now), true);
-  assert.equal(p.covers(T0 - 25 * HOUR, now), false);
+test('最後に確かめてから24時間を超えた鍵は、非常モードの途中でも切れる。入るまでの時間は変えられる', () => {
+  const o = new PartyOutage(new Store(':memory:'), 3 * MIN);
+  const checked = T0 - 20 * HOUR; // 落ちる20時間前に確かめた鍵は、落ちて4時間で切れる
+  watchDown(o, T0, T0 + 3 * MIN);
+  assert.equal(o.covers(checked, T0 + 3 * MIN), true);
+  watchDown(o, T0 + 4 * MIN, T0 + 4 * HOUR);
+  assert.equal(o.covers(checked, T0 + 4 * HOUR), true);
+  watchDown(o, T0 + 4 * HOUR + MIN, T0 + 4 * HOUR + MIN);
+  assert.equal(o.covers(checked, T0 + 4 * HOUR + MIN), false);
+  assert.equal(o.covers(T0, T0 + 4 * HOUR + MIN), true, 'あとに確かめた鍵は、まだ通る');
 });
 
 test('非常モードでは、ふだんの操作だけ前に確かめた鍵で通す。止めたと分かっている鍵は通さない。戻ったら来た順に確かめる', async () => {
