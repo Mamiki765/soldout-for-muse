@@ -5,7 +5,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import art from './art.json' with { type: 'json' };
-import { decorData, fixedData, decorFiles, planFurniture, planUpgrade } from './furniture.js';
+import { decorData, fixedData, isLimited, limitedArt, decorFiles, planFurniture, planUpgrade } from './furniture.js';
 import { EDITOR_FILE, FRONT_FILES, applyChanges, frontFile, geometry, readSaved, shapeOf, type FreeDesign, type People, type Place, type SavedLayout } from './free-layout.js';
 import { APP_VERSION } from '../updates.js';
 import type { Shop } from '../engine/types.js';
@@ -57,6 +57,8 @@ const KIT_HOME_FILES = new Set([
   'room-decorated.png', 'room-alternate.png', 'free-furniture.png', 'furniture-art.png', 'furniture-in-room.png',
   'fixed/architecture.png', 'fixed/fixtures.json',
   ...art.map(furniture => 'art/' + furniture.file),
+  // 限定の家具は、誰でも読める一覧 (art.json) には載せず、絵だけを配る
+  ...limitedArt,
 ]);
 const STATIC: Record<string, string> = {
   ...Object.fromEntries([...KIT_HOME_FILES].map(name => [name,name.endsWith('.png') ? 'image/png' : 'application/json'])),
@@ -191,6 +193,18 @@ export class HomeService {
       housing_guide: housingGuide,
       kit: { ...housingGuide, note: 'これはハウジングの絵の作り方です (新しい名前は housing_guide)。スペース用キットの zip はここではなく GET /api/v1/card/frames の kit にあります' },
       rev: r.rev,
+    };
+  }
+
+  /** 店主のほかの人に見せる部屋 (ほかの店・観戦)。限定の家具は、いま部屋に出ているものだけにする (しまってあるものは、持っていることも見せない) */
+  visitorData(ow: Owner, now: number) {
+    const d = this.data(ow, now);
+    const shown = new Set(d.decor.layers.map((l) => l.id));
+    const seen = (id: string) => shown.has(id) || !isLimited(id);
+    return {
+      ...d,
+      decor: { ...d.decor, catalog: d.decor.catalog.filter((f) => seen(f.id)), owned: d.decor.owned.filter((o) => seen(o.design)) },
+      layout: d.layout && { ...d.layout, items: d.layout.items.filter((i) => seen(i.id)), tops: d.layout.tops.filter(seen) },
     };
   }
 

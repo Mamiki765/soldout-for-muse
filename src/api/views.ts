@@ -121,8 +121,16 @@ export function taxWarning(g: Game, dt: Shop): string | null {
   const line = g.taxFreeLimit(dt);
   if (dt.moneystock < line * 0.9) return null;
   const [tax, rate] = g.taxToday(dt);
-  if (tax > 0) return `入金庫が${line}を超えていて、このままだと決算で税${tax} (超えた分の${rate}%) が掛かります。仕入れに使う分は決算の前に資金へ移すと税が減ります`;
-  return `入金庫が税の掛からない上限${line}に近づいています (あと${line - dt.moneystock})。決算のときに超えていると、超えた分に税が掛かります`;
+  if (tax > 0) {
+    // 税の掛からない上限まで戻す額と時間を、同じ1行に (2.24.1、第3回アンケート)。売上は入金庫に入るので「今の残高で」。
+    // 税は1円未満を切り捨てるので、これより数円少なくても0になることはある (ちょうどの額ではなく、上限まで戻す額として書く)
+    // 時間は一度に引き出すときのもの (deposit と同じ式)。持ち時間や資金の上限で届かないときは、今引き出せる最大額も
+    const over = dt.moneystock - line;
+    const max = maxDeposit(g, dt);
+    const how = `上限まで戻して税0にするなら、今の残高であと${over}引き出す (${dur(g.timeDeal(over, undefined, undefined, dt))}${max < over ? `。今引き出せるのは${max}まで` : ''})`;
+    return `入金庫が${line}を超えていて、このままだと決算で税${tax} (超えた分の${rate}%) が掛かります。${how}`;
+  }
+  return `入金庫が税の掛からない上限${line}に近づいています (あと${Math.max(0, line - dt.moneystock)})。決算のときに超えていると、超えた分に税が掛かります`;
 }
 
 /** digest の「値動き」で知らせるしきい値 (前の決算から ±20% 以上) と、出す品の数 */
@@ -819,6 +827,14 @@ function sourceOf(no: number) {
   const from = [...new Set((reverse().madeBy.get(no) ?? []).map((r) => r.item))];
   const market = BASE_ITEMS[no].plus > 0;
   return { from, market, other: !from.length && !market };
+}
+
+/** 買える所が無い品の手に入れ方 (GET /find 用、2.24.1): 市場に自然に入ってくるか・手に入る使い方 */
+export function waysToGet(no: number) {
+  const made_by = (reverse().madeBy.get(no) ?? []).map((r) => ({
+    item: r.item, tool: shownName(r.item), use: r.use, name: BASE_ITEMS[r.item].uses.find((u) => u.no === r.use)?.name ?? '',
+  }));
+  return { market: sourceOf(no).market, made_by };
 }
 
 export function itemsData(g: Game, filter: { type?: string; q?: string } = {}) {

@@ -35,21 +35,42 @@ test('キットの zip だけで、標準の配置も自由配置も通信なし
     for (const f of layout.furniture) s.store.putHomeItem(som, f.id, null);
     s.store.putHomeItem(som, 'coffee-table', 1, 0, 'across');
     const headers = { ...a.auth, accept: 'application/json' };
-    const draw = (name: string, home: any) => {
+    const draw = (name: string, home: any, ...opts: string[]) => {
       // つながらない先に替えて、キットの絵だけで描けることを確かめる
       writeFileSync(join(dir, name + '.json'), JSON.stringify(home).replaceAll(s.base, 'http://127.0.0.1:1'));
-      const r = spawnSync('python3', [join(kit, 'make_room.py'), '--home', join(dir, name + '.json'), '--out', join(dir, name + '.png'), '--scale', '1'], { encoding: 'utf8' });
+      const r = spawnSync('python3', [join(kit, 'make_room.py'), '--home', join(dir, name + '.json'), '--out', join(dir, name + '.png'), '--scale', '1', ...opts], { encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
       const size = execFileSync('python3', ['-c', 'import sys;from PIL import Image;print(*Image.open(sys.argv[1]).size)', join(dir, name + '.png')], { encoding: 'utf8' });
       assert.deepEqual(size.trim().split(' ').map(Number), home.bg.size);
     };
     const home = await (await fetch(s.base + '/api/v1/home', { headers })).json() as any;
-    draw('slots', home);
     // 自由配置: 床の家具をぜんぶ出す。固定家具の切り抜きも重なる
     const changes = layout.furniture.filter((f) => f.mount === 'floor').slice(0, 40).map((f, i) => ({ id: f.id, place: { on: 'floor', x: 300 + (i % 10) * 20, y: 260 + Math.floor(i / 10) * 8 } }));
     const free = await (await fetch(s.base + '/api/v1/home', { method: 'POST', headers, body: JSON.stringify({ action: 'layout_update', if_rev: home.rev, changes }) })).json() as any;
     assert.ok(free.room?.decor.layers.some((l: any) => l.id.startsWith('fixed-')), free.error);
+    // 動く絵 (APNG) の家具だけを足した部屋。描くあいだはサーバーが返事をできないので、先に全部もらっておく
+    const frames = (...files: string[]) => execFileSync('python3', ['-c', 'import sys;from PIL import Image\nfor f in sys.argv[1:]: print(getattr(Image.open(f), "n_frames", 1))', ...files], { encoding: 'utf8' }).trim().split('\n').map(Number);
+    const art = layout.furniture as { id: string; file?: string }[];
+    const count = frames(...art.map((f) => join(kit, 'home', f.file ?? f.id + '.png')));
+    const moving = art.filter((_, i) => count[i] > 1);
+    assert.ok(moving.length > 0);
+    const show = await (await fetch(s.base + '/api/v1/home', { method: 'POST', headers, body: JSON.stringify({ action: 'layout_update', if_rev: free.room.rev, changes: moving.map((f, i) => ({ id: f.id, place: { on: 'floor', x: 360 + i * 20, y: 300 } })) }) })).json() as any;
+    assert.ok(show.room, show.error);
+    draw('slots', home);
     draw('free', free.room);
+    draw('moving', show.room);
+    draw('still', show.room, '--still');
+    // 長さの違う動きが混ざっても、どの絵の変わり目も落とさず、いちばん長い動きの1周で終わる
+    const py = 'import sys,json;sys.path.insert(0,sys.argv[1]);import make_room;a=[(0,80)]*6;b=[(0,50),(0,70)];print(json.dumps([make_room.timeline(x) for x in ([a,b],[a],[])]))';
+    const [mixed, one, none] = JSON.parse(execFileSync('python3', ['-c', py, kit], { encoding: 'utf8' })) as [number, number][][];
+    const starts = mixed.map(([t]) => t);
+    for (const t of [0, 80, 160, 240, 320, 400, 50, 120, 170, 290, 410]) assert.ok(starts.includes(t), String(t));
+    assert.equal(mixed.reduce((x, [, d]) => x + d, 0), 480);
+    assert.ok(mixed.every(([, d]) => d > 0));
+    assert.deepEqual(one.map(([, d]) => d), [80, 80, 80, 80, 80, 80]);
+    assert.equal(none.length, 1);
+    const out = frames(...['slots', 'free', 'moving', 'still'].map((n) => join(dir, n + '.png')));
+    assert.deepEqual(out, [1, 1, Math.max(...count), 1], '動く家具があるときだけ、同じコマ数で動く。--still なら動かない');
   } finally {
     s.server.close();
     rmSync(dir, { recursive: true, force: true });

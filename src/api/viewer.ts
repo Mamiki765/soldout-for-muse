@@ -1081,7 +1081,7 @@ function roomsPage(app: App, g: Game, sort: RoomSort, want: number): string {
   const link = (s: RoomSort, page: number, label: string) => `<a href="/view/rooms?sort=${s}&amp;page=${page}">[${label}]</a>`;
   const pager = d.pages > 1 ? `<p>${d.page > 1 ? link(sort, d.page - 1, '前') : ''} ${d.page}/${d.pages}ページ ${d.page < d.pages ? link(sort, d.page + 1, '次') : ''}</p>` : '';
   const cards = d.rooms.map((r) => {
-    const room = app.home.data(app.store.ownerBySom(r.som)!, app.clock());
+    const room = app.home.visitorData(app.store.ownerBySom(r.som)!, app.clock());
     return `<a class="room-card" href="/view/home/${esc(r.som)}">${homeScene(room, '', true)}<b>${raw(r.shop)}</b> <small>${esc(r.owner_name)}</small><br><small>自作${r.made}・配布品${r.gifts}${r.decorated_at ? ` ／ ${jst(r.decorated_at)} 模様替え` : ''}</small></a>`;
   }).join('');
   return `<style>
@@ -1099,7 +1099,7 @@ ${cards ? `<div class="rooms">${cards}</div>` : '<p>自由家具を飾ってい�
 function homePage(app: App, som: string, mode: string): string | undefined {
   const ow = app.store.ownerBySom(som);
   if (!ow) return undefined;
-  const d = app.home.data(ow, app.clock());
+  const d = app.home.visitorData(ow, app.clock());
   const edit = mode === 'edit';
   const free = d.layout?.mode === 'free';
   if (mode === 'layout' && d.layout) return layoutPage(d, som);

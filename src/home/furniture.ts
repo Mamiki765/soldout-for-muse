@@ -5,7 +5,8 @@ import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
 import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_STEP, type Ranks } from './fixed.js';
 
-const catalog = layout.furniture;
+/** limited: 配る店を決めている限定の配布品。持っていない店には、あることも知らせない (2.24.1) */
+const catalog: (typeof layout.furniture[number] & { limited?: boolean })[] = layout.furniture;
 /**
  * 家具カタログ (2.13.0 で中身を並べ替え: 1「はじめての店先」、2「本と星の書斎」、3「相棒のいる寝室」、4「縁側と喫茶室」、5「仕事場」。名前は仮)。
  * 家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える
@@ -19,6 +20,9 @@ type Owned = ReturnType<Store['homeItems']>;
 type Design = typeof catalog[number];
 type Slot = typeof layout.slots[number];
 
+export const isLimited = (id: string) => catalog.some(f => f.limited && f.id === id);
+/** 限定の家具の絵 (kit/home/art/) */
+export const limitedArt = catalog.flatMap(f => f.limited && f.file ? [f.file] : []);
 /** public/home に置いた飾り家具の絵。file のある家具 (追加家具) は kit/home/art/ の絵を配る */
 export const decorFiles = [...catalog.flatMap(f => [...(f.file ? [] : [f.id + '.png']), ...(f.across ? [f.across] : [])]), 'sofa-front.png'];
 
@@ -69,7 +73,7 @@ export function displayedFurniture(ids: readonly string[]): { made: string[]; gi
 export function decorData(store: Store, som: string, url: string, now: number) {
   const owned = store.homeItems(som);
   const slots = slotsFor(owned);
-  const designs = catalog.map(f => ({
+  const designs = catalog.filter(f => !f.limited || owned.some(i => i.design === f.id)).map(f => ({
     id: f.id, name: f.name, mount: f.mount, size: f.size, feet: f.feet,
     url: url + '/' + (f.file ?? f.id + '.png'), seconds: f.seconds,
     // 作るのに要るカタログ (null は作れない記念品。gift はどの版の記念か)
@@ -166,7 +170,7 @@ export function feeSplit(shop: Pick<Shop,'money'|'moneystock'>, fee: number): { 
 export function planFurniture(store: Store, som: string, body: Record<string,unknown>, shop: Shop, g: Game) {
   const owned = store.homeItems(som);
   const design = catalog.find(f => f.id === body.id);
-  if (!design) throw new GameError('家具IDが見つかりません');
+  if (!design || (design.limited && !owned.some(i => i.design === design.id))) throw new GameError('家具IDが見つかりません');
   const item = owned.find(i => i.design === design.id);
 
   if (body.action === 'craft') {

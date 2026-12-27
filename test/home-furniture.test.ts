@@ -9,11 +9,12 @@ import { join } from 'node:path';
 import layout from '../src/home/layout.json' with { type: 'json' };
 import { BASE_ITEMS } from '../src/data/catalog.js';
 import { CATALOG_ITEMS, catalogTableMarkdown, giftDesigns, rankTableMarkdown } from '../src/home/furniture.js';
+import { homeStatic } from '../src/home/home.js';
 import { FIXED, HOUSING_OPEN, RANK_COST, RANK_ITEMS } from '../src/home/fixed.js';
 import { sha256, newToken } from '../src/store.js';
 import { registerShop, startServer } from './helpers.js';
 
-type Design = { id: string; mount: string; size: number[]; catalog?: number | null; gift?: string; materials: number[][]; topWidth?: number; seconds: number };
+type Design = { id: string; mount: string; size: number[]; catalog?: number | null; gift?: string; limited?: boolean; materials: number[][]; topWidth?: number; seconds: number };
 const designs = layout.furniture as Design[];
 
 test('飾り家具はどれも、どこか1つの枠 (台の天板を含む) に置ける', () => {
@@ -87,6 +88,73 @@ test('記念品は管理人が登録の時刻で配り、予定だけ見られ�
   } finally {
     s.server.close();
     rmSync(assetsDir, { recursive: true, force: true });
+  }
+});
+
+test('ミュート像は4種ともカタログ外の記念品で、虹の像はアニメーションのまま配信する', async () => {
+  const gifts = giftDesigns();
+  for (const metal of ['bronze', 'silver', 'gold', 'rainbow']) {
+    const id = 'mute-statue-' + metal;
+    const f = layout.furniture.find(d => d.id === id);
+    assert.ok(f?.file && gifts.some(g => g.id === id), id);
+    assert.equal(f.catalog, null, id);
+    assert.equal(f.mount, 'floor', id);
+    const image = await homeStatic(f.file);
+    assert.equal(image?.type, 'image/png', id);
+    assert.equal(image?.data.includes('acTL'), metal === 'rainbow', id);
+  }
+});
+
+test('限定の家具は、配った店にだけ見え、ほかの店には無い家具と同じに見える', async () => {
+  const artList = (await homeStatic('art.json'))!.data.toString();
+  const limited = designs.filter((f) => f.limited);
+  assert.ok(limited.length > 0);
+  for (const f of limited) {
+    assert.ok(f.gift, `${f.id} は配布品`);
+    assert.ok(!artList.includes(f.id), `${f.id} は公開の一覧に載せない`);
+  }
+  const admin = newToken('sa_');
+  const s = await startServer({ ratePerMinute: 10_000, prepare: (st) => st.setSetting('admin_token_hash', sha256(admin)) });
+  try {
+    const a = await registerShop(s.base, '限定の店', 'limitA');
+    const b = await registerShop(s.base, '隣の店', 'limitB');
+    const som = s.app.owners.ownerOf(a.shopId).som;
+    const home = async (auth: Record<string, string>, body?: object) => {
+      const r = await fetch(s.base + '/api/v1/home', { method: body ? 'POST' : 'GET', headers: { ...auth, accept: 'application/json' }, body: body && JSON.stringify(body) });
+      return { status: r.status, text: await r.text() };
+    };
+    const { id } = limited[0];
+    assert.ok(!(await home(a.auth)).text.includes(id), '配る前');
+    const gift = await fetch(s.base + '/api/v1/admin/home/gift', { method: 'POST', headers: { authorization: 'Bearer ' + admin }, body: JSON.stringify({ id, soms: [som] }) });
+    assert.equal(gift.status, 200);
+    const mine = JSON.parse((await home(a.auth)).text);
+    assert.ok(mine.decor.catalog.some((f: Design) => f.id === id));
+    // 持っていない限定品は、1つ持っている店にも見えない
+    for (const f of limited.slice(1)) assert.ok(!mine.decor.catalog.some((c: Design) => c.id === f.id), f.id);
+    assert.ok(!(await home(b.auth)).text.includes(id), '配っていない店');
+    const rev = JSON.parse((await home(b.auth)).text).rev;
+    const craft = async (x: string) => { const r = await home(b.auth, { action: 'craft', id: x, if_rev: rev }); return [r.status, JSON.parse(r.text).error]; };
+    assert.deepEqual(await craft(id), await craft('no-such-furniture'));
+    // 配られただけで飾っていない限定品は、ほかの店からも観戦画面からも見えない。飾ったら見え、しまったらまた見えない
+    const visits = async () => {
+      const api = await (await fetch(`${s.base}/api/v1/home/${som}`, { headers: { ...b.auth, accept: 'application/json' } })).text();
+      const text = await (await fetch(`${s.base}/api/v1/home/${som}`, { headers: b.auth })).text();
+      const pages = await Promise.all([`/view/home/${som}`, `/view/home/${som}?mode=layout`, '/view/rooms'].map(async (p) => (await fetch(s.base + p)).text()));
+      return [api, text, ...pages].map((x) => x.includes(id));
+    };
+    assert.ok((await visits()).every((x) => !x), '飾る前');
+    assert.ok(JSON.parse(await (await fetch(`${s.base}/api/v1/home/${som}`, { headers: { ...a.auth, accept: 'application/json' } })).text()).decor.catalog.some((f: Design) => f.id === id), '自分の部屋は自分には全部見える');
+    const slot = mine.decor.catalog.find((f: Design) => f.id === id).fits[0];
+    assert.equal((await home(a.auth, { action: 'place', id, slot, if_rev: mine.rev })).status, 200);
+    const placed = JSON.parse((await home(a.auth)).text);
+    assert.ok(placed.decor.layers.some((l: Design) => l.id === id));
+    assert.ok((await visits()).every((x) => x), '飾ったあと');
+    // 標準の枠に置いたままでも、自由配置で見せていて出していなければ見えない
+    const free = await home(a.auth, { action: 'layout_update', if_rev: placed.rev, changes: [{ id, place: null }] });
+    assert.equal(free.status, 200, free.text);
+    assert.ok((await visits()).every((x) => !x), '自由配置でしまったあと');
+  } finally {
+    s.server.close();
   }
 });
 
