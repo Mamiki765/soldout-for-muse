@@ -70,6 +70,51 @@ test('やり直せない操作は、覚えている確認に頼らず聞く。�
   assert.equal(so.app.world.shops.filter((s) => s.status).length, 0);
 });
 
+/** 線の少し手前まで捨てる数 (2回で線を超える) */
+const HALF = Math.ceil(TRASH_CONFIRM_TOTAL / BASE_ITEMS[CHEAP].price / 2);
+const half = { type: 'trash', item: CHEAP, count: HALF };
+
+test('処分の合計は、1回の送信ぶんを足して見る。分けて並べても、送信の途中で増えた品を全部捨てても抜けない', async (t) => {
+  const { party, dt, act } = await shop(t);
+  const have = () => dt().item[CHEAP - 1];
+  dt().item[CHEAP - 1] = HALF * 4;
+  assert.equal((await act(half)).asked, 0);
+  assert.equal((await act(half)).asked, 0, '別の送信なら足さない');
+  assert.equal((await act(half, half)).asked, 1);
+  assert.equal(have(), 0);
+
+  // 確かめられないとき: 線を超える手前までは済んだまま、超える分だけ断り、ほかは続ける
+  dt().item[CHEAP - 1] = HALF * 3;
+  party.up = false;
+  const r = await act(half, half, { type: 'comment', text: '後' }, { ...half, count: 1 });
+  assert.deepEqual(r.oks, [true, false, true, true]);
+  assert.equal(have(), HALF * 2 - 1);
+  assert.equal(dt().comment, '後');
+});
+
+test('買ってからすぐ全部捨てるのも、捨てる時点の手持ちで見る', async (t) => {
+  const { so, party, dt, act } = await shop(t);
+  const buy = { type: 'buy', item: DEAR, count: 1 };
+  const stock = () => {
+    dt().money = 1e9;
+    dt().time = 0;
+    so.app.world.wholestore[DEAR - 1] = 5;
+  };
+  stock();
+  const ok = await act(buy, { type: 'trash', item: DEAR, count: 'all' });
+  assert.deepEqual([ok.oks, ok.asked, dt().item[DEAR - 1]], [[true, true], 1, 0]);
+  stock();
+  party.up = false;
+  for (const count of ['all', 1, true]) {
+    const r = await act(buy, { type: 'trash', item: DEAR, count });
+    assert.deepEqual(r.oks, [true, false], String(count));
+  }
+  assert.equal(dt().item[DEAR - 1], 3);
+  // 多めに下見しただけで、捨てるのが少しなら断らない
+  dt().item[CHEAP - 1] = 2;
+  assert.deepEqual((await act({ type: 'comment', text: 'a' }, { type: 'trash', item: CHEAP, count: 'all' })).oks, [true, true]);
+});
+
 test('Party に確かめられないときは、その操作だけを断って、ほかの行動は行う', async (t) => {
   const { party, dt, act, call, so } = await shop(t);
   dt().keep = [CHEAP];

@@ -20,7 +20,7 @@ import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import * as xmas from '../engine/xmas.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME } from '../town/town.js';
 import type { App } from './app.js';
-import { needsKeyConfirm } from './confirm-key.js';
+import { keyUnconfirmed, mayNeedKeyConfirm, needsKeyConfirm, trashValue } from './confirm-key.js';
 import { HttpError, isYes, pickKey, type Reply } from './http.js';
 import { itemByName, LEGACY_ITEM_NAMES } from './item-input.js';
 import { requestRecord, saveRequestOnly, writeRequestRecord } from './request-record.js';
@@ -48,9 +48,10 @@ export async function actions(app: App, httpReq: IncomingMessage, shopId: number
   const list = Array.isArray(body.actions) ? body.actions : [body];
   if (!list.length) throw new HttpError(400, 'actions が空です');
   if (list.length > 20) throw new HttpError(400, '1回に送れる行動は20件までです');
-  // やり直せない行動があれば、始める前に鍵を1回だけ確かめる (何件あっても1回)。確かめられなければ、その行動だけを断る
-  const keyChecks = keyCheckedActions(app, shopId, list);
-  const held = keyChecks.size ? await app.confirmKey(httpReq, shopId) : undefined;
+  // やり直せない行動があるなら、始める前に鍵を1回だけ確かめる (何件あっても1回)。途中で待つと、同じ送信の送り直しが間に入れてしまう。
+  // 本当に要るかは、それぞれの行動の直前の様子で見る。確かめられていなければその行動だけを断り、前に済んだ行動は済んだまま、後の行動も続ける
+  const held = await checkKeyFirst(app, httpReq, shopId, list);
+  let trashed = 0;
   /**
    * cost (2.1.1): その行動で動いた時間とお金。time は使った秒 (クーポンの分も含む。増えたら負)、
    * coupon はそのうちクーポンから使った秒、money は資金の増減 (円、払ったら負)。
@@ -81,13 +82,14 @@ export async function actions(app: App, httpReq: IncomingMessage, shopId: number
     // 文字か数でない type (オブジェクトなど) は知らない行動として1件ずつ NG にする (String で落ちて 500 にしない。2.6.2)
     const type = typeof a.type === 'string' ? a.type : typeof a.type === 'number' ? String(a.type) : a.type == null ? '' : '(文字ではない type)';
     try {
-      if (held && keyChecks.has(i)) throw held;
-      const msg = app.runAction(shopId, (g, dt) => {
+      trashed += app.runAction(shopId, (g, dt) => {
         const before = dt.item.slice();
         const jobBefore = dt.job;
         const t0 = { stock: g.stockTime(dt), coupon: g.couponTime(dt), money: dt.money };
         // 改装中 (休業) なら、再開できる時刻を過ぎていれば再開してから行う (1.1.0)
         const resolved = ACTION_ALIASES[type] ?? type;
+        if (held && needsKeyConfirm(g, dt, resolved, a, trashed)) throw held;
+        const trashing = trashValue(g, dt, resolved, a);
         const woke = KNOWN_ACTIONS.has(resolved) ? rest.restGuard(g, dt, resolved) : [];
         const m = [...woke, ...doAction(app, g, dt, type, a)];
         // 手引き: 成功した行動を記録して次の段へ (棚に並べた・使って何か得た・転職した)
@@ -97,9 +99,8 @@ export async function actions(app: App, httpReq: IncomingMessage, shopId: number
         const cost = { time: t0.stock - left.time + usedCoupon, coupon: usedCoupon, money: dt.money - t0.money };
         results.push({ ok: true, type, msg: m, cost, left });
         note(dt, i + 1);
-        return m;
+        return trashing;
       });
-      void msg;
     } catch (e) {
       // runAction の中で入れた分は、巻き戻ったので取り消す
       if (results.length > i) results.length = i;
@@ -155,17 +156,19 @@ export async function actions(app: App, httpReq: IncomingMessage, shopId: number
   return { status: 200, text, json: { results, digest, ...(req ? { request_id: req.id, replayed } : {}), ...(ignored.length ? { ignored: { keys: ignored, note: ignoredNote } } : {}) } };
 }
 
-/** 一覧のうち、始める前に鍵を確かめる行動 (何番目か)。捨てる量は、いまの手持ちで見る */
-function keyCheckedActions(app: App, shopId: number, list: unknown[]): Set<number> {
+/**
+ * 始める前に、鍵を1回だけ確かめる (一覧に、確認の要る行動があるかもしれないときだけ)。
+ * 返すのは、確かめられていないときに、確認の要る行動を断るためのエラー。確かめられたら undefined
+ */
+async function checkKeyFirst(app: App, req: IncomingMessage, shopId: number, list: unknown[]): Promise<HttpError | undefined> {
   const { g } = app.game();
   const dt = g.shopById(shopId);
-  const found = new Set<number>();
-  if (!dt) return found;
-  list.forEach((x, i) => {
+  const typed = list.map((x) => {
     const a = (x ?? {}) as Record<string, unknown>;
-    if (typeof a.type === 'string' && needsKeyConfirm(g, dt, ACTION_ALIASES[a.type] ?? a.type, a)) found.add(i);
+    return { type: typeof a.type === 'string' ? (ACTION_ALIASES[a.type] ?? a.type) : '', a };
   });
-  return found;
+  if (!app.party || (dt && mayNeedKeyConfirm(g, dt, typed))) return app.confirmKey(req, shopId);
+  return keyUnconfirmed(1); // 下見では要らなかった。途中で品が増えるなどして要るようになったら、送り直してもらう
 }
 
 /** 募集は Muse Party でつながった店だけ (1人1店が確かめられる店)。Party 連携のない動かし方では誰でも使える */

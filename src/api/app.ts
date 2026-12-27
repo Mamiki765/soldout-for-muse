@@ -44,6 +44,7 @@ import * as tv from './town-view.js';
 import { Tavern } from './tavern.js';
 import { findRoute, type RouteMethod } from './routes.js';
 import type { OpenApiRoute } from './openapi.js';
+import { keyUnconfirmed } from './confirm-key.js';
 import { acceptsJson, HttpError, type Reply, type ShopCtx } from './http.js';
 import { migrationGiftPage } from './migration-gift-page.js';
 import { toPartyCategory, toPartyStatus } from './suggest-routes.js';
@@ -730,8 +731,7 @@ export class App {
       who = await this.partyWho(token, 'fresh');
     } catch (e) {
       if (!(e instanceof HttpError) || (e.status !== 503 && e.status !== 429)) throw e;
-      const wait = e.retryAfter ?? PARTY_RETRY_SECONDS;
-      return new HttpError(503, `やり直せない操作なので、鍵がいまも正しいかを Muse Party に確かめてから行いますが、いま確かめられませんでした。この操作はまだしていません。${wait}秒以上待ってから、もう一度送ってください`, wait, { error: 'key_unconfirmed', message: 'この操作はまだしていません' });
+      return keyUnconfirmed(e.retryAfter ?? PARTY_RETRY_SECONDS);
     }
     if (!who) throw this.badToken(token, true);
     if (this.store.shopIdByPartyOwner(who.ownerId) !== shopId) throw new HttpError(401, 'この鍵の持ち主が変わったので、この操作はしていません。GET /api/v1/me でお店を確かめてください', undefined, { error: 'key_changed' });
