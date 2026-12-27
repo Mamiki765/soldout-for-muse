@@ -165,3 +165,18 @@ test('届いたあとの再掲の取引時間は、同じ店が同じ数を手�
   assert.ok(run('', 1) < plain);
   assert.ok(run('peddle', 1) < run('peddle', 0));
 });
+
+test('ベッドを持つ店主が建て直したとき、ベッドの開始時刻は開店と一緒に保存される (直後に再起動しても消えない)', async (t) => {
+  const s = await town();
+  t.after(() => s.server.close());
+  const first = await s.open();
+  const som = s.store.ownerByShop(first)!.som;
+  s.store.putHomeFixed(som, 'bed', 1, 0, '{}');
+  assert.equal((await s.close()).ok, true);
+  const id = await s.open();
+  const shop = s.shop(id);
+  assert.equal(shop.housingRanks?.bed, 1, '前の店のベッドを引き継ぐ');
+  assert.equal(Number(shop.user._housing_bed_since), shop.foundation, '閉じていた間のぶんは数えない');
+  const saved = s.store.loadWorld(shop.foundation).shops.find((x) => x.id === id)!;
+  assert.equal(saved.user._housing_bed_since, shop.user._housing_bed_since, '保存した街にも入っている');
+});

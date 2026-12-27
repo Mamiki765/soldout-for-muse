@@ -4,28 +4,24 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { MAX_ITEM, itemNoByName } from '../src/data/catalog.js';
-import { buy, deposit, editShowcase, enterShop, maxDeposit, openShop } from '../src/engine/actions.js';
-import { Game, GameError } from '../src/engine/game.js';
-import { seededRng } from '../src/engine/rng.js';
-import { newWorld } from '../src/engine/types.js';
+import { itemNoByName } from '../src/data/catalog.js';
+import { buy, deposit, editShowcase, enterShop, maxDeposit } from '../src/engine/actions.js';
+import { GameError } from '../src/engine/game.js';
 import { periodEstimate } from '../src/engine/watch.js';
 import { digestData } from '../src/api/views.js';
 import { TIPS } from '../src/tips.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const HERB = itemNoByName('薬草');
 
 /** noCoupon: 時間クーポンの無い街 (持ち時間だけで確かめる) */
 function fixture(noCoupon = false) {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, noCoupon ? { ...DEFAULT_CONFIG, couponTime: 0 } : DEFAULT_CONFIG, seededRng(1), T0);
-  const a = openShop(g, { name: 'a', shopname: '試験商店A' });
-  const b = openShop(g, { name: 'b', shopname: '試験商店B' });
-  // 持ち時間は満タン
-  a.time = g.now - g.config.maxStockTime;
-  b.time = g.now - g.config.maxStockTime;
+  const { g, shops: [a, b] } = openTown({
+    now: T0,
+    shops: [['a', '試験商店A'], ['b', '試験商店B']],
+    config: noCoupon ? { couponTime: 0 } : {},
+  });
   enterShop(g, a, true);
   return { g, a, b };
 }

@@ -13,6 +13,7 @@ import { EVENT_FUNCS, LOTTERY_SMALL_ODDS, lotteryRankYen } from '../src/engine/s
 import type { Rng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
 import { settleTree } from '../src/engine/tree.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const PAPER = itemNoByName('宝くじ');
@@ -22,9 +23,13 @@ const LIKE = itemNoByName('宝くじ（いいね）');
 const fixedRng = (r: number): Rng => ({ next: () => r });
 
 function town(r: number) {
-  const g = new Game(newWorld(T0, MAX_ITEM), cfg, fixedRng(r), T0);
-  const a = openShop(g, { name: 'a', shopname: '紙の店' });
-  const b = openShop(g, { name: 'b', shopname: 'いいねの店' });
+  const { g, shops: [a, b] } = openTown({
+    now: T0,
+    shops: [['a', '紙の店'], ['b', 'いいねの店']],
+    config: cfg,
+    rand: fixedRng(r),
+    fullTime: false,
+  });
   return { g, a, b };
 }
 const draw = (g: Game) => EVENT_FUNCS['loto:start'](g, [], 0);

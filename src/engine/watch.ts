@@ -11,9 +11,9 @@ import { CATALOG, EVENTS } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { onShelf } from './onshelf.js';
 import { ARRIVED_KEEP, orders, ordersEscrow } from './orders.js';
+import { recipeMaterials } from './recipe-materials.js';
 import type { Shop } from './types.js';
-import { bookDurability, scaleUseMaterials } from './scripts.js';
-import { loadUses } from './use.js';
+import { bookDurability } from './scripts.js';
 import { XMAS_GLOW_EVENT, glowInfo } from './xmas-glow.js';
 
 /** アラートの重さ。番犬はこれと type を見て起こすかを決める */
@@ -562,21 +562,13 @@ function hours(sec: number): string {
  */
 export function materialLow(g: Game, dt: Shop): { item: number; name: string; runs: number }[] {
   const low = new Map<number, number>();
-  for (let tool = 1; tool <= g.maxItem; tool++) {
-    if (!(dt.item[tool - 1] > 0) || !g.items[tool]?.uses?.length) continue;
-    for (const u of loadUses(g, tool)) {
-      const exp = dt.exp[u.expno] ?? 0;
-      if (!(exp > 0) || exp < u.needexp) continue;
-      scaleUseMaterials(dt, u);
-      for (const l of u.use) {
-        // proba 0 は使っても減らない道具 (本執筆キットの入門書など)。何回でも使えるので数えない
-        if (!(l.count > 0) || l.proba === 0 || l.no === tool) continue;
-        const runs = Math.floor((dt.item[l.no - 1] ?? 0) / l.count);
-        // 0回分 (もう切れている) は出さない: digest の「他店の棚に」と on_shelf が受け持つ。ここは切れる前の知らせ
-        if (runs < 1 || runs >= WATCH_RULES.materialRuns) continue;
-        low.set(l.no, Math.min(low.get(l.no) ?? runs, runs));
-      }
-    }
+  for (const m of recipeMaterials(g, dt)) {
+    // proba 0 は使っても減らない道具 (本執筆キットの入門書など)。何回でも使えるので数えない
+    if (m.proba === 0 || m.item === m.tool) continue;
+    const runs = Math.floor(m.stock / m.count);
+    // 0回分 (もう切れている) は出さない: digest の「他店の棚に」と on_shelf が受け持つ。ここは切れる前の知らせ
+    if (runs < 1 || runs >= WATCH_RULES.materialRuns) continue;
+    low.set(m.item, Math.min(low.get(m.item) ?? runs, runs));
   }
   return [...low].sort((a, b) => a[0] - b[0]).map(([item, runs]) => ({ item, name: g.items[item].name, runs }));
 }

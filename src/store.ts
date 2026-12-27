@@ -157,6 +157,27 @@ export interface SurveyAnswerRow {
   updated_at: number;
 }
 
+/** 覚えておく問い合わせ文の数の上限。文の種類は決まっていて (100あまり) 届かないが、番号入りの文を書いてしまったときに増え続けないように */
+const STATEMENTS_MAX = 500;
+
+/**
+ * 同じ SQL の prepare は1回だけにして、組み立てた文を使い回す (読むたびに組み立て直すのは、街の地図では時間の大半だった)。
+ * 文に付けた設定 (setReadBigInts) も残るので、同じ SQL を違う設定で使わないこと。iterate の途中で同じ SQL をもう一度使うのも不可
+ */
+function reuseStatements(db: DatabaseSync): DatabaseSync {
+  const prepare = db.prepare.bind(db);
+  const made = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  db.prepare = (sql) => {
+    let q = made.get(sql);
+    if (!q) {
+      if (made.size >= STATEMENTS_MAX) made.clear();
+      made.set(sql, (q = prepare(sql)));
+    }
+    return q;
+  };
+  return db;
+}
+
 export class Store {
   readonly db: DatabaseSync;
   /** 街の行ごとに、最後に読んだ・書いた中身 (保存のとき、違う行だけ書くための比べる相手) */
@@ -167,7 +188,7 @@ export class Store {
 
   constructor(path: string) {
     this.path = path;
-    this.db = new DatabaseSync(path);
+    this.db = reuseStatements(new DatabaseSync(path));
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;

@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, MAX_ITEM, itemNoByName } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { settleShop, turnPeriod } from '../src/engine/period.js';
 import {
@@ -16,7 +15,7 @@ import { newWorld, type World } from '../src/engine/types.js';
 import { loadUses, useItemAction } from '../src/engine/use.js';
 import { startRest } from '../src/engine/rest.js';
 import { Store } from '../src/store.js';
-import { registerShop, startServer } from './helpers.js';
+import { openOneShop, registerShop, startServer } from './helpers.js';
 import { pickTreeArt } from '../src/api/tree-view.js';
 
 const T0 = 1_800_000_000;
@@ -24,13 +23,8 @@ const HAMMER = itemNoByName('ミュートハンマー');
 const STOCK = TREE_BUFFS.find((b) => b.key === 'stock')!;
 const EXPDOWN = TREE_BUFFS.find((b) => b.key === 'expdown')!;
 
-function fixture(world: World = newWorld(T0, MAX_ITEM)) {
-  const g = new Game(world, DEFAULT_CONFIG, { next: () => 0.2 }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
-  dt.money = 1e9;
-  return { g, dt };
+function fixture(world?: World) {
+  return openOneShop({ now: T0, world, each: { money: 1e9 } });
 }
 
 /** レベル lv ちょうどに育った樹 */

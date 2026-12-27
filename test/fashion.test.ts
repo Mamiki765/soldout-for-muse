@@ -9,12 +9,13 @@ import { BASE_ITEMS, MAX_ITEM, type ItemDef, type UseDef } from '../src/data/cat
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
 // 時間の増減を dt.time で見るので、週1の時間クーポンは切っておく
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
-import { openShop, enterShop } from '../src/engine/actions.js';
+import { openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { newWorld } from '../src/engine/types.js';
 import { checkUses, loadUses, useItemAction } from '../src/engine/use.js';
 import { seedWholeStore } from '../src/engine/market.js';
 import { Store } from '../src/store.js';
+import { openOneShop } from './helpers.js';
 
 const original = JSON.parse(execFileSync('perl', ['tools/dump-items.pl', 'normal', '--original'], { encoding: 'utf8' })) as {
   items: ItemDef[]; events: unknown[]; define: Record<string, unknown>;
@@ -126,14 +127,9 @@ test('v0.2.0 の行き先5件: 熟練の条件があり、取れる品が並び�
 
 const T0 = 1_800_000_000;
 function fixture(book: number, job: string, r = 0.2) {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, { next: () => r }, T0);
-  const dt = openShop(g, { name:'test', shopname:'試験商店' });
-  dt.item[book-1] = 1;
-  dt.job = job;
-  dt.time = T0-48*3600;
-  enterShop(g, dt, true);
-  return { g,dt };
+  const { g, dt } = openOneShop({ now: T0, config: DEFAULT_CONFIG, rand: r, each: { job } });
+  dt.item[book - 1] = 1;
+  return { g, dt };
 }
 
 test('行き先の熟練の条件: 1足りないと断って何も変えず、ちょうどなら行けて熟練が付き、取れる品が手に入る', () => {

@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { BASE_ITEMS, EVENTS, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
 import { newWorld } from '../src/engine/types.js';
 import { useItemAction } from '../src/engine/use.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const v030 = JSON.parse(readFileSync('tools/v030.json', 'utf8')) as {
@@ -20,12 +20,7 @@ const v030 = JSON.parse(readFileSync('tools/v030.json', 'utf8')) as {
 const NEW = BASE_ITEMS.slice(103, 114).map((it) => it.no);
 
 function fixture(rand: number) {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, { next: () => rand }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
-  return { g, dt };
+  return openOneShop({ now: T0, rand });
 }
 
 /** 新しい品を作る USE (本・ミノ牛乳・本執筆キット) */

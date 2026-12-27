@@ -4,15 +4,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, MAX_ITEM, itemNoByName } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
+import { enterShop } from '../src/engine/actions.js';
 import { Game } from '../src/engine/game.js';
-import { seededRng } from '../src/engine/rng.js';
 import { BATCH_WEAR_TIP } from '../src/engine/scripts.js';
 import { SURPLUS_COST_MIN, SURPLUS_MAX, inWarehouseLine, inWarehouses, surplusItems } from '../src/engine/surplus.js';
-import { newWorld, type BuyOrder, type Shop } from '../src/engine/types.js';
+import { type BuyOrder, type Shop } from '../src/engine/types.js';
 import { useItemAction, useResultMessages } from '../src/engine/use.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const HAY = itemNoByName('干し草');
@@ -22,10 +21,11 @@ const MOUNTAIN_MAP = itemNoByName('近くの山への地図');
 const SWORD_MAP = itemNoByName('剣市への地図');
 
 function fixture() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const a = openShop(g, { name: 'a', shopname: '試験商店A' });
-  const b = openShop(g, { name: 'b', shopname: '試験商店B' });
+  const { g, shops: [a, b] } = openTown({
+    now: T0,
+    shops: [['a', '試験商店A'], ['b', '試験商店B']],
+    fullTime: false,
+  });
   return { g, a, b };
 }
 

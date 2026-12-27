@@ -4,14 +4,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { digestData, digestText, meData } from '../src/api/views.js';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
 import { Game } from '../src/engine/game.js';
 import { averageJoblvYield, joblvName, progressAt, PROGRESS_THRESHOLDS } from '../src/engine/joblv.js';
 import { turn } from '../src/engine/turn.js';
-import { newWorld } from '../src/engine/types.js';
 import { itemUseTime, useItemAction, type RtUse } from '../src/engine/use.js';
+import { openOneShop } from './helpers.js';
 
 const NOW = 1_800_000_000;
 const MINE = 9;
@@ -19,12 +17,7 @@ const BOOK_KIT = 10;
 const JOB_CHANGE = 78;
 
 function fixture(job = '') {
-  const g = new Game(newWorld(NOW, MAX_ITEM), DEFAULT_CONFIG, { next: () => 0.5 }, NOW);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.time = NOW - 48 * 3600;
-  dt.job = job;
-  enterShop(g, dt, true);
-  return { g, dt };
+  return openOneShop({ now: NOW, rand: 0.5, each: { job } });
 }
 
 function supply(dt: ReturnType<typeof fixture>['dt'], item: number, use: number, count: number) {

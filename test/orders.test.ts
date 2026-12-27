@@ -4,13 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, CATALOG, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
+import { BASE_ITEMS, CATALOG, itemNoByName } from '../src/data/catalog.js';
 import { enterShop, openShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { cancelOrder, createOrder, deliver, ORDER_RULES, orders, periodNo, priceRange, setOrderRenew, sweepOrders } from '../src/engine/orders.js';
 import { seededRng } from '../src/engine/rng.js';
-import { newWorld, type Shop, type World } from '../src/engine/types.js';
+import { type Shop, type World } from '../src/engine/types.js';
 import { digestData, digestText, ordersData, ordersText } from '../src/api/views.js';
+import { openTown } from './helpers.js';
 
 // 時間の増減を dt.time で見るので、週1の時間クーポンは切っておく (クーポンとの組み合わせは coupon.test.ts)
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
@@ -21,15 +22,12 @@ const STD = BASE_ITEMS[LEATHER].price;
 const pct = (p: number) => Math.round((STD * p) / 100);
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g0 = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const buyer = openShop(g0, { name: 'ruri', shopname: '瑠璃のしおり堂' });
-  const seller = openShop(g0, { name: 'yama', shopname: '山師の店' });
-  const other = openShop(g0, { name: 'kawa', shopname: '革屋' });
-  for (const s of [buyer, seller, other]) {
-    s.time = T0 - 48 * 3600; // 持ち時間を満タンに
-    s.money = 1_000_000;
-  }
+  const { world, shops: [buyer, seller, other] } = openTown({
+    now: T0,
+    shops: [['ruri', '瑠璃のしおり堂'], ['yama', '山師の店'], ['kawa', '革屋']],
+    config: DEFAULT_CONFIG,
+    each: { money: 1_000_000 },
+  });
   seller.item[LEATHER - 1] = 500;
   other.item[LEATHER - 1] = 500;
   return { world, buyer, seller, other };

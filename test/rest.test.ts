@@ -7,33 +7,32 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { App } from '../src/api/app.js';
 import { DEFAULT_CONFIG as BASE_CONFIG } from '../src/config.js';
-import { CATALOG, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { buy, enterShop, openShop } from '../src/engine/actions.js';
+import { CATALOG, itemNoByName } from '../src/data/catalog.js';
+import { buy, enterShop } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { createOrder, orders } from '../src/engine/orders.js';
 import { endRest, restGuard, REST_MAX_DAYS, startRest } from '../src/engine/rest.js';
 import { seededRng } from '../src/engine/rng.js';
 import { turn } from '../src/engine/turn.js';
-import { newWorld, type Shop, type World } from '../src/engine/types.js';
+import { type Shop, type World } from '../src/engine/types.js';
 import { closingAt, peekData } from '../src/engine/watch.js';
 import { collectPeriodSales } from '../src/engine/prices.js';
 import { digestData, digestText } from '../src/api/views.js';
 import { newToken, sha256, Store } from '../src/store.js';
-import { fakePartyVerifier, registerVia } from './helpers.js';
+import { fakePartyVerifier, openTown, registerVia } from './helpers.js';
 
 const DEFAULT_CONFIG = { ...BASE_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
 const HERB = itemNoByName('薬草');
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g0 = new Game(world, DEFAULT_CONFIG, seededRng(1), T0);
-  const a = openShop(g0, { name: 'aki', shopname: 'アキ商店' });
-  const b = openShop(g0, { name: 'mute', shopname: 'ミュート堂' });
-  const c = openShop(g0, { name: 'ruri', shopname: '瑠璃屋' });
+  const { world, shops: [a, b, c] } = openTown({
+    now: T0,
+    shops: [['aki', 'アキ商店'], ['mute', 'ミュート堂'], ['ruri', '瑠璃屋']],
+    config: DEFAULT_CONFIG,
+    each: { money: 1_000_000 },
+  });
   for (const s of [a, b, c]) {
-    s.time = T0 - 48 * 3600;
-    s.money = 1_000_000;
     s.item[HERB - 1] = 100;
     s.showcase[0] = HERB;
     s.price[0] = 30;

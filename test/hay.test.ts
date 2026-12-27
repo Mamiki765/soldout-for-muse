@@ -4,16 +4,15 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop } from '../src/engine/actions.js';
-import { Game, GameError } from '../src/engine/game.js';
+import { BASE_ITEMS } from '../src/data/catalog.js';
+import { openShop } from '../src/engine/actions.js';
+import { GameError } from '../src/engine/game.js';
 import { getWholeStore, seedWholeStore } from '../src/engine/market.js';
-import { newWorld } from '../src/engine/types.js';
 import { checkUses, loadUses, useItemAction } from '../src/engine/use.js';
 import { V060 } from '../src/updates.js';
 import { APOLOGY_HAY_PER_HEAD } from '../src/engine/apology.js';
 import { BOOK_LIFE_MIN } from '../src/engine/scripts.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const HAY = 115;
@@ -22,11 +21,7 @@ const MILK = 26;
 const MOUNTAIN = 12;
 
 function fixture(job = '', r = 0.2) {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, DEFAULT_CONFIG, { next: () => r }, T0);
-  const dt = openShop(g, { name: 'test', shopname: '試験商店' });
-  dt.time = T0 - 48 * 3600;
-  enterShop(g, dt, true);
+  const { g, dt } = openOneShop({ now: T0, rand: r });
   dt.job = job;
   return { g, dt };
 }

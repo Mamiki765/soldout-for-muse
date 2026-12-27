@@ -5,29 +5,20 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { enterShop, openShop, trash } from '../src/engine/actions.js';
+import { itemNoByName } from '../src/data/catalog.js';
+import { trash } from '../src/engine/actions.js';
 import { Game, GameError } from '../src/engine/game.js';
 import { updateResetAfter } from '../src/engine/period.js';
 import type { Rng } from '../src/engine/rng.js';
-import { newWorld, type Shop } from '../src/engine/types.js';
 import { useItemAction } from '../src/engine/use.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 /** 乱数をいつも同じ値にする (0 なら確率の判定はみな当たり、0.999 ならみな外れ) */
 const fixed = (x: number): Rng => ({ next: () => x });
 
 function town(rng: Rng, shops = 1) {
-  const g = new Game(newWorld(T0, MAX_ITEM), DEFAULT_CONFIG, rng, T0);
-  const list: Shop[] = [];
-  for (let i = 0; i < shops; i++) {
-    const dt = openShop(g, { name: 't' + i, shopname: '試験' + i });
-    dt.time = T0 - 48 * 3600;
-    enterShop(g, dt, true);
-    list.push(dt);
-  }
-  return { g, shops: list };
+  return openTown({ now: T0, rand: rng, shops: Array.from({ length: shops }, (_, i) => ['t' + i, '試験' + i] as const), enter: true });
 }
 
 const HERB = itemNoByName('薬草');

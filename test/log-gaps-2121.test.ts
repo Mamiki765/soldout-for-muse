@@ -4,28 +4,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
-import { itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { buy, enterShop, openShop } from '../src/engine/actions.js';
+import { itemNoByName } from '../src/data/catalog.js';
+import { buy, enterShop } from '../src/engine/actions.js';
 import { addReserveAction } from '../src/engine/autoorders.js';
 import { Game } from '../src/engine/game.js';
-import { seededRng } from '../src/engine/rng.js';
 import { EVENT_FUNCS, USE_FUNCS } from '../src/engine/scripts.js';
-import { newWorld, type Shop } from '../src/engine/types.js';
+import { type Shop } from '../src/engine/types.js';
 import { loadUses, useItemAction } from '../src/engine/use.js';
+import { openTown } from './helpers.js';
 
 const CFG = { ...DEFAULT_CONFIG, couponTime: 0 };
 const T0 = 1_800_000_000;
 
 function setup() {
-  const world = newWorld(T0, MAX_ITEM);
-  const g = new Game(world, CFG, seededRng(1), T0);
-  const a = openShop(g, { name: 'a', shopname: 'あ商店' });
-  const b = openShop(g, { name: 'b', shopname: 'い商店' });
-  for (const s of [a, b]) {
-    s.time = T0 - 48 * 3600;
-    s.money = 10_000_000;
-    s.showcasecount = 4;
-  }
+  const { g, shops: [a, b] } = openTown({
+    now: T0,
+    shops: [['a', 'あ商店'], ['b', 'い商店']],
+    config: CFG,
+    each: { money: 10_000_000, showcasecount: 4 },
+  });
   g.newLogs.length = 0;
   return { g, a, b };
 }
