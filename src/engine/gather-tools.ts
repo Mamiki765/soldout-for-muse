@@ -21,6 +21,9 @@ export const GATHER_TOOLS: readonly GatherTool[] = [
   { book: 14, tool: 174, percent: 20, wear: 0.05, skip: [] },
 ];
 
+/** 道具の耐久の行の次に出す一言 (頭に品名が付く)。効き目が1往復ごとに付くので、傷みも地図と違って往復ごとに数える */
+export const GATHER_TOOL_WEAR_TIP = 'は、まとめても1往復ごとに傷みます';
+
 /** この使い方に効く道具 (なければ undefined) */
 export function gatherToolFor(book: number, useName: string): GatherTool | undefined {
   const t = GATHER_TOOLS.find((x) => x.book === book);

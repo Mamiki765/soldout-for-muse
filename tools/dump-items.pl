@@ -163,6 +163,8 @@ apply_diff('v2240-furniture.json');
 apply_diff('v2241-shelf-kit-info.json');
 # 2.25.0: 石切り場の切り石を増やし、大理石を少し減らす (目安箱#87)
 apply_diff('v2250-cut-stone.json');
+# 2.25.0: ツルハシ・オノ・行商の背負い鞄の説明に、まとめても1往復ごとに傷むと書く (文だけ、目安箱#88)
+apply_diff('v2250-tool-wear-info.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

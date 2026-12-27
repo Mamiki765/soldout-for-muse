@@ -8,7 +8,7 @@ import { CATALOG, HIDDEN_NAME, isPublicItem, makesHiddenItem, type UseDef } from
 import { GameError, type Game } from './game.js';
 import { checkWholeStore } from './market.js';
 import { durabilityLine, jobBagFits, USE_BEFORE_FUNCS, USE_CANCEL_CHECKS, USE_FUNCS, wearStep } from './scripts.js';
-import { gatherToolFor } from './gather-tools.js';
+import { GATHER_TOOL_WEAR_TIP, gatherToolFor } from './gather-tools.js';
 import type { Shop } from './types.js';
 import { hasJobBonus, isHandyRecipe } from './jobs.js';
 import { JOBLV_YIELD_PCT, joblvProgress } from './joblv.js';
@@ -458,6 +458,8 @@ export function useItem(g: Game, dt: Shop, u: RtUse, countIn: number): void {
       u.result.usemsg.push(`${name}が壊れました`);
     }
     u.result.addmsg.push(`${name}で+${tool.percent}% (${toolUnits}回)`, durabilityLine(g, dt, tool.tool, '耐久', 'いつ壊れてもおかしくない'));
+    // 2.25.0: 地図の「まとめても1回分」と取り違えないよう、毎回ひとこと添える (目安箱#88)
+    u.result.addmsg.push(name + GATHER_TOOL_WEAR_TIP);
   }
   checkWholeStore(g);
 
