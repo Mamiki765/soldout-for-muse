@@ -3,9 +3,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { httpPartyVerifier } from '../src/api/party.js';
+import { httpPartyVerifier, PartyAuth } from '../src/api/party.js';
 import { Tavern } from '../src/api/tavern.js';
 import { startServer } from './helpers.js';
 
@@ -105,4 +105,82 @@ test('前の鍵は、覚えていても・遅れた返事でも・知らせの�
   const last = await me('mct_third');
   assert.equal(last.status, 200);
   assert.match(JSON.stringify(last.body), /鍵のお店/);
+});
+
+/** 本文を途中まで送って止め、between を済ませてから残りを送る */
+async function slowPost(url: string, key: string, body: string, between: () => Promise<void>) {
+  return new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
+    const r = request(url, { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-length': Buffer.byteLength(body) } }, (res) => {
+      let s = '';
+      res.on('data', (c) => (s += c)).on('end', () => resolve({ status: res.statusCode!, body: JSON.parse(s) as Record<string, unknown> }));
+    });
+    r.on('error', reject);
+    r.write(body.slice(0, 1));
+    setTimeout(() => void between().then(() => r.end(body.slice(1)), reject), 100); // 鍵の確認が済むのを待つ
+  });
+}
+
+test('鍵を確かめたあと本文を送っているあいだに鍵が変わったら、店の操作も開店も確定しない', async (t) => {
+  const { p, server: party, url } = await fakeParty();
+  t.after(() => party.close());
+  const so = await startServer({ partyVerifier: httpPartyVerifier(url), tavern: new Tavern({ partyUrl: url, publicUrl: url, internalKey: 'k', fetchImpl: (async () => new Response('{}')) as typeof fetch }) });
+  t.after(() => so.server.close());
+  const change = async () => {
+    p.gen += 1;
+    p.key = 'mct_' + p.gen;
+    const r = await fetch(so.base + '/api/internal/key-state', { method: 'POST', headers: { 'x-internal-key': 'k' }, body: JSON.stringify({ owner_id: 'o-1', gen: p.gen }) });
+    assert.equal(r.status, 200);
+  };
+  const shops = () => so.app.world.shops.length;
+  p.key = 'mct_0';
+  // 開店: 本文のあとで鍵を確かめるので、前の鍵では開けない
+  const open = JSON.stringify({ shopname: '鍵のお店', tavern: false });
+  assert.equal((await slowPost(so.base + '/api/v1/register?format=json', p.key, open, change)).status, 401);
+  assert.equal(shops(), 0);
+  assert.equal((await slowPost(so.base + '/api/v1/register?format=json', p.key, open, async () => {})).status, 201);
+  // 店の操作
+  const act = JSON.stringify({ actions: [{ type: 'comment', text: '前の鍵のコメント' }] });
+  const r = await slowPost(so.base + '/api/v1/actions?format=json', p.key, act, change);
+  assert.equal(r.status, 401);
+  assert.equal(r.body.error, 'key_changed');
+  const comment = () => so.app.world.shops[0].comment;
+  assert.equal(comment(), '');
+  // 鍵が変わらなければ、ゆっくり送っても断らない
+  assert.equal((await slowPost(so.base + '/api/v1/actions?format=json', p.key, act, async () => {})).status, 200);
+  assert.equal(comment(), '前の鍵のコメント');
+});
+
+test('鍵の知らせが届かなくても、数分ごとの読み直しで前の鍵は止まる', async (t) => {
+  const { p, server: party, url } = await fakeParty();
+  t.after(() => party.close());
+  const owners = async () => Response.json({ owners: { 'o-1': { name: 'かぎ子', suggestion_replies: 0, key_gen: p.gen } } });
+  const so = await startServer({ partyVerifier: httpPartyVerifier(url), tavern: new Tavern({ partyUrl: url, publicUrl: url, internalKey: 'k', fetchImpl: owners as typeof fetch }) });
+  t.after(() => so.server.close());
+  p.key = 'mct_0';
+  const call = async (path: string, init: RequestInit = {}) => (await fetch(so.base + path, { ...init, headers: { authorization: 'Bearer mct_0' } })).status;
+  assert.equal(await call('/api/v1/register', { method: 'POST', body: JSON.stringify({ shopname: '鍵のお店', tavern: false }) }), 201);
+  await so.app.syncOwnerNames();
+  p.disputed = true;
+  p.gen = 1;
+  assert.equal(await call('/api/v1/me'), 200); // まだ知らない
+  await so.app.syncOwnerNames();
+  assert.equal(await call('/api/v1/me'), 403);
+});
+
+test('Party と世代を揃えられていないあいだは、覚えている確認結果を長く使わず聞き直す', async () => {
+  let asked = 0;
+  let synced = true;
+  let now = 1_000_000;
+  const auth = new PartyAuth(async () => (asked++, { ownerId: 'o-1', name: '', gen: 0 }), 1000, undefined, undefined, undefined, undefined, undefined, () => synced, 100);
+  const who = () => auth.who('mct_a', false, () => now);
+  await who();
+  now += 500;
+  await who();
+  assert.equal(asked, 1);
+  synced = false;
+  await who();
+  assert.equal(asked, 2);
+  now += 50;
+  await who();
+  assert.equal(asked, 2);
 });

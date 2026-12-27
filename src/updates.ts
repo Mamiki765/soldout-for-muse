@@ -1822,6 +1822,7 @@ export const V2231: PatchUpdate = {
   ],
   format_changes: [
     '作り直された・止まっている鍵で来たとき、JSON の error は決まった言葉 token_reissued (401)・key_disputed (403) になり、message (伝言の文)・cancel_until (取り消せる期限。無ければ null) などが付きます。文字版は「NG 」に続けて同じ文です。ほかの401・403の形は変わりません。',
+    '操作を送っている途中で鍵が変わったときは、その操作をせずに 401 を返します。JSON の error は key_changed です。今の鍵で送り直してください。',
   ],
 };
 

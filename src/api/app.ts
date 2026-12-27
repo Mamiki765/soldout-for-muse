@@ -4,6 +4,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -133,6 +134,9 @@ type ShopGetRoute = Route<GetCtx, Reply> & { viewKey?: 'all' | 'deny' };
 /** bodyLimit: 本文の上限 (既定 64KB)。turn: false = 本文を読んだあと経過時間ぶんを計算しない (入口が自分で計算する) */
 type ShopPostRoute = Route<PostCtx, Reply> & { bodyLimit?: number; turn?: false };
 
+/** Party と鍵の世代を揃えたのがこれより前なら、鍵が止まったのを聞き逃しているかもしれないとみなす (揃えるのは5分ごと) */
+const KEY_SYNC_MAX_MS = 10 * 60 * 1000;
+
 class HttpError extends Error {
   /** retryAfter: 何秒待てばよいか (Retry-After ヘッダーと JSON の retry_after に載せる)。json: JSON の返事に足す・差し替える欄 */
   constructor(readonly status: number, message: string, readonly retryAfter?: number, readonly json?: Record<string, unknown>) {
@@ -252,7 +256,7 @@ export class App {
     this.party = o.partyVerifier
       ? new PartyAuth(o.partyVerifier, undefined, undefined, () =>
           this.rateLimit('party', this.partyChecksPerMinute, '混み合っています (Muse Party への確認が集中しています)'),
-          undefined, undefined, (owner) => this.store.partyKeyGen(owner))
+          undefined, undefined, (owner) => this.store.partyKeyGen(owner), () => !this.tavern?.internalReady || Date.now() - this.keysSyncedAt < KEY_SYNC_MAX_MS)
       : undefined;
     this.partyPublicUrl = (o.partyPublicUrl ?? '').replace(/\/$/, '');
     this.migrationGift = o.migrationGift;
@@ -267,6 +271,7 @@ export class App {
       assetsDir: o.assetsDir,
       assetsBaseUrl: (o.assetsBaseUrl ?? this.publicUrl + '/assets').replace(/\/+$/, ''),
       kitDir: o.kitDir,
+      beforePublish: () => this.assertKey(),
     });
     this.home = new HomeService(this.store, this.owners, this.publicUrl + '/view/home/static', this.config.freeLayout);
     this.visits = new Visits(this.store);
@@ -513,12 +518,35 @@ export class App {
   private persist(newLogs: LogEntry[], now: number, extra?: () => void): void {
     try {
       if (this.worldNeedsReload) throw new Error('保存済みの街を読み直せていません');
+      this.assertKey();
       this.store.saveWorld(this.world, newLogs, now, this.config.logExpireTime * 2, extra);
       // 保存できた出来事のうち大きいものを、街の噂として酒場へ (送るのは後でまとめて)
       this.tavern?.onLogs(newLogs);
     } catch (e) {
       this.reloadWorld();
       throw e;
+    }
+  }
+
+  /**
+   * この通信をどの鍵 (持ち主と世代) で通したか。確かめたあとに待ち (本文・ファイル・Party) が入る口があるので、
+   * 書き込みを確定する所 (assertKey) で、まだ今の鍵かをまとめて見る。このサーバーは1本の流れで動くので、
+   * assertKey から書き終わりまで待ちが無ければ、あいだに鍵は変わらない
+   */
+  private readonly keyLease = new AsyncLocalStorage<{ owner?: string; gen: number }>();
+  /** Party と鍵の世代を最後に揃えた時刻 (syncOwnerNames) */
+  private keysSyncedAt = 0;
+
+  private holdKey(owner: string, gen: number): void {
+    const l = this.keyLease.getStore();
+    if (l) Object.assign(l, { owner, gen });
+  }
+
+  /** 確かめたあとに鍵が変わっていたら、書き込みを確定しない */
+  private assertKey(): void {
+    const l = this.keyLease.getStore();
+    if (l?.owner !== undefined && l.gen < this.store.partyKeyGen(l.owner)) {
+      throw new HttpError(401, 'たったいま鍵が変わったので、この操作はしていません。今の鍵で、もう一度送ってください', undefined, { error: 'key_changed' });
     }
   }
 
@@ -661,7 +689,7 @@ export class App {
       }
     }
     try {
-      reply = await this.route(req, url, wantJson);
+      reply = await this.keyLease.run({ gen: 0 }, () => this.route(req, url, wantJson));
     } catch (e) {
       if (e instanceof GameError) reply = { status: 409, text: 'NG ' + e.message + '\n', json: { ok: false, error: e.message } };
       else if (e instanceof HttpError) {
@@ -755,7 +783,9 @@ export class App {
   private async partyWho(token: string, strict = false): Promise<PartyWho | undefined> {
     if (!this.party || token.startsWith('so_')) return undefined;
     try {
-      return await this.party.who(token, strict);
+      const who = await this.party.who(token, strict);
+      if (who) this.holdKey(who.ownerId, who.gen ?? 0);
+      return who;
     } catch (e) {
       if (e instanceof HttpError) throw e;
       if (e instanceof PartyKeyNotice) {
@@ -863,6 +893,7 @@ export class App {
 
   private async body(req: IncomingMessage, max = 64 * 1024): Promise<Record<string, unknown>> {
     const s = await this.bodyText(req, max);
+    this.assertKey(); // 本文をゆっくり送っているあいだに鍵が変わっていないか
     if (!s) return {};
     try {
       const o = JSON.parse(s);
@@ -975,6 +1006,7 @@ export class App {
 
     // ---- ここから店のトークン (か合鍵 vk_) が要る ----
     const { shopId, readonly } = await this.authInfo(req);
+    this.assertKey();
     if (readonly && method !== 'GET') throw new HttpError(403, '店の合鍵 (vk_) で使えるのは読むだけ (GET) です。書き込みは Muse のトークンで');
     const c: ShopCtx = { req, q, p, shopId, readonly, wantJson };
     // 見張り (peek) は読むだけ。時間を進めず、更新通知も書かない (表 shopEarlyRoutes)
@@ -1636,6 +1668,7 @@ export class App {
     const body = await this.body(req);
     const who = await this.partyWho(bearer);
     if (!who) throw this.badToken(bearer, true);
+    this.assertKey();
     return this.registerParty(who, body, bearer);
   }
 
@@ -2598,6 +2631,9 @@ export class App {
     const rows = this.store.ownersSince(0).filter((o) => o.party_owner_id && o.shop_id != null && open.has(o.shop_id));
     if (!rows.length) return 0;
     const got = await t.owners(rows.map((o) => o.party_owner_id!));
+    // 鍵の知らせ (key-state) が届かなかったときも、ここで世代を揃える。止まった鍵を長く通さないため
+    for (const [id, x] of Object.entries(got)) if (Number.isSafeInteger(x.key_gen)) this.store.raisePartyKeyGen(id, x.key_gen!);
+    if (Object.values(got).some((x) => x.key_gen !== undefined)) this.keysSyncedAt = Date.now();
     const now = this.clock();
     let changed = 0;
     const admins = new Set<number>();
@@ -2790,7 +2826,7 @@ export class App {
     const pt = url.searchParams.get('pt') ?? form.get('pt') ?? '';
     let owner: string | undefined;
     try {
-      owner = pt && pt.length <= 80 ? await this.tavern?.consumeDashTicket(pt, 'gift') : undefined;
+      owner = pt && pt.length <= 80 ? await this.tavern?.consumeDashTicket(pt, 'gift', (id, gen) => this.holdKey(id, gen)) : undefined;
     } catch {
       return say(503, 'いま Muse Party に確かめられません。少し待ってから、マイページでもう一度どうぞ。');
     }
@@ -2897,7 +2933,9 @@ export class App {
   /** Party にそのトークンが管理者かを聞く。Party に確かめられないときは 503 (待てば通る) */
   private async askPartyAdmin(token: string): Promise<boolean> {
     try {
-      return (await this.tavern!.adminCheck(token)).admin;
+      const c = await this.tavern!.adminCheck(token);
+      if (c.ownerId) this.holdKey(c.ownerId, c.gen ?? 0);
+      return c.admin;
     } catch {
       throw new HttpError(503, 'Muse Party に管理者かどうかを確かめられません。少し待ってからもう一度');
     }
@@ -2939,6 +2977,7 @@ export class App {
 
   private async admin(req: IncomingMessage, method: string, p: string, q: URLSearchParams): Promise<Reply> {
     await this.adminAuth(req);
+    this.assertKey();
     if (method === 'GET' && p === '/suggestions') {
       const list = this.store.listSuggestions({ status: q.get('status') ?? 'open', category: q.get('category') ?? undefined, since: Number(q.get('since') ?? 0) || 0, limit: clampNum(q.get('limit'), 1, 200, 50) });
       return { status: 200, text: v.suggestionsText(list, true), json: list };

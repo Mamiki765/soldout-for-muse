@@ -90,6 +90,12 @@ export class PartyAuth {
     private readonly staleMs = 24 * 3600 * 1000,
     /** Party から知らされた鍵の世代 (持ち主ごと)。これより古い確認結果は、覚えていても・遅れて届いても使わない */
     private readonly minGen: (ownerId: string) => number = () => 0,
+    /**
+     * Party と鍵の世代を揃えられているか (数分ごとの読み直しが続いているか)。揃えられていないあいだは、
+     * 鍵が止まったことを知らないかもしれないので、覚えている結果は unsyncedTtl までしか使わない
+     */
+    private readonly inSync: () => boolean = () => true,
+    private readonly unsyncedTtl = 10 * 60 * 1000,
   ) {}
 
   private outdated(who: PartyWho | undefined): boolean {
@@ -122,7 +128,7 @@ export class PartyAuth {
       this.cache.delete(key);
       hit = undefined;
     }
-    if (hit && hit.until > now) return hit.who;
+    if (hit && hit.until > now && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return hit.who;
     // 確かめられないときに使ってよい、前の結果
     const fallback = !strict && hit?.who && now - hit.checkedAt < this.staleMs ? hit.who : undefined;
     if (now < this.downUntil) {

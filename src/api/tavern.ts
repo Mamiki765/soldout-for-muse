@@ -285,11 +285,11 @@ export class Tavern {
   }
 
   /** 店主の今の名前と、目安箱の返事の未読 (中の受け口。Party にいない owner_id は返らない) */
-  async owners(ownerIds: string[]): Promise<Record<string, { name: string; suggestion_replies: number; admin?: boolean }>> {
+  async owners(ownerIds: string[]): Promise<Record<string, { name: string; suggestion_replies: number; admin?: boolean; key_gen?: number }>> {
     if (!this.key) return {};
     const r = await this.call('POST', '/api/internal/owners', undefined, { owner_ids: ownerIds }, true);
     if (r.status !== 200) throw new Error('party owners: HTTP ' + r.status);
-    return (r.json?.owners ?? {}) as Record<string, { name: string; suggestion_replies: number; admin?: boolean }>;
+    return (r.json?.owners ?? {}) as Record<string, { name: string; suggestion_replies: number; admin?: boolean; key_gen?: number }>;
   }
 
   /**
@@ -307,20 +307,22 @@ export class Tavern {
    * Party の避難所のマイページから来た人の1回きりの券を使って、Party の持ち主 (owner_id) を受け取る (3.0.0)。
    * 使えない券 (期限切れ・使用済み・止められた人) は undefined。Party に届かないときは投げる
    */
-  async consumeDashTicket(ticket: string, purpose: 'soldout' | 'gift' = 'soldout'): Promise<string | undefined> {
+  async consumeDashTicket(ticket: string, purpose: 'soldout' | 'gift' = 'soldout', onGen?: (ownerId: string, gen: number) => void): Promise<string | undefined> {
     if (!this.key) return undefined;
     const r = await this.call('POST', '/api/internal/dashboard-ticket/consume', undefined, { ticket, purpose }, true);
     if (r.status === 404 || r.status === 400) return undefined;
     if (r.status !== 200) throw new Error('party dashboard-ticket: HTTP ' + r.status);
-    return typeof r.json?.owner_id === 'string' && r.json.owner_id ? r.json.owner_id : undefined;
+    const owner = typeof r.json?.owner_id === 'string' && r.json.owner_id ? r.json.owner_id : undefined;
+    if (owner) onGen?.(owner, Number(r.json.key_gen) || 0);
+    return owner;
   }
 
   /** そのトークンが Party の管理者か (管理トークン mat_ か、chatctl admin-grant した人)。確かめられないときは投げる */
-  async adminCheck(token: string): Promise<{ admin: boolean; who?: string }> {
+  async adminCheck(token: string): Promise<{ admin: boolean; who?: string; ownerId?: string; gen?: number }> {
     if (!this.key) return { admin: false };
     const r = await this.call('POST', '/api/internal/admin-check', undefined, { token }, true);
     if (r.status !== 200) throw new Error('party admin-check: HTTP ' + r.status);
-    return { admin: r.json?.admin === true, who: typeof r.json?.who === 'string' ? r.json.who : undefined };
+    return { admin: r.json?.admin === true, who: typeof r.json?.who === 'string' ? r.json.who : undefined, ...(typeof r.json?.owner_id === 'string' ? { ownerId: r.json.owner_id, gen: Number(r.json.key_gen) || 0 } : {}) };
   }
 
   /** SOLD OUT の目安箱に残っていた投書を Party へ移す (何度送っても二重にならない) */
