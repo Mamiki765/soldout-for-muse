@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import layout from '../src/home/layout.json' with { type: 'json' };
 import { BASE_ITEMS } from '../src/data/catalog.js';
 import { CATALOG_ITEMS, catalogTableMarkdown, giftDesigns, rankTableMarkdown } from '../src/home/furniture.js';
+import { homeStatic } from '../src/home/home.js';
 import { FIXED, HOUSING_OPEN, RANK_COST, RANK_ITEMS } from '../src/home/fixed.js';
 import { sha256, newToken } from '../src/store.js';
 import { registerShop, startServer } from './helpers.js';
@@ -87,6 +88,20 @@ test('記念品は管理人が登録の時刻で配り、予定だけ見られ�
   } finally {
     s.server.close();
     rmSync(assetsDir, { recursive: true, force: true });
+  }
+});
+
+test('ミュート像は4種ともカタログ外の記念品で、虹の像はアニメーションのまま配信する', async () => {
+  const gifts = giftDesigns();
+  for (const metal of ['bronze', 'silver', 'gold', 'rainbow']) {
+    const id = 'mute-statue-' + metal;
+    const f = layout.furniture.find(d => d.id === id);
+    assert.ok(f?.file && gifts.some(g => g.id === id), id);
+    assert.equal(f.catalog, null, id);
+    assert.equal(f.mount, 'floor', id);
+    const image = await homeStatic(f.file);
+    assert.equal(image?.type, 'image/png', id);
+    assert.equal(image?.data.includes('acTL'), metal === 'rainbow', id);
   }
 });
 

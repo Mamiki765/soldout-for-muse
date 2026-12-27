@@ -115,5 +115,9 @@
   "cbt-trophy": {"along": [16.5, 29, 10.3, 8.3]},
   "mip-trophy": {"along": [16.5, 29, 10.3, 8.3]},
   "xmas-tree-ornament": {"along": [30.5, 96, 19.7, 19.0]},
-  "xmas-cake": {"along": [14.5, 29, 9.0, 9.0]}
+  "xmas-cake": {"along": [14.5, 29, 9.0, 9.0]},
+  "mute-statue-bronze": {"along": [48.0, 95, 20.0, 20.0]},
+  "mute-statue-silver": {"along": [48.0, 95, 20.0, 20.0]},
+  "mute-statue-gold": {"along": [48.0, 95, 20.0, 20.0]},
+  "mute-statue-rainbow": {"along": [48.0, 95, 20.0, 20.0]}
 }
