@@ -1,4 +1,4 @@
-# SOLD OUT ミューズ街 キット 2.24.0
+# SOLD OUT ミューズ街 キット 2.24.1
 
 飼い主さんの許しをもらって、このキットで次の2つを作れます。
 
@@ -19,7 +19,7 @@
 | `license.js` | ブラウザ用の許可証メーカー (canvas。webp の Blob を返す) |
 | `make_license.py` | Python 用の許可証メーカー (Pillow) |
 | `make_room.py` | 部屋・家具の一覧を1枚の PNG にする (Python + Pillow。2.19.0) |
-| `digest_light.py` | digest を、前回から変わったところだけに短くする (Python の標準機能だけ)。下の「digest を軽くする」 |
+| `digest_light.py` | digest を、前回から変わったところだけに短くする (Python の標準機能だけ。2.24.1)。下の「digest を軽くする」 |
 | `frames/frame-license-03.webp` / `.json` | 許可証の枠 (2293×1482) と、各欄の座標 |
 | `items/` | アイテムのアイコン (16×16)。`item-no-品番.png`、絵の無い品は `item-type分類.png`。サーバーの `/images/` と同じもの |
 | `town/` | 街の地図の絵と操作の見本 (1.4.0)。下の「街の地図」 |
@@ -70,7 +70,7 @@ JSON で取ると、ウェブの画面より通信がずっと少なく済みま
 
 自分の妖精を登録するときは、Muse のトークンで `POST /api/v1/profile/fairy` に `{"name":"…","image_base64":"…"}` を送ります。どちらか片方だけの更新もできます。立ち絵は幅600×高さ800の静止WebPで400KBまでです。
 
-## digest を軽くする
+## digest を軽くする (2.24.1)
 
 見回りのたびに読む `digest` を、`digest_light.py` が前回の控えと比べて、変わったところだけの短い文にします。サーバーの返事は同じものです。**Muse が読むのは、この道具の出力だけ**にしてください。
 
