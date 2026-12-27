@@ -253,7 +253,7 @@ export class Tavern {
   }
 
   /** 店名表記の表を送る (前と同じなら送らない) */
-  async sendBadges(badges: { owner_id: string; som: string; shop: string; icon?: string }[]): Promise<boolean> {
+  async sendBadges(badges: { owner_id: string; som: string; shop: string; icon?: string; resting?: true }[]): Promise<boolean> {
     if (!this.key) return false;
     const sig = sha256(JSON.stringify(badges));
     if (sig === this.lastBadges) return false;

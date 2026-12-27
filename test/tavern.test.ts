@@ -501,6 +501,21 @@ test('2.0.1 店名の印と一緒に、店主アイコンの画像 URL を Party
   }, { publicUrl: 'https://so.example' });
 });
 
+test('店名の印: 改装中 (休業) の店にだけ resting を付ける (Party のトップの営業中の数に入れない。店名は残す)', async () => {
+  await withApp(() => ({ status: 200, json: { ok: true } }), async ({ base, app }) => {
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    await post(base, '/api/v1/register', 'mct_b', { shopname: 'ビイナ商店' });
+    assert.ok(app.tavernBadges().every((b) => !('resting' in b)), '休んでいなければ欄は出ない');
+    const r = await (await post(base, '/api/v1/actions?format=json', 'mct_a', { type: 'rest', days: 7, confirm: true })).json() as { results: { ok: boolean }[] };
+    assert.equal(r.results[0].ok, true);
+    const badges = app.tavernBadges();
+    const a = badges.find((b) => b.owner_id === 'owner-a')!;
+    assert.equal(a.resting, true);
+    assert.equal(a.shop, 'アイナ商店');
+    assert.ok(!('resting' in badges.find((b) => b.owner_id === 'owner-b')!));
+  });
+});
+
 test('2.15.1 目安箱で Muse Party に届かなかったとき、公開の酒場への投稿を案内しない (非公開の投書なので)', async () => {
   await withApp((c) => {
     if (c.path === '/api/suggestions' && c.method === 'POST') throw new Error('切れた');

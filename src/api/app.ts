@@ -1144,16 +1144,17 @@ export class App {
   // ---------------------------------------------------------------------------
   // Muse Party との決まったやり取り (店名表記・店主名・前の書き込みの引っ越し。1.8.0)
 
-  /** 店名表記の表 (Party の owner_id → 店主ID・店名。閉店中は店名なし) */
-  tavernBadges(): { owner_id: string; som: string; shop: string; icon?: string }[] {
-    const open = new Map(this.world.shops.filter((s) => s.status).map((s) => [s.id, s.shopname]));
+  /** 店名表記の表 (Party の owner_id → 店主ID・店名。閉店中は店名なし。改装中 (休業) は resting を付ける: Party のトップの「営業中」の数に入れないため) */
+  tavernBadges(): { owner_id: string; som: string; shop: string; icon?: string; resting?: true }[] {
+    const open = new Map(this.world.shops.filter((s) => s.status).map((s) => [s.id, s]));
     return this.store
       .ownersSince(0)
       .filter((o) => o.party_owner_id)
       .map((o) => {
         // 店主アイコンの画像 (2.0.1)。Party の人が見る画面に載せる。外から開ける URL のときだけ送る
         const icon = this.owners.url(o.icon_file);
-        return { owner_id: o.party_owner_id!, som: o.som, shop: o.shop_id != null ? open.get(o.shop_id) ?? '' : '', ...(icon && /^https?:\/\//.test(icon) ? { icon } : {}) };
+        const shop = o.shop_id != null ? open.get(o.shop_id) : undefined;
+        return { owner_id: o.party_owner_id!, som: o.som, shop: shop?.shopname ?? '', ...(icon && /^https?:\/\//.test(icon) ? { icon } : {}), ...(shop?.rest ? { resting: true as const } : {}) };
       });
   }
 
