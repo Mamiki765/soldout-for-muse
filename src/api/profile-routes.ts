@@ -5,7 +5,8 @@ import type { IncomingMessage } from 'node:http';
 import { GameError } from '../engine/game.js';
 import { HOME_WRITES_PER_HOUR, HomeService } from '../home/home.js';
 import type { App } from './app.js';
-import { HttpError, type Reply } from './http.js';
+import { losesImage } from './confirm-key.js';
+import { HttpError, type Reply, type ShopCtx } from './http.js';
 import { OwnerHub } from './owners.js';
 
 /**
@@ -15,7 +16,11 @@ import { OwnerHub } from './owners.js';
 const LAYOUT_CONFLICT_HINT = '返事が届かずに送り直したのなら、1回目がもう済んでいるかもしれません。返した room の layout (items の place と people) を見て、動かす物が前に見た位置のままなら今の rev で送ってください。違っていたら、ほかの画面で動かされています。rev だけ替えて送ると、その変更を上書きします';
 const HOME_CONFLICT_HINT = '返事が届かずに送り直したのなら、1回目がもう済んでいるかもしれません。返した room (fixed の納めた数・decor の置き場所) を見て、まだなら今の rev でもう一度送ってください';
 
-export function profileRemove(app: App, shopId: number, remove: (ow: ReturnType<OwnerHub['ownerOf']>, now: number) => void): Reply {
+export async function profileRemove(app: App, { req, p, shopId }: ShopCtx, remove: (ow: ReturnType<OwnerHub['ownerOf']>, now: number) => void): Promise<Reply> {
+  if (losesImage(app.owners.ownerOf(shopId), p)) {
+    const held = await app.confirmKey(req, shopId);
+    if (held) throw held;
+  }
   remove(app.owners.ownerOf(shopId), app.clock());
   return { status: 200, text: 'OK 外しました\n', json: { ok: true } };
 }
@@ -45,6 +50,10 @@ export function homePost(app: App, shopId: number, body: Record<string, unknown>
 }
 
 export async function profilePost(app: App, shopId: number, p: string, body: Record<string, unknown>, req: IncomingMessage): Promise<Reply> {
+  if (losesImage(app.owners.ownerOf(shopId), p, body)) {
+    const held = await app.confirmKey(req, shopId);
+    if (held) throw held;
+  }
   const { g } = app.game();
   const now = app.clock();
   const ow = app.owners.ownerOf(shopId);
@@ -54,8 +63,7 @@ export async function profilePost(app: App, shopId: number, p: string, body: Rec
       // Party の名前をすぐ写したいとき: Party に聞き直す
       const token = app.bearer(req)!;
       if (!app.party) throw new GameError('Muse Party とつながっていません');
-      app.party.forget(token);
-      const who = await app.partyWho(token);
+      const who = await app.partyWho(token, 'fresh');
       if (who) app.owners.syncPartyName(shopId, who.name, now);
     } else if (body.display_name !== undefined) {
       throw new GameError('店主名は Muse Party の名前と同じになります。変えるときは Party の POST /api/me/profile {"name":…} で (こちらには数分で写ります。すぐなら {"sync_name":true})');

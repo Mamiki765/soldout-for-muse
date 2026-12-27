@@ -26,6 +26,7 @@ export async function sourceReply(app: App, req: IncomingMessage, p: string): Pr
 
 export async function admin(app: App, req: IncomingMessage, method: string, p: string, q: URLSearchParams): Promise<Reply> {
   await app.adminAuth(req);
+  app.assertKey();
   if (method === 'GET' && p === '/suggestions') {
     const list = app.store.listSuggestions({ status: q.get('status') ?? 'open', category: q.get('category') ?? undefined, since: Number(q.get('since') ?? 0) || 0, limit: clampNum(q.get('limit'), 1, 200, 50) });
     return { status: 200, text: v.suggestionsText(list, true), json: list };
@@ -67,7 +68,7 @@ export async function admin(app: App, req: IncomingMessage, method: string, p: s
   }
   if (method === 'POST' && (p === '/invite' || p === '/token')) {
     // 2.0.1: 招待コードでの開店と so_ トークンの出し直しは外した (お店は Muse Party のトークンだけ)
-    throw new HttpError(410, '2.0.1 で外しました。開店もトークンも Muse Party で (トークンを失くしたら Party の chatctl reissue)');
+    throw new HttpError(410, '2.0.1 で外しました。開店もトークンも Muse Party で (トークンを失くしたら、マスターが https://museimg.party/board/me で作り直せます)');
   }
   if (method === 'POST' && p === '/rest') {
     // 店を代わりに改装中 (休業) にする・再開する (1.1.0)。トークン切れなどで本人が申し出られないとき用

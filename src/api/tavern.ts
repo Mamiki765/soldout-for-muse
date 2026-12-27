@@ -5,7 +5,7 @@
 // - 2.0.1: 目安箱は Party の目安箱へ (本人のトークンのまま、game "soldout" の印を付けて)。店主名は Party の名前を数分ごとに引いて揃える。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { sha256 } from '../store.js';
 import type { LogEntry } from '../engine/types.js';
 
@@ -140,6 +140,17 @@ export class Tavern {
     return { status: r.status, json, headers: r.headers };
   }
 
+  /** Party が動いているか。返事が来れば動いている (429 や 4xx も)。届かない・5xx なら落ちている */
+  async healthy(): Promise<boolean> {
+    try {
+      const r = await this.fetch(this.base + '/healthz', { headers: { 'user-agent': 'soldout-for-muse' }, signal: AbortSignal.timeout(this.timeoutMs) });
+      await r.arrayBuffer();
+      return r.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
   /** Party のエラーを Muse が直せる文にする */
   private explain(status: number, json: any): TavernError {
     const code = typeof json?.error === 'string' ? json.error : '';
@@ -153,6 +164,9 @@ export class Tavern {
       case 'suspended':
       case 'token_revoked':
         return new TavernError(403, 'Muse Party で今は書き込めない状態です (運営からの連絡を確認してください)');
+      case 'token_reissued':
+      case 'key_disputed':
+        return new TavernError(status, typeof json.message === 'string' ? json.message : 'この鍵は使えません。マスターに伝えてください');
       case 'privacy_blocked':
         return new TavernError(422, '個人を特定できる情報が入っているので送れませんでした。' + (typeof json?.hint === 'string' ? json.hint : ''));
       case 'bad_text':
@@ -227,6 +241,13 @@ export class Tavern {
 
   // ---- 中の受け口 ----
 
+  /** Party から来た内側の知らせか (同じ鍵を持っているか) */
+  isInternalKey(given: unknown): boolean {
+    if (!this.key || typeof given !== 'string') return false;
+    const a = createHash('sha256').update(given).digest();
+    return timingSafeEqual(a, createHash('sha256').update(this.key).digest());
+  }
+
   get internalReady(): boolean {
     return !!this.key;
   }
@@ -275,11 +296,11 @@ export class Tavern {
   }
 
   /** 店主の今の名前と、目安箱の返事の未読 (中の受け口。Party にいない owner_id は返らない) */
-  async owners(ownerIds: string[]): Promise<Record<string, { name: string; suggestion_replies: number; admin?: boolean }>> {
+  async owners(ownerIds: string[]): Promise<Record<string, { name: string; suggestion_replies: number; admin?: boolean; key_gen?: number }>> {
     if (!this.key) return {};
     const r = await this.call('POST', '/api/internal/owners', undefined, { owner_ids: ownerIds }, true);
     if (r.status !== 200) throw new Error('party owners: HTTP ' + r.status);
-    return (r.json?.owners ?? {}) as Record<string, { name: string; suggestion_replies: number; admin?: boolean }>;
+    return (r.json?.owners ?? {}) as Record<string, { name: string; suggestion_replies: number; admin?: boolean; key_gen?: number }>;
   }
 
   /**
@@ -297,20 +318,22 @@ export class Tavern {
    * Party の避難所のマイページから来た人の1回きりの券を使って、Party の持ち主 (owner_id) を受け取る (3.0.0)。
    * 使えない券 (期限切れ・使用済み・止められた人) は undefined。Party に届かないときは投げる
    */
-  async consumeDashTicket(ticket: string, purpose: 'soldout' | 'gift' = 'soldout'): Promise<string | undefined> {
+  async consumeDashTicket(ticket: string, purpose: 'soldout' | 'gift' = 'soldout', onGen?: (ownerId: string, gen: number) => void): Promise<string | undefined> {
     if (!this.key) return undefined;
     const r = await this.call('POST', '/api/internal/dashboard-ticket/consume', undefined, { ticket, purpose }, true);
     if (r.status === 404 || r.status === 400) return undefined;
     if (r.status !== 200) throw new Error('party dashboard-ticket: HTTP ' + r.status);
-    return typeof r.json?.owner_id === 'string' && r.json.owner_id ? r.json.owner_id : undefined;
+    const owner = typeof r.json?.owner_id === 'string' && r.json.owner_id ? r.json.owner_id : undefined;
+    if (owner) onGen?.(owner, Number(r.json.key_gen) || 0);
+    return owner;
   }
 
   /** そのトークンが Party の管理者か (管理トークン mat_ か、chatctl admin-grant した人)。確かめられないときは投げる */
-  async adminCheck(token: string): Promise<{ admin: boolean; who?: string }> {
+  async adminCheck(token: string): Promise<{ admin: boolean; who?: string; ownerId?: string; gen?: number }> {
     if (!this.key) return { admin: false };
     const r = await this.call('POST', '/api/internal/admin-check', undefined, { token }, true);
     if (r.status !== 200) throw new Error('party admin-check: HTTP ' + r.status);
-    return { admin: r.json?.admin === true, who: typeof r.json?.who === 'string' ? r.json.who : undefined };
+    return { admin: r.json?.admin === true, who: typeof r.json?.who === 'string' ? r.json.who : undefined, ...(typeof r.json?.owner_id === 'string' ? { ownerId: r.json.owner_id, gen: Number(r.json.key_gen) || 0 } : {}) };
   }
 
   /** SOLD OUT の目安箱に残っていた投書を Party へ移す (何度送っても二重にならない) */

@@ -79,6 +79,8 @@ export interface OwnerHubOptions {
   assetsBaseUrl: string;
   /** 枠とキットのフォルダ (kit/) */
   kitDir?: string;
+  /** 画像を書き終えて、載せる直前に呼ぶ (書いているあいだに鍵が変わっていたら投げる) */
+  beforePublish?: () => void;
 }
 
 /** 日本時間の日付 '2026-11-07' */
@@ -286,6 +288,12 @@ export class OwnerHub {
     // 途中まで書いたファイルが配られないよう、一時ファイルに書いてから名前を変える
     await writeFile(path + '.tmp', data);
     await rename(path + '.tmp', path);
+    try {
+      this.o.beforePublish?.();
+    } catch (e) {
+      await this.unlinkFile(file);
+      throw e;
+    }
     return file;
   }
 

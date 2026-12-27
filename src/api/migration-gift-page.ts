@@ -15,7 +15,7 @@ export async function migrationGiftPage(app: App, req: IncomingMessage, url: URL
   const pt = url.searchParams.get('pt') ?? form.get('pt') ?? '';
   let owner: string | undefined;
   try {
-    owner = pt && pt.length <= 80 ? await app.tavern?.consumeDashTicket(pt, 'gift') : undefined;
+    owner = pt && pt.length <= 80 ? await app.tavern?.consumeDashTicket(pt, 'gift', (id, gen) => app.holdKey(id, gen)) : undefined;
   } catch {
     return say(503, 'いま Muse Party に確かめられません。少し待ってから、マイページでもう一度どうぞ。');
   }

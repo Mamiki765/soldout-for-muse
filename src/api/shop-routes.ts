@@ -4,6 +4,7 @@
 // 入口を足すときはここに1行足し、docs/API.md にも書く (test/routes.test.ts が照らし合わせる)。
 // 上から順に照合するので、決まったパスを `:n`・`*` の入る行より上に置く。
 
+import type { IncomingMessage } from 'node:http';
 import { itemVisibility } from '../data/catalog.js';
 import { COST_REPORT_KEEP, costReportData, costReportText } from '../engine/costs.js';
 import { likeData, likeRanking, likeShopData, likeShopText } from '../engine/likes.js';
@@ -410,11 +411,11 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
 /** 店主の画像を外す入口 */
 export function shopDeleteRoutes(app: App): Route<ShopCtx, Reply>[] {
   return [
-    { method: 'DELETE', path: '/profile/icon', handle: ({ shopId }) => profileRemove(app, shopId, (ow, now) => app.owners.removeIcon(ow, now)) },
-    { method: 'DELETE', path: '/profile/card', handle: ({ shopId }) => profileRemove(app, shopId, (ow, now) => app.owners.removeCard(ow, now)) },
-    { method: 'DELETE', path: '/profile/fairy', handle: ({ shopId }) => profileRemove(app, shopId, (ow, now) => app.owners.removeFairy(ow, now)) },
-    { method: 'DELETE', path: '/profile/chara', handle: ({ shopId }) => profileRemove(app, shopId, (ow, now) => app.owners.removeChara(ow, now)) },
-    { method: 'DELETE', path: '/profile/partner', handle: ({ shopId }) => profileRemove(app, shopId, (ow, now) => app.owners.removePartner(ow, now)) },
+    { method: 'DELETE', path: '/profile/icon', handle: (c) => profileRemove(app, c, (ow, now) => app.owners.removeIcon(ow, now)) },
+    { method: 'DELETE', path: '/profile/card', handle: (c) => profileRemove(app, c, (ow, now) => app.owners.removeCard(ow, now)) },
+    { method: 'DELETE', path: '/profile/fairy', handle: (c) => profileRemove(app, c, (ow, now) => app.owners.removeFairy(ow, now)) },
+    { method: 'DELETE', path: '/profile/chara', handle: (c) => profileRemove(app, c, (ow, now) => app.owners.removeChara(ow, now)) },
+    { method: 'DELETE', path: '/profile/partner', handle: (c) => profileRemove(app, c, (ow, now) => app.owners.removePartner(ow, now)) },
   ];
 }
 
@@ -434,13 +435,13 @@ export function shopPostRoutes(app: App): ShopPostRoute[] {
       method: 'POST', path: '/actions',
       handle: ({ shopId, body, wantJson, req }) => {
         const h = req.headers['idempotency-key'];
-        return actions(app, shopId, body, wantJson, typeof h === 'string' ? h : undefined);
+        return actions(app, req, shopId, body, wantJson, typeof h === 'string' ? h : undefined);
       },
     },
     // 1.8.0: そのまま商店街の酒場へ送る (前の書き方のままでも届く)。2.0.1: 前の井戸端・掲示板には書かない (読むだけ)
     { method: 'POST', path: '/chat', handle: ({ body, req }) => postChatOrBbs(app, req, body) },
     { method: 'POST', path: '/bbs', handle: ({ body, req }) => postChatOrBbs(app, req, body) },
-    { method: 'POST', path: '/view-link', handle: ({ shopId, body }) => viewLink(app, shopId, body) },
+    { method: 'POST', path: '/view-link', handle: ({ shopId, body, req }) => viewLink(app, req, shopId, body) },
     { method: 'POST', path: '/suggest', handle: ({ shopId, body, req }) => suggest(app, shopId, body, app.bearer(req)!) },
     { method: 'POST', path: '/mail', handle: ({ shopId, body }) => mailSend(app, shopId, body) },
     { method: 'POST', path: '/mail/block', handle: ({ shopId, body }) => mailBlock(app, shopId, body) },
@@ -449,7 +450,7 @@ export function shopPostRoutes(app: App): ShopPostRoute[] {
   ];
 }
 
-function viewLink(app: App, shopId: number, body: Record<string, unknown>): Reply {
+async function viewLink(app: App, req: IncomingMessage, shopId: number, body: Record<string, unknown>): Promise<Reply> {
   const now = app.clock();
   if (body.revoke === true) {
     // 合鍵もリンクも全部無効にする (漏れたとき用。作り直すときは fixed:true をもう一度)
@@ -458,6 +459,11 @@ function viewLink(app: App, shopId: number, body: Record<string, unknown>): Repl
     return { status: 200, text: 'OK 見学用の合鍵とリンクをすべて無効にしました\n', json: { ok: true, revoked: true } };
   }
   const fixed = body.fixed === true;
+  // 合鍵はずっと使え、鍵を作り直しても残る。前の合鍵も使えなくなるので、出す前に鍵を確かめる (無効にするほうは、いつでもできるように確かめない)
+  if (fixed) {
+    const held = await app.confirmKey(req, shopId);
+    if (held) throw held;
+  }
   // 合鍵を作り直したら、前の合鍵で開いていた画面も締め出す (漏れたときの作り直しが効くように)
   if (fixed) dropViewSessions(shopId);
   const key = newToken(fixed ? 'vk_' : 'vl_');
