@@ -5,7 +5,7 @@
 // - 2.0.1: 目安箱は Party の目安箱へ (本人のトークンのまま、game "soldout" の印を付けて)。店主名は Party の名前を数分ごとに引いて揃える。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { sha256 } from '../store.js';
 import type { LogEntry } from '../engine/types.js';
 
@@ -153,6 +153,9 @@ export class Tavern {
       case 'suspended':
       case 'token_revoked':
         return new TavernError(403, 'Muse Party で今は書き込めない状態です (運営からの連絡を確認してください)');
+      case 'token_reissued':
+      case 'key_disputed':
+        return new TavernError(status, typeof json.message === 'string' ? json.message : 'この鍵は使えません。マスターに伝えてください');
       case 'privacy_blocked':
         return new TavernError(422, '個人を特定できる情報が入っているので送れませんでした。' + (typeof json?.hint === 'string' ? json.hint : ''));
       case 'bad_text':
@@ -226,6 +229,13 @@ export class Tavern {
   }
 
   // ---- 中の受け口 ----
+
+  /** Party から来た内側の知らせか (同じ鍵を持っているか) */
+  isInternalKey(given: unknown): boolean {
+    if (!this.key || typeof given !== 'string') return false;
+    const a = createHash('sha256').update(given).digest();
+    return timingSafeEqual(a, createHash('sha256').update(this.key).digest());
+  }
 
   get internalReady(): boolean {
     return !!this.key;

@@ -305,6 +305,8 @@ export class Store {
       campaign TEXT NOT NULL, owner_id TEXT NOT NULL, som TEXT, shop_id INTEGER NOT NULL,
       item INTEGER NOT NULL, count INTEGER NOT NULL, at INTEGER NOT NULL,
       PRIMARY KEY (campaign, owner_id))`);
+    // Party から知らされた鍵の世代 (2.23.1)。これより古い確認結果は使わない。再起動しても戻らないように残す
+    this.db.exec('CREATE TABLE IF NOT EXISTS party_key_gens (owner_id TEXT PRIMARY KEY, gen INTEGER NOT NULL)');
     this.db.exec(WORLD_SPLIT_SCHEMA);
     this.migrateWorldSplit();
   }
@@ -770,6 +772,18 @@ export class Store {
   // ---- 移行のお礼 (3.0.0 アカウント統一) ----
 
   /** その施策でその持ち主に配った時刻 (配っていなければ undefined) */
+  partyKeyGen(ownerId: string): number {
+    const row = this.db.prepare('SELECT gen FROM party_key_gens WHERE owner_id = ?').get(ownerId) as { gen: number } | undefined;
+    return row?.gen ?? 0;
+  }
+
+  /** 新しい世代だけ受ける (遅れて届いた前の知らせでは戻らない) */
+  raisePartyKeyGen(ownerId: string, gen: number): void {
+    this.db
+      .prepare('INSERT INTO party_key_gens(owner_id,gen) VALUES(?,?) ON CONFLICT(owner_id) DO UPDATE SET gen=excluded.gen WHERE excluded.gen > gen')
+      .run(ownerId, gen);
+  }
+
   migrationGiftAt(campaign: string, ownerId: string): number | undefined {
     const row = this.db.prepare('SELECT at FROM migration_gifts WHERE campaign = ? AND owner_id = ?').get(campaign, ownerId) as { at: number } | undefined;
     return row?.at;

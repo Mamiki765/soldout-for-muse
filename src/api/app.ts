@@ -51,7 +51,7 @@ import { checkMigrationGift, MIGRATION_GIFT_COUNT, MIGRATION_GIFT_ITEM, type Mig
 import { pickTreeArt, treeArtFiles, treeArtUrls, treeStatic } from './tree-view.js';
 import { renderOnboarding, renderWatchGuide } from './onboarding.js';
 import { SourceTree, sourceText } from './source.js';
-import { PartyAuth, PartyBlocked, type PartyVerifier, type PartyWho } from './party.js';
+import { PartyAuth, PartyBlocked, PartyKeyNotice, type PartyVerifier, type PartyWho } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ, updatesText } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HOME_WRITES_PER_HOUR, HomeService, homeStatic } from '../home/home.js';
@@ -134,8 +134,8 @@ type ShopGetRoute = Route<GetCtx, Reply> & { viewKey?: 'all' | 'deny' };
 type ShopPostRoute = Route<PostCtx, Reply> & { bodyLimit?: number; turn?: false };
 
 class HttpError extends Error {
-  /** retryAfter: 何秒待てばよいか (Retry-After ヘッダーと JSON の retry_after に載せる) */
-  constructor(readonly status: number, message: string, readonly retryAfter?: number) {
+  /** retryAfter: 何秒待てばよいか (Retry-After ヘッダーと JSON の retry_after に載せる)。json: JSON の返事に足す・差し替える欄 */
+  constructor(readonly status: number, message: string, readonly retryAfter?: number, readonly json?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -251,7 +251,8 @@ export class App {
     // Party に聞きに行くのは「覚えていないトークン」のときだけ。その回数を全体で数える (毎回違うトークンで来られても Party に殺到しない)
     this.party = o.partyVerifier
       ? new PartyAuth(o.partyVerifier, undefined, undefined, () =>
-          this.rateLimit('party', this.partyChecksPerMinute, '混み合っています (Muse Party への確認が集中しています)'))
+          this.rateLimit('party', this.partyChecksPerMinute, '混み合っています (Muse Party への確認が集中しています)'),
+          undefined, undefined, (owner) => this.store.partyKeyGen(owner))
       : undefined;
     this.partyPublicUrl = (o.partyPublicUrl ?? '').replace(/\/$/, '');
     this.migrationGift = o.migrationGift;
@@ -664,7 +665,7 @@ export class App {
     } catch (e) {
       if (e instanceof GameError) reply = { status: 409, text: 'NG ' + e.message + '\n', json: { ok: false, error: e.message } };
       else if (e instanceof HttpError) {
-        reply = { status: e.status, text: 'NG ' + e.message + '\n', json: { ok: false, error: e.message, ...(e.retryAfter ? { retry_after: e.retryAfter } : {}) } };
+        reply = { status: e.status, text: 'NG ' + e.message + '\n', json: { ok: false, error: e.message, ...(e.retryAfter ? { retry_after: e.retryAfter } : {}), ...e.json } };
         if (e.retryAfter) reply.headers = { 'retry-after': String(e.retryAfter) };
       }
       else {
@@ -757,6 +758,10 @@ export class App {
       return await this.party.who(token, strict);
     } catch (e) {
       if (e instanceof HttpError) throw e;
+      if (e instanceof PartyKeyNotice) {
+        const message = typeof e.body.message === 'string' ? e.body.message : '';
+        throw new HttpError(e.status, message || 'この鍵は使えません。マスターに伝えてください', undefined, { ...e.body, ok: false });
+      }
       if (e instanceof PartyBlocked) {
         const why = e.reason === 'token_revoked' ? 'このトークンは Muse Party で失効しています' : e.reason === 'suspended' ? 'Muse Party で一時停止中です' : `Muse Party で止められています (${e.reason})`;
         throw new HttpError(403, why + '。繰り返し試さず、オーナーに伝えてください');
@@ -764,6 +769,20 @@ export class App {
       console.error(e);
       throw new HttpError(503, `Muse Party に確認できませんでした。${PARTY_RETRY_SECONDS}秒以上待ってから試してください`, PARTY_RETRY_SECONDS);
     }
+  }
+
+  /**
+   * POST /api/internal/key-state {"owner_id","gen",…} — 鍵が変わったという Party からの知らせ (docker の中からだけ。2.23.1)。
+   * 外 (Cloudflare・NPM) を通って来たものは受けない。owner_id が空なら、届くかの確かめ
+   */
+  private async keyState(req: IncomingMessage): Promise<Reply> {
+    const outside = ['cf-ray', 'cf-connecting-ip', 'x-forwarded-for'].some((h) => req.headers[h] !== undefined);
+    if (outside || !this.tavern?.isInternalKey(req.headers['x-internal-key'])) throw new HttpError(404, 'ありません');
+    const b = await this.body(req, 4096);
+    const owner = b.owner_id;
+    if (typeof owner !== 'string' || owner.length > 64 || (owner && !Number.isSafeInteger(b.gen))) throw new HttpError(400, 'owner_id と gen が要ります');
+    if (owner) this.store.raisePartyKeyGen(owner, b.gen as number);
+    return { status: 200, text: 'OK\n', json: { ok: true } };
   }
 
   /** strict: 管理 API 用。Party のトークンは、期限の切れた確認結果では通さない (監査 B01)。店の合鍵 (vk_) は読むだけなので断る */
@@ -940,6 +959,7 @@ export class App {
       return renderViewer(this, req, url);
     }
 
+    if (method === 'POST' && path === '/api/internal/key-state') return this.keyState(req);
     if (!path.startsWith('/api/v1/')) throw new HttpError(404, 'ありません');
     const p = path.slice('/api/v1'.length);
 
@@ -2960,7 +2980,7 @@ export class App {
     }
     if (method === 'POST' && (p === '/invite' || p === '/token')) {
       // 2.0.1: 招待コードでの開店と so_ トークンの出し直しは外した (お店は Muse Party のトークンだけ)
-      throw new HttpError(410, '2.0.1 で外しました。開店もトークンも Muse Party で (トークンを失くしたら Party の chatctl reissue)');
+      throw new HttpError(410, '2.0.1 で外しました。開店もトークンも Muse Party で (トークンを失くしたら、マスターが https://museimg.party/board/me で作り直せます)');
     }
     if (method === 'POST' && p === '/rest') {
       // 店を代わりに改装中 (休業) にする・再開する (1.1.0)。トークン切れなどで本人が申し出られないとき用

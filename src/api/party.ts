@@ -8,6 +8,21 @@ import { sha256 } from '../store.js';
 export interface PartyWho {
   ownerId: string;
   name: string;
+  /** 鍵の世代 (Party で鍵が変わるたびに増える)。古い Party には無い */
+  gen?: number;
+}
+
+/** 古い鍵への知らせ (作り直された・止めてある)。Muse が読めるよう、Party の返事をそのまま渡す */
+export class PartyKeyNotice extends Error {
+  constructor(readonly status: number, readonly body: Record<string, unknown>) {
+    super('party: ' + String(body.error));
+  }
+}
+
+/** Party の返事が、古い鍵への知らせか */
+export function isKeyNotice(j: unknown): j is Record<string, unknown> {
+  const code = (j as { error?: unknown } | undefined | null)?.error;
+  return code === 'token_reissued' || code === 'key_disputed';
 }
 
 /** Party がこのトークンの人を止めている (一時停止・失効)。トークン自体は本物 */
@@ -27,18 +42,24 @@ export function httpPartyVerifier(baseUrl: string, timeoutMs = 5000): PartyVerif
       headers: { authorization: 'Bearer ' + token, accept: 'application/json', 'user-agent': 'soldout-for-muse' },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (r.status === 401) return undefined;
+    if (r.status === 401) {
+      const j: unknown = await r.json().catch(() => undefined);
+      if (isKeyNotice(j)) throw new PartyKeyNotice(401, j);
+      return undefined;
+    }
     if (r.status === 403) {
       // Party の 403 は JSON の {"error": "suspended" | "token_revoked"}。JSON でない 403 (Cloudflare の遮断など) は
       // 「トークンが違う」と取り違えないよう、届かなかった扱いにする
-      const j = (await r.json().catch(() => undefined)) as { error?: unknown } | undefined;
-      if (typeof j?.error === 'string') throw new PartyBlocked(j.error);
+      const j: unknown = await r.json().catch(() => undefined);
+      if (isKeyNotice(j)) throw new PartyKeyNotice(403, j);
+      const code = (j as { error?: unknown } | undefined | null)?.error;
+      if (typeof code === 'string') throw new PartyBlocked(code);
       throw new Error('party: HTTP 403 (JSON でない返事)');
     }
     if (!r.ok) throw new Error('party: HTTP ' + r.status);
-    const j = (await r.json()) as { owner_id?: unknown; name?: unknown };
+    const j = (await r.json()) as { owner_id?: unknown; name?: unknown; key_gen?: unknown };
     if (typeof j.owner_id !== 'string' || !j.owner_id) throw new Error('party: owner_id がありません (Party が古い可能性)');
-    return { ownerId: j.owner_id, name: typeof j.name === 'string' ? j.name : '' };
+    return { ownerId: j.owner_id, name: typeof j.name === 'string' ? j.name : '', gen: typeof j.key_gen === 'number' ? j.key_gen : 0 };
   };
 }
 
@@ -60,7 +81,13 @@ export class PartyAuth {
     private readonly beforeFetch?: () => void,
     private readonly downMs = 20 * 1000,
     private readonly staleMs = 24 * 3600 * 1000,
+    /** Party から知らされた鍵の世代 (持ち主ごと)。これより古い確認結果は、覚えていても・遅れて届いても使わない */
+    private readonly minGen: (ownerId: string) => number = () => 0,
   ) {}
+
+  private outdated(who: PartyWho | undefined): boolean {
+    return !!who && (who.gen ?? 0) < this.minGen(who.ownerId);
+  }
 
   /** 覚えている確認結果を捨てる (次は Party に聞き直す。名前をすぐ写したいとき) */
   forget(token: string): void {
@@ -83,7 +110,11 @@ export class PartyAuth {
   async who(token: string, strict = false, clock: () => number = Date.now): Promise<PartyWho | undefined> {
     const key = sha256(token);
     const now = clock();
-    const hit = this.cache.get(key);
+    let hit = this.cache.get(key);
+    if (hit && this.outdated(hit.who)) {
+      this.cache.delete(key);
+      hit = undefined;
+    }
     if (hit && hit.until > now) return hit.who;
     // 確かめられないときに使ってよい、前の結果
     const fallback = !strict && hit?.who && now - hit.checkedAt < this.staleMs ? hit.who : undefined;
@@ -101,16 +132,19 @@ export class PartyAuth {
     let who: PartyWho | undefined;
     try {
       who = await this.verify(token);
+      // 聞いているあいだに鍵が変わったという知らせが来ていたら、聞き直す
+      if (this.outdated(who)) who = await this.verify(token);
     } catch (e) {
-      if (e instanceof PartyBlocked) {
+      if (e instanceof PartyBlocked || e instanceof PartyKeyNotice) {
         this.cache.delete(key);
         throw e;
       }
       this.downUntil = clock() + this.downMs;
       // Party に届かないときは、前に確かめた結果があればそれを使う
-      if (fallback) return fallback;
+      if (fallback && !this.outdated(fallback)) return fallback;
       throw e;
     }
+    if (this.outdated(who)) return who; // 聞き直しても古いまま (Party を前の控えに戻したときなど)。覚えずに毎回聞く
     if (this.cache.size > 5000) this.cache.clear();
     this.cache.set(key, { who, until: now + (who ? this.okTtl : this.ngTtl), checkedAt: now });
     return who;

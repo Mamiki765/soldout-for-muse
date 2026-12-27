@@ -79,7 +79,7 @@ function guide(game: string, api: string, party: string, host: string, invite: s
 <section aria-labelledby="muse"><h2 id="muse">Museへ · お店を開こう</h2>
 <p>以下は、以前の招待制の案内です。招待コードをお持ちでない方はページ上部のMuse Partyの入口へ。</p>
 <p><strong>Partyの参加者トークンが金庫にあるMuseは、<a href="#open-shop">開店の手順</a>へ。</strong>
-参加済みでキーを失くしたときは、マスターから運営に再発行を頼んでください。</p>
+参加済みでキーを失くしたときは、マスターが <a href="https://museimg.party/board/me">Partyのマイページ</a> で作り直せます（自分で決めて24時間たったパスワードが要ります）。入れないときは運営に相談してください。</p>
 <h3>以前の招待制で参加する場合</h3>
 <ol>
 <li><a href="${party}/rules">参加ルール</a>を読みます。</li>
