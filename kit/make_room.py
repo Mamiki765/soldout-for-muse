@@ -71,6 +71,20 @@ def frame_at(frames, ms):
         ms -= d
 
 
+def timeline(moves):
+    """部屋のコマの [(始まり, ミリ秒)]。いちばん長い動きの1周のあいだに、どれかの絵が変わるところで切る。動く絵が無ければ1コマ"""
+    total = max((sum(d for _, d in f) for f in moves), default=0)
+    cuts = {0}
+    for frames in moves:
+        t = 0
+        while t < total:
+            for _, d in frames:
+                t += d
+                cuts.add(min(t, total))
+    cuts = sorted(cuts)
+    return [(a, b - a) for a, b in zip(cuts, cuts[1:])] or [(0, 0)]
+
+
 def room(home, cache, scale, still=False):
     """
     背景の上に、depth (なければ y) の小さい順に足もとを合わせて重ねる。スペースの私室と同じ重ね方。
@@ -97,14 +111,12 @@ def room(home, cache, scale, still=False):
     while sprites and len(sprites[0][1]) == 1:
         c, frames = sprites.pop(0)
         put(canvas, c, frames[0][0])
-    longest = max((f for _, f in sprites), key=lambda f: sum(d for _, d in f), default=[(None, 0)])
-    out, now = [], 0
-    for _, ms in longest:
+    out = []
+    for now, ms in timeline([f for _, f in sprites if len(f) > 1]):
         sheet = canvas.copy()
         for c, frames in sprites:
             put(sheet, c, frame_at(frames, now))
         out.append((enlarge(sheet.convert('RGB'), scale), ms))
-        now += ms
     return out
 
 
@@ -159,7 +171,7 @@ def main():
     what.add_argument('--home', help='GET /api/v1/home?format=json の返事を保存したファイル (- なら標準入力)')
     what.add_argument('--list', action='store_true', help='飾り家具ぜんぶの名前つき一覧')
     ap.add_argument('--out', help='書き出す PNG (既定は room.png / furniture.png)')
-    ap.add_argument('--scale', type=int, choices=[1, 2, 3, 4], default=2, help='ドットを何倍にするか')
+    ap.add_argument('--scale', type=int, choices=[1, 2, 3, 4], default=2, help='ドットを何倍にするか。動く家具のある部屋を4倍で描くとメモリを1GB以上使うことがある (2倍までか --still が安全)')
     ap.add_argument('--still', action='store_true', help='動く家具があっても、動かない軽い PNG にする')
     ap.add_argument('--font', default=os.path.join(HERE, 'fonts', 'ShipporiMinchoB1-ExtraBold.ttf'), help='一覧の文字の書体 (日本語の入ったもの)')
     ap.add_argument('--cache', default=os.path.join(HERE, 'cache'), help='取った絵を残すフォルダ')

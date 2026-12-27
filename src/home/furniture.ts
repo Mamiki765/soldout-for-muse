@@ -20,6 +20,7 @@ type Owned = ReturnType<Store['homeItems']>;
 type Design = typeof catalog[number];
 type Slot = typeof layout.slots[number];
 
+export const isLimited = (id: string) => catalog.some(f => f.limited && f.id === id);
 /** 限定の家具の絵 (kit/home/art/) */
 export const limitedArt = catalog.flatMap(f => f.limited && f.file ? [f.file] : []);
 /** public/home に置いた飾り家具の絵。file のある家具 (追加家具) は kit/home/art/ の絵を配る */

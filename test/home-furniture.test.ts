@@ -135,9 +135,24 @@ test('限定の家具は、配った店にだけ見え、ほかの店には無�
     const rev = JSON.parse((await home(b.auth)).text).rev;
     const craft = async (x: string) => { const r = await home(b.auth, { action: 'craft', id: x, if_rev: rev }); return [r.status, JSON.parse(r.text).error]; };
     assert.deepEqual(await craft(id), await craft('no-such-furniture'));
+    // 配られただけで飾っていない限定品は、ほかの店からも観戦画面からも見えない。飾ったら見え、しまったらまた見えない
+    const visits = async () => {
+      const api = await (await fetch(`${s.base}/api/v1/home/${som}`, { headers: { ...b.auth, accept: 'application/json' } })).text();
+      const text = await (await fetch(`${s.base}/api/v1/home/${som}`, { headers: b.auth })).text();
+      const pages = await Promise.all([`/view/home/${som}`, `/view/home/${som}?mode=layout`, '/view/rooms'].map(async (p) => (await fetch(s.base + p)).text()));
+      return [api, text, ...pages].map((x) => x.includes(id));
+    };
+    assert.ok((await visits()).every((x) => !x), '飾る前');
+    assert.ok(JSON.parse(await (await fetch(`${s.base}/api/v1/home/${som}`, { headers: { ...a.auth, accept: 'application/json' } })).text()).decor.catalog.some((f: Design) => f.id === id), '自分の部屋は自分には全部見える');
     const slot = mine.decor.catalog.find((f: Design) => f.id === id).fits[0];
     assert.equal((await home(a.auth, { action: 'place', id, slot, if_rev: mine.rev })).status, 200);
-    assert.ok(JSON.parse((await home(a.auth)).text).decor.layers.some((l: Design) => l.id === id));
+    const placed = JSON.parse((await home(a.auth)).text);
+    assert.ok(placed.decor.layers.some((l: Design) => l.id === id));
+    assert.ok((await visits()).every((x) => x), '飾ったあと');
+    // 標準の枠に置いたままでも、自由配置で見せていて出していなければ見えない
+    const free = await home(a.auth, { action: 'layout_update', if_rev: placed.rev, changes: [{ id, place: null }] });
+    assert.equal(free.status, 200, free.text);
+    assert.ok((await visits()).every((x) => !x), '自由配置でしまったあと');
   } finally {
     s.server.close();
   }

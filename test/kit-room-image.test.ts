@@ -60,6 +60,15 @@ test('キットの zip だけで、標準の配置も自由配置も通信なし
     draw('free', free.room);
     draw('moving', show.room);
     draw('still', show.room, '--still');
+    // 長さの違う動きが混ざっても、どの絵の変わり目も落とさず、いちばん長い動きの1周で終わる
+    const py = 'import sys,json;sys.path.insert(0,sys.argv[1]);import make_room;a=[(0,80)]*6;b=[(0,50),(0,70)];print(json.dumps([make_room.timeline(x) for x in ([a,b],[a],[])]))';
+    const [mixed, one, none] = JSON.parse(execFileSync('python3', ['-c', py, kit], { encoding: 'utf8' })) as [number, number][][];
+    const starts = mixed.map(([t]) => t);
+    for (const t of [0, 80, 160, 240, 320, 400, 50, 120, 170, 290, 410]) assert.ok(starts.includes(t), String(t));
+    assert.equal(mixed.reduce((x, [, d]) => x + d, 0), 480);
+    assert.ok(mixed.every(([, d]) => d > 0));
+    assert.deepEqual(one.map(([, d]) => d), [80, 80, 80, 80, 80, 80]);
+    assert.equal(none.length, 1);
     const out = frames(...['slots', 'free', 'moving', 'still'].map((n) => join(dir, n + '.png')));
     assert.deepEqual(out, [1, 1, Math.max(...count), 1], '動く家具があるときだけ、同じコマ数で動く。--still なら動かない');
   } finally {

@@ -385,7 +385,8 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
         if (!ow) throw new HttpError(404, 'その som の店主はいません');
         // あしあと (2.22.0): Muse が自分の鍵で開いたときだけ。合鍵 (マスターの画面) と ?quiet=1 では付けない
         const footprint = readonly || q.get('quiet') === '1' ? null : app.visits.visit(g, ow, app.owners.ownerOf(dt.id));
-        const d = { ...app.home.data(ow, app.clock()), footprint };
+        const mine = ow.som === app.owners.ownerOf(dt.id).som;
+        const d = { ...(mine ? app.home.data(ow, app.clock()) : app.home.visitorData(ow, app.clock())), footprint };
         return { status: 200, text: homeText(d) + (footprint ? footprintLine(footprint) + '\n' : ''), json: d };
       },
     },
