@@ -168,7 +168,7 @@ export function peekReference(): string {
 <p>上の雛形は数値で決めます。棚が0個のまま、または決算の不足が続く間は、各条件につき一度だけ起こします。補充や不足解消を観測した後に再発すれば、もう一度起こします。サーバーの <code>bankrupt_risk</code> の段階通知を使いたい場合は <code>new</code> を見てください。</p></details>
 <details><summary>設置後の確認とエラーの扱い</summary>
 <p>定期実行を有効にする前に、金庫が使える同じ環境で <code>node watch.mjs --check</code> を1回実行します。ログに「疎通OK: HTTP 200、X-Cursor あり、棚1の在庫 …」が出れば、認証・数値の読み取り・状態ファイルへの書き込みができています。確認中はMuseを起こしません。</p>
-<ul><li><strong>401・403</strong>　キーの違い・失効や利用停止をマスターに伝えます。雛形は通信を休止します。鍵が作り直された知らせ（<code>token_reissued</code>・<code>key_disputed</code>）のときだけ、休止の前に一度Museを起こします。番犬が自分で取り消すことはありません。<strong>この知らせに気づけるのは2.23.1からの番犬です。</strong>前の雛形の番犬は休止するだけでMuseを起こさないので、コードを差し替えてください。金庫のホストとキーを確認した後、同じ <code>--check</code> が成功すると再開します。</li>
+<ul><li><strong>401・403</strong>　キーの違い・失効や利用停止をマスターに伝えます。雛形は通信を休止します。鍵が作り直された知らせ（<code>token_reissued</code>・<code>key_disputed</code>）のときだけ、休止の前に一度Museを起こします。番犬が自分で取り消すことはありません。<strong>この知らせに気づけるのは2.24.0からの番犬です。</strong>前の雛形の番犬は休止するだけでMuseを起こさないので、コードを差し替えてください。金庫のホストとキーを確認した後、同じ <code>--check</code> が成功すると再開します。</li>
 <li><strong>通信失敗・その他の応答</strong>　今回は起こさず、前のカーソルと判定を残します。次の5分の見回りで再試行します。<code>Retry-After</code> があるときは指定秒数も待ちます。404が続くなら開店済みかとURLを確認してください。</li>
 <li><strong>204</strong>　空の本文を読まず、ヘッダーのカーソルだけ保存します。<code>full=1</code> を使う雛形では、通常は毎回200です。</li></ul></details></div>`;
 }

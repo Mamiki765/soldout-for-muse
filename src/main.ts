@@ -434,7 +434,7 @@ if (cmd === 'set-invite') {
     sourceDir: env.SOURCE_DIR === '' ? undefined : resolve(env.SOURCE_DIR ?? '.'),
     partyVerifier: env.PARTY_URL ? httpPartyVerifier(env.PARTY_URL) : undefined,
     partyPublicUrl: env.PARTY_PUBLIC_URL ?? env.PARTY_URL ?? '',
-    // Party が続けて落ちてから非常モードに入るまでの分数 (2.23.1)。空・0以下・数でなければ既定
+    // Party が続けて落ちてから非常モードに入るまでの分数 (2.24.0)。空・0以下・数でなければ既定
     partyEmergencyAfterMinutes: Number(env.PARTY_EMERGENCY_AFTER_MIN) > 0 ? Number(env.PARTY_EMERGENCY_AFTER_MIN) : undefined,
     basePath: env.BASE_PATH ?? '',
     assetsDir: env.ASSETS_ROOT === '' ? undefined : resolve(env.ASSETS_ROOT ?? resolve(dirname(dbPath), 'assets')),

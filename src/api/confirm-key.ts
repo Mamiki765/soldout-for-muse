@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — やり直せない操作の前に、鍵がいまも正しいかを Muse Party に確かめる (2.23.1)
+// SOLD OUT for Muse — やり直せない操作の前に、鍵がいまも正しいかを Muse Party に確かめる (2.24.0)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 //
 // 盗まれた鍵で、元に戻せないことをされないため。ふだんの商売 (売買・陳列・作業・納品) は対象にしない。

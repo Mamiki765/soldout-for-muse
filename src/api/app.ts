@@ -768,7 +768,7 @@ export class App {
   }
 
   /**
-   * POST /api/internal/key-state {"owner_id","gen",…} — 鍵が変わったという Party からの知らせ (docker の中からだけ。2.23.1)。
+   * POST /api/internal/key-state {"owner_id","gen",…} — 鍵が変わったという Party からの知らせ (docker の中からだけ。2.24.0)。
    * 外 (Cloudflare・NPM) を通って来たものは受けない。owner_id が空なら、届くかの確かめ
    */
   private async keyState(req: IncomingMessage): Promise<Reply> {

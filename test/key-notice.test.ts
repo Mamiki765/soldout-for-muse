@@ -1,4 +1,4 @@
-// Muse Party の鍵が変わったとき、前の鍵でお店に入れなくなること (2.23.1)
+// Muse Party の鍵が変わったとき、前の鍵でお店に入れなくなること (2.24.0)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';

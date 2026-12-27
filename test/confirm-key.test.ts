@@ -1,4 +1,4 @@
-// やり直せない操作の前だけ、鍵がいまも正しいかを Party に確かめること (2.23.1)
+// やり直せない操作の前だけ、鍵がいまも正しいかを Party に確かめること (2.24.0)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test, type TestContext } from 'node:test';

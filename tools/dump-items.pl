@@ -157,6 +157,8 @@ apply_diff('v2180-job-bag-mint.json');
 apply_diff('v2230-peddle-pack.json');
 # 行商人の持ち味 (仕入れの取引時間・売上税) を、剣市への地図と転職のススメの説明に書く (文だけ)
 apply_diff('peddle-info.json');
+# 2.24.0: 飾り家具第5弾20点を足した家具カタログ1〜5の説明 (各26種)
+apply_diff('v2240-furniture.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

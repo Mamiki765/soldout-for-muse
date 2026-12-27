@@ -326,9 +326,9 @@ export class Store {
       campaign TEXT NOT NULL, owner_id TEXT NOT NULL, som TEXT, shop_id INTEGER NOT NULL,
       item INTEGER NOT NULL, count INTEGER NOT NULL, at INTEGER NOT NULL,
       PRIMARY KEY (campaign, owner_id))`);
-    // Party から知らされた鍵の世代 (2.23.1)。これより古い確認結果は使わない。再起動しても戻らないように残す
+    // Party から知らされた鍵の世代 (2.24.0)。これより古い確認結果は使わない。再起動しても戻らないように残す
     this.db.exec('CREATE TABLE IF NOT EXISTS party_key_gens (owner_id TEXT PRIMARY KEY, gen INTEGER NOT NULL)');
-    // Party で正しいと確かめられた鍵 (ハッシュだけ) と、その時刻 (2.23.1)。Party が落ちている間に再起動しても、前に確かめた店が営業を続けられるように残す
+    // Party で正しいと確かめられた鍵 (ハッシュだけ) と、その時刻 (2.24.0)。Party が落ちている間に再起動しても、前に確かめた店が営業を続けられるように残す
     this.db.exec('CREATE TABLE IF NOT EXISTS party_seen_keys (token_hash TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, gen INTEGER NOT NULL, checked_at INTEGER NOT NULL)');
     this.db.exec(WORLD_SPLIT_SCHEMA);
     this.migrateWorldSplit();

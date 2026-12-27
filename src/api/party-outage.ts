@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — Muse Party が長く落ちたときの「非常電源モード」(2.23.1)
+// SOLD OUT for Muse — Muse Party が長く落ちたときの「非常電源モード」(2.24.0)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 //
 // Party に鍵を確かめられないと、お店は最後の確認から1時間で止まる。Party そのものが落ちているなら、

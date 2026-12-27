@@ -1,4 +1,4 @@
-// Party が長く落ちたときの非常モード (2.23.1)
+// Party が長く落ちたときの非常モード (2.24.0)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';
