@@ -16,3 +16,14 @@ test('石切り場は熟練100%で、鉄鉱山・ミスリル鉱山より稼げ�
     assert.ok(perHour('石切り場で石材を採る') < perHour(name), name);
   }
 });
+
+// 目安箱#87: 硝子板1回ぶんの切り石を集めるのに4往復かかっていた。2往復で揃うようにする (リカさん 2026-12-27)。
+test('石切り場の2往復で、硝子板1回ぶんの切り石が揃う', () => {
+  const stone = itemNoByName('切り石');
+  const quarry = BASE_ITEMS[itemNoByName('近くの鉱山への地図')].uses.find((u) => u.name === '石切り場で石材を採る')!;
+  const glass = BASE_ITEMS[itemNoByName('装飾細工入門')].uses.find((u) => u.name === '硝子板を作成する')!;
+  const perTrip = quarry.get.find((l) => l.item_no === stone)!;
+  const need = glass.use.find((l) => l.item_no === stone)!.count;
+  assert.equal(perTrip.proba, 1000, '切り石は必ず採れる (運で足りなくならない)');
+  assert.ok(perTrip.count * 2 >= need, `${perTrip.count}個×2往復で${need}個`);
+});
