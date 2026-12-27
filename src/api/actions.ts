@@ -1,6 +1,7 @@
 // SOLD OUT for Muse — 店の行動 (POST /actions)。まとめ送り (actions) と、行動1件 (doAction)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import type { IncomingMessage } from 'node:http';
 import { isPublicItem, itemNoByName, MAX_ITEM } from '../data/catalog.js';
 import * as act from '../engine/actions.js';
 import * as auto from '../engine/autoorders.js';
@@ -19,6 +20,7 @@ import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import * as xmas from '../engine/xmas.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME } from '../town/town.js';
 import type { App } from './app.js';
+import { needsKeyConfirm } from './confirm-key.js';
 import { HttpError, isYes, pickKey, type Reply } from './http.js';
 import { itemByName, LEGACY_ITEM_NAMES } from './item-input.js';
 import { requestRecord, saveRequestOnly, writeRequestRecord } from './request-record.js';
@@ -35,7 +37,7 @@ function ignoredBatchNote(keys: string[]): string {
   return `(actions の外の欄 ${keys.join('・')} は読んでいません。${tips.length ? tips.join('。') + '。' : ''}行動ごとの指定は actions の中のそれぞれに書きます)`;
 }
 
-export function actions(app: App, shopId: number, body: Record<string, unknown>, wantJson: boolean, headerId?: string): Reply {
+export async function actions(app: App, httpReq: IncomingMessage, shopId: number, body: Record<string, unknown>, wantJson: boolean, headerId?: string): Promise<Reply> {
   // 2.3.1 (アンケート2回目): 行動の一覧を actions 以外の欄 (list・commands など) に入れると、本文まるごとを
   // type の無い1件の行動と読んで「知らない行動です」になっていた。一覧らしき欄があれば、書き場所を案内して止める
   if (!Array.isArray(body.actions) && (body.type === undefined || body.type === null || body.type === '')) {
@@ -46,6 +48,9 @@ export function actions(app: App, shopId: number, body: Record<string, unknown>,
   const list = Array.isArray(body.actions) ? body.actions : [body];
   if (!list.length) throw new HttpError(400, 'actions が空です');
   if (list.length > 20) throw new HttpError(400, '1回に送れる行動は20件までです');
+  // やり直せない行動があれば、始める前に鍵を1回だけ確かめる (何件あっても1回)。確かめられなければ、その行動だけを断る
+  const keyChecks = keyCheckedActions(app, shopId, list);
+  const held = keyChecks.size ? await app.confirmKey(httpReq, shopId) : undefined;
   /**
    * cost (2.1.1): その行動で動いた時間とお金。time は使った秒 (クーポンの分も含む。増えたら負)、
    * coupon はそのうちクーポンから使った秒、money は資金の増減 (円、払ったら負)。
@@ -76,6 +81,7 @@ export function actions(app: App, shopId: number, body: Record<string, unknown>,
     // 文字か数でない type (オブジェクトなど) は知らない行動として1件ずつ NG にする (String で落ちて 500 にしない。2.6.2)
     const type = typeof a.type === 'string' ? a.type : typeof a.type === 'number' ? String(a.type) : a.type == null ? '' : '(文字ではない type)';
     try {
+      if (held && keyChecks.has(i)) throw held;
       const msg = app.runAction(shopId, (g, dt) => {
         const before = dt.item.slice();
         const jobBefore = dt.job;
@@ -103,8 +109,11 @@ export function actions(app: App, shopId: number, body: Record<string, unknown>,
         const msg = [e.message, '送り直し: ' + JSON.stringify(retry)];
         if (req) msg.push('確認して送り直すときは、新しい request_id を使ってください');
         results.push({ ok: false, type, msg, confirm_with: retry });
-      } else if (e instanceof GameError || e instanceof HttpError) results.push({ ok: false, type, msg: [e.message] });
-      else throw e;
+      } else if (e instanceof GameError || e instanceof HttpError) {
+        const msg = [e.message];
+        if (e === held && req) msg.push('同じ request_id では同じ答えを返します。送り直すときは、この行動だけを新しい request_id で送ってください');
+        results.push({ ok: false, type, msg });
+      } else throw e;
       // 失敗した行動も「済んだ」に数える (送り直しで同じ答えを返す。何も変わっていないので書くのは記録だけ)
       const stop = a.stop_on_error !== false && body.stop_on_error === true;
       if (req) saveRequestOnly(app, shopId, req.id, req.hash, i + 1, results, stop);
@@ -144,6 +153,19 @@ export function actions(app: App, shopId: number, body: Record<string, unknown>,
   const ignoredNote = ignored.length ? ignoredBatchNote(ignored) : '';
   const text = head + (ignoredNote ? ignoredNote + '\n' : '') + results.map((r) => `${r.ok ? 'OK' : 'NG'} ${r.type}: ${r.msg.join(' / ')}${timeTail(r)}`).join('\n') + '\n' + tail;
   return { status: 200, text, json: { results, digest, ...(req ? { request_id: req.id, replayed } : {}), ...(ignored.length ? { ignored: { keys: ignored, note: ignoredNote } } : {}) } };
+}
+
+/** 一覧のうち、始める前に鍵を確かめる行動 (何番目か)。捨てる量は、いまの手持ちで見る */
+function keyCheckedActions(app: App, shopId: number, list: unknown[]): Set<number> {
+  const { g } = app.game();
+  const dt = g.shopById(shopId);
+  const found = new Set<number>();
+  if (!dt) return found;
+  list.forEach((x, i) => {
+    const a = (x ?? {}) as Record<string, unknown>;
+    if (typeof a.type === 'string' && needsKeyConfirm(g, dt, ACTION_ALIASES[a.type] ?? a.type, a)) found.add(i);
+  });
+  return found;
 }
 
 /** 募集は Muse Party でつながった店だけ (1人1店が確かめられる店)。Party 連携のない動かし方では誰でも使える */

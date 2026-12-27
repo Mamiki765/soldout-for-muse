@@ -33,7 +33,7 @@ import type { MigrationGiftConfig } from '../engine/migration-gift.js';
 import { treeStatic } from './tree-view.js';
 import { renderOnboarding, renderWatchGuide } from './onboarding.js';
 import { SourceTree } from './source.js';
-import { PartyAuth, PartyBlocked, PartyKeyNotice, type PartyVerifier, type PartyWho } from './party.js';
+import { PartyAuth, PartyBlocked, PartyKeyNotice, type PartyVerifier, type PartyWho, type WhoMode } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HomeService, homeStatic } from '../home/home.js';
@@ -116,6 +116,8 @@ const READ_VERSION = UPDATES_READ;
 
 /** Party と鍵の世代を揃えたのがこれより前なら、鍵が止まったのを聞き逃しているかもしれないとみなす (揃えるのは5分ごと) */
 const KEY_SYNC_MAX_MS = 10 * 60 * 1000;
+/** やり直せない操作の前に Party へ聞く回数 (1トークン1分)。まとめて送れば1回で済む */
+const KEY_CONFIRM_PER_MINUTE = 20;
 
 export class App {
   readonly store: Store;
@@ -168,8 +170,8 @@ export class App {
     this.source = o.sourceDir ? new SourceTree(o.sourceDir) : undefined;
     // Party に聞きに行くのは「覚えていないトークン」のときだけ。その回数を全体で数える (毎回違うトークンで来られても Party に殺到しない)
     this.party = o.partyVerifier
-      ? new PartyAuth(o.partyVerifier, undefined, undefined, () =>
-          this.rateLimit('party', this.partyChecksPerMinute, '混み合っています (Muse Party への確認が集中しています)'),
+      ? new PartyAuth(o.partyVerifier, undefined, undefined, (known) =>
+          this.rateLimit(known ? 'party-known' : 'party', this.partyChecksPerMinute, '混み合っています (Muse Party への確認が集中しています)'),
           undefined, undefined, (owner) => this.store.partyKeyGen(owner), () => !this.tavern?.internalReady || Date.now() - this.keysSyncedAt < KEY_SYNC_MAX_MS)
       : undefined;
     this.partyPublicUrl = (o.partyPublicUrl ?? '').replace(/\/$/, '');
@@ -694,10 +696,10 @@ export class App {
   }
 
   /** Party のトークンなら持ち主を確かめる。Party と組んでいない・前の SOLD OUT のトークン (so_) なら undefined */
-  async partyWho(token: string, strict = false): Promise<PartyWho | undefined> {
+  async partyWho(token: string, mode: WhoMode = 'usual'): Promise<PartyWho | undefined> {
     if (!this.party || token.startsWith('so_')) return undefined;
     try {
-      const who = await this.party.who(token, strict);
+      const who = await this.party.who(token, mode);
       if (who) this.holdKey(who.ownerId, who.gen ?? 0);
       return who;
     } catch (e) {
@@ -713,6 +715,28 @@ export class App {
       console.error(e);
       throw new HttpError(503, `Muse Party に確認できませんでした。${PARTY_RETRY_SECONDS}秒以上待ってから試してください`, PARTY_RETRY_SECONDS);
     }
+  }
+
+  /**
+   * やり直せない操作の前に、覚えている結果を使わず、鍵がいまも正しいかを Party に聞く (対象は confirm-key.ts)。
+   * 鍵が使えないと分かったら、ふだんの鍵切れと同じエラーを投げる。聞けなかったときは、その操作だけを断るためのエラーを返す
+   */
+  async confirmKey(req: IncomingMessage, shopId: number): Promise<HttpError | undefined> {
+    const token = this.bearer(req);
+    if (!token || !this.party) return undefined;
+    let who: PartyWho | undefined;
+    try {
+      this.rateLimit('confirm:' + sha256(token).slice(0, 16), KEY_CONFIRM_PER_MINUTE, `やり直せない操作の前の確認は1分${KEY_CONFIRM_PER_MINUTE}回まで`);
+      who = await this.partyWho(token, 'fresh');
+    } catch (e) {
+      if (!(e instanceof HttpError) || (e.status !== 503 && e.status !== 429)) throw e;
+      const wait = e.retryAfter ?? PARTY_RETRY_SECONDS;
+      return new HttpError(503, `やり直せない操作なので、鍵がいまも正しいかを Muse Party に確かめてから行いますが、いま確かめられませんでした。この操作はまだしていません。${wait}秒以上待ってから、もう一度送ってください`, wait, { error: 'key_unconfirmed', message: 'この操作はまだしていません' });
+    }
+    if (!who) throw this.badToken(token, true);
+    if (this.store.shopIdByPartyOwner(who.ownerId) !== shopId) throw new HttpError(401, 'この鍵の持ち主が変わったので、この操作はしていません。GET /api/v1/me でお店を確かめてください', undefined, { error: 'key_changed' });
+    this.assertKey();
+    return undefined;
   }
 
   /**
@@ -749,13 +773,13 @@ export class App {
       }
       return { shopId: id, readonly: true };
     }
-    let who = await this.partyWho(token, strict);
+    let who = await this.partyWho(token, strict ? 'strict' : 'usual');
     if (!who) throw this.badToken(token, !!this.party);
     let shopId = this.store.shopIdByPartyOwner(who.ownerId);
     // 店が見つからないときは、覚えていた持ち主が古いのかもしれない (Party でトークンが元の登録に付け替えられた)。
     // 確かめてから1分以上たっていれば、一度だけ Party に聞き直す
     if (shopId === undefined && this.party?.forgetIfOlder(token, 60 * 1000)) {
-      who = await this.partyWho(token, strict);
+      who = await this.partyWho(token, strict ? 'strict' : 'usual');
       if (!who) throw this.badToken(token, true);
       shopId = this.store.shopIdByPartyOwner(who.ownerId);
     }
@@ -763,7 +787,7 @@ export class App {
       throw new HttpError(404, 'まだお店がありません。開店を頼まれたら、今の鍵で POST /api/v1/register に {"shopname":"お店の名前","tavern":false} を送ります。閉店歴がある場合は再出店の希望を確認してください');
     }
     // 店主名は Party の名前。Party と中の受け口でつながっていれば数分ごとに揃える (syncOwnerNames)。
-    // つながっていないときだけ、トークンを確かめたついでに写す (確認はふだん6時間に1回)
+    // つながっていないときだけ、トークンを確かめたついでに写す (確認はふだん1時間に1回ほど)
     if (!this.tavern?.internalReady) this.owners.syncPartyName(shopId, who.name, this.clock());
     return { shopId, readonly: false };
   }

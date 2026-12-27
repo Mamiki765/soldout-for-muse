@@ -70,24 +70,34 @@ export function httpPartyVerifier(baseUrl: string, timeoutMs = 5000): PartyVerif
   };
 }
 
+/** 確かめ方。usual = ふだん、strict = 管理 API、fresh = やり直せない操作 */
+export type WhoMode = 'usual' | 'strict' | 'fresh';
+
 /**
  * 確かめた結果を覚えておく。正しいトークンは長め、正しくないものは短め。
- * Party に確かめられない (落ちている・混んでいる) 間は、前に確かめた結果で通す。ただし最後に確かめてから staleMs (24時間) まで。
- * 管理 API (strict) は期限の切れた結果では通さない (停止・失効が反映されないまま管理できないように。監査 B01)
+ * どんなときも、Party で最後に確かめられた時刻から staleMs (1時間) を超えて通さない (盗まれた鍵で長く商売を続けられないように)。
+ * その前 (okTtl の6〜10割のどこか。店ごとに散らす) に聞き直し、Party に確かめられない (落ちている・混んでいる) 間だけ、残りの時間を前の結果で通す。
+ * 管理 API (strict) は聞き直す時刻を過ぎた結果では通さない (停止・失効が反映されないまま管理できないように。監査 B01)。
+ * やり直せない操作 (fresh) は、覚えている結果を使わず、毎回 Party に聞く
  */
 export class PartyAuth {
   private cache = new Map<string, { who: PartyWho | undefined; until: number; checkedAt: number }>();
+  /** いま聞いている途中のもの。同じトークンの通信が重なっても、聞くのは1回にする */
+  private asking = new Map<string, Promise<PartyWho | undefined>>();
   /** Party に届かなかったら、この時刻まで聞きに行かない (不調のあいだ毎回待たせない・追い打ちしない) */
   private downUntil = 0;
 
   constructor(
     private readonly verify: PartyVerifier,
-    private readonly okTtl = 6 * 3600 * 1000,
+    private readonly okTtl = 50 * 60 * 1000,
     private readonly ngTtl = 60 * 1000,
-    /** 聞きに行く直前に呼ぶ (全体の回数を数える。上限なら例外を投げる) */
-    private readonly beforeFetch?: () => void,
+    /**
+     * 聞きに行く直前に呼ぶ (全体の回数を数える。上限なら例外を投げる)。known は、前に正しいと確かめたことのあるトークンか。
+     * でたらめなトークンがたくさん来ても、続けている店の聞き直しが巻き込まれないよう、別々に数えるため
+     */
+    private readonly beforeFetch?: (known: boolean) => void,
     private readonly downMs = 20 * 1000,
-    private readonly staleMs = 24 * 3600 * 1000,
+    private readonly staleMs = 3600 * 1000,
     /** Party から知らされた鍵の世代 (持ち主ごと)。これより古い確認結果は、覚えていても・遅れて届いても使わない */
     private readonly minGen: (ownerId: string) => number = () => 0,
     /**
@@ -102,14 +112,9 @@ export class PartyAuth {
     return !!who && (who.gen ?? 0) < this.minGen(who.ownerId);
   }
 
-  /** 覚えている確認結果を捨てる (次は Party に聞き直す。名前をすぐ写したいとき) */
-  forget(token: string): void {
-    this.cache.delete(sha256(token));
-  }
-
   /**
    * 覚えている結果が minAgeMs より古ければ捨てる (捨てたら true)。
-   * トークンの持ち主が Party 側で付け替えられたとき (chatctl move-token)、6時間待たずに聞き直すため。
+   * トークンの持ち主が Party 側で付け替えられたとき (chatctl move-token)、覚えが切れるのを待たずに聞き直すため。
    * 若い結果は捨てないので、同じトークンで何度呼ばれても Party への問い合わせは minAgeMs に1回まで
    */
   forgetIfOlder(token: string, minAgeMs: number, clock: () => number = Date.now): boolean {
@@ -120,7 +125,7 @@ export class PartyAuth {
     return true;
   }
 
-  async who(token: string, strict = false, clock: () => number = Date.now): Promise<PartyWho | undefined> {
+  async who(token: string, mode: WhoMode = 'usual', clock: () => number = Date.now): Promise<PartyWho | undefined> {
     const key = sha256(token);
     const now = clock();
     let hit = this.cache.get(key);
@@ -128,15 +133,17 @@ export class PartyAuth {
       this.cache.delete(key);
       hit = undefined;
     }
-    if (hit && hit.until > now && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return hit.who;
+    const fresh = mode === 'fresh';
+    if (!fresh && hit && hit.until > now && now - hit.checkedAt < this.staleMs && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return hit.who;
     // 確かめられないときに使ってよい、前の結果
-    const fallback = !strict && hit?.who && now - hit.checkedAt < this.staleMs ? hit.who : undefined;
+    const fallback = mode === 'usual' && hit?.who && now - hit.checkedAt < this.staleMs ? hit.who : undefined;
     if (now < this.downUntil) {
       if (fallback) return fallback;
       throw new Error('party: しばらく問い合わせを控えています');
     }
+    const sharing = fresh ? undefined : this.asking.get(key);
     try {
-      this.beforeFetch?.();
+      if (!sharing) this.beforeFetch?.(!!hit?.who);
     } catch (e) {
       // 確認が混んでいるときも、前に確かめた結果があればそれで通す
       if (fallback) return fallback;
@@ -144,7 +151,7 @@ export class PartyAuth {
     }
     let who: PartyWho | undefined;
     try {
-      who = await this.verify(token);
+      who = await (sharing ?? (fresh ? this.verify(token) : this.ask(key, token)));
       // 聞いているあいだに鍵が変わったという知らせが来ていたら、聞き直す
       if (this.outdated(who)) who = await this.verify(token);
       // 聞き直しても古い (Party の DB を前の控えに戻したときなど)。失効した鍵かもしれないので通さない
@@ -159,8 +166,22 @@ export class PartyAuth {
       if (fallback && !this.outdated(fallback)) return fallback;
       throw e;
     }
-    if (this.cache.size > 5000) this.cache.clear();
-    this.cache.set(key, { who, until: now + (who ? this.okTtl : this.ngTtl), checkedAt: now });
+    this.trim();
+    // 聞き直す時刻を散らす (再起動や決算のあとにまとめて確かめた店が、次も同時に来ないように)
+    this.cache.set(key, { who, until: now + (who ? this.okTtl * (0.6 + 0.4 * Math.random()) : this.ngTtl), checkedAt: now });
     return who;
+  }
+
+  private ask(key: string, token: string): Promise<PartyWho | undefined> {
+    const p = this.verify(token).finally(() => this.asking.delete(key));
+    this.asking.set(key, p);
+    return p;
+  }
+
+  /** 覚えが増えすぎたら、正しくなかったトークンから忘れる (でたらめなトークンで、続けている店の覚えを流されないように) */
+  private trim(): void {
+    if (this.cache.size <= 5000) return;
+    for (const [k, h] of this.cache) if (!h.who) this.cache.delete(k);
+    if (this.cache.size > 5000) this.cache.clear();
   }
 }

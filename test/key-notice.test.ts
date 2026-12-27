@@ -172,7 +172,7 @@ test('Party と世代を揃えられていないあいだは、覚えている�
   let synced = true;
   let now = 1_000_000;
   const auth = new PartyAuth(async () => (asked++, { ownerId: 'o-1', name: '', gen: 0 }), 1000, undefined, undefined, undefined, undefined, undefined, () => synced, 100);
-  const who = () => auth.who('mct_a', false, () => now);
+  const who = () => auth.who('mct_a', 'usual', () => now);
   await who();
   now += 500;
   await who();
