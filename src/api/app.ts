@@ -34,7 +34,7 @@ import { treeStatic } from './tree-view.js';
 import { renderOnboarding, renderWatchGuide } from './onboarding.js';
 import { SourceTree } from './source.js';
 import { EMERGENCY_AFTER_MIN, PARTY_WATCH_MS, PartyOutage, SEEN_KEY_KEEP_MS } from './party-outage.js';
-import { PartyAuth, PartyBlocked, PartyKeyNotice, type PartyVerifier, type PartyWho, type WhoMode } from './party.js';
+import { keyAgeValid, PartyAuth, PartyBlocked, PartyKeyNotice, type CheckedPartyWho, type PartyVerifier, type PartyWho, type WhoMode } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
 import { HomeService, homeStatic } from '../home/home.js';
@@ -154,7 +154,13 @@ export class App {
   readonly home: HomeService;
   /** お部屋めぐりとあしあと (2.22.0) */
   readonly visits: Visits;
-  world: World;
+  private worldState: World;
+  /** 読み戻しに失敗した中途半端な街は、読むだけの入口にも渡さない。
+   * 時間を進めずに見る /peek なども、未確定の閉店を見て紐付けを消さないようにする。 */
+  get world(): World {
+    if (this.worldNeedsReload) this.loadSavedWorld();
+    return this.worldState;
+  }
   private images = new Map<string, Buffer>();
   private buckets = new Map<string, { tokens: number; at: number; cap: number }>();
   private bucketsSweptAt = 0;
@@ -182,7 +188,12 @@ export class App {
           undefined, undefined, (owner) => this.store.partyKeyGen(owner), () => !this.tavern?.internalReady || Date.now() - this.keysSyncedAt < KEY_SYNC_MAX_MS, undefined,
           {
             load: (hash) => this.store.seenKey(hash),
-            save: (hash, who, at) => this.store.saveSeenKey(hash, who, at, SEEN_KEY_KEEP_MS),
+            save: (hash, who, at) => {
+              // 新しい鍵で認証された事実も世代変更の知らせになる。同期・通知を待って前の鍵を通し続けない。
+              const gen = who.gen ?? 0;
+              this.rememberPartyGen(who.ownerId, gen);
+              this.store.saveSeenKey(hash, who, at, SEEN_KEY_KEEP_MS);
+            },
             drop: (hash) => this.store.dropSeenKey(hash),
           },
           this.partyOutage)
@@ -192,7 +203,7 @@ export class App {
     this.tavern = o.tavern;
     this.basePath = (o.basePath ?? '').replace(/\/+$/, '');
     if (this.basePath && !this.basePath.startsWith('/')) this.basePath = '/' + this.basePath;
-    this.world = this.store.loadWorld(this.clock());
+    this.worldState = this.store.loadWorld(this.clock());
     this.plantTreeIfMissing(this.world);
     // 点数 (point) は保存しないので、読み込んだら並べ直して計算しておく
     new Game(this.world, this.config, this.rng, this.clock()).sortShops();
@@ -360,7 +371,6 @@ export class App {
 
   /** 経過時間ぶんの計算をした Game を返す (原作の Turn → DataRead) */
   game(): { g: Game; turned: boolean } {
-    if (this.worldNeedsReload) this.loadSavedWorld();
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
     const before = this.world.shops.map((s) => s.id);
@@ -449,11 +459,15 @@ export class App {
       if (this.worldNeedsReload) throw new Error('保存済みの街を読み直せていません');
       this.assertKey();
       this.store.saveWorld(this.world, newLogs, now, this.config.logExpireTime * 2, extra);
-      // 保存できた出来事のうち大きいものを、街の噂として酒場へ (送るのは後でまとめて)
-      this.tavern?.onLogs(newLogs);
     } catch (e) {
       this.reloadWorld();
       throw e;
+    }
+    // ここから先は確定済み。後で送る噂の列を積めなくても、済んだ行動・決算を失敗にして巻き戻さない。
+    try {
+      this.tavern?.onLogs(newLogs);
+    } catch (e) {
+      console.warn('保存済みの街の噂を追加できませんでした:', e);
     }
   }
 
@@ -462,13 +476,19 @@ export class App {
    * 書き込みを確定する所 (assertKey) で、まだ今の鍵かをまとめて見る。このサーバーは1本の流れで動くので、
    * assertKey から書き終わりまで待ちが無ければ、あいだに鍵は変わらない
    */
-  private readonly keyLease = new AsyncLocalStorage<{ owner?: string; gen: number; guarded?: boolean }>();
+  private readonly keyLease = new AsyncLocalStorage<{ owner?: string; gen: number; guarded?: boolean; proof?: Pick<CheckedPartyWho, 'checkedAt' | 'epoch'> }>();
   /** Party と鍵の世代を最後に揃えた時刻 (syncOwnerNames) */
   private keysSyncedAt = 0;
 
-  holdKey(owner: string, gen: number): void {
+  private rememberPartyGen(owner: string, gen: number): void {
+    if (Number.isSafeInteger(gen) && gen > 0 && gen > this.store.partyKeyGen(owner)) this.store.raisePartyKeyGen(owner, gen);
+  }
+
+  holdKey(owner: string, gen: number, proof?: Pick<CheckedPartyWho, 'checkedAt' | 'epoch'>): void {
+    // proof が無い呼び出しは Party の管理確認か、入場券を使った直後。ここでも世代を覚える。
+    if (!proof) this.rememberPartyGen(owner, gen);
     const l = this.keyLease.getStore();
-    if (l) Object.assign(l, { owner, gen });
+    if (l) Object.assign(l, { owner, gen, proof });
   }
 
   /** この通信は、非常モードのあいだ受けない (やり直せない操作・管理の書き込み)。確定する所 (assertKey) でも、もう一度見る */
@@ -485,11 +505,18 @@ export class App {
   }
 
   /** 確かめたあとに鍵が変わっていたら (非常モードに受けない通信なら、非常モードに入っていても)、書き込みを確定しない */
-  assertKey(): void {
+  assertKey(fresh = false): void {
     const l = this.keyLease.getStore();
-    if (l?.guarded) this.refuseInEmergency();
+    if (l?.guarded || fresh) this.refuseInEmergency();
     if (l?.owner !== undefined && l.gen < this.store.partyKeyGen(l.owner)) {
       throw new HttpError(401, 'たったいま鍵が変わったので、この操作はしていません。今の鍵で、もう一度送ってください', undefined, { error: 'key_changed' });
+    }
+    const proof = l?.proof;
+    if (proof) {
+      const now = Date.now();
+      if (proof.epoch !== this.partyOutage.recoveredAt || !(keyAgeValid(proof.checkedAt, now) || this.partyOutage.covers(proof.checkedAt, now))) {
+        throw new HttpError(503, 'Muse Party の鍵の確認が古くなったので、この操作はまだしていません。今の鍵でもう一度送ってください', PARTY_RETRY_SECONDS);
+      }
     }
   }
 
@@ -500,7 +527,7 @@ export class App {
     const world = this.store.loadWorld(this.clock());
     this.plantTreeIfMissing(world);
     new Game(world, this.config, this.rng, this.clock()).sortShops();
-    this.world = world;
+    this.worldState = world;
     this.worldNeedsReload = false;
   }
 
@@ -557,7 +584,7 @@ export class App {
       observePrices(g);
       this.save(g);
     } catch (e) {
-      this.world = snapshot;
+      this.worldState = snapshot;
       throw e;
     }
     // 保存のあとの片付けで落ちても、メモリの街は保存したほうのまま (巻き戻さない)。
@@ -585,7 +612,7 @@ export class App {
       g.sortShops();
       this.save(g);
     } catch (e) {
-      this.world = snapshot;
+      this.worldState = snapshot;
       throw e;
     }
   }
@@ -727,7 +754,10 @@ export class App {
     if (!this.party || token.startsWith('so_')) return undefined;
     try {
       const who = await this.party.who(token, mode);
-      if (who) this.holdKey(who.ownerId, who.gen ?? 0);
+      if (who) {
+        this.holdKey(who.ownerId, who.gen ?? 0, { checkedAt: who.checkedAt, epoch: who.epoch });
+        this.assertKey(mode !== 'usual');
+      }
       return who;
     } catch (e) {
       if (e instanceof HttpError) throw e;
@@ -1177,7 +1207,10 @@ export class App {
   startTavern(): void {
     const t = this.tavern;
     if (!t?.internalReady) return;
-    const badges = () => t.sendBadges(this.tavernBadges()).catch((e) => console.warn('店名表記を送れませんでした: ' + (e as Error).message));
+    const badges = async () => {
+      try { await t.sendBadges(this.tavernBadges()); }
+      catch (e) { console.warn('店名表記を送れませんでした: ' + (e as Error).message); }
+    };
     void this.importLegacyBoards()
       .then((r) => r && console.log(`井戸端・掲示板を酒場へ移しました: ${r.posted}件 (重複 ${r.skipped}件)`))
       .catch((e) => console.warn('井戸端・掲示板を移せませんでした (次の起動でもう一度): ' + (e as Error).message));

@@ -19,6 +19,7 @@ import * as v from './views.js';
 
 export async function sourceReply(app: App, req: IncomingMessage, p: string): Promise<Reply> {
   await app.adminAuth(req);
+  app.assertKey();
   if (!app.source) throw new HttpError(404, 'ありません');
   const r = sourceText(app.source, p.slice('/source'.length));
   return { status: r.status, text: r.text, json: { text: r.text } };

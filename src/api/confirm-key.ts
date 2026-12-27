@@ -9,7 +9,7 @@ import type { Game } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import { loadUses } from '../engine/use.js';
 import type { Owner } from '../store.js';
-import { HttpError, isYes } from './http.js';
+import { HttpError, isYes, scalarNumber } from './http.js';
 import { itemByName } from './item-input.js';
 
 /** 捨てるときに確かめる線 (標準価格、円)。1個がこれ以上の品か、1回の送信で捨てる合計がこれ以上になるとき。いらない素材の処分には当たらない額 */
@@ -37,7 +37,7 @@ export function trashValue(g: Game, dt: Shop, type: string, a: Record<string, un
   const no = type === 'trash' ? itemNo(a.item) : 0;
   if (!no) return 0;
   const have = dt.item[no - 1] ?? 0;
-  return g.items[no].price * (isAll(a.count) ? have : Math.max(0, Math.min(have, Math.trunc(Number(a.count)) || 0)));
+  return g.items[no].price * (isAll(a.count) ? have : Math.max(0, Math.min(have, Math.trunc(scalarNumber(a.count)) || 0)));
 }
 
 /**
@@ -74,7 +74,7 @@ export function mayNeedKeyConfirm(g: Game, dt: Shop, list: readonly { type: stri
     const no = itemNo(a.item);
     if (!no) return false;
     if (isAll(a.count) && list.slice(0, i).some((x) => x.type !== 'trash')) return true;
-    trashed += isAll(a.count) ? trashValue(g, dt, type, a) : g.items[no].price * Math.max(0, Math.trunc(Number(a.count)) || 0);
+    trashed += isAll(a.count) ? trashValue(g, dt, type, a) : g.items[no].price * Math.max(0, Math.trunc(scalarNumber(a.count)) || 0);
     return trashed > 0 && (g.items[no].price >= TRASH_CONFIRM_PRICE || trashed >= TRASH_CONFIRM_TOTAL);
   });
 }

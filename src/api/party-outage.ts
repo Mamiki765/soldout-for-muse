@@ -79,6 +79,7 @@ export class PartyOutage {
 
   /** 非常モードで、checkedAt に最後に確かめられた鍵を通してよいか */
   covers(checkedAt: number, now = Date.now()): boolean {
-    return this.active(now) && now - checkedAt <= EMERGENCY_KEY_MS;
+    const age = now - checkedAt;
+    return this.active(now) && age >= 0 && age <= EMERGENCY_KEY_MS;
   }
 }
