@@ -70,6 +70,13 @@ export function httpPartyVerifier(baseUrl: string, timeoutMs = 5000): PartyVerif
   };
 }
 
+/** 正しいと確かめられた鍵の記録 (鍵はハッシュだけ)。再起動しても、Party に届かない間に営業を続けられるように残す */
+export interface SeenKeys {
+  load(hash: string): { who: PartyWho; checkedAt: number } | undefined;
+  save(hash: string, who: PartyWho, checkedAt: number): void;
+  drop(hash: string): void;
+}
+
 /** 確かめ方。usual = ふだん、strict = 管理 API、fresh = やり直せない操作 */
 export type WhoMode = 'usual' | 'strict' | 'fresh';
 
@@ -78,7 +85,8 @@ export type WhoMode = 'usual' | 'strict' | 'fresh';
  * どんなときも、Party で最後に確かめられた時刻から staleMs (1時間) を超えて通さない (盗まれた鍵で長く商売を続けられないように)。
  * その前 (okTtl の6〜10割のどこか。店ごとに散らす) に聞き直し、Party に確かめられない (落ちている・混んでいる) 間だけ、残りの時間を前の結果で通す。
  * 管理 API (strict) は聞き直す時刻を過ぎた結果では通さない (停止・失効が反映されないまま管理できないように。監査 B01)。
- * やり直せない操作 (fresh) は、覚えている結果を使わず、毎回 Party に聞く
+ * やり直せない操作 (fresh) は、覚えている結果を使わず、毎回 Party に聞く。
+ * 例外は、Party が長く落ちたときの非常モード (party-outage.ts)。落ちる前に確かめた鍵を、ふだんの操作 (usual) だけ通す
  */
 export class PartyAuth {
   private cache = new Map<string, { who: PartyWho | undefined; until: number; checkedAt: number }>();
@@ -106,7 +114,15 @@ export class PartyAuth {
      */
     private readonly inSync: () => boolean = () => true,
     private readonly unsyncedTtl = 10 * 60 * 1000,
+    private readonly seen?: SeenKeys,
+    /** 非常モードで、その時刻に最後に確かめられた鍵を通してよいか */
+    private readonly emergency: (checkedAt: number, now: number) => boolean = () => false,
   ) {}
+
+  /** Party が戻ったと分かった。控えずに、次に来た鍵から聞きに行く */
+  resume(): void {
+    this.downUntil = 0;
+  }
 
   private outdated(who: PartyWho | undefined): boolean {
     return !!who && (who.gen ?? 0) < this.minGen(who.ownerId);
@@ -121,20 +137,22 @@ export class PartyAuth {
     const key = sha256(token);
     const hit = this.cache.get(key);
     if (!hit || clock() - hit.checkedAt < minAgeMs) return false;
-    this.cache.delete(key);
+    this.drop(key);
     return true;
   }
 
   async who(token: string, mode: WhoMode = 'usual', clock: () => number = Date.now): Promise<PartyWho | undefined> {
     const key = sha256(token);
     const now = clock();
-    let hit = this.cache.get(key);
+    let hit = this.cache.get(key) ?? this.recall(key);
     if (hit && this.outdated(hit.who)) {
-      this.cache.delete(key);
+      this.drop(key);
       hit = undefined;
     }
     const fresh = mode === 'fresh';
     if (!fresh && hit && hit.until > now && now - hit.checkedAt < this.staleMs && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return hit.who;
+    // Party が長く落ちている。戻ったかは別に見ているので、ここでは聞きに行かない
+    if (mode === 'usual' && hit?.who && this.emergency(hit.checkedAt, now)) return hit.who;
     // 確かめられないときに使ってよい、前の結果
     const fallback = mode === 'usual' && hit?.who && now - hit.checkedAt < this.staleMs ? hit.who : undefined;
     if (now < this.downUntil) {
@@ -158,7 +176,7 @@ export class PartyAuth {
       if (this.outdated(who)) throw new PartyStale();
     } catch (e) {
       if (e instanceof PartyBlocked || e instanceof PartyKeyNotice || e instanceof PartyStale) {
-        this.cache.delete(key);
+        this.drop(key);
         throw e;
       }
       this.downUntil = clock() + this.downMs;
@@ -169,7 +187,23 @@ export class PartyAuth {
     this.trim();
     // 聞き直す時刻を散らす (再起動や決算のあとにまとめて確かめた店が、次も同時に来ないように)
     this.cache.set(key, { who, until: now + (who ? this.okTtl * (0.6 + 0.4 * Math.random()) : this.ngTtl), checkedAt: now });
+    if (who) this.seen?.save(key, who, now);
+    else this.seen?.drop(key);
     return who;
+  }
+
+  /** 再起動の前に確かめた記録。いまも正しいとは限らないので、Party に聞ける間は必ず聞き直す (until を過ぎた扱い) */
+  private recall(key: string): { who: PartyWho; until: number; checkedAt: number } | undefined {
+    const s = this.seen?.load(key);
+    if (!s) return undefined;
+    const hit = { ...s, until: 0 };
+    this.cache.set(key, hit);
+    return hit;
+  }
+
+  private drop(key: string): void {
+    this.cache.delete(key);
+    this.seen?.drop(key);
   }
 
   private ask(key: string, token: string): Promise<PartyWho | undefined> {

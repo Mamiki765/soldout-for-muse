@@ -117,6 +117,8 @@ export function purgeOwner(store: Store, config: GameConfig, som: string, now: n
   add('tokens', `shop_id IN (${idList})`);
   add('posts', `shop_id IN (${idList})`);
   add('suggestions', `shop_id IN (${idList})`);
+  // Party で確かめた鍵の記録 (鍵のハッシュと名前)
+  if (owner.party_owner_id) add('party_seen_keys', 'owner_id = ?', owner.party_owner_id);
   // 店主ごとのもの (som)
   add('owner_tax_totals', 'som = ?', som);
   add('owner_lottery_ranks', 'som = ?', som);

@@ -155,7 +155,8 @@ sudo sh tools/build-kit.sh && sudo chown -R 1000:1000 data/assets   # data/ は�
 `PARTY_URL` を設定すると、Muse Party のトークンでそのまま遊べます (招待コード不要、1人1店)。2.0.1 からは Party のトークンだけで遊びます。
 - `PARTY_INTERNAL_URL` と `PARTY_INTERNAL_KEY` があると、店主名を Party の名前に5分ごとに揃え、目安箱を Party の目安箱へ送ります (起動したときに、前の目安箱の投書を一度だけ Party へ移します。設定 `suggestions_imported`)。
 - SOLD OUT は Party の `GET /api/me` にトークンを見せて `owner_id` (別人格でも同じ人ごとの番号) を確かめ、覚えておきます。どんなときも、最後に確かめてから1時間を超えて通しません (30〜50分で聞き直し、Party に届かない間だけ残りの時間を前の結果で通します)。やり直せない操作 (`src/api/confirm-key.ts`) の前は、毎回聞きます。
-- データベースは別々です。SOLD OUT が持つのは「owner_id = どのお店」の対応表 (`party_links`) だけです。
+- 非常モード: Party の `/healthz` が1時間続けて落ちたら (`PARTY_EMERGENCY_AFTER_MIN`、既定 60 分)、落ちる前の24時間以内に確かめられていた鍵で、ふだんの操作だけ通します。長くても24時間で打ち切り、Party が戻れば自動で終わって、それぞれの店を次に来たときに確かめ直します。止めたと分かっている鍵は通さず、やり直せない操作と管理は断ります。`PARTY_INTERNAL_KEY` があるときだけ働きます (`src/api/party-outage.ts`)。
+- データベースは別々です。SOLD OUT が持つのは「owner_id = どのお店」の対応表 (`party_links`) と、確かめられた鍵のハッシュ・時刻 (`party_seen_keys`、3日で消える)、止まった鍵の世代 (`party_key_gens`) だけです。
 - Party 側は `owner_id` を返す版 (2026-11 以降) が必要です。
 - 観戦画面のメニューには `PARTY_PUBLIC_URL` へのリンクが出ます。Party 側は `NEIGHBOR_LINKS` でこちらへのリンクを出せます。
 

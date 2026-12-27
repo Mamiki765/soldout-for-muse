@@ -33,6 +33,7 @@ import type { MigrationGiftConfig } from '../engine/migration-gift.js';
 import { treeStatic } from './tree-view.js';
 import { renderOnboarding, renderWatchGuide } from './onboarding.js';
 import { SourceTree } from './source.js';
+import { EMERGENCY_AFTER_MIN, PARTY_WATCH_MS, PartyOutage, SEEN_KEY_KEEP_MS } from './party-outage.js';
 import { PartyAuth, PartyBlocked, PartyKeyNotice, type PartyVerifier, type PartyWho, type WhoMode } from './party.js';
 import { APP_VERSION, newerVersion, UPDATE_NOTICE, UPDATES, UPDATES_READ } from '../updates.js';
 import { ASSET_FILE_RE, OwnerHub } from './owners.js';
@@ -71,6 +72,8 @@ export interface AppOptions {
   registerPerMinute?: number;
   /** Muse Party への確認 (覚えていないトークンだけ) の全体の上限 (1分あたり)。再起動の直後は全店ぶんを確かめ直すので、店の数に余裕を持たせる (2.21.1) */
   partyChecksPerMinute?: number;
+  /** Party が続けて落ちてから非常モードに入るまで (分)。既定は EMERGENCY_AFTER_MIN */
+  partyEmergencyAfterMinutes?: number;
   /** 画像フォルダ (public/images) */
   imagesDir?: string;
   /** 配布するソースのフォルダ (リポジトリの中身) */
@@ -132,6 +135,8 @@ export class App {
   readonly ratePerMinute: number;
   readonly registerPerMinute: number;
   readonly partyChecksPerMinute: number;
+  /** Party が長く落ちているか (非常モード) */
+  private readonly partyOutage: PartyOutage;
   readonly imagesDir: string | undefined;
   readonly source: SourceTree | undefined;
   readonly party: PartyAuth | undefined;
@@ -169,11 +174,18 @@ export class App {
     this.partyChecksPerMinute = o.partyChecksPerMinute ?? 300;
     this.imagesDir = o.imagesDir;
     this.source = o.sourceDir ? new SourceTree(o.sourceDir) : undefined;
+    this.partyOutage = new PartyOutage(this.store, (o.partyEmergencyAfterMinutes ?? EMERGENCY_AFTER_MIN) * 60 * 1000);
     // Party に聞きに行くのは「覚えていないトークン」のときだけ。その回数を全体で数える (毎回違うトークンで来られても Party に殺到しない)
     this.party = o.partyVerifier
       ? new PartyAuth(o.partyVerifier, undefined, undefined, (known) =>
           this.rateLimit(known ? 'party-known' : 'party', this.partyChecksPerMinute, '混み合っています (Muse Party への確認が集中しています)'),
-          undefined, undefined, (owner) => this.store.partyKeyGen(owner), () => !this.tavern?.internalReady || Date.now() - this.keysSyncedAt < KEY_SYNC_MAX_MS)
+          undefined, undefined, (owner) => this.store.partyKeyGen(owner), () => !this.tavern?.internalReady || Date.now() - this.keysSyncedAt < KEY_SYNC_MAX_MS, undefined,
+          {
+            load: (hash) => this.store.seenKey(hash),
+            save: (hash, who, at) => this.store.saveSeenKey(hash, who, at, SEEN_KEY_KEEP_MS),
+            drop: (hash) => this.store.dropSeenKey(hash),
+          },
+          (checkedAt, now) => this.partyOutage.covers(checkedAt, now))
       : undefined;
     this.partyPublicUrl = (o.partyPublicUrl ?? '').replace(/\/$/, '');
     this.migrationGift = o.migrationGift;
@@ -1158,9 +1170,18 @@ export class App {
     const owners = () => this.syncOwnerNames().catch((e) => console.warn('店主名を Party から読めませんでした: ' + (e as Error).message));
     void badges();
     void owners();
+    void this.watchParty();
+    setInterval(() => void this.watchParty(), PARTY_WATCH_MS).unref();
     setInterval(() => void t.flushNews(), 60 * 1000).unref();
     setInterval(() => void badges(), 5 * 60 * 1000).unref();
     setInterval(() => void owners(), 5 * 60 * 1000).unref();
+  }
+
+  /** Party が動いているかを見て、非常モードに入る・戻る (party-outage.ts) */
+  async watchParty(now?: number): Promise<void> {
+    if (!this.tavern?.internalReady) return;
+    const up = await this.tavern.healthy();
+    if (this.partyOutage.note(up, now ?? Date.now())) this.party?.resume();
   }
 
   /** 目安箱の返事の未読 (Party の数。数分ごとに syncOwnerNames で読み直す) */

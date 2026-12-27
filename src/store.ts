@@ -328,6 +328,8 @@ export class Store {
       PRIMARY KEY (campaign, owner_id))`);
     // Party から知らされた鍵の世代 (2.23.1)。これより古い確認結果は使わない。再起動しても戻らないように残す
     this.db.exec('CREATE TABLE IF NOT EXISTS party_key_gens (owner_id TEXT PRIMARY KEY, gen INTEGER NOT NULL)');
+    // Party で正しいと確かめられた鍵 (ハッシュだけ) と、その時刻 (2.23.1)。Party が落ちている間に再起動しても、前に確かめた店が営業を続けられるように残す
+    this.db.exec('CREATE TABLE IF NOT EXISTS party_seen_keys (token_hash TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, gen INTEGER NOT NULL, checked_at INTEGER NOT NULL)');
     this.db.exec(WORLD_SPLIT_SCHEMA);
     this.migrateWorldSplit();
   }
@@ -796,6 +798,21 @@ export class Store {
   partyKeyGen(ownerId: string): number {
     const row = this.db.prepare('SELECT gen FROM party_key_gens WHERE owner_id = ?').get(ownerId) as { gen: number } | undefined;
     return row?.gen ?? 0;
+  }
+
+  seenKey(hash: string): { who: { ownerId: string; name: string; gen: number }; checkedAt: number } | undefined {
+    const r = this.db.prepare('SELECT owner_id, name, gen, checked_at FROM party_seen_keys WHERE token_hash = ?').get(hash) as { owner_id: string; name: string; gen: number; checked_at: number } | undefined;
+    return r && { who: { ownerId: r.owner_id, name: r.name, gen: r.gen }, checkedAt: r.checked_at };
+  }
+
+  /** 正しいと確かめられた鍵を残し、古い記録 (keepMs より前) は消す */
+  saveSeenKey(hash: string, who: { ownerId: string; name: string; gen?: number }, checkedAt: number, keepMs: number): void {
+    this.db.prepare('INSERT OR REPLACE INTO party_seen_keys(token_hash,owner_id,name,gen,checked_at) VALUES(?,?,?,?,?)').run(hash, who.ownerId, who.name, who.gen ?? 0, checkedAt);
+    this.db.prepare('DELETE FROM party_seen_keys WHERE checked_at < ?').run(checkedAt - keepMs);
+  }
+
+  dropSeenKey(hash: string): void {
+    this.db.prepare('DELETE FROM party_seen_keys WHERE token_hash = ?').run(hash);
   }
 
   /** 新しい世代だけ受ける (遅れて届いた前の知らせでは戻らない) */

@@ -140,6 +140,17 @@ export class Tavern {
     return { status: r.status, json, headers: r.headers };
   }
 
+  /** Party が動いているか。返事が来れば動いている (429 や 4xx も)。届かない・5xx なら落ちている */
+  async healthy(): Promise<boolean> {
+    try {
+      const r = await this.fetch(this.base + '/healthz', { headers: { 'user-agent': 'soldout-for-muse' }, signal: AbortSignal.timeout(this.timeoutMs) });
+      await r.arrayBuffer();
+      return r.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
   /** Party のエラーを Muse が直せる文にする */
   private explain(status: number, json: any): TavernError {
     const code = typeof json?.error === 'string' ? json.error : '';
