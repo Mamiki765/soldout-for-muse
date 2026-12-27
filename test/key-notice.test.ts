@@ -92,6 +92,10 @@ test('前の鍵は、覚えていても・遅れた返事でも・知らせの�
   so = await start(so.store);
   for (const k of [a, 'mct_b', 'mct_c']) await refused(k, 403, 'key_disputed');
 
+  // Party の DB が前の控えに戻って、止めた鍵がまた「正しい」になっても、通さない
+  Object.assign(p, { disputed: false, key: 'mct_c', gen: 2 });
+  for (let i = 0; i < 2; i++) assert.equal((await me('mct_c')).status, 503);
+
   // 決着のあとは第三の鍵だけ。店はそのまま
   p.disputed = false;
   p.key = 'mct_third';

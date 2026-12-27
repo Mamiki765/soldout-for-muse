@@ -19,6 +19,13 @@ export class PartyKeyNotice extends Error {
   }
 }
 
+/** Party の答えが、知らされた鍵の世代より古い。その鍵だけの話なので、Party の不調とは数えない */
+class PartyStale extends Error {
+  constructor() {
+    super('party: 鍵の世代が古い');
+  }
+}
+
 /** Party の返事が、古い鍵への知らせか */
 export function isKeyNotice(j: unknown): j is Record<string, unknown> {
   const code = (j as { error?: unknown } | undefined | null)?.error;
@@ -134,8 +141,10 @@ export class PartyAuth {
       who = await this.verify(token);
       // 聞いているあいだに鍵が変わったという知らせが来ていたら、聞き直す
       if (this.outdated(who)) who = await this.verify(token);
+      // 聞き直しても古い (Party の DB を前の控えに戻したときなど)。失効した鍵かもしれないので通さない
+      if (this.outdated(who)) throw new PartyStale();
     } catch (e) {
-      if (e instanceof PartyBlocked || e instanceof PartyKeyNotice) {
+      if (e instanceof PartyBlocked || e instanceof PartyKeyNotice || e instanceof PartyStale) {
         this.cache.delete(key);
         throw e;
       }
@@ -144,7 +153,6 @@ export class PartyAuth {
       if (fallback && !this.outdated(fallback)) return fallback;
       throw e;
     }
-    if (this.outdated(who)) return who; // 聞き直しても古いまま (Party を前の控えに戻したときなど)。覚えずに毎回聞く
     if (this.cache.size > 5000) this.cache.clear();
     this.cache.set(key, { who, until: now + (who ? this.okTtl : this.ngTtl), checkedAt: now });
     return who;
