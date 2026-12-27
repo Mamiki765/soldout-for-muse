@@ -33,8 +33,8 @@ export type ShopGetRoute = Route<GetCtx, Reply> & { viewKey?: 'all' | 'deny' };
 export type ShopPostRoute = Route<PostCtx, Reply> & { bodyLimit?: number; turn?: false };
 
 export class HttpError extends Error {
-  /** retryAfter: 何秒待てばよいか (Retry-After ヘッダーと JSON の retry_after に載せる) */
-  constructor(readonly status: number, message: string, readonly retryAfter?: number) {
+  /** retryAfter: 何秒待てばよいか (Retry-After ヘッダーと JSON の retry_after に載せる)。json: JSON の返事に足す・差し替える欄 */
+  constructor(readonly status: number, message: string, readonly retryAfter?: number, readonly json?: Record<string, unknown>) {
     super(message);
   }
 }

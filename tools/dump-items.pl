@@ -155,6 +155,8 @@ apply_diff('v2171-lottery.json');
 apply_diff('v2180-job-bag-mint.json');
 # 2.23.0: 行商人の道具 (行商の背負い鞄 174) と、革細工入門の作り方。効き目は src/engine/gather-tools.ts
 apply_diff('v2230-peddle-pack.json');
+# 行商人の持ち味 (仕入れの取引時間・売上税) を、剣市への地図と転職のススメの説明に書く (文だけ)
+apply_diff('peddle-info.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

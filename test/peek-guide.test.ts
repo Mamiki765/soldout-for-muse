@@ -25,7 +25,7 @@ globalThis.fetch = async (url, {headers}) => {
   assert.equal(url.searchParams.get('facts'), '1');
   assert.equal(headers.Authorization, 'Bearer mct_fixture');
   if (status === 0) throw Error('offline');
-  return new Response(status === 200 ? JSON.stringify(body) : null,
+  return new Response(status === 200 || (status !== 204 && body.error) ? JSON.stringify(body) : null,
     {status, headers: {'X-Cursor': body.cursor}});
 };`);
   function run(seen: string | null, status = 200, check = false, exitCode = 0) {
@@ -34,7 +34,7 @@ globalThis.fetch = async (url, {headers}) => {
     const result = spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', windowsHide: true,
       env: { ...process.env, SOLDOUT_TOKEN: 'mct_fixture', REPLY: JSON.stringify({ seen, status, body: sample }) } });
     assert.equal(result.status, exitCode, result.stderr);
-    if (check) assert.match(result.stderr, /疎通OK/);
+    if (check && !exitCode) assert.match(result.stderr, /疎通OK/);
     return result.stdout.trim();
   }
   const shelf = sample.facts.shelves[0];
@@ -69,4 +69,13 @@ globalThis.fetch = async (url, {headers}) => {
   assert.equal(run('next'), '');
   shelf.stock = 0;
   assert.match(run('next'), /^棚1の在庫が0個です$/);
+  // 鍵が作り直された知らせは、一度だけ伝えて休止する (取り消しは送らない)。--check では Muse を起こさない
+  for (const [status, error] of [[401, 'token_reissued'], [403, 'key_disputed']] as const) {
+    sample.error = error;
+    assert.match(run('next', status), /マスターに伝えて/);
+    assert.equal(run('next', status), '', '二度は起こさない');
+    assert.equal(run('next', status, true, 1), '');
+    delete sample.error;
+    assert.equal(run('next', 200, true), ''); // 金庫を新しい鍵に替えたら再開できる
+  }
 });
