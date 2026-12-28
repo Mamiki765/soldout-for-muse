@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
 import type { Game } from '../src/engine/game.js';
 import { awardLikes, changeLikes, earnLikes, LIKE_PRIZES, LIKE_RULES } from '../src/engine/likes.js';
-import { RANK_PRIZES, turnPeriod } from '../src/engine/period.js';
+import { COCOA_PRIZE_YEN, RANK_PRIZES, turnPeriod } from '../src/engine/period.js';
 import { CELEBRATION_GOODS, giveCelebration, PRIZE_SUBSTITUTE } from '../src/engine/prize.js';
 import { seededRng } from '../src/engine/rng.js';
 import type { Shop } from '../src/engine/types.js';
@@ -52,7 +52,9 @@ test('お祝いグッズの当たりやすさはどの順位も同じ (下の順
 test('4〜9位の賞品の値打ちは、平均で3位を超えない', () => {
   // おしごと福袋は標準価格が0なので、開け方のうち中身がいちばん高いもので見る
   const bag = itemNoByName('おしごと福袋');
-  const yen = (no: number): number => no === bag
+  const cocoa = itemNoByName('タイムシガレット（ココア味）');
+  // ココア味は標準価格でなく、最低職の時給の半分で見る (12/29 リカさん)
+  const yen = (no: number): number => no === cocoa ? COCOA_PRIZE_YEN : no === bag
     ? Math.max(...BASE_ITEMS[bag].uses.map((u) => u.get.reduce((t, x) => t + BASE_ITEMS[x.item_no].price * x.count, 0)))
     : BASE_ITEMS[no].price;
   const average = (l: (typeof RANK_PRIZES)['third']) =>
