@@ -3,27 +3,23 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_CONFIG as cfg } from '../src/config.js';
-import { BASE_ITEMS, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
-import { openShop } from '../src/engine/actions.js';
-import { Game } from '../src/engine/game.js';
+import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
+import type { Game } from '../src/engine/game.js';
 import { awardLikes, changeLikes, earnLikes, LIKE_PRIZES, LIKE_RULES } from '../src/engine/likes.js';
 import { RANK_PRIZES, turnPeriod } from '../src/engine/period.js';
 import { CELEBRATION_GOODS, giveCelebration, PRIZE_SUBSTITUTE } from '../src/engine/prize.js';
 import { seededRng } from '../src/engine/rng.js';
-import { newWorld, type Shop } from '../src/engine/types.js';
+import type { Shop } from '../src/engine/types.js';
 import { useItemAction } from '../src/engine/use.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const KIT = itemNoByName('解体/梱包キット');
 const SET = itemNoByName('お祝いセット');
 const PACK = BASE_ITEMS[KIT].uses.findIndex((u) => u.get.some((x) => x.item_no === SET));
 
-function town(n: number, seed = 1) {
-  const g = new Game(newWorld(T0, MAX_ITEM), cfg, seededRng(seed), T0);
-  const shops = Array.from({ length: n }, (_, i) => openShop(g, { name: 'n' + i, shopname: 'お店' + i }));
-  return { g, shops };
-}
+const town = (n: number, seed = 1) =>
+  openTown({ now: T0, rand: seededRng(seed), shops: Array.from({ length: n }, (_, i) => ['n' + i, 'お店' + i] as const) });
 const own = (g: Game, s: Shop) => g.newLogs.filter((l) => l.from === s.id).map((l) => l.msg);
 const kinds = (s: Shop) => CELEBRATION_GOODS.filter((no) => s.item[no - 1] > 0).length;
 
@@ -85,7 +81,6 @@ test('そろった3種は、知らせに書いた使い方でお祝いセット�
   for (const _ of CELEBRATION_GOODS) giveCelebration(g, s, '');
   assert.ok(own(g, s).some((m) => m.includes(BASE_ITEMS[KIT].name) && m.includes(BASE_ITEMS[KIT].uses[PACK].name!) && m.includes(BASE_ITEMS[SET].name)));
   s.item[KIT - 1] = 1;
-  s.time = T0 - cfg.maxStockTime;
   useItemAction(g, s, KIT, PACK, { count: 1 });
   assert.equal(s.item[SET - 1], 1);
   assert.equal(kinds(s), 0);
