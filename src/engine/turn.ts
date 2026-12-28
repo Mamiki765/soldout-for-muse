@@ -20,6 +20,8 @@ import { peopleDownShare } from './population.js';
 import { popPoint } from './popularity.js';
 import { giveXmasEve, openXmasSeason, startXmasGlow, XMAS_EVENT } from './xmas.js';
 import { XMAS_GLOW_EVENT } from './xmas-glow.js';
+import { refillNpcOrders } from './npc-orders.js';
+import { noteSoloSale } from './solo-likes.js';
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -159,6 +161,8 @@ export function turnProc(g: Game): void {
           dt.item[itemno - 1] -= sale;
           dt.itemtoday[itemno] = (dt.itemtoday[itemno] ?? 0) + sale;
           g.recordSaleTax(dt, tax, saleprice);
+          // ほかにどの店も並べていない品なら、独占販売のいいねに数える (2.27.0)
+          noteSoloSale(g, dt, itemno, sale);
           // 客に売れた素材の一部は市場の掘り出し物へ (1.9.0)
           addResale(g, itemno, sale);
 
@@ -361,6 +365,8 @@ export function turnProc(g: Game): void {
     }
   }
   g.sortShops();
+  // 住民の注文: 期限切れを片付けて、空いた枠に次を入れる (2.27.0)
+  refillNpcOrders(g);
 }
 
 function splitParams(s: string | null): string[] {

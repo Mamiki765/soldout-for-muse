@@ -24,6 +24,7 @@ export const HELP_SECTIONS: readonly { id: string; heading: string }[] = [
   { id: 'sales', heading: '売れる仕組み' },
   { id: 'durability', heading: '本・地図の耐久' },
   { id: 'likes', heading: '納品いいね' },
+  { id: 'solo-likes', heading: '独占販売のいいね' },
   { id: 'likes-shop', heading: 'いいねショップ' },
   { id: 'orders', heading: '買い取り募集' },
   { id: 'auto', heading: '自動募集と自動買取' },
@@ -107,11 +108,11 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     rows: [{ want: '時間クーポンを先に使うか', use: ['coupon'] }],
   },
   {
-    name: '買い取り募集・納品', help: ['orders', 'auto', 'likes', 'likes-shop'],
+    name: '買い取り募集・納品', help: ['orders', 'auto', 'likes', 'solo-likes', 'likes-shop'],
     rows: [
       { want: '募集を見る', use: ['GET /orders'], note: '?mine=1 で自分のだけ、?have=1 で自分の在庫がある品だけ' },
       { want: '募集を出す', use: ['order'], note: 'restock_below を付けると自動募集' },
-      { want: '募集に納める', use: ['deliver'] },
+      { want: '募集に納める', use: ['deliver'], note: '住民 (NPC) の注文にも同じ形で納める (1期2件まで)' },
       { want: '出した募集を直す・取り下げる', use: ['reprice_order', 'renew_order', 'set_order', 'cancel_order'], note: '単価、期限切れの扱い、自動募集の設定、取り下げ' },
       { want: '自動の買取・納品と、使う時間', use: ['auto', 'autodeliver', 'reserve'] },
       { want: 'いいねを見る・ハッカ味に交換', use: ['GET /likes', 'likes'] },

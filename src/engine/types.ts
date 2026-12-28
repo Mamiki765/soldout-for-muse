@@ -9,6 +9,8 @@ import type { XmasState } from './xmas.js';
  * 原作で未定義(=0)になりうる数値は 0 で持つ。
  */
 export interface Shop {
+  /** 今期、自分だけが並べている品が客に売れたぶんの標準価格の合計 (2.27.0、engine/solo-likes.ts)。決算で消える */
+  soloSales?: number;
   /** SQLiteで保持し、街のJSONからは除く。 */
   housingRanks?: import('../home/fixed.js').Ranks;
   /** owner_likes から読み込む。街のJSONには含めない。 */
@@ -220,6 +222,27 @@ export interface LogEntry {
   [AUTO_UNREAD_LOG]?: NonNullable<Shop['autounread']>;
 }
 
+/** 住民 (NPC) の注文1件 (2.27.0) */
+export interface NpcOrder {
+  id: number;
+  item: number;
+  count: number;
+  /** 単価 (円) */
+  price: number;
+  /** 住民の名前 */
+  name: string;
+  created: number;
+  expires: number;
+}
+
+export interface NpcOrderState {
+  list: NpcOrder[];
+  /** filled を数えている期 */
+  period: number;
+  /** 店id → その期に納めた件数 */
+  filled: Record<string, number>;
+}
+
 /** 街全体の状態。原作 data.cgi のヘッダ部分。 */
 export interface World {
   /** 最後に売上計算した時刻 ($DTlasttime) */
@@ -251,7 +274,9 @@ export interface World {
   resale?: ResaleState;
   /** モブ売上の時刻を記録し始めた時刻 (1.7.0)。これより前の売上は lastmobsale に無い */
   mobsaleSince?: number;
-  /** 最後に付けた募集の番号 */
+  /** 住民 (NPC) の注文と、今期に納めた件数 (2.27.0)。古い保存データには無い */
+  npcOrders?: NpcOrderState;
+  /** 最後に付けた募集の番号 (住民の注文も同じ通し番号) */
   orderSeq?: number;
   /** 自動買取・自動納品を最後に行った毎時00分の時刻 (2.8.0) */
   autoHour?: number;

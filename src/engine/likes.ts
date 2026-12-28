@@ -130,6 +130,19 @@ export function earnLikes(g: Game, s: Shop, amount: bigint, at = g.now): string 
   return `納品で＋${amount}いいね${got ? '、' + got : ''}。残り${a.balance}いいね`;
 }
 
+/**
+ * 納品ではないいいね (独占販売、2.27.0)。使える残高と累計だけに足し、期・月の納品いいね (順位と賞品) には数えない。
+ * 記録の上限を超えるときは足さずに false
+ */
+export function addBonusLikes(g: Game, s: Shop, amount: bigint, at: number): boolean {
+  if (!canEarn(s, amount)) return false;
+  const a = account(g, s, at);
+  a.total = String(BigInt(a.total) + amount);
+  a.balance = String(BigInt(a.balance) + amount);
+  save(g, s, a);
+  return true;
+}
+
 /** 操作は /actions 経由に限る。読み取りでは在庫・残高とも動かさない。 */
 export function changeLikes(g: Game, s: Shop, auto: unknown, count: unknown): string[] {
   const a = account(g, s, g.now);
