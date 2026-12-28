@@ -15,8 +15,10 @@ export function requestRecord(app: App, shopId: number, body: Record<string, unk
   if (raw === undefined || raw === null || raw === '') return undefined;
   const id = String(raw);
   if (id.length > 100) throw new HttpError(400, 'request_id は100文字までです');
-  const { request_id: _drop, ...rest } = body;
+  // digest は返事に要約を添えるかだけの指定で、行動の中身ではない (送り直しで変えても同じ送信。2.27.0)
+  const { request_id: _drop, digest: _digest, ...rest } = body;
   void _drop;
+  void _digest;
   const hash = sha256(JSON.stringify(rest)).slice(0, 16);
   const dt = app.world.shops.find((x) => x.id === shopId && x.status);
   const list = dt ? readRequests(dt, app.clock()) : [];

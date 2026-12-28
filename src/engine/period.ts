@@ -137,18 +137,25 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   if (dt.money < 0) {
     g.closeShop(dt.id, '資金不足倒産', at);
     g.writeLog(1, 0, 0, dt.shopname + 'が資金不足により倒産しました');
+    decayExp(g, dt);
   } else {
     // 資金・売上はその店だけのもの。順位表の「前回の決算」(periodLog) には載せない
-    g.writeLog(0, dt.id, 0, settleLogText(cost, showcaseCost, taxtoday, guildPenalty, dt.saleyesterday, saleTax, dt), false, true);
+    g.writeLog(0, dt.id, 0, settleLogText(cost, showcaseCost, taxtoday, guildPenalty, dt.saleyesterday, saleTax, dt, decayExp(g, dt)), false, true);
   }
 
   dt.costyesterday = cost;
   dt.costtoday = 0;
   resetTracking(dt);
+}
 
+/** 熟練の合計 (1000 が 100%) */
+const expSum = (dt: Shop): number => Object.values(dt.exp).reduce((a, b) => a + b, 0);
+
+/** 決算での熟練の減り。減る前と後の合計を返す (決算の出来事に出す。2.27.0、第3回アンケート) */
+function decayExp(g: Game, dt: Shop): { before: number; after: number } {
+  const cfg = g.config;
   // 熟練度の自然減少。なんでも屋は熟練の合計が4000以下なら減りが軽い (2.0.0、寝台とは掛け算)
-  let expsum = 0;
-  for (const v of Object.values(dt.exp)) expsum += v;
+  const expsum = expSum(dt);
   const handyRate = dt.job === HANDY && expsum <= HANDY_EXP_SUM_MAX ? CATALOG.handyDecayRate : 1000;
   const treeCut = treeExpDownCut(g.world);
   for (const key of Object.keys(dt.exp)) {
@@ -158,17 +165,19 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
     dt.exp[k] -= Math.trunc(Math.trunc(Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100) * handyRate / 1000) * (1 - treeCut));
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
+  return { before: expsum, after: expSum(dt) };
 }
 
 /**
  * 決算で引いた額を自分の出来事に残す1行 (2.1.0、目安箱 #34「何の引き落としか追えない」)。
  * 金庫が決算で減るのは維持費・入金庫の税 (と設定があればギルド無所属の罰) だけ。品物ごとの内訳は GET /api/v1/costs。
  */
-export function settleLogText(cost: number, showcase: number, depositTax: number, penalty: number, sale: number, saleTax: number, dt: Shop): string {
+export function settleLogText(cost: number, showcase: number, depositTax: number, penalty: number, sale: number, saleTax: number, dt: Shop, exp?: { before: number; after: number }): string {
   const parts = [`維持費￥${cost} (棚￥${showcase}・品物￥${cost - showcase})`, `入金庫の税￥${depositTax}`];
   if (penalty) parts.push(`ギルド無所属の罰￥${penalty}`);
   return `決算: ${parts.join('・')}を引きました。残りは資金￥${dt.money}・入金庫￥${dt.moneystock}。` +
-    `今期の売上￥${sale} (売上税￥${saleTax} は売れるたびに引き済み)。維持費の品物ごとの内訳は GET /api/v1/costs`;
+    `今期の売上￥${sale} (売上税￥${saleTax} は売れるたびに引き済み)。維持費の品物ごとの内訳は GET /api/v1/costs` +
+    (exp && exp.after < exp.before ? `。熟練は合計${(exp.before / 10).toFixed(1)}%から${(exp.after / 10).toFixed(1)}%に下がりました` : '');
 }
 
 /** 決算で引かれる額 (維持費・棚・入金庫の税)。倒産しないかの確認用 */
