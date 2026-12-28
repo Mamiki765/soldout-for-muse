@@ -1071,7 +1071,14 @@ function homeScene(d: HomeView, extra = '', fluid = false): string {
   };
   const sprite = (c: {url: string | null; size: number[]; x: number; y: number; feet: number[]; depth?: number}, alt: string) =>
     `<img src="${esc(c.url ?? '')}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" loading="lazy" style="${box(c.x-c.feet[0],c.y-c.feet[1],c.size[0],c.size[1])};z-index:${c.depth ?? c.y}">`;
-  const layers = d.decor.layers.map(c => sprite(c,c.name)).join('') + sprite(d.chara,d.owner_name) + (d.partner ? sprite(d.partner,d.partner.name ?? '相棒') : '');
+  const layers = d.decor.layers.map(c => {
+    const image = sprite(c,c.name);
+    // お部屋めぐりの縮小画像は全体がリンク。部屋に実際に飾った像だけが反応する。
+    if (fluid || c.id !== 'mute-statue-rainbow') return image;
+    const top = c.y - c.feet[1];
+    return image + `<button type="button" class="statue-talk" aria-label="${esc(c.name)}に話しかける" style="left:${c.x-31}px;top:${top+5}px;z-index:${c.depth ?? c.y}"></button>
+      <span class="statue-line" role="status" hidden style="left:${Math.max(53, Math.min(w-53, c.x+5))}px;top:${Math.max(2, top-31)}px">うみみゃあ！</span>`;
+  }).join('') + sprite(d.chara,d.owner_name) + (d.partner ? sprite(d.partner,d.partner.name ?? '相棒') : '');
   return `<div class="home"><img src="${esc(d.bg.url)}" alt="部屋" width="${w}" height="${h}" loading="lazy" style="${box(0,0,w,h)};z-index:0">${layers}${extra}</div>`;
 }
 
@@ -1118,11 +1125,25 @@ function homePage(app: App, som: string, mode: string): string | undefined {
 .home{position:relative;isolation:isolate;width:${w}px;height:${h}px;background:#120d16;overflow:hidden}
 @container (min-width:${w*2}px){.home{zoom:2}}
 .home img{position:absolute;image-rendering:pixelated;max-width:none}
+.home .statue-talk { position:absolute; width:62px; height:90px; padding:0; border:0; background:transparent; cursor:pointer; }
+.home .statue-line { position:absolute; z-index:9998; pointer-events:none; transform:translateX(-50%); white-space:nowrap; color:#321828; background:#fff2c9; border:2px solid #30182a; border-radius:6px; box-shadow:inset 0 0 0 1px #e9ac58; padding:3px 7px; font:bold 13px/18px sans-serif; }
+.home .statue-line::after { content:""; position:absolute; left:45%; bottom:-6px; width:8px; height:8px; background:#fff2c9; border:solid #30182a; border-width:0 2px 2px 0; transform:rotate(45deg); }
 .home .spot{position:absolute;transform:translate(-50%,-50%);z-index:9999;background:#f3dcac;color:#2b2118;border:2px solid #b77a37;border-radius:50%;width:1.6em;line-height:1.6em;text-align:center;font-weight:bold;font-size:12px}
 .home .decor-spot{background:#decddd;border-color:#8b5d88}
 </style>
 <b style="font-size:18px">${esc(d.owner_name)} の部屋</b> <small>${esc(d.som)}</small> <a href="/view/owner/${esc(som)}">[店主ページ]</a>
 ${edit ? `<a href="/view/home/${esc(som)}">[閲覧モード]</a>` : `<a href="/view/home/${esc(som)}?mode=edit">${free ? '[立ち位置の番号を見る]' : '[立ち位置・空き枠の番号を見る]'}</a>`}${d.layout ? ` <a href="/view/home/${esc(som)}?mode=layout">[自由配置を試す]</a>` : ''}
 <div class="home-scroll">${homeScene(d, extra)}</div>
+${d.decor.layers.some(c => c.id === 'mute-statue-rainbow') ? `<script>
+document.querySelectorAll('.home .statue-talk').forEach(button => {
+  const line = button.nextElementSibling;
+  let timer;
+  button.addEventListener('click', () => {
+    clearTimeout(timer);
+    line.hidden = false;
+    timer = setTimeout(() => { line.hidden = true; }, 1800);
+  });
+});
+</script>` : ''}
 <small>店主 ${esc(d.owner_name)}${d.partner ? ` ／ 相棒 ${esc(d.partner.name ?? '')}` : ''}</small>`;
 }
