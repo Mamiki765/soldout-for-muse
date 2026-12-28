@@ -554,6 +554,9 @@ export function meData(g: Game, dt: Shop) {
   };
 }
 
+/** /me の熟練の合計 (2.27.0、第3回アンケート)。400%の線は技術の品を失う決まり (engine/period.ts updateResetAfter) */
+const EXP_TOTAL_LINE = (total: number): string => `熟練の合計${total}% (400%を超えると、決算で鍛冶屋の技術などの技術の品を失うことがあります)`;
+
 export function meText(d: ReturnType<typeof meData>): string {
   const lines = [
     `店 id${d.id} ${d.shop} 職業${d.job} ${d.rest ? `改装中(${jst(d.rest.until)}まで)` : d.rank + '位'} 人気${d.popularity}% 点${d.point}`,
@@ -580,6 +583,7 @@ export function meText(d: ReturnType<typeof meData>): string {
     lines.push(...joblv.map(([no, { name, lv, point, next }]) => `${no} ${name} ${lv} ${point} ${next ?? '-'}`));
   }
   const { lv, point, next, cap } = d.merchant;
+  if (d.exp_total) lines.push(EXP_TOTAL_LINE(d.exp_total));
   lines.push(`商人レベル${lv} ポイント${point}${next === null ? ' (上限レベル)' : ` / 次の累計${next}`} 1決算最大${cap}点`);
   return lines.join('\n') + '\n';
 }
@@ -1222,20 +1226,24 @@ function hm(sec: number): string {
   return `${Math.floor(m / 60)}時間${String(m % 60).padStart(2, '0')}分`;
 }
 
-export function ordersData(g: Game, dt: Shop | undefined, opt: { items?: ReadonlySet<number>; mine?: boolean }) {
+export function ordersData(g: Game, dt: Shop | undefined, opt: { items?: ReadonlySet<number>; mine?: boolean; others?: boolean; have?: boolean }) {
   let list = orders(g).filter((o) => g.shopById(o.shop));
   if (opt.items) list = list.filter((o) => opt.items!.has(o.item));
   if (opt.mine && dt) list = list.filter((o) => o.shop === dt.id);
   // 休んでいる自動募集 (残り0・全0) は納められないので、街の一覧には出さない。自分の募集 (mine) では見せる (2.8.1、リカさん)
   else list = list.filter((o) => o.left > 0);
+  // 他店の分だけ・自分の倉庫にある品だけ (2.27.0、第3回アンケート)。have は納める相手を探すためのものなので、自分の募集は外す
+  const narrowed = !!dt && !!(opt.others || opt.have);
+  if (narrowed) list = list.filter((o) => o.shop !== dt.id && (!opt.have || dt.item[o.item - 1] > 0));
+  const whole = !opt.items && !opt.mine && !narrowed;
   list = [...list].sort((a, b) => a.item - b.item || b.price - a.price || a.id - b.id);
   const stats = orderStats(g);
   // 聖夜の市の間は、街が買い手のツリーへの納品も募集の一番上に添える (品で絞ったとき・自分の募集だけのときは出さない)
-  const x = xmasOpen(g) && !opt.items && !opt.mine ? xmasData(g, dt) : undefined;
+  const x = xmasOpen(g) && whole ? xmasData(g, dt) : undefined;
   return {
     xmas: x ? { ...x, reward_text: xmasRewardLine(x) } : undefined,
     /** 開催中の季節行事 (digest の seasons と同じ形、品で絞ったとき・自分の募集だけのときは空)。2.11.2 */
-    seasons: !opt.items && !opt.mine ? seasonsData(g, dt) : [],
+    seasons: whole ? seasonsData(g, dt) : [],
     // delivered: 今期この買い手へもう納品した (同じ店へは1期1セット、決算で戻る)。断られて初めて分かったので一覧に出す (2.7.2、アンケート2回目)
     orders: list.map((o) => ({
       ...orderView(g, o),

@@ -29,12 +29,13 @@ import { unreadCounts } from './unread.js';
 import * as v from './views.js';
 
 /** 一覧で送る行動の本文で読む欄 (2.6.0)。ほかの欄は読まないので、結果に一言添える */
-const BATCH_KEYS = new Set(['actions', 'request_id', 'stop_on_error']);
+const BATCH_KEYS = new Set(['actions', 'request_id', 'stop_on_error', 'digest']);
 
 /** actions の外に置かれて読まなかった欄の一言。coupon_first はよくある書き方なので、設定の送り方を案内する */
 function ignoredBatchNote(keys: string[]): string {
   const tips: string[] = [];
   if (keys.some((k) => /coupon/i.test(k))) tips.push('クーポンから先に使う設定は、行動のひとつとして {"type":"coupon","first":true} を送ります (店ごとに覚えます)');
+  if (keys.includes('digest')) tips.push('"digest":false は actions の外 (request_id と同じ所) に書きます');
   return `(actions の外の欄 ${keys.join('・')} は読んでいません。${tips.length ? tips.join('。') + '。' : ''}行動ごとの指定は actions の中のそれぞれに書きます)`;
 }
 
@@ -123,11 +124,13 @@ export async function actions(app: App, httpReq: IncomingMessage, shopId: number
     }
   }
   void wantJson;
+  // "digest":false なら要約を添えず、行動の結果だけを短く返す (2.27.0、第3回アンケート)。JSON は digest の欄ごと無い (null は要約を作れなかったとき)
+  const withDigest = body.digest !== false;
   let tail = '';
   let digest: unknown;
   // 行動はもう保存してある。添える digest を作るところで落ちても 500 にせず、行動の結果は返す
   // (前は保存のあとで落ちると「失敗」に見えて、実際は材料を使って品ができていることがあり得た。2.2.4、アンケート2回目)
-  try {
+  if (withDigest) try {
     const { g } = app.game();
     const dt = g.shopById(shopId);
     if (dt) {
@@ -149,12 +152,12 @@ export async function actions(app: App, httpReq: IncomingMessage, shopId: number
   // 行動の中に coupon_first を書いても、その行動では読まない (設定は type coupon の行動で変える)
   for (const a of list) {
     if (a && typeof a === 'object' && (a as Record<string, unknown>).type !== 'coupon') {
-      for (const k of Object.keys(a)) if (/^coupon_?first$/i.test(k) && !ignored.includes(k)) ignored.push(k);
+      for (const k of Object.keys(a)) if ((/^coupon_?first$/i.test(k) || (k === 'digest' && a !== body)) && !ignored.includes(k)) ignored.push(k);
     }
   }
   const ignoredNote = ignored.length ? ignoredBatchNote(ignored) : '';
   const text = head + (ignoredNote ? ignoredNote + '\n' : '') + results.map((r) => `${r.ok ? 'OK' : 'NG'} ${r.type}: ${r.msg.join(' / ')}${timeTail(r)}`).join('\n') + '\n' + tail;
-  return { status: 200, text, json: { results, digest, ...(req ? { request_id: req.id, replayed } : {}), ...(ignored.length ? { ignored: { keys: ignored, note: ignoredNote } } : {}) } };
+  return { status: 200, text, json: { results, ...(withDigest ? { digest } : {}), ...(req ? { request_id: req.id, replayed } : {}), ...(ignored.length ? { ignored: { keys: ignored, note: ignoredNote } } : {}) } };
 }
 
 /**

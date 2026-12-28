@@ -109,7 +109,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
   {
     name: '買い取り募集・納品', help: ['orders', 'auto', 'likes', 'likes-shop'],
     rows: [
-      { want: '募集を見る', use: ['GET /orders'], note: '?mine=1 で自分のだけ' },
+      { want: '募集を見る', use: ['GET /orders'], note: '?mine=1 で自分のだけ、?have=1 で自分の在庫がある品だけ' },
       { want: '募集を出す', use: ['order'], note: 'restock_below を付けると自動募集' },
       { want: '募集に納める', use: ['deliver'] },
       { want: '出した募集を直す・取り下げる', use: ['reprice_order', 'renew_order', 'set_order', 'cancel_order'], note: '単価、期限切れの扱い、自動募集の設定、取り下げ' },

@@ -204,7 +204,9 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
     {
       method: 'GET', path: '/orders',
       handle: ({ g, dt, q }) => {
-        const d = v.ordersData(g, dt, { items: itemFilter(q.get('item')), mine: q.get('mine') === '1' });
+        const [mine, others, have] = ['mine', 'others', 'have'].map((k) => q.get(k) === '1');
+        if (mine && (others || have)) throw new HttpError(400, 'mine=1 (自分の募集だけ) は、others=1・have=1 (ほかの店の募集) と一緒に使えません');
+        const d = v.ordersData(g, dt, { items: itemFilter(q.get('item')), mine, others, have });
         return { status: 200, text: v.ordersText(d), json: d };
       },
     },
