@@ -21,7 +21,7 @@ import * as xmas from '../engine/xmas.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME } from '../town/town.js';
 import type { App } from './app.js';
 import { keyUnconfirmed, mayNeedKeyConfirm, needsKeyConfirm, trashValue } from './confirm-key.js';
-import { HttpError, isYes, pickKey, type Reply } from './http.js';
+import { HttpError, isYes, pickKey, scalarNumber, type Reply } from './http.js';
 import { itemByName, LEGACY_ITEM_NAMES } from './item-input.js';
 import { requestRecord, saveRequestOnly, writeRequestRecord } from './request-record.js';
 import { unreadCounts } from './unread.js';
@@ -199,7 +199,7 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
       return d;
     }
     // 数・文字・真偽値のほか (オブジェクトなど) は数として読まない (Number で落ちて 500 にしない。2.6.2)
-    const y = typeof x === 'number' || typeof x === 'string' || typeof x === 'boolean' ? Number(x) : NaN;
+    const y = scalarNumber(x);
     if (!Number.isFinite(y)) throw new GameError(`${k} は数で指定してください`);
     return y;
   };
@@ -463,7 +463,7 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
     }
     case 'rename': {
       const r = act.renameShop(g, dt, s('shopname'));
-      app.owners.onRenamed(dt.id, g.now);
+      g.pendingWrites.push(() => app.owners.onRenamed(dt.id, g.now));
       return [r];
     }
     case 'rest':

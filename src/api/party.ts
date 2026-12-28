@@ -12,6 +12,22 @@ export interface PartyWho {
   gen?: number;
 }
 
+/** 普段の操作の期限は最後の成功照会から1時間。照会待ちや本文受信中も延びない。 */
+export const PARTY_STALE_MS = 60 * 60 * 1000;
+export function keyAgeValid(checkedAt: number, now: number, limit = PARTY_STALE_MS): boolean {
+  const age = now - checkedAt;
+  return age >= 0 && age < limit;
+}
+
+/** 認証時刻と区切りも通信側へ渡し、本文・ファイルの受信後に確かめる。Party の返事の形とは別。 */
+export interface CheckedPartyWho extends PartyWho {
+  checkedAt: number;
+  epoch: number;
+}
+function checked(who: PartyWho | undefined, checkedAt: number, epoch: number): CheckedPartyWho | undefined {
+  return who && { ...who, checkedAt, epoch };
+}
+
 /** 古い鍵への知らせ (作り直された・止めてある)。Muse が読めるよう、Party の返事をそのまま渡す */
 export class PartyKeyNotice extends Error {
   constructor(readonly status: number, readonly body: Record<string, unknown>) {
@@ -133,7 +149,7 @@ export class PartyAuth {
      */
     private readonly beforeFetch?: (known: boolean) => void,
     private readonly downMs = 20 * 1000,
-    private readonly staleMs = 3600 * 1000,
+    private readonly staleMs = PARTY_STALE_MS,
     /** Party から知らされた鍵の世代 (持ち主ごと)。これより古い確認結果は、覚えていても・遅れて届いても使わない */
     private readonly minGen: (ownerId: string) => number = () => 0,
     /**
@@ -173,7 +189,7 @@ export class PartyAuth {
     return true;
   }
 
-  async who(token: string, mode: WhoMode = 'usual', clock: () => number = Date.now): Promise<PartyWho | undefined> {
+  async who(token: string, mode: WhoMode = 'usual', clock: () => number = Date.now): Promise<CheckedPartyWho | undefined> {
     const key = sha256(token);
     const now = clock();
     let hit = this.cache.get(key) ?? this.recall(key);
@@ -186,11 +202,11 @@ export class PartyAuth {
     const known = !!hit?.who;
     if (hit && this.epoch && hit.checkedAt <= this.epoch) hit = undefined;
     const fresh = mode === 'fresh';
-    if (!fresh && hit && hit.until > now && now - hit.checkedAt < this.staleMs && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return hit.who;
+    if (!fresh && hit && hit.until > now && keyAgeValid(hit.checkedAt, now, this.staleMs) && (this.inSync() || now - hit.checkedAt < this.unsyncedTtl)) return checked(hit.who, hit.checkedAt, this.epoch);
     // Party が長く落ちている。戻ったかは別に見ているので、ここでは聞きに行かない
-    if (mode === 'usual' && hit?.who && this.emergency?.covers(hit.checkedAt, now)) return hit.who;
+    if (mode === 'usual' && hit?.who && this.emergency?.covers(hit.checkedAt, now)) return checked(hit.who, hit.checkedAt, this.epoch);
     // 確かめられないときに使ってよい、前の結果
-    const fallback = mode === 'usual' && hit?.who && now - hit.checkedAt < this.staleMs ? hit.who : undefined;
+    const fallback = mode === 'usual' && hit?.who && keyAgeValid(hit.checkedAt, now, this.staleMs) ? checked(hit.who, hit.checkedAt, this.epoch) : undefined;
     if (now < this.downUntil) {
       if (fallback) return fallback;
       throw new Error('party: しばらく問い合わせを控えています');
@@ -216,11 +232,13 @@ export class PartyAuth {
         }
         // 戻る前に始めた照会が届かなかっただけなら、いまの Party に聞き直す
         if (first && q.epoch !== this.epoch) continue;
-        this.downUntil = clock() + this.downMs;
+        const failedAt = clock();
+        this.downUntil = failedAt + this.downMs;
         // Party に届かないときは、前に確かめた結果があればそれを使う (待つあいだに、ほかの照会で使えないと分かっていなければ)
         const latest = this.cache.get(key);
         const same = !latest || latest.who?.ownerId === fallback?.ownerId;
-        if (fallback && same && epoch === this.epoch && !this.outdated(fallback)) return fallback;
+        // 照会が始まったときは1時間以内でも、待っている間に上限を超えたら古い鍵を通さない。
+        if (fallback && keyAgeValid(fallback.checkedAt, failedAt, this.staleMs) && same && epoch === this.epoch && !this.outdated(fallback)) return fallback;
         throw e;
       }
       if (!this.superseded(key, q, who)) break;
@@ -233,11 +251,11 @@ export class PartyAuth {
     if ((this.cache.get(key)?.seq ?? 0) < q.seq) {
       this.trim();
       // 聞き直す時刻を散らす (再起動や決算のあとにまとめて確かめた店が、次も同時に来ないように)
-      this.cache.set(key, { who, until: q.startedAt + (who ? this.okTtl * (0.6 + 0.4 * Math.random()) : this.ngTtl), checkedAt: q.startedAt, seq: q.seq });
       if (who) this.seen?.save(key, who, q.startedAt);
       else this.seen?.drop(key);
+      this.cache.set(key, { who, until: q.startedAt + (who ? this.okTtl * (0.6 + 0.4 * Math.random()) : this.ngTtl), checkedAt: q.startedAt, seq: q.seq });
     }
-    return who;
+    return checked(who, q.startedAt, q.epoch);
   }
 
   /** やり直せない操作と管理は、非常モードのあいだ受けない。聞く前と、答えが返ったあとの両方で見る */

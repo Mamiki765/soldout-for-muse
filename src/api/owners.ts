@@ -11,7 +11,7 @@ import { GameError } from '../engine/game.js';
 import type { Shop, World } from '../engine/types.js';
 import type { Owner, Store, StoredAsset } from '../store.js';
 import { sjisLength } from '../engine/actions.js';
-import { inspectWebp, WebpError } from './webp.js';
+import { inspectWebp, WebpError, type WebpInfo } from './webp.js';
 import { jobName, jst, pct, shelfData, specialtyType } from './views.js';
 import { CATALOG } from '../data/catalog.js';
 
@@ -24,6 +24,8 @@ export const FAIRY_SIZE = [600, 800] as const;
 const FAIRY_MAX_BYTES = 400 * 1024;
 const FAIRY_REPLACED_KEEP = 30 * 86400;
 type AssetKind = StoredAsset['kind'];
+type ReplacementCheck = () => Promise<void>;
+type AssetExtra = Partial<Pick<Owner, 'card_json' | 'fairy_name' | 'partner_name'>>;
 const assetLabel: Record<AssetKind, string> = { icon: 'アイコン', card: '許可証', fairy: 'お手伝い妖精の立ち絵', chara: '店主のドット絵', partner: '相棒のドット絵' };
 const assetFileField = { icon: 'icon_file', card: 'card_file', fairy: 'fairy_file', chara: 'chara_file', partner: 'partner_file' } as const;
 const seedField = { chara: 'chara_seed', partner: 'partner_seed' } as const;
@@ -280,25 +282,38 @@ export class OwnerHub {
     }
   }
 
-  private async write(som: string, data: Buffer): Promise<string> {
-    if (!this.o.assetsDir) throw new GameError('画像の保存先が設定されていないので、今は登録できません');
-    const no = this.store.nextAssetNo(som);
-    const file = `${som}_${String(no).padStart(6, '0')}.webp`;
-    const path = join(this.o.assetsDir, file);
-    // 途中まで書いたファイルが配られないよう、一時ファイルに書いてから名前を変える
-    await writeFile(path + '.tmp', data);
-    await rename(path + '.tmp', path);
-    try {
-      this.o.beforePublish?.();
-    } catch (e) {
-      await this.unlinkFile(file);
-      throw e;
-    }
-    return file;
+  /**
+   * 画像の登録・差し替えを5種類で共通にする。時間のかかるファイル書込みの後でも、現在の画像を見てから差し替える。
+   * 入口で画像が無かった2本の登録が重なっても、後から既存画像を置き換える通信は鍵を確かめる。
+   */
+  private async saveUpload(ow: Owner, kind: AssetKind, info: WebpInfo, now: number, beforeReplace: ReplacementCheck, extra: AssetExtra = {}): Promise<string> {
+    return this.withQuota(ow.som, kind, now, async () => {
+      if (!this.o.assetsDir) throw new GameError('画像の保存先が設定されていないので、今は登録できません');
+      const no = this.store.nextAssetNo(ow.som);
+      const file = `${ow.som}_${String(no).padStart(6, '0')}.webp`;
+      const path = join(this.o.assetsDir, file);
+      try {
+        // ファイル名を確定しても assets に載るまでは外から読めない。
+        await writeFile(path + '.tmp', info.data);
+        await rename(path + '.tmp', path);
+        const field = assetFileField[kind];
+        if (this.store.ownerBySom(ow.som)?.[field]) await beforeReplace();
+        // 確かめている間の閉店・建て直しと、鍵の変更も反映する。ここから publish までは待ちを挟まない。
+        if (this.store.ownerBySom(ow.som)?.shop_id !== ow.shop_id) throw new GameError('店が見つかりません (閉店した可能性があります)');
+        this.o.beforePublish?.();
+        this.publish(ow.som, kind, file, info.width, info.height, info.data.length, now, extra);
+        return file;
+      } catch (err) {
+        // どの画像の種類でも、登録できなかった一時ファイル・完成ファイルを残さない。
+        await this.unlinkFile(file + '.tmp');
+        await this.unlinkFile(file);
+        throw err;
+      }
+    });
   }
 
   /** 書き終えた画像を、差分 (assets) と店主の今の画像に同時に載せる (間に await を挟まない) */
-  private publish(som: string, kind: AssetKind, file: string, w: number, h: number, bytes: number, now: number, extra: Partial<Pick<Owner, 'card_json' | 'fairy_name' | 'partner_name'>> = {}): void {
+  private publish(som: string, kind: AssetKind, file: string, w: number, h: number, bytes: number, now: number, extra: AssetExtra = {}): void {
     const field = assetFileField[kind];
     this.store.db.exec('BEGIN');
     try {
@@ -336,13 +351,9 @@ export class OwnerHub {
     return info;
   }
 
-  async uploadIcon(ow: Owner, body: Record<string, unknown>, now: number): Promise<string> {
+  async uploadIcon(ow: Owner, body: Record<string, unknown>, now: number, beforeReplace: ReplacementCheck): Promise<string> {
     const info = this.inspect(this.decode(body.image_base64, ICON_MAX_BYTES), ICON_SIZE, ICON_SIZE, 'アイコン');
-    return this.withQuota(ow.som, 'icon', now, async () => {
-      const file = await this.write(ow.som, info.data);
-      this.publish(ow.som, 'icon', file, ICON_SIZE, ICON_SIZE, info.data.length, now);
-      return file;
-    });
+    return this.saveUpload(ow, 'icon', info, now, beforeReplace);
   }
 
   fairyData(ow: Owner) {
@@ -361,20 +372,12 @@ export class OwnerHub {
     return name;
   }
 
-  async uploadFairy(g: Game, ow: Owner, body: Record<string, unknown>, now: number) {
+  async uploadFairy(g: Game, ow: Owner, body: Record<string, unknown>, now: number, beforeReplace: ReplacementCheck) {
     const name = this.companionName(g, body.name, '妖精の名前');
     if (body.image_base64 !== undefined) {
       const [w, h] = FAIRY_SIZE;
       const info = this.inspect(this.decode(body.image_base64, FAIRY_MAX_BYTES), w, h, assetLabel.fairy);
-      await this.withQuota(ow.som, 'fairy', now, async () => {
-        const file = await this.write(ow.som, info.data);
-        try {
-          this.publish(ow.som, 'fairy', file, w, h, info.data.length, now, name === undefined ? {} : { fairy_name: name });
-        } catch (err) {
-          await this.unlinkFile(file);
-          throw err;
-        }
-      });
+      await this.saveUpload(ow, 'fairy', info, now, beforeReplace, name === undefined ? {} : { fairy_name: name });
     } else if (name !== undefined) {
       this.store.updateOwner(ow.som, { fairy_name: name }, now);
     } else {
@@ -427,33 +430,17 @@ export class OwnerHub {
     return info;
   }
 
-  async uploadChara(ow: Owner, body: Record<string, unknown>, now: number) {
+  async uploadChara(ow: Owner, body: Record<string, unknown>, now: number, beforeReplace: ReplacementCheck) {
     const info = this.inspectSprite(this.decode(body.image_base64, SPRITE_MAX_BYTES), [CHARA_SIZE], assetLabel.chara);
-    await this.withQuota(ow.som, 'chara', now, async () => {
-      const file = await this.write(ow.som, info.data);
-      try {
-        this.publish(ow.som, 'chara', file, CHARA_SIZE, CHARA_SIZE, info.data.length, now);
-      } catch (err) {
-        await this.unlinkFile(file);
-        throw err;
-      }
-    });
+    await this.saveUpload(ow, 'chara', info, now, beforeReplace);
     return this.charaData(this.store.ownerBySom(ow.som)!);
   }
 
-  async uploadPartner(g: Game, ow: Owner, body: Record<string, unknown>, now: number) {
+  async uploadPartner(g: Game, ow: Owner, body: Record<string, unknown>, now: number, beforeReplace: ReplacementCheck) {
     const name = this.companionName(g, body.name, '相棒の名前');
     if (body.image_base64 !== undefined) {
       const info = this.inspectSprite(this.decode(body.image_base64, SPRITE_MAX_BYTES), PARTNER_SIZES, assetLabel.partner);
-      await this.withQuota(ow.som, 'partner', now, async () => {
-        const file = await this.write(ow.som, info.data);
-        try {
-          this.publish(ow.som, 'partner', file, info.width, info.height, info.data.length, now, name === undefined ? {} : { partner_name: name });
-        } catch (err) {
-          await this.unlinkFile(file);
-          throw err;
-        }
-      });
+      await this.saveUpload(ow, 'partner', info, now, beforeReplace, name === undefined ? {} : { partner_name: name });
     } else if (name !== undefined) {
       this.store.updateOwner(ow.som, { partner_name: name }, now);
     } else {
@@ -503,7 +490,7 @@ export class OwnerHub {
   }
 
   /** 許可証。画像があれば差し替え、無ければ通り名などの文字だけ直す */
-  async uploadCard(g: Game, ow: Owner, body: Record<string, unknown>, now: number): Promise<string | null> {
+  async uploadCard(g: Game, ow: Owner, body: Record<string, unknown>, now: number, beforeReplace: ReplacementCheck): Promise<string | null> {
     const prev = this.stored(ow);
     const frameId = body.frame === undefined ? prev?.frame ?? DEFAULT_FRAME : String(body.frame);
     const fr = this.frames.get(frameId);
@@ -514,13 +501,9 @@ export class OwnerHub {
     if (body.image_base64 !== undefined) {
       const [w, h] = fr.size;
       const info = this.inspect(this.decode(body.image_base64, CARD_MAX_BYTES), w, h, '許可証');
-      return this.withQuota(ow.som, 'card', now, async () => {
-        const file = await this.write(ow.som, info.data);
-        const drawn = { owner_name: values.owner_name, shopname: values.shopname, job: values.job, at: now };
-        const st: CardStored = { frame: fr.frame, aka, alt, drawn };
-        this.publish(ow.som, 'card', file, w, h, info.data.length, now, { card_json: JSON.stringify(st) });
-        return file;
-      });
+      const drawn = { owner_name: values.owner_name, shopname: values.shopname, job: values.job, at: now };
+      const st: CardStored = { frame: fr.frame, aka, alt, drawn };
+      return this.saveUpload(ow, 'card', info, now, beforeReplace, { card_json: JSON.stringify(st) });
     }
     // 画像なし: 通り名・alt・枠だけ直す (今の記録を読み直して、絵の情報はそのまま)
     const cur = this.store.ownerBySom(ow.som)!;
