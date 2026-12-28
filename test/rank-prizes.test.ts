@@ -50,12 +50,12 @@ test('お祝いグッズの当たりやすさはどの順位も同じ (下の順
 });
 
 test('4〜9位の賞品の値打ちは、平均で3位を超えない', () => {
+  // シガレットは標準価格でなく、最低職の時給の半分で見る (12/29 リカさん)。
   // おしごと福袋は標準価格が0なので、開け方のうち中身がいちばん高いもので見る
+  const time = ['タイムシガレット（ココア味）', 'タイムシガレット（ハッカ味）'].map(itemNoByName);
   const bag = itemNoByName('おしごと福袋');
-  const cocoa = itemNoByName('タイムシガレット（ココア味）');
-  // ココア味は標準価格でなく、最低職の時給の半分で見る (12/29 リカさん)
-  const yen = (no: number): number => no === cocoa ? COCOA_PRIZE_YEN : no === bag
-    ? Math.max(...BASE_ITEMS[bag].uses.map((u) => u.get.reduce((t, x) => t + BASE_ITEMS[x.item_no].price * x.count, 0)))
+  const yen = (no: number): number => time.includes(no) ? COCOA_PRIZE_YEN
+    : no === bag ? Math.max(...BASE_ITEMS[bag].uses.map((u) => u.get.reduce((t, x) => t + yen(x.item_no) * x.count, 0)))
     : BASE_ITEMS[no].price;
   const average = (l: (typeof RANK_PRIZES)['third']) =>
     l.reduce((t, [, item]) => t + (item === 'celebration' ? 0 : yen(item[0]) * item[1]), 0) / l.length;
