@@ -8,6 +8,22 @@ import type { Shop } from './types.js';
 /** 受け取れなかった賞品の代わりに渡す品 */
 export const PRIZE_SUBSTITUTE = itemNoByName('タイムシガレット（ハッカ味）');
 
+/** お祝いグッズ。3種を1つずつそろえると、解体/梱包キットでお祝いセットになる */
+export const CELEBRATION_GOODS = ['七面鳥の丸焼き', 'こだわりのラム酒', 'おしゃれブーツ'].map(itemNoByName);
+
+/**
+ * 賞品のお祝いグッズを1つ渡す (2.27.0)。持っていない種類から優先で選び、3種とも持っていれば givePrize が PRIZE_SUBSTITUTE に替える。
+ * 3種そろっている店には、お祝いセットにできることを出来事で知らせる (そろえても気づかれず、梱包する店がなかったため)
+ */
+export function giveCelebration(g: Game, dt: Shop, head: string): void {
+  const missing = CELEBRATION_GOODS.filter((no) => !dt.item[no - 1]);
+  const pool = missing.length ? missing : CELEBRATION_GOODS;
+  givePrize(g, dt, head, pool[Math.trunc(g.rand(pool.length))], 1);
+  if (CELEBRATION_GOODS.every((no) => dt.item[no - 1] > 0)) {
+    g.writeLog(0, dt.id, 0, 'お祝いグッズが3種そろっています。解体/梱包キットの「お祝いグッズを梱包する」で、お祝いセットにできます');
+  }
+}
+
 /**
  * 賞品を1つ渡し、店の出来事に残す。所持上限で入らない分があれば、賞品1つにつき PRIZE_SUBSTITUTE を1本に替える。
  * 替える数は入らなかった個数によらない (わざと上限にして替えるほうが得、にしないため。12/24 リカさん)

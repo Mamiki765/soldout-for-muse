@@ -14,7 +14,7 @@ import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
 import { awardLikes, exchangeCarried } from './likes.js';
 import { cancelOrdersToPay } from './orders.js';
-import { givePrize } from './prize.js';
+import { giveCelebration, givePrize } from './prize.js';
 import { closePeriodShops } from './shop-history.js';
 import { settleTree, treeExpDownCut } from './tree.js';
 
@@ -180,43 +180,48 @@ export function periodCharge(g: Game, dt: Shop): number {
   return Math.trunc(dt.costtoday) + (shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0)) + taxtoday + guild;
 }
 
-type Prize = [string, [number, number][]];
+/** 点数ランキングの賞品の1枠: 出来事に出す名前と、渡す品 [品番, 数]。'celebration' は渡すときに3種から選ぶ */
+type Prize = [string, [number, number] | 'celebration'];
+const one = (name: string, item: string, count: number): Prize => [name, [itemNoByName(item), count]];
+const gift = (c: number): Prize => one('ギフト券', 'ギフト券', c);
+const ads = one('広告パック', '広告パック', 1);
+// 2.27.0: 七面鳥・ラム酒・ブーツの3枠を「お祝いグッズ」1つの判定にまとめた (当たる確率は3枠の合計のまま。12/29 リカさん)
+const celebrate: Prize[] = Array<Prize>(3).fill(['お祝いグッズ', 'celebration']);
+
+/** 順位ごとのくじ。一覧からランダムに1枠 */
+export const RANK_PRIZES = {
+  first: [gift(5), gift(4), gift(3), gift(2), gift(1), one('ロボット', '店番ロボット', 1), ...celebrate],
+  // 1.0.0: 2位の禁断の書 (15万円) をシガレット16本 (8時間) に
+  second: [gift(3), gift(3), gift(2), gift(2), gift(1), one('タイムシガレット（ココア味）', 'タイムシガレット（ココア味）', 16), ...celebrate],
+  third: [gift(2), gift(2), gift(2), gift(1), gift(1), ads, ...celebrate],
+  /** 2.27.0: 4〜9位。お祝いグッズの当たりやすさは上位と同じにして、下を狙うほうが得にならないようにする */
+  runnerUp: [
+    gift(1), gift(1), gift(1),
+    one('タイムシガレット（ココア味）', 'タイムシガレット（ココア味）', 8), one('おしごと福袋', 'おしごと福袋', 1), ads,
+    ...celebrate,
+  ],
+  /** 10位・20位・30位… */
+  special: [gift(2), gift(1), gift(1), ads, ads, ads, ...celebrate],
+} satisfies Record<string, Prize[]>;
 
 /** @@FUNCUPDATE UpdateResetBefore: 決算直前の処理 (上位店への賞品) */
 function updateResetBefore(g: Game): void {
-  const n = itemNoByName;
-  const celebrate: Prize[] = [
-    ['お祝いグッズ', [[n('七面鳥の丸焼き'), 1]]],
-    ['お祝いグッズ', [[n('こだわりのラム酒'), 1]]],
-    ['お祝いグッズ', [[n('おしゃれブーツ'), 1]]],
-  ];
-  const gift = (c: number): Prize => ['ギフト券', [[n('ギフト券'), c]]];
-  const top123: Prize[][] = [
-    [gift(5), gift(4), gift(3), gift(2), gift(1), ['ロボット', [[n('店番ロボット'), 1]]], ...celebrate],
-    [gift(3), gift(3), gift(2), gift(2), gift(1), ['タイムシガレット（ココア味）', [[n('タイムシガレット（ココア味）'), 16]]], ...celebrate], // 1.0.0: 2位の禁断の書 (15万円) をシガレット16本 (8時間) に
-    [gift(2), gift(2), gift(2), gift(1), gift(1), ['広告パック', [[n('広告パック'), 1]]], ...celebrate],
-    [
-      gift(2), gift(1), gift(1),
-      ['広告パック', [[n('広告パック'), 1]]],
-      ['広告パック', [[n('広告パック'), 1]]],
-      ['広告パック', [[n('広告パック'), 1]]],
-      ...celebrate,
-    ],
-  ];
   const shops = g.shops;
-  if (shops[0]) topGetItem(g, shops[0], top123[0], '今回優勝の');
-  if (shops[1]) topGetItem(g, shops[1], top123[1], '惜しくも2位の');
-  if (shops[2]) topGetItem(g, shops[2], top123[2], 'ぎりぎり入賞の');
+  if (shops[0]) topGetItem(g, shops[0], RANK_PRIZES.first, '今回優勝の');
+  if (shops[1]) topGetItem(g, shops[1], RANK_PRIZES.second, '惜しくも2位の');
+  if (shops[2]) topGetItem(g, shops[2], RANK_PRIZES.third, 'ぎりぎり入賞の');
+  for (let i = 3; i < Math.min(9, shops.length); i++) topGetItem(g, shops[i], RANK_PRIZES.runnerUp, `${i + 1}位入賞の`);
   // 原作: for($i=9; $i<$#DT; $i+=10)
   for (let i = 9; i < shops.length - 1; i += 10) {
-    if (shops[i]) topGetItem(g, shops[i], top123[3], '特別賞として' + (i + 1) + '位の');
+    if (shops[i]) topGetItem(g, shops[i], RANK_PRIZES.special, '特別賞として' + (i + 1) + '位の');
   }
 }
 
 function topGetItem(g: Game, dt: Shop, list: Prize[], head: string): void {
-  const getitem = list[Math.trunc(g.rand(list.length))];
-  g.writeLog(2, 0, 0, head + dt.shopname + 'さんには' + getitem[0] + 'が贈られました');
-  for (const [itemno, count] of getitem[1]) givePrize(g, dt, head, itemno, count);
+  const [name, item] = list[Math.trunc(g.rand(list.length))];
+  g.writeLog(2, 0, 0, head + dt.shopname + 'さんには' + name + 'が贈られました');
+  if (item === 'celebration') giveCelebration(g, dt, head);
+  else givePrize(g, dt, head, ...item);
 }
 
 /** @@FUNCUPDATE UpdateResetAfter: 決算直後の処理 (熟練度の合計が多すぎると技術書を失う) */

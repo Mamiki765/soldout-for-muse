@@ -3,7 +3,7 @@
 
 import { BASE_ITEMS, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
-import { givePrize } from './prize.js';
+import { CELEBRATION_GOODS, giveCelebration, givePrize } from './prize.js';
 import { addItemSub } from './scripts.js';
 import type { Shop } from './types.js';
 
@@ -15,7 +15,7 @@ export const LIKE_RULES = {
 type Prize = { name: string; pick: [number, number][] };
 const gift = (c: number): Prize => ({ name: `ギフト券${c}枚`, pick: [[itemNoByName('ギフト券'), c]] });
 const mints = (c: number): Prize => ({ name: `タイムシガレット（ハッカ味）${c}本`, pick: [[itemNoByName('タイムシガレット（ハッカ味）'), c]] });
-const celebrate: Prize = { name: 'お祝いグッズ', pick: ['七面鳥の丸焼き', 'こだわりのラム酒', 'おしゃれブーツ'].map((n): [number, number] => [itemNoByName(n), 1]) };
+const celebrate: Prize = { name: 'お祝いグッズ', pick: CELEBRATION_GOODS.map((no): [number, number] => [no, 1]) };
 /** 当たり枠: 開けたときの職で中身が変わる袋 (2.14.0) */
 const jobBag: Prize = { name: 'おしごと福袋', pick: [[itemNoByName('おしごと福袋'), 1]] };
 /** 納品いいね上位3店の景品 (12/17 リカさん決定)。各順位の一覧からランダムに1つ */
@@ -199,9 +199,10 @@ export function awardLikes(g: Game, at: number): void {
     }
     const list = LIKE_PRIZES[i];
     const prize = list[Math.trunc(g.rand(list.length))];
-    const [itemno, count] = prize.pick[Math.trunc(g.rand(prize.pick.length))];
     g.writeLog(1, 0, 0, `納品いいね第${i + 1}位：${s.shopname}さん (${row.likes}いいね)${i === 0 ? ' に記念の花印と' : ' に'}${prize.name}を贈りました。`);
-    givePrize(g, s, `納品いいね第${i + 1}位の`, itemno, count);
+    const head = `納品いいね第${i + 1}位の`;
+    if (prize === celebrate) giveCelebration(g, s, head);
+    else givePrize(g, s, head, ...prize.pick[Math.trunc(g.rand(prize.pick.length))]);
   }
 }
 
