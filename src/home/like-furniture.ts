@@ -47,7 +47,9 @@ export function buyLikeFurniture(g: Game, s: Shop, store: Store, a: Record<strin
   if (store.homeItems(som).some((i) => i.design === f.design)) throw new GameError(`${f.name}はもう持っています (1店主に1つ。いいねは使っていません)`);
   const left = spendLikes(g, s, f.likes, f.name);
   g.pendingWrites.push(() => {
-    if (store.ownerByShop(s.id)?.som !== som || !store.addHomeItem(som, f.design)) {
+    // ふつうの保存 (App.save) は、残高を書けない店を警告だけで飛ばす。ここでは残高1件と家具1件の両方が書けたときだけ確定する
+    const paid = s.likes && store.saveLikes(new Map([[s.id, s.likes]])) === 1;
+    if (!paid || store.ownerByShop(s.id)?.som !== som || !store.addHomeItem(som, f.design)) {
       throw new GameError(`${f.name}を届けられなかったので、購入を取り消しました (いいねは使っていません)`);
     }
   });

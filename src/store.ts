@@ -510,8 +510,8 @@ export class Store {
     return row && readLikes(row);
   }
 
-  /** saveWorld のトランザクション内、閉店処理前。店id→som は owners_shop で引く。 */
-  saveLikes(changes: ReadonlyMap<number, LikeAccount>): void {
+  /** saveWorld のトランザクション内、閉店処理前。店id→som は owners_shop で引く。返すのは書けた店の数 */
+  saveLikes(changes: ReadonlyMap<number, LikeAccount>): number {
     const put = this.db.prepare(`
       INSERT INTO owner_likes(som,total,balance,period,period_earned,exchanged,month,month_earned,auto,flowers,bought)
       SELECT som,?,?,?,?,?,?,?,?,?,? FROM owners WHERE shop_id = ?
@@ -520,13 +520,14 @@ export class Store {
         exchanged=excluded.exchanged, month=excluded.month, month_earned=excluded.month_earned,
         auto=excluded.auto, flowers=excluded.flowers, bought=excluded.bought
     `);
+    let saved = 0;
     for (const [id, a] of changes) {
       // 店主が見つからない店は飛ばす (いいねのために街の保存ごと止めない)
       if (put.run(BigInt(a.total), BigInt(a.balance), a.period, BigInt(a.periodEarned), a.exchanged,
-        a.month, BigInt(a.monthEarned), Number(a.auto), BigInt(a.flowers), JSON.stringify(a.bought ?? { p: {}, m: {} }), id).changes !== 1) {
-        console.warn(`いいねを記録する店主を特定できません (店id: ${id})`);
-      }
+        a.month, BigInt(a.monthEarned), Number(a.auto), BigInt(a.flowers), JSON.stringify(a.bought ?? { p: {}, m: {} }), id).changes === 1) saved++;
+      else console.warn(`いいねを記録する店主を特定できません (店id: ${id})`);
     }
+    return saved;
   }
 
   loadWorld(now: number): World {

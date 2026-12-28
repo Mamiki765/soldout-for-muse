@@ -324,6 +324,14 @@ test('いいね家具: 届けられなければ支払いも取り消し、飾っ
   assert.deepEqual(town.saved(), untouched);
   assert.equal((await town.list()).balance, String(untouched.balance), 'メモリの残高も戻る');
   town.store.addHomeItem = add;
+
+  // 残高の行が1つも変わらなかったときも、家具だけ届いて成功にはしない (#295 のレビュー)
+  const db = (town.store as unknown as { db: { exec(sql: string): void } }).db;
+  db.exec('CREATE TEMP TRIGGER keep_likes BEFORE UPDATE ON owner_likes BEGIN SELECT RAISE(IGNORE); END');
+  assert.equal((await town.act({ type: 'likes_buy', design: f.design }))[0].ok, false);
+  assert.deepEqual(town.saved(), untouched);
+  assert.equal((await town.list()).balance, String(untouched.balance));
+  db.exec('DROP TRIGGER keep_likes');
   assert.equal((await town.act({ type: 'likes_buy', design: f.design }))[0].ok, true);
 
   town.store.putHomeItem(town.som, f.design, 1);
