@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { balanceWord, supplyShopsWord, supplyWord } from '../src/api/views.js';
 import { DEFAULT_CONFIG as cfg } from '../src/config.js';
 import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
+import { carryOver } from '../src/engine/carry.js';
 import { Game } from '../src/engine/game.js';
 import { likeData, standardLikes } from '../src/engine/likes.js';
 import { deliverNpc, NPC_GOODS, NPC_ORDER_RULES, npcCandidates, npcDeliverable, npcFilled, npcOrders, npcSlots, refillNpcOrders } from '../src/engine/npc-orders.js';
@@ -73,11 +74,22 @@ test('プレイヤーがまとまった数を募集している品は出さな�
 test('出やすさは、職の店の数に比例し、同じ職の中では1件の額が高いほどまれ', () => {
   const { g, shops } = town(6);
   const sum = (job: string) => npcCandidates(g).filter((c) => NPC_GOODS[job].includes(c.item)).reduce((a, c) => a + c.weight, 0);
-  shops.forEach((s, i) => { s.job = i < 4 ? 'deco' : 'drug'; });
-  assert.ok(Math.abs(sum('deco') / sum('drug') - 2) < 1e-9);
+  const deco1 = (n: number) => { shops.forEach((s, i) => { s.job = i < n ? 'deco' : 'drug'; }); return sum('deco'); };
+  assert.ok(Math.abs(deco1(4) / deco1(2) - 2) < 1e-9, '同じ職の店が2倍なら2倍');
   assert.ok(sum('sword') > 0, '店が無い職の品も出る');
   const deco = npcCandidates(g).filter((c) => NPC_GOODS.deco.includes(c.item)).sort((a, b) => g.items[a.item].price - g.items[b.item].price);
   assert.ok(deco[0].weight > deco[deco.length - 1].weight);
+});
+
+test('高い品しか無い職は、店の数が同じでも、安い品のある職より出にくい', () => {
+  const { g, shops } = town(2);
+  shops[0].job = 'book';
+  shops[1].job = 'deco';
+  const value = (no: number) => g.items[no].price * Math.max(1, Math.min(g.items[no].limit, Math.round(R.targetStd / g.items[no].price)));
+  assert.ok(Math.min(...NPC_GOODS.book.map(value)) > R.targetStd * 2, '本はどれも高い');
+  const sum = (job: string) => npcCandidates(g).filter((c) => NPC_GOODS[job].includes(c.item)).reduce((a, c) => a + c.weight, 0);
+  assert.ok(sum('book') < sum('deco') / 2);
+  assert.ok(sum('book') > 0);
 });
 
 test('納めると代金・税・いいねが入り、すぐ次の注文が入る', () => {
@@ -216,7 +228,7 @@ test('対象でない品は、独占でも付かない', () => {
   g.items[no].listshops = 1;
   noteSoloSale(g, dt, no, 1);
   assert.equal(dt.soloSales, undefined);
-  for (const x of SOLO_ITEMS) assert.ok(BASE_ITEMS[x].price > 0 && !(BASE_ITEMS[x].flag ?? '').includes('s'));
+  for (const x of SOLO_ITEMS) assert.ok(BASE_ITEMS[x].price > 0 && BASE_ITEMS[x].popular > 0 && !(BASE_ITEMS[x].flag ?? '').includes('s'));
 });
 
 test('決算で1回だけ、上限まで。所持と累計に入り、今期の納品いいね (順位) には入らない', () => {
@@ -231,6 +243,24 @@ test('決算で1回だけ、上限まで。所持と累計に入り、今期の�
   const before = likeData(g, a).balance;
   settleSolo(g, a, T0);
   assert.equal(likeData(g, a).balance, before);
+});
+
+test('上限は店主×期。改装で受け取って閉店し、同じ期に建て直しても続きから。次の期には戻る', () => {
+  const { g, shops: [from, to] } = openTown({ now: T0, shops: names(2) });
+  const much = (SOLO_RULES.perPeriod * 100 * 0.6) / SOLO_RULES.percent;
+  from.soloSales = much;
+  settleSolo(g, from, T0);
+  const first = BigInt(likeData(g, from).total);
+  assert.ok(first > 0n && first < BigInt(SOLO_RULES.perPeriod));
+  carryOver(g, to, from);
+  to.soloSales = much;
+  const end = g.nextPeriodTime();
+  settleSolo(g, to, end);
+  assert.equal(first + BigInt(likeData(g, to).total), BigInt(SOLO_RULES.perPeriod));
+  const before = BigInt(likeData(g, to).total);
+  to.soloSales = much;
+  settleSolo(g, to, end + cfg.oneDayTime);
+  assert.equal(BigInt(likeData(g, to).total) - before, first);
 });
 
 test('決算を通るといいねになり、次の期に持ち越さない。改装に入るとその場で付く', () => {

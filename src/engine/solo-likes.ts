@@ -22,10 +22,10 @@ const TOOLS = [
   '剣の鍛え方', '盾の作り方', '鎧の作り方', '杖の作り方', 'ミノタウロス♀', 'ミノ牛乳', '装飾細工入門',
 ].map(itemNoByName);
 
-/** 対象の品: 13職の道具で手に入る品。賞品・行事の品・店に売れない品は外す */
+/** 対象の品: 13職の道具で手に入る品。賞品・行事の品・店に売れない品・お客が買わない品 (需要 popular が 0) は外す */
 export const SOLO_ITEMS: ReadonlySet<number> = new Set(
   [itemNoByName('ミノ牛乳'), ...TOOLS.flatMap((no) => BASE_ITEMS[no].uses.flatMap((u) => u.get.map((l) => l.item_no)))]
-    .filter((no) => BASE_ITEMS[no]?.price && !(BASE_ITEMS[no].flag ?? '').includes('s') && !XMAS_ITEMS.includes(no)),
+    .filter((no) => BASE_ITEMS[no]?.price && BASE_ITEMS[no].popular > 0 && !(BASE_ITEMS[no].flag ?? '').includes('s') && !XMAS_ITEMS.includes(no)),
 );
 
 /** いま、どの店も並べていない対象の品か (表示用)。shops は並べている店の数 (getMarketStatus の listshops) */
@@ -43,13 +43,20 @@ export function noteSoloSale(g: Game, dt: Shop, itemno: number, sold: number): v
   dt.soloSales = (dt.soloSales ?? 0) + item.price * sold;
 }
 
-/** 決算で (改装に入るときはその場で)、たまったぶんをいいねにする。閉店した店のぶんは消える */
+/**
+ * 決算で (改装に入るときはその場で)、たまったぶんをいいねにする。閉店した店のぶんは消える。
+ * 上限は店主×期で数える。改装で受け取ったあと閉店して建て直しても、続きから (carry.ts が soloPaid を移す)
+ */
 export function settleSolo(g: Game, dt: Shop, at: number): void {
   const std = dt.soloSales;
   delete dt.soloSales;
   if (!std || !dt.status) return;
-  const likes = Math.min(SOLO_RULES.perPeriod, Math.floor((std * SOLO_RULES.percent) / 100));
+  // 決算ちょうどの時刻は次の期の頭なので、1秒前の期 (いま終わる期) で数える
+  const period = g.periodAt(at - 1);
+  const paid = dt.soloPaid?.period === period ? dt.soloPaid.likes : 0;
+  const likes = Math.min(SOLO_RULES.perPeriod - paid, Math.floor((std * SOLO_RULES.percent) / 100));
   if (likes > 0 && addBonusLikes(g, dt, BigInt(likes), at)) {
+    dt.soloPaid = { period, likes: paid + likes };
     g.writeLog(0, dt.id, 0, `独占販売で＋${likes}いいね (ほかにどの店も並べていない品の、お客への売上から)`, false, true);
   }
 }

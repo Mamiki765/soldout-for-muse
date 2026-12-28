@@ -98,6 +98,8 @@ function countOf(g: Game, no: number): number {
 
 /**
  * 次に出る品と、その出やすさ。職は店の数に比例し、職の中では1件の標準価格に反比例する (高い品ほどまれ)。
+ * 高い品しか無い職 (本屋) は、いちばん安い1件の額が目安 (targetStd) を超えるぶんだけ、職ごとまれにする。
+ * こうしないと、職の中でいくらまれにしても、その職の番には必ず高い品が出る (2.27.0、レビュー指摘)。
  * プレイヤーが募集している品は、残りが標準価格で yieldStd 以上なら外す
  */
 export function npcCandidates(g: Game): { item: number; weight: number }[] {
@@ -111,9 +113,10 @@ export function npcCandidates(g: Game): { item: number; weight: number }[] {
   for (const [job, goods] of Object.entries(NPC_GOODS)) {
     const inv = goods.map((no) => 1 / (countOf(g, no) * g.items[no].price));
     const sum = inv.reduce((a, b) => a + b, 0);
+    const scale = Math.min(1, NPC_ORDER_RULES.targetStd * Math.max(...inv));
     // その職の店が1つも無くても、ほかの店が仕入れて納められるので、1店ぶんは出す
     goods.forEach((item, i) => {
-      if ((wanted.get(item) ?? 0) < NPC_ORDER_RULES.yieldStd) out.push({ item, weight: (Math.max(1, shops[job] ?? 0) * inv[i]) / sum });
+      if ((wanted.get(item) ?? 0) < NPC_ORDER_RULES.yieldStd) out.push({ item, weight: (Math.max(1, shops[job] ?? 0) * scale * inv[i]) / sum });
     });
   }
   return out;

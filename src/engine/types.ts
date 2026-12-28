@@ -11,6 +11,8 @@ import type { XmasState } from './xmas.js';
 export interface Shop {
   /** 今期、自分だけが並べている品が客に売れたぶんの標準価格の合計 (2.27.0、engine/solo-likes.ts)。決算で消える */
   soloSales?: number;
+  /** 独占販売のいいねを最後に受け取った期と、その期に受け取った量 (2.27.0)。建て直した店にも移す */
+  soloPaid?: { period: number; likes: number };
   /** SQLiteで保持し、街のJSONからは除く。 */
   housingRanks?: import('../home/fixed.js').Ranks;
   /** owner_likes から読み込む。街のJSONには含めない。 */
