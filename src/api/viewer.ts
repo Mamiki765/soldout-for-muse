@@ -768,6 +768,9 @@ function shopsPage(app: App, g: Game): string {
   return s;
 }
 
+/** 需給の欄の読み方 (市場と倉庫の表の下) */
+const SUPPLY_NOTE = '需要供給の ( ) の中は、いま並べている店の数です。「独占可」はどの店の棚にも無い品、「他店のみ」は住民には売れない品です。';
+
 export function marketPage(g: Game): string {
   getMarketStatus(g);
   // 掘り出し物 (1.9.0) は同じ行にまとめる: 在庫「ふつう+掘り出し物」、卸値に掘り出し物の値を添える。掘り出し物だけの品は (掘り出し物)
@@ -784,7 +787,7 @@ export function marketPage(g: Game): string {
     const name = `${esc(it.name)}${n ? '' : ' (掘り出し物)'}`;
     s += `<tr><td>${itemIcon(g, no)}${name}</td><td>${stock}</td><td>${price}</td><td>￥${comma(it.price)}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${supplyShopsWord(no, it.uppoint, it.listshops)}</td></tr>`;
   }
-  return s + '</table>' + (bargain.size ? '在庫の「+」のあとは掘り出し物 (お客に売れた素材から戻った分。卸値は別)' : '');
+  return s + '</table>' + SUPPLY_NOTE + (bargain.size ? '<br>在庫の「+」のあとは掘り出し物 (お客に売れた素材から戻った分。卸値は別)' : '');
 }
 
 /** 観戦用。品ぞろえは実際のいいねショップと同じで、店ごとの残高・残り回数は見せない。 */
@@ -937,7 +940,7 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
     const sold = dt.itemtoday[no] || dt.itemyesterday[no] ? `${dt.itemtoday[no] ?? 0}/${dt.itemyesterday[no] ?? 0}` : '　';
     s += `<tr><td>${itemIcon(g, no)}${isKept(dt, no) ? '★' : ''}${esc(it.name)}</td><td>￥${comma(it.price)}</td><td>￥${comma(it.cost)}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${supplyShopsWord(no, it.uppoint || 10, it.listshops)}</td></tr>`;
   }
-  s += '</table>';
+  s += '</table>' + SUPPLY_NOTE;
   s += myOrdersTable(g, dt);
 
   s += '<hr>●最近の出来事 (このお店)<br>' + logTable(app.store.readLogs(dt.id, { limit: 100, scope: 'me' }));

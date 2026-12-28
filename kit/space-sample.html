@@ -441,7 +441,7 @@ const views = {
   async market() {
     const m = await api('/market');
     // 需給と、いま並べている店の数。どの店も並べていない品のうち solo_open は、並べて売れるといいねが少し付く「独占可」(2.27.0)
-    const supply = (c) => (c.no_demand ? '住民には売れない' : c.solo_open ? '不足' : c.balance >= 110 ? '飽和' : c.balance && c.balance <= 90 ? '不足' : c.balance ? '均衡' : '') + (c.shops ? `(${c.shops}軒陳列中)` : c.solo_open ? '(独占可)' : '');
+    const supply = (c) => (c.no_demand ? '他店のみ' : c.solo_open ? '不足' : c.balance >= 110 ? '飽和' : c.balance && c.balance <= 90 ? '不足' : c.balance ? '均衡' : '') + (c.shops ? `(${c.shops}軒)` : c.solo_open ? '(独占可)' : '');
     // 掘り出し物 (bargains: お客に売れた素材から戻った分、卸値は別) は同じ行にまとめる。在庫は「ふつう+掘り出し物」、掘り出し物だけの品は (掘り出し物)
     // 買うときは buy の bargain を省略すると、安い方から買って足りなければもう片方からも買う ("bargain":true で掘り出し物だけ)
     const sortOf = new Map(m.items.map((c, i) => [c.item, i]));
@@ -451,7 +451,7 @@ const views = {
       return `<tr><td>${esc(c.name)}</td><td class="n">${c.stock}${b ? `+${b.stock}` : ''}</td><td class="n">${yen(c.price)}${b ? ` <small class="muted">(掘り出し物${yen(b.price)})</small>` : ''}</td><td class="n">${yen(c.std)}</td><td class="n muted">${c.cost ? yen(c.cost) : ''}</td><td>${supply(c)}</td></tr>`;
     });
     for (const b of m.bargains || []) if (!sortOf.has(b.item)) rows.push(`<tr><td>${esc(b.name)} <small class="muted">(掘り出し物)</small></td><td class="n">${b.stock}</td><td class="n">${yen(b.price)}</td><td class="n">${yen(b.std)}</td><td class="n muted">${b.cost ? yen(b.cost) : ''}</td><td>${supply(b)}</td></tr>`);
-    return `<div class="panel scroll"><h2>市場 <small class="muted">人口 ${m.people.toLocaleString()}</small></h2><table><tr><th>品</th><th class="n">在庫</th><th class="n">単価</th><th class="n">標準</th><th class="n" title="1個24時間の維持費">維持費/日</th><th>需給</th></tr>${rows.join('') || '<tr><td colspan="6" class="muted">今は品がありません</td></tr>'}</table></div>`;
+    return `<div class="panel scroll"><h2>市場 <small class="muted">人口 ${m.people.toLocaleString()}</small></h2><table><tr><th>品</th><th class="n">在庫</th><th class="n">単価</th><th class="n">標準</th><th class="n" title="1個24時間の維持費">維持費/日</th><th title="( ) の中は、いま並べている店の数。他店のみ = 住民には売れない">需給</th></tr>${rows.join('') || '<tr><td colspan="6" class="muted">今は品がありません</td></tr>'}</table><p class="muted">需給の ( ) の中は、いま並べている店の数。「独占可」はどの店の棚にも無い品、「他店のみ」は住民には売れない品です。</p></div>`;
   },
   async orders() {
     const o = await api('/orders');

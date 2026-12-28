@@ -660,11 +660,13 @@ export function balanceWord(per: number): string {
 
 /** 住民 (お客) が買わない品 (popular が 0。ギフト券など) の需給の言葉。ほかの店は買うので「売れない」とだけは書かない。リカさん 2026-12-29 (2.27.0) */
 const NO_DEMAND = '住民には売れない';
+/** 同じことの、表の中の短い形。スマホの幅で行が伸びないように (リカさん 2026-12-29) */
+const NO_DEMAND_SHORT = '他店のみ';
 const noDemand = (itemno: number): boolean => !BASE_ITEMS[itemno].popular;
 
 /** 需給に、どの店も並べていない品 (独占販売のいいねの対象) の印を添えた形。文字版用 (店の数は同じ行の相場に出ている。2.27.0) */
 export function supplyWord(itemno: number, per: number, shops: number): string {
-  if (noDemand(itemno)) return NO_DEMAND;
+  if (noDemand(itemno)) return NO_DEMAND_SHORT;
   return soloOpen(itemno, shops) ? '不足(独占可)' : balanceWord(per);
 }
 
@@ -676,7 +678,7 @@ const supplyMark = (itemno: number, shops: number): { solo_open?: true; no_deman
 
 /** 需給に、いま並べている店の数を添えた形。数がほかに出ていない所 (観戦画面・掘り出し物の行) 用 (2.27.0) */
 export function supplyShopsWord(itemno: number, per: number, shops: number): string {
-  return shops > 0 ? `${supplyWord(itemno, per, shops)}(${shops}軒陳列中)` : supplyWord(itemno, per, shops);
+  return shops > 0 ? `${supplyWord(itemno, per, shops)}(${shops}軒)` : supplyWord(itemno, per, shops);
 }
 
 /** 市場・他店の棚の「取引」列の説明 (1.3.0) */

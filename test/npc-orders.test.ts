@@ -283,17 +283,17 @@ test('需給の言葉: 独占可は、どの店にも無い対象の品だけ。
   assert.ok(soloOpen(SOLO, 0) && !soloOpen(SOLO, 1) && !soloOpen(other, 0));
   assert.equal(supplyWord(SOLO, 10, 0), '不足(独占可)');
   assert.equal(supplyWord(SOLO, 10, 1), balanceWord(10));
-  assert.equal(supplyShopsWord(SOLO, 100, 8), '均衡(8軒陳列中)');
+  assert.equal(supplyShopsWord(SOLO, 100, 8), '均衡(8軒)');
   assert.equal(supplyShopsWord(SOLO, 10, 0), '不足(独占可)');
 });
 
-test('需給の言葉: 住民が買わない品は、並んでいてもいなくても「住民には売れない」で、独占可は付かない', () => {
+test('需給の言葉: 住民が買わない品は、並んでいてもいなくても「他店のみ」で、独占可は付かない', () => {
   const none = BASE_ITEMS.filter((it) => it && !it.popular).map((it) => it.no);
   assert.ok(none.includes(itemNoByName('禁断の書')));
   for (const no of none) {
     for (const per of [0, 10, 100, 1000]) {
-      assert.equal(supplyWord(no, per, 0), '住民には売れない');
-      assert.equal(supplyShopsWord(no, per, 2), '住民には売れない(2軒陳列中)');
+      assert.equal(supplyWord(no, per, 0), '他店のみ');
+      assert.equal(supplyShopsWord(no, per, 2), '他店のみ(2軒)');
     }
     assert.ok(!soloOpen(no, 0));
     assert.ok(!Object.values(NPC_GOODS).flat().includes(no), '住民の注文にも出ない');
