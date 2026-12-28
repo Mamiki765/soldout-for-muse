@@ -13,6 +13,8 @@ import {
 } from '../src/engine/likes.js';
 import { seededRng } from '../src/engine/rng.js';
 import { newWorld } from '../src/engine/types.js';
+import { likeFurniture } from '../src/home/furniture.js';
+import layout from '../src/home/layout.json' with { type: 'json' };
 import { registerShop, startServer } from './helpers.js';
 
 const T0 = 1_800_000_000;
@@ -248,4 +250,85 @@ test('SQLite・HTTP: 一覧と likes_buy、買った回数は保存して読み�
   assert.equal((await shop()).balance, '0');
   assert.deepEqual(store.ownerLikes(store.ownerByShop(shopId)!.som)!.bought.m, { gift: 2 });
   assert.match(await (await fetch(base + '/api/v1/likes/shop', { headers: auth })).text(), /月がわり/);
+});
+
+type Furniture = { design: string; name: string; likes: number; url: string; owned: boolean; can_buy: boolean };
+
+/** いいねを持った店を1つ開いたサーバー。値段は家具のデータからだけ読む */
+async function furnitureTown(likes: bigint) {
+  const { app, base, server, store } = await startServer({ clock: () => T0 });
+  const { auth, shopId } = await registerShop(base, '像のお店');
+  const g = app.viewerGame();
+  const s = g.shopById(shopId)!;
+  changeLikes(g, s, false, undefined);
+  earnLikes(g, s, likes);
+  store.saveWorld(g.world, g.newLogs, T0, cfg.logExpireTime, () => store.saveLikes(g.changedLikes));
+  const som = store.ownerByShop(shopId)!.som;
+  const act = async (...actions: object[]) => {
+    const r = await fetch(base + '/api/v1/actions?format=json', { method: 'POST', headers: auth, body: JSON.stringify({ actions }) });
+    return ((await r.json()) as { results: { ok: boolean; msg: string[] }[] }).results;
+  };
+  const list = async () => (await (await fetch(base + '/api/v1/likes/shop?format=json', { headers: auth })).json()) as { balance: string; furniture: Furniture[] };
+  /** 保存した残高と、持っている家具 */
+  const saved = () => ({ balance: BigInt(store.ownerLikes(som)!.balance), owned: store.homeItems(som).map((i) => i.design) });
+  return { base, auth, server, store, som, act, list, saved };
+}
+
+test('いいね家具: 売る家具はどれも作れない限定の品で、値段は正の整数', () => {
+  const sold = layout.furniture.filter((f) => 'likes' in f) as { id: string; likes: number; gift?: string; limited?: boolean; catalog: number | null; materials: number[][] }[];
+  assert.ok(sold.length > 0);
+  assert.deepEqual(likeFurniture().map((f) => f.design).sort(), sold.map((f) => f.id).sort());
+  for (const f of sold) {
+    assert.ok(Number.isSafeInteger(f.likes) && f.likes > 0, f.id);
+    assert.ok(f.gift && f.limited && f.catalog === null && !f.materials.length, `${f.id} は作れない品の印がそろっている`);
+  }
+});
+
+test('いいね家具: 値段ちょうどで1つ届いて残高が減る。2つ目・足りない・おかしな送り方では何も変わらない', async (t) => {
+  const cheap = likeFurniture()[0];
+  const dear = likeFurniture().at(-1)!;
+  assert.ok(cheap.likes < dear.likes, '安い順に並ぶ');
+  const town = await furnitureTown(BigInt(cheap.likes) + BigInt(dear.likes) - 1n);
+  t.after(() => town.server.close());
+  const before = await town.list();
+  assert.deepEqual(before.furniture.map((f) => f.owned), before.furniture.map(() => false));
+  for (const f of before.furniture) {
+    assert.equal(f.can_buy, BigInt(before.balance) >= BigInt(f.likes), f.design);
+    assert.equal((await fetch(town.base + new URL(f.url).pathname)).status, 200, '絵が読める');
+  }
+  const untouched = town.saved();
+  for (const bad of [{ design: 'no-such-furniture' }, { design: 'sofa' }, { design: 1 }, { design: {} }, { design: cheap.design, item: 1 }, { design: cheap.design, count: 2 }, { design: cheap.design, count: 0 }]) {
+    assert.equal((await town.act({ type: 'likes_buy', ...bad }))[0].ok, false, JSON.stringify(bad));
+  }
+  assert.deepEqual(town.saved(), untouched);
+
+  // 同じ送信に2つ並べても、届くのも払うのも1つ
+  const r = await town.act({ type: 'likes_buy', design: cheap.design }, { type: 'likes_buy', design: cheap.design, count: 1 }, { type: 'likes_buy', design: dear.design });
+  assert.deepEqual(r.map((x) => x.ok), [true, false, false], JSON.stringify(r));
+  assert.deepEqual(town.saved(), { balance: untouched.balance - BigInt(cheap.likes), owned: [...untouched.owned, cheap.design].sort() });
+  const after = (await town.list()).furniture.find((f) => f.design === cheap.design)!;
+  assert.deepEqual([after.owned, after.can_buy], [true, false]);
+  const text = await (await fetch(town.base + '/api/v1/likes/shop', { headers: town.auth })).text();
+  assert.match(text, /■ いいね家具/);
+  assert.match(text, new RegExp(`${cheap.design} .*持っています`));
+});
+
+test('いいね家具: 届けられなければ支払いも取り消し、飾ってある家具の行には触らない', async (t) => {
+  const f = likeFurniture()[0];
+  const town = await furnitureTown(BigInt(f.likes));
+  t.after(() => town.server.close());
+  const untouched = town.saved();
+  const add = town.store.addHomeItem.bind(town.store);
+  town.store.addHomeItem = () => false;
+  assert.equal((await town.act({ type: 'likes_buy', design: f.design }))[0].ok, false);
+  assert.deepEqual(town.saved(), untouched);
+  assert.equal((await town.list()).balance, String(untouched.balance), 'メモリの残高も戻る');
+  town.store.addHomeItem = add;
+  assert.equal((await town.act({ type: 'likes_buy', design: f.design }))[0].ok, true);
+
+  town.store.putHomeItem(town.som, f.design, 1);
+  const row = () => town.store.homeItems(town.som).find((i) => i.design === f.design);
+  const placed = row();
+  assert.equal(town.store.addHomeItem(town.som, f.design), false);
+  assert.deepEqual(row(), placed);
 });

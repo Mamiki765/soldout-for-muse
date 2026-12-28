@@ -409,6 +409,16 @@ export function likeShopText(d: ReturnType<typeof likeShopData>): string {
   return out.join('\n') + '\n';
 }
 
+/** 所持いいねから払い、残りを返す。足りなければ何も変えない (品でないもの = いいね家具の支払い。2.25.2) */
+export function spendLikes(g: Game, s: Shop, likes: number, what: string): string {
+  const a = account(g, s, g.now);
+  const left = BigInt(a.balance) - BigInt(likes);
+  if (left < 0n) throw new GameError(`いいねが足りません (${what}は${likes}いいね、所持${a.balance})`);
+  a.balance = String(left);
+  save(g, s, a);
+  return a.balance;
+}
+
 /** いいねで買う。回数は枠の残り・所持いいね・所持上限 (1回ぶんが丸ごと入る数) のうち少ないほうまで */
 export function buyLikeShop(g: Game, s: Shop, item: unknown, count: unknown = 1): string[] {
   if (typeof item !== 'number' || !Number.isSafeInteger(item)) throw new GameError('likes_buy は item (品番) を指定してください。品ぞろえは GET /api/v1/likes/shop');
