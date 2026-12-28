@@ -479,7 +479,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
 
 export function meData(g: Game, dt: Shop) {
   getMarketStatus(g);
-  const stock: { item: number; name: string; count: number; limit: number; today: number; yesterday: number; exp: number; market: number; std: number; cost: number; balance: number; shelves: number[]; keep?: true; durability?: number; durability_note?: string; solo_open?: true }[] = [];
+  const stock: { item: number; name: string; count: number; limit: number; today: number; yesterday: number; exp: number; market: number; std: number; cost: number; balance: number; shelves: number[]; keep?: true; durability?: number; durability_note?: string; solo_open?: true; no_demand?: true }[] = [];
   for (let no = 1; no <= g.maxItem; no++) {
     const c = dt.item[no - 1];
     const today = dt.itemtoday[no] ?? 0;
@@ -492,7 +492,7 @@ export function meData(g: Game, dt: Shop) {
     for (let k = 0; k < dt.showcasecount; k++) if (dt.showcase[k] === no) shelves.push(k + 1);
     // durability=本・地図・牛・桶・ナユタの首飾り (1.9.0) の耐久% (新品100、0になるといつ壊れてもおかしくない。使ったことのあるものだけ。1.1.0)
     const durability = bookDurability(dt, no);
-    stock.push({ item: no, name: it.name, count: c, limit: it.limit, today, yesterday, exp: Math.trunc(exp / 10), market: it.marketprice, std: it.price, cost: it.cost, balance: it.uppoint, shelves, ...(isKept(dt, no) ? { keep: true } : {}), ...(durability !== undefined ? { durability } : {}), ...(durability === 0 ? { durability_note: DURABILITY_ZERO_NOTE } : {}), ...soloMark(no, it.listshops) });
+    stock.push({ item: no, name: it.name, count: c, limit: it.limit, today, yesterday, exp: Math.trunc(exp / 10), market: it.marketprice, std: it.price, cost: it.cost, balance: it.uppoint, shelves, ...(isKept(dt, no) ? { keep: true } : {}), ...(durability !== undefined ? { durability } : {}), ...(durability === 0 ? { durability_note: DURABILITY_ZERO_NOTE } : {}), ...supplyMark(no, it.listshops) });
   }
   stock.sort((a, b) => g.items[a.item].sort - g.items[b.item].sort);
   // held: 自分の買い取り募集に届いて預かり中の品 (締めると倉庫へ入る。倉庫の数には入っていない)。
@@ -612,7 +612,7 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
       shelf_lo: it.marketprice ? it.marketpricelow : 0,
       shelf_hi: it.marketprice ? it.marketpricehigh : 0,
       shops: it.listshops,
-      ...soloMark(c.itemno, it.listshops),
+      ...supplyMark(c.itemno, it.listshops),
       // 1.3.0: あなたがここで1回買うのにかかる時間 (秒)。個数に関係しない
       deal_time: g.buyTime(c.itemno, c.price, true),
       // 前の決算のときの値と、そこから何%動いたか (どちらかが無ければ null)
@@ -633,7 +633,7 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
     deal_time: g.buyTime(c.itemno, c.price, true),
     // 2.27.0 需給と、並べている店の数 (ふつうの在庫の行と同じ)。仕入れて並べる前に見られるように
     balance: g.items[c.itemno].uppoint, shops: g.items[c.itemno].listshops,
-    ...soloMark(c.itemno, g.items[c.itemno].listshops),
+    ...supplyMark(c.itemno, g.items[c.itemno].listshops),
   }));
   // 品ごとの記録 (今期・前期): 戻った数 made・市場で買われた数 bought・上限で戻せなかった数 rejected
   const resale_counts = [...new Set([...Object.keys(r?.today ?? {}), ...Object.keys(r?.yesterday ?? {})].map(Number))]
@@ -658,17 +658,25 @@ export function balanceWord(per: number): string {
   return '均衡';
 }
 
+/** 住民 (お客) が買わない品 (popular が 0。ギフト券など) の需給の言葉。ほかの店は買うので「売れない」とだけは書かない。リカさん 2026-12-29 (2.27.0) */
+const NO_DEMAND = '住民には売れない';
+const noDemand = (itemno: number): boolean => !BASE_ITEMS[itemno].popular;
+
 /** 需給に、どの店も並べていない品 (独占販売のいいねの対象) の印を添えた形。文字版用 (店の数は同じ行の相場に出ている。2.27.0) */
 export function supplyWord(itemno: number, per: number, shops: number): string {
+  if (noDemand(itemno)) return NO_DEMAND;
   return soloOpen(itemno, shops) ? '不足(独占可)' : balanceWord(per);
 }
 
-/** JSON の印: いまどの店も並べていない、独占販売のいいねの対象の品だけに付く (2.27.0) */
-const soloMark = (itemno: number, shops: number): { solo_open?: true } => (soloOpen(itemno, shops) ? { solo_open: true } : {});
+/** JSON の印 (2.27.0)。solo_open: いまどの店も並べていない独占販売のいいねの対象の品。no_demand: 住民が買わない品。どちらも当てはまる品だけに付く */
+const supplyMark = (itemno: number, shops: number): { solo_open?: true; no_demand?: true } => ({
+  ...(soloOpen(itemno, shops) ? { solo_open: true } : {}),
+  ...(noDemand(itemno) ? { no_demand: true } : {}),
+});
 
 /** 需給に、いま並べている店の数を添えた形。数がほかに出ていない所 (観戦画面・掘り出し物の行) 用 (2.27.0) */
 export function supplyShopsWord(itemno: number, per: number, shops: number): string {
-  return shops > 0 ? `${balanceWord(per)}(${shops}軒陳列中)` : supplyWord(itemno, per, shops);
+  return shops > 0 ? `${supplyWord(itemno, per, shops)}(${shops}軒陳列中)` : supplyWord(itemno, per, shops);
 }
 
 /** 市場・他店の棚の「取引」列の説明 (1.3.0) */
@@ -1050,7 +1058,7 @@ export function itemPricesData(g: Game, itemno: number, history: PeriodPriceRow[
     shelf_lo: it.marketprice ? it.marketpricelow : 0,
     shelf_hi: it.marketprice ? it.marketpricehigh : 0,
     shops: it.listshops,
-    ...soloMark(itemno, it.listshops),
+    ...supplyMark(itemno, it.listshops),
     balance: it.marketprice ? it.uppoint : 0,
     whole: wh?.price ?? 0,
     whole_stock: g.world.wholestore[itemno - 1] ?? 0,
@@ -1066,7 +1074,7 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   const range = (lo: number, hi: number) => (lo ? (lo === hi ? String(lo) : `${lo}〜${hi}`) : '-');
   const now = [
     `標準${p.std}${p.std !== p.std_base ? `(高騰中、普段${p.std_base})` : ''}`,
-    p.market ? `相場${p.market}(棚${range(p.shelf_lo, p.shelf_hi)}・${p.shops}店・${balanceWord(p.balance)})` : `相場-(どの店にも並んでいない${p.solo_open ? '・不足(独占可)' : ''})`,
+    p.market ? `相場${p.market}(棚${range(p.shelf_lo, p.shelf_hi)}・${p.shops}店・${p.no_demand ? NO_DEMAND : balanceWord(p.balance)})` : `相場-(どの店にも並んでいない${p.solo_open ? '・不足(独占可)' : p.no_demand ? '・' + NO_DEMAND : ''})`,
     // 単価0円の品 (陳列棚増築取壊キットなど) も在庫があれば「在庫なし」にしない (2.3.0、アンケート2回目)
     p.whole_stock > 0 ? `市場の単価${p.whole}(在庫${p.whole_stock})` : p.bargain_stock > 0 ? '市場のふつうの在庫なし' : '市場に在庫なし',
     ...(p.bargain_stock > 0 ? [`掘り出し物の単価${p.bargain}(在庫${p.bargain_stock})`] : []),

@@ -441,7 +441,7 @@ const views = {
   async market() {
     const m = await api('/market');
     // 需給と、いま並べている店の数。どの店も並べていない品のうち solo_open は、並べて売れるといいねが少し付く「独占可」(2.27.0)
-    const supply = (c) => (c.solo_open ? '不足' : c.balance >= 110 ? '飽和' : c.balance && c.balance <= 90 ? '不足' : c.balance ? '均衡' : '') + (c.shops ? `(${c.shops}軒陳列中)` : c.solo_open ? '(独占可)' : '');
+    const supply = (c) => (c.no_demand ? '住民には売れない' : c.solo_open ? '不足' : c.balance >= 110 ? '飽和' : c.balance && c.balance <= 90 ? '不足' : c.balance ? '均衡' : '') + (c.shops ? `(${c.shops}軒陳列中)` : c.solo_open ? '(独占可)' : '');
     // 掘り出し物 (bargains: お客に売れた素材から戻った分、卸値は別) は同じ行にまとめる。在庫は「ふつう+掘り出し物」、掘り出し物だけの品は (掘り出し物)
     // 買うときは buy の bargain を省略すると、安い方から買って足りなければもう片方からも買う ("bargain":true で掘り出し物だけ)
     const sortOf = new Map(m.items.map((c, i) => [c.item, i]));
