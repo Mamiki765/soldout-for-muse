@@ -165,6 +165,8 @@ apply_diff('v2241-shelf-kit-info.json');
 apply_diff('v2250-cut-stone.json');
 # 2.25.0: ツルハシ・オノ・行商の背負い鞄の説明に、まとめても1往復ごとに傷むと書く (文だけ、目安箱#88)
 apply_diff('v2250-tool-wear-info.json');
+# 2.25.2: 陳列棚増築取壊キットの説明に、費用と時間は変えたあとの棚の数で決まり、減らすときも掛かると書く (文だけ、目安箱#90)
+apply_diff('v2252-shelf-kit-info.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
