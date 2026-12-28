@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { TRASH_CONFIRM_PRICE, TRASH_CONFIRM_TOTAL } from '../src/api/confirm-key.js';
 import { PartyKeyNotice } from '../src/api/party.js';
 import { BASE_ITEMS, itemNoByName } from '../src/data/catalog.js';
+import { likeFurniture } from '../src/home/furniture.js';
+import { changeLikes, earnLikes } from '../src/engine/likes.js';
 import { fakePartyVerifier, registerShop, startServer } from './helpers.js';
 
 const CHEAP = itemNoByName('干し草');
@@ -142,4 +144,22 @@ test('鍵が止まったと分かったら、ふだんの鍵切れと同じ答�
   assert.deepEqual([r.status, r.json.error], [401, 'token_reissued']);
   assert.deepEqual([dt().keep, dt().comment], [[CHEAP], '']);
   assert.equal((await act({ type: 'comment', text: '盗んだ鍵' })).status, 401, 'そのあとは、ふだんの操作もできない');
+});
+
+test('いいね家具を買う前は鍵を確かめる。確かめられなければ買わず、ふだんのいいねの買い物では聞かない', async (t) => {
+  const { so, party, dt, act } = await shop(t);
+  const [f, next] = likeFurniture();
+  const buy = (x: { design: string }) => ({ type: 'likes_buy', design: x.design });
+  const g = so.app.viewerGame();
+  changeLikes(g, dt(), false, undefined);
+  earnLikes(g, dt(), BigInt(f.likes) + BigInt(next.likes));
+  const som = so.store.ownerByShop(dt().id)!.som;
+  const now = () => [so.store.homeItems(som).map((i) => i.design), dt().likes!.balance];
+  assert.equal((await act({ type: 'likes_buy', item: CHEAP })).asked, 0);
+  so.store.saveWorld(g.world, [], g.now, 1, () => so.store.saveLikes(new Map([[dt().id, dt().likes!]])));
+  const r = await act(buy(f));
+  assert.deepEqual([r.oks, r.asked, ...now()], [[true], 1, [f.design], String(next.likes)]);
+  party.up = false;
+  assert.deepEqual((await act(buy(next), { type: 'comment', text: '後' })).oks, [false, true]);
+  assert.deepEqual(now(), [[f.design], String(next.likes)], '払ってもいないし、届いてもいない');
 });

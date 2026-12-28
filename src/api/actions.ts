@@ -18,6 +18,7 @@ import { loadUses, type RtUse, useItemAction, useResultMessages } from '../engin
 import * as watch from '../engine/watch.js';
 import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import * as xmas from '../engine/xmas.js';
+import { buyLikeFurniture, buysFurniture } from '../home/like-furniture.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME } from '../town/town.js';
 import type { App } from './app.js';
 import { keyUnconfirmed, mayNeedKeyConfirm, needsKeyConfirm, trashValue } from './confirm-key.js';
@@ -358,7 +359,7 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
       return changeLikes(g, dt, a.auto, a.count);
     case 'likes_buy':
       requireParty(app, dt);
-      return buyLikeShop(g, dt, a.item, a.count ?? 1);
+      return buysFurniture(a) ? buyLikeFurniture(g, dt, app.store, a) : buyLikeShop(g, dt, a.item, a.count ?? 1);
     case 'deliver': {
       requireParty(app, dt);
       const raw = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [{ order: a.order, count: a.count }];

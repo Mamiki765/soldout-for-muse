@@ -6,7 +6,11 @@ import type { Store } from '../store.js';
 import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_STEP, type Ranks } from './fixed.js';
 
 /** limited: 配る店を決めている限定の配布品。持っていない店には、あることも知らせない (2.24.1) */
-const catalog: (typeof layout.furniture[number] & { limited?: boolean })[] = layout.furniture;
+/**
+ * likes: いいねショップで売る「いいね家具」の値段 (いいね。2.26.0)。13職では作れない、変わった家具の枠。
+ * 増やすときは layout.json の家具に、limited・gift (作れない印) と一緒に likes を書くだけで、一覧・購入・観戦画面に並ぶ
+ */
+const catalog: (typeof layout.furniture[number] & { limited?: boolean; likes?: number })[] = layout.furniture;
 /**
  * 家具カタログ (2.13.0 で中身を並べ替え: 1「はじめての店先」、2「本と星の書斎」、3「相棒のいる寝室」、4「縁側と喫茶室」、5「仕事場」。名前は仮)。
  * 家具ごとに layout.json の catalog で決まる。書架の家財ではどれも1冊として数える
@@ -61,6 +65,12 @@ function fitNote(design: Design, slots: ReturnType<typeof slotsFor>): string | n
 /** 作れず、管理人が配る記念品の家具 */
 export function giftDesigns() {
   return catalog.filter(f => f.gift).map(f => ({id: f.id, name: f.name, gift: f.gift!}));
+}
+
+/** いいねショップで売る家具。並びは安い順 (2.26.0) */
+export function likeFurniture() {
+  return catalog.flatMap(f => f.likes === undefined ? [] : [{design: f.id, name: f.name, likes: f.likes, size: f.size, file: f.file}])
+    .sort((a, b) => a.likes - b.likes);
 }
 
 /** 部屋に出ている自由家具の名前を、作ったものと配布品 (gift) に分ける。並びは layout.json の順 (2.22.0) */

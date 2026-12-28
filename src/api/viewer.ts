@@ -5,6 +5,8 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { shelfCost } from '../home/fixed.js';
+import { likeFurniture } from '../home/furniture.js';
+import { LIKE_FURNITURE_RULE } from '../home/like-furniture.js';
 import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
@@ -349,7 +351,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
       break;
     case '/view/likes/shop':
       title = 'いいねショップ';
-      body = likesShopPage(g);
+      body = likesShopPage(app, g);
       break;
     case '/view/items':
       title = '目録';
@@ -785,7 +787,7 @@ export function marketPage(g: Game): string {
 }
 
 /** 観戦用。品ぞろえは実際のいいねショップと同じで、店ごとの残高・残り回数は見せない。 */
-function likesShopPage(g: Game): string {
+function likesShopPage(app: App, g: Game): string {
   const items = likeShopLineup(g);
   const heading = { free: 'いつでも', period: '決算ごと', month: '月ごと' };
   let s = '●いいねショップ<hr><p>観戦用の品ぞろえです。利用上限は1店あたりの回数です。ハッカ味の交換は別枠です。</p>';
@@ -800,6 +802,16 @@ function likesShopPage(g: Game): string {
     for (const x of lines) {
       s += `<tr><td><span class="no">${x.item}</span> ${itemIcon(g, x.item)}${esc(x.name)}</td><td class="nw">${x.count}${esc(x.scale)}</td>` +
         `<td class="nw">${x.likes.toLocaleString('ja-JP')}いいね</td><td class="nw">${x.limit === null ? '所持上限まで' : `${x.limit}回`}</td></tr>`;
+    }
+    s += '</tbody></table></div>';
+  }
+  const furniture = likeFurniture();
+  if (furniture.length) {
+    s += `<h2>いいね家具</h2><p>${esc(LIKE_FURNITURE_RULE)}</p>` +
+      '<div class="wrap"><table><thead><tr><th scope="col">家具</th><th scope="col">必要いいね</th></tr></thead><tbody>';
+    for (const f of furniture) {
+      s += `<tr><td><img src="${esc(`${app.homeStaticUrl}/${f.file}`)}" width="${f.size[0]}" height="${f.size[1]}" alt="" loading="lazy"> ${esc(f.name)}</td>` +
+        `<td class="nw">${f.likes.toLocaleString('ja-JP')}いいね</td></tr>`;
     }
     s += '</tbody></table></div>';
   }

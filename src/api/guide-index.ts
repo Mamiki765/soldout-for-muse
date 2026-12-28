@@ -115,7 +115,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '出した募集を直す・取り下げる', use: ['reprice_order', 'renew_order', 'set_order', 'cancel_order'], note: '単価、期限切れの扱い、自動募集の設定、取り下げ' },
       { want: '自動の買取・納品と、使う時間', use: ['auto', 'autodeliver', 'reserve'] },
       { want: 'いいねを見る・ハッカ味に交換', use: ['GET /likes', 'likes'] },
-      { want: 'いいねで買い物', use: ['GET /likes/shop', 'likes_buy'] },
+      { want: 'いいねで買い物', use: ['GET /likes/shop', 'likes_buy'], note: '部屋に飾る「いいね家具」もここ' },
     ],
   },
   {

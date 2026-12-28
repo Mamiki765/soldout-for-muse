@@ -8,6 +8,7 @@ import { MAX_ITEM } from '../data/catalog.js';
 import type { Game } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import { loadUses } from '../engine/use.js';
+import { buysFurniture } from '../home/like-furniture.js';
 import type { Owner } from '../store.js';
 import { HttpError, isYes, scalarNumber } from './http.js';
 import { itemByName } from './item-input.js';
@@ -52,6 +53,9 @@ export function needsKeyConfirm(g: Game, dt: Shop, type: string, a: Record<strin
       return true;
     case 'unkeep':
       return itemNo(a.item) > 0;
+    case 'likes_buy':
+      // いいね家具は値段が大きく、買うと戻せない (2.26.0)。ふだんの買い物 (item) は確かめない
+      return buysFurniture(a);
     case 'trash': {
       const value = trashValue(g, dt, type, a);
       return value > 0 && (g.items[itemNo(a.item)].price >= TRASH_CONFIRM_PRICE || trashed + value >= TRASH_CONFIRM_TOTAL);

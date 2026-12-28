@@ -16,6 +16,7 @@ import { shownPeople } from '../engine/types.js';
 import * as xmas from '../engine/xmas.js';
 import { catalogTicketNote } from '../home/catalog-swap.js';
 import { CATALOG_TICKET, fixedData, fixedInProgress } from '../home/furniture.js';
+import { likeFurnitureData, likeFurnitureText } from '../home/like-furniture.js';
 import { footprintLine, roomsText, visitorsLine } from '../home/visits.js';
 import { newToken } from '../store.js';
 import { findSurvey } from '../surveys.js';
@@ -196,7 +197,8 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
       method: 'GET', path: '/likes/shop',
       handle: ({ g, dt }) => {
         const d = likeShopData(g, dt);
-        return { status: 200, text: likeShopText(d), json: d };
+        const furniture = likeFurnitureData(app.store, dt.id, d.balance, app.homeStaticUrl);
+        return { status: 200, text: likeShopText(d) + likeFurnitureText(furniture), json: { ...d, furniture } };
       },
     },
     {

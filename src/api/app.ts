@@ -129,6 +129,8 @@ export class App {
   readonly rng: Rng;
   readonly clock: () => number;
   readonly publicUrl: string;
+  /** 部屋の背景・家具の絵の URL の頭 */
+  readonly homeStaticUrl: string;
   readonly helpText: string;
   readonly maxBbs: number;
   readonly maxChat: number;
@@ -213,7 +215,8 @@ export class App {
       kitDir: o.kitDir,
       beforePublish: () => this.assertKey(),
     });
-    this.home = new HomeService(this.store, this.owners, this.publicUrl + '/view/home/static', this.config.freeLayout);
+    this.homeStaticUrl = this.publicUrl + '/view/home/static';
+    this.home = new HomeService(this.store, this.owners, this.homeStaticUrl, this.config.freeLayout);
     this.visits = new Visits(this.store);
     // 0.5.0 より前からある店に som を渡す (開店日の古い順)
     this.owners.migrate(this.world, (id) => this.store.partyOwnerOfShop(id), this.clock());

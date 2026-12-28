@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { likeShopLineup, type LikeShopOffer } from '../src/engine/likes.js';
 import { jst } from '../src/api/views.js';
 import { setViewerKey } from '../src/api/viewer.js';
+import { likeFurniture } from '../src/home/furniture.js';
 import { registerShop, startServer } from './helpers.js';
 
 const PATH = '/view/likes/shop';
@@ -70,6 +71,9 @@ test('観戦いいねショップは市場と同じ合言葉で読め、実際�
   assert.match(visible.headers.get('content-type') ?? '', /^text\/html/);
   const html = await visible.text();
   assertOffers(html, lineup);
+  for (const f of likeFurniture()) {
+    assert.ok(html.includes(f.file) && html.includes(` ${f.name}</td><td class="nw">${fmt(f.likes)}いいね</td>`), `${f.name} の絵と価格が見える`);
+  }
   assert.ok(!html.includes(balance) && !html.includes(BigInt(balance).toLocaleString('ja-JP')), '残高は出ない');
   assert.doesNotMatch(html, /テスト商店|残り0\/|likes_buy|<form/);
   assert.deepEqual(shop.likes, before);
