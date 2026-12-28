@@ -15,6 +15,7 @@ import { settleMerchant } from './merchant.js';
 import { awardLikes, exchangeCarried } from './likes.js';
 import { cancelOrdersToPay } from './orders.js';
 import { giveCelebration, givePrize } from './prize.js';
+import { settleSolo } from './solo-likes.js';
 import { closePeriodShops } from './shop-history.js';
 import { settleTree, treeExpDownCut } from './tree.js';
 
@@ -46,6 +47,7 @@ export function turnPeriod(g: Game, at: number = g.now): void {
   for (const dt of g.shops) {
     dtcount++;
     settleShop(g, dt, at, dtcount);
+    settleSolo(g, dt, at);
     exchangeCarried(g, dt, at);
   }
   // 2.2.0 ミューズの樹: この決算に街が納めた税で育つ

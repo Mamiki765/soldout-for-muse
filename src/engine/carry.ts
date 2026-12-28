@@ -8,6 +8,7 @@ import { FREE_JOB_ITEM, FREE_JOB_KEY, JOB_GIFT_KEY } from './campaign.js';
 import type { Game } from './game.js';
 import { joblvName, joblvProgress } from './joblv.js';
 import { merchantData, MERCHANT_YEN_PER_POINT } from './merchant.js';
+import { carryNpcFilled } from './npc-orders.js';
 import { carryDeliveries } from './orders.js';
 import type { Shop } from './types.js';
 
@@ -32,6 +33,8 @@ export function carryOver(g: Game, dt: Shop, from: Shop | undefined): boolean {
   dt.carriedFrom = { shop: from.id, at: g.now };
   for (const key of [JOB_GIFT_KEY, FREE_JOB_KEY]) if (from.user[key]) dt.user[key] = from.user[key];
   carryDeliveries(g, from.id, dt.id);
+  carryNpcFilled(g, from.id, dt.id);
+  if (from.soloPaid) dt.soloPaid = { ...from.soloPaid };
   const yen = Math.max(0, from.merchantYen ?? 0);
   // 倒産は決算の中で起きるので、閉じた時刻 (決算ちょうど) は新しい期でも、円は終わった期のもの
   const open = yen > 0 && !!from.closed && from.closed.reason !== '資金不足倒産' && g.periodAt(from.closed.at) === g.periodAt(g.now);

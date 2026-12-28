@@ -181,6 +181,8 @@ export const SCHEMAS: Record<string, Schema> = {
         ['since', 'market_lo', 'market_hi', 'whole_lo', 'whole_hi'],
       ),
       history: arr(ref('PriceHistoryRow'), '決算ごと、新しい順 (?n= で1〜30期、既定10)'),
+      solo_open: bool('いまどの店も並べていない、独占販売のいいねの対象の品だけ true。それ以外は欄ごと無い (2.27.0)'),
+      no_demand: bool('住民 (お客) が買わない品だけ true。ほかの店には売れる。それ以外は欄ごと無い (2.27.0)'),
     },
     ['std', 'std_base', 'market', 'shelf_lo', 'shelf_hi', 'shops', 'balance', 'whole', 'whole_stock', 'bargain', 'bargain_stock', 'this_period', 'history'],
     '値動き',

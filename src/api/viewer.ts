@@ -10,6 +10,7 @@ import { LIKE_FURNITURE_RULE } from '../home/like-furniture.js';
 import type { IncomingMessage } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';
 import { CATALOG } from '../data/catalog.js';
+import { NPC_ORDER_RULES } from '../engine/npc-orders.js';
 import type { Game } from '../engine/game.js';
 import { lotteryLine } from '../engine/lottery.js';
 import { LIKE_RULES, JOB_GOODS_RULE, jobLikesLine, likeData, likeRanking, likeShopLineup, periodEarned } from '../engine/likes.js';
@@ -22,7 +23,7 @@ import { bookDurability } from '../engine/scripts.js';
 import { sha256, type Owner, type StoredLog } from '../store.js';
 import type { App } from './app.js';
 import { HttpError } from './http.js';
-import { balanceWord, bestRecord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
+import { bestRecord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType, supplyShopsWord } from './views.js';
 import { renewLabel } from '../engine/orders.js';
 import { reserveOf } from '../engine/autoorders.js';
 import { closingAt } from '../engine/watch.js';
@@ -767,6 +768,9 @@ function shopsPage(app: App, g: Game): string {
   return s;
 }
 
+/** 需給の欄の読み方 (市場と倉庫の表の下) */
+const SUPPLY_NOTE = '需要供給の ( ) の中は、いま並べている店の数です。「独占可」はどの店の棚にも無い品、「他店のみ」は住民には売れない品です。';
+
 export function marketPage(g: Game): string {
   getMarketStatus(g);
   // 掘り出し物 (1.9.0) は同じ行にまとめる: 在庫「ふつう+掘り出し物」、卸値に掘り出し物の値を添える。掘り出し物だけの品は (掘り出し物)
@@ -781,9 +785,9 @@ export function marketPage(g: Game): string {
     const stock = n && r ? `${n.stock}+${r.stock}` : `${(n ?? r)!.stock}`;
     const price = n ? `￥${comma(n.price)}${r ? ` (掘り出し物￥${comma(r.price)})` : ''}` : `￥${comma(r!.price)}`;
     const name = `${esc(it.name)}${n ? '' : ' (掘り出し物)'}`;
-    s += `<tr><td>${itemIcon(g, no)}${name}</td><td>${stock}</td><td>${price}</td><td>￥${comma(it.price)}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${balanceWord(it.uppoint)}</td></tr>`;
+    s += `<tr><td>${itemIcon(g, no)}${name}</td><td>${stock}</td><td>${price}</td><td>￥${comma(it.price)}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${supplyShopsWord(no, it.uppoint, it.listshops)}</td></tr>`;
   }
-  return s + '</table>' + (bargain.size ? '在庫の「+」のあとは掘り出し物 (お客に売れた素材から戻った分。卸値は別)' : '');
+  return s + '</table>' + SUPPLY_NOTE + (bargain.size ? '<br>在庫の「+」のあとは掘り出し物 (お客に売れた素材から戻った分。卸値は別)' : '');
 }
 
 /** 観戦用。品ぞろえは実際のいいねショップと同じで、店ごとの残高・残り回数は見せない。 */
@@ -822,6 +826,13 @@ function likesShopPage(app: App, g: Game): string {
 function ordersPage(g: Game): string {
   const d = ordersData(g, undefined, {});
   let s = '●買い取り募集<hr>' + xmasProgress(g);
+  if (d.npc_orders.length) {
+    s += `<b>住民の注文</b> (どの店でも納められます。1店主1期${NPC_ORDER_RULES.perPeriod}件まで)<table><tr><td>番号</td><td>商品</td><td>単価</td><td>数</td><td>注文した住民</td><td>締切</td></tr>`;
+    for (const o of d.npc_orders) {
+      s += `<tr><td>#${o.id}</td><td>${itemIcon(g, o.item)}${esc(o.item_name)}</td><td>￥${comma(o.price)} (${o.percent}%)</td><td>${o.count}${esc(o.scale)}</td><td>${esc(o.name)}</td><td>${jst(o.expires)}</td></tr>`;
+    }
+    s += '</table><br><b>お店の募集</b><br>';
+  }
   if (!d.orders.length) return s + '募集はありません';
   s += '<table><tr><td>番号</td><td>商品</td><td>単価</td><td>残り/募集</td><td>最低納品数</td><td>募集した店</td><td>締切</td></tr>';
   for (const o of d.orders) {
@@ -927,9 +938,9 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
     const shelves = [];
     for (let k = 0; k < dt.showcasecount; k++) if (dt.showcase[k] === no) shelves.push(`棚${k + 1}￥${comma(dt.price[k])}`);
     const sold = dt.itemtoday[no] || dt.itemyesterday[no] ? `${dt.itemtoday[no] ?? 0}/${dt.itemyesterday[no] ?? 0}` : '　';
-    s += `<tr><td>${itemIcon(g, no)}${isKept(dt, no) ? '★' : ''}${esc(it.name)}</td><td>￥${comma(it.price)}</td><td>￥${comma(it.cost)}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${balanceWord(it.uppoint || 10)}</td></tr>`;
+    s += `<tr><td>${itemIcon(g, no)}${isKept(dt, no) ? '★' : ''}${esc(it.name)}</td><td>￥${comma(it.price)}</td><td>￥${comma(it.cost)}</td><td>${dt.item[no - 1]}/${it.limit}</td><td>${sold}</td><td>${dt.exp[no] ? Math.trunc(dt.exp[no] / 10) + '%' : '　'}${durabilityCell(dt, no)}</td><td>${shelves.join(' ') || '　'}</td><td>${it.marketprice ? '￥' + comma(it.marketprice) : '　'}</td><td>${supplyShopsWord(no, it.uppoint || 10, it.listshops)}</td></tr>`;
   }
-  s += '</table>';
+  s += '</table>' + SUPPLY_NOTE;
   s += myOrdersTable(g, dt);
 
   s += '<hr>●最近の出来事 (このお店)<br>' + logTable(app.store.readLogs(dt.id, { limit: 100, scope: 'me' }));

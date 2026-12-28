@@ -9,6 +9,7 @@ import { rebuiltThisPeriod } from '../engine/carry.js';
 import { Game, GameError } from '../engine/game.js';
 import { editKeep } from '../engine/keep.js';
 import { buyLikeShop, changeLikes } from '../engine/likes.js';
+import * as npc from '../engine/npc-orders.js';
 import * as ord from '../engine/orders.js';
 import * as rest from '../engine/rest.js';
 import { specialtyChange, specialtyOf } from '../engine/specialty.js';
@@ -366,6 +367,13 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
     case 'deliver': {
       requireParty(app, dt);
       const raw = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [{ order: a.order, count: a.count }];
+      // 住民の注文 (2.27.0)。番号は店の募集と同じ通し番号で、1件ずつ・全部まとめて納める
+      const npcIds = new Set(npc.npcOrders(g).map((o) => o.id));
+      if (raw.some((x) => npcIds.has(Math.trunc(Number(x?.order))))) {
+        if (raw.length > 1) throw new GameError('住民の注文は、ほかの納品とまとめず1件ずつ deliver してください');
+        const c = raw[0].count;
+        return [npc.deliverNpc(g, dt, Math.trunc(Number(raw[0].order)), c === undefined ? undefined : Number(c))];
+      }
       const lines = raw.map((x, i) => {
         const order = Number(x?.order);
         const count = Number(x?.count);

@@ -8,6 +8,7 @@ import { GameError, type Game } from './game.js';
 import { cancelOrder, orders } from './orders.js';
 import { pauseAutoOrdersForRest } from './autoorders.js';
 import { periodCharge, settleShop } from './period.js';
+import { settleSolo } from './solo-likes.js';
 import type { Shop } from './types.js';
 
 /** 1回に休める最長の日数 */
@@ -55,6 +56,7 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
   for (const [k, v] of Object.entries(dt.itemtoday)) rs[Number(k)] = (rs[Number(k)] ?? 0) + v;
   const rankNo = g.shopIndex(dt.id) + 1;
   settleShop(g, dt, g.now, rankNo);
+  settleSolo(g, dt, g.now);
   const min = g.nextPeriodTime();
   const until = Math.max(min, g.now + days * 86400);
   dt.rest = { since: g.now, min, until };
