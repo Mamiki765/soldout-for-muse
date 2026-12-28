@@ -11,7 +11,8 @@ import { getWholeStore } from '../src/engine/market.js';
 import { seededRng } from '../src/engine/rng.js';
 import { turn } from '../src/engine/turn.js';
 import { newWorld, type World } from '../src/engine/types.js';
-import { useItemAction } from '../src/engine/use.js';
+import { formatHms, useItemAction } from '../src/engine/use.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 
@@ -185,6 +186,38 @@ test('陳列棚増築取壊キット: 同じ数なら何も使わずキャンセ
   const d = useItemAction(g, a, kit, 0, { count: 1, confirm: true });
   assert.equal(a.showcasecount, 1);
   assert.equal(d.result.function_return, `棚 3→1: 陳列枠-2、棚の維持費(決算ごと) ${fee3}→￥0`);
+});
+
+test('棚を減らす見込みに出る費用・時間は、実行したときに掛かる分と同じ (目安箱#90)', () => {
+  const now = T0 + 24 * 3600;
+  const { g, dt: a } = openOneShop({ now });
+  const kit = itemNoByName('陳列棚増築取壊キット');
+  const uses = BASE_ITEMS[kit].uses;
+  for (let to = 1; to < uses.length; to++) {
+    const use = uses[to - 1];
+    a.showcasecount = to + 1;
+    a.showcase = Array(to + 1).fill(0);
+    a.price = Array(to + 1).fill(0);
+    a.item[kit - 1] = 1;
+    a.time = now - g.config.maxStockTime;
+    a.money = use.money;
+    assert.throws(
+      () => useItemAction(g, a, kit, to - 1, { count: 1 }),
+      (e: unknown) => e instanceof GameError && e.message.includes(`、取り壊し費用￥${use.money} 時間${formatHms(use.time)}。取り壊すなら`),
+    );
+    // 資金が足りなければ、何も減らない
+    if (use.money > 0) {
+      a.money = use.money - 1;
+      const time = a.time;
+      const r = useItemAction(g, a, kit, to - 1, { count: 1, confirm: true });
+      assert.match(r.result.failReason ?? '', /資金が足りません/);
+      assert.deepEqual([a.showcasecount, a.item[kit - 1], a.money, a.time], [to + 1, 1, use.money - 1, time]);
+      a.money = use.money;
+    }
+    const time = a.time;
+    useItemAction(g, a, kit, to - 1, { count: 1, confirm: true });
+    assert.deepEqual([a.showcasecount, a.item[kit - 1], a.money, a.time - time], [to, 0, 0, use.time]);
+  }
 });
 
 test('ランキングに職業と「○専門店」を出す (原作 inc-html-ranking.cgi)', async () => {

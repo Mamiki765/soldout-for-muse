@@ -541,6 +541,7 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
       `${g.items[u.itemno].name}1つと時間${formatHms(itemUseTime(dt, u))}を使います。叩くなら同じ行動に "confirm":true を付けて送り直してください (まだ何も変えていません)`;
   },
   // 陳列棚増築取壊キット: 今と同じ数ならキットもお金も時間も使わない。
+  // 費用と時間は変えたあとの棚の数で決まり、減らすときも掛かる (原作どおり。目安箱#90)。どちら向きの見込みにも出す。
   // 増やすとき・減らすときとも、confirm が無ければ実行せずに見込みだけ返す (増やすと維持費が重くなるため。案: リカさんより)
   'edit-showcase:_local_1'(g, dt, u, req) {
     const newcnt = Number(u.params[0]);
@@ -555,7 +556,8 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
       return (
         `確認: ${showcaseChangeText(oldcnt, newcnt, dt)}` +
         (off.length ? ` (外れる: ${off.join(' ')}。在庫は倉庫に残ります)` : '') +
-        '。取り壊すなら同じ行動に "confirm":true を付けて送り直してください。キットはなくなり、戻すには費用と時間がかかります (まだ何も変えていません)'
+        `、取り壊し費用￥${u.money} 時間${formatHms(u.time)}` +
+        '。取り壊すなら同じ行動に "confirm":true を付けて送り直してください。キットはなくなり、戻すには増築の費用と時間が別にかかります (まだ何も変えていません)'
       );
     }
     if (newcnt > oldcnt && !req.confirm) {
