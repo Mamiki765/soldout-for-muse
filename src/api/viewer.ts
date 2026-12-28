@@ -21,6 +21,7 @@ import { formatHms } from '../engine/use.js';
 import { bookDurability } from '../engine/scripts.js';
 import { sha256, type Owner, type StoredLog } from '../store.js';
 import type { App } from './app.js';
+import { HttpError } from './http.js';
 import { balanceWord, bestRecord, dur, itemDetailData, itemsData, jobName, jst, ordersData, shelfData, specialtyType } from './views.js';
 import { renewLabel } from '../engine/orders.js';
 import { reserveOf } from '../engine/autoorders.js';
@@ -238,9 +239,15 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     // 見るだけの入り方: 更新のお知らせの既読も経営も動かさない。券は URL から消して入り直させる
     let owner: string | undefined;
     try {
-      owner = pt.length <= 80 ? await app.tavern?.consumeDashTicket(pt) : undefined;
+      owner = pt.length <= 80 ? await app.tavern?.consumeDashTicket(pt, 'soldout', (id, gen) => app.holdKey(id, gen)) : undefined;
     } catch {
       return { status: 503, html: page('店長室', '', 'いま Muse Party に確かめられません。少し待ってから、もう一度どうぞ。') };
+    }
+    try {
+      app.assertKey();
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      return { status: e.status, html: page('店長室', '', '鍵が変わりました。マイページから、もう一度「店長室を見る」を押してください。') };
     }
     const id = owner ? app.store.shopIdByPartyOwner(owner) : undefined;
     if (owner === undefined) return { status: 403, html: page('店長室', '', 'この入り方は使えません (2分の期限切れか、もう使われました)。マイページ（または参加の画面）から、もう一度「店長室を見る」を押してください。') };

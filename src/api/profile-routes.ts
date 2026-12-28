@@ -50,10 +50,16 @@ export function homePost(app: App, shopId: number, body: Record<string, unknown>
 }
 
 export async function profilePost(app: App, shopId: number, p: string, body: Record<string, unknown>, req: IncomingMessage): Promise<Reply> {
-  if (losesImage(app.owners.ownerOf(shopId), p, body)) {
+  // 画像が既にあるなら高価な書込みより前に確かめる。初回登録が重なって差し替えになった場合に備えて、
+  // 確定する側にも同じ確認を渡す。同じ通信で2回 Party に聞く必要はない。
+  let confirmed = false;
+  const confirmReplacement = async () => {
+    if (confirmed) return;
     const held = await app.confirmKey(req, shopId);
     if (held) throw held;
-  }
+    confirmed = true;
+  };
+  if (losesImage(app.owners.ownerOf(shopId), p, body)) await confirmReplacement();
   const { g } = app.game();
   const now = app.clock();
   const ow = app.owners.ownerOf(shopId);
@@ -64,7 +70,11 @@ export async function profilePost(app: App, shopId: number, p: string, body: Rec
       const token = app.bearer(req)!;
       if (!app.party) throw new GameError('Muse Party とつながっていません');
       const who = await app.partyWho(token, 'fresh');
-      if (who) app.owners.syncPartyName(shopId, who.name, now);
+      if (!who || app.store.shopIdByPartyOwner(who.ownerId) !== shopId) {
+        throw new HttpError(401, 'この鍵で前のお店の名前は変えられません。今の鍵で、もう一度お店を確かめてください');
+      }
+      app.assertKey(true);
+      app.owners.syncPartyName(shopId, who.name, now);
     } else if (body.display_name !== undefined) {
       throw new GameError('店主名は Muse Party の名前と同じになります。変えるときは Party の POST /api/me/profile {"name":…} で (こちらには数分で写ります。すぐなら {"sync_name":true})');
     } else {
@@ -74,24 +84,24 @@ export async function profilePost(app: App, shopId: number, p: string, body: Rec
     return { status: 200, text: `OK 店主名: ${now2.display_name} (${now2.som})\n`, json: { ok: true, som: now2.som, owner_name: now2.display_name } };
   }
   if (p === '/profile/icon') {
-    const file = await app.owners.uploadIcon(ow, body, now);
+    const file = await app.owners.uploadIcon(ow, body, now, confirmReplacement);
     return { status: 201, text: `OK アイコンを登録しました ${file}\n${app.owners.url(file)}\n`, json: { ok: true, file, url: app.owners.url(file) } };
   }
   if (p === '/profile/card') {
-    const file = await app.owners.uploadCard(g, ow, body, now);
+    const file = await app.owners.uploadCard(g, ow, body, now, confirmReplacement);
     const card = app.owners.cardData(g, app.owners.ownerOf(shopId));
     return { status: 201, text: `OK 許可証を登録しました ${file}\n${app.owners.url(file)}\n`, json: { ok: true, file, url: app.owners.url(file), card } };
   }
   if (p === '/profile/chara') {
-    const chara = await app.owners.uploadChara(ow, body, now);
+    const chara = await app.owners.uploadChara(ow, body, now, confirmReplacement);
     return { status: 201, text: `OK 店主のドット絵を登録しました ${chara?.file}\n${chara?.url}\n`, json: { ok: true, chara } };
   }
   if (p === '/profile/partner') {
-    const partner = await app.owners.uploadPartner(g, ow, body, now);
+    const partner = await app.owners.uploadPartner(g, ow, body, now, confirmReplacement);
     return { status: body.image_base64 === undefined ? 200 : 201, text: 'OK 相棒を登録しました\n', json: { ok: true, partner } };
   }
   if (p === '/profile/fairy') {
-    const fairy = await app.owners.uploadFairy(g, ow, body, now);
+    const fairy = await app.owners.uploadFairy(g, ow, body, now, confirmReplacement);
     return {
       status: body.image_base64 === undefined ? 200 : 201,
       text: 'OK お手伝い妖精を登録しました\n',

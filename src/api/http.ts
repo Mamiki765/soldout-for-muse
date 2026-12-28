@@ -46,6 +46,11 @@ export function isYes(x: unknown): boolean {
   return ['true', '1', 'yes', 'y', 'ok', 'confirm', 'はい'].includes(x.trim().toLowerCase());
 }
 
+/** 行動の数値入力はスカラーだけ。JSON のオブジェクトを Number に渡すと例外になったり、配列を数と誤認する。 */
+export function scalarNumber(x: unknown): number {
+  return typeof x === 'number' || typeof x === 'string' || typeof x === 'boolean' ? Number(x) : NaN;
+}
+
 export function clampNum(s: string | null, min: number, max: number, d: number): number {
   const n = s === null ? d : Number(s);
   if (!Number.isFinite(n)) return d;

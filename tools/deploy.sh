@@ -147,11 +147,13 @@ assets_on_host() {
   $DOCKER inspect -f '{{range .Mounts}}{{.Destination}}|{{.Source}}{{"\n"}}{{end}}' "$cid" 2>/dev/null | awk -F'|' '$1 == "/data/assets" { print $2; exit }'
 }
 
+kit_failed=0
 if [ "$KIT" = 1 ]; then
   other="$(assets_on_host || true)"
   if [ -n "$other" ] && [ "$other" != "$ASSETS_ROOT" ]; then
     warn "サーバーは /data/assets を $other につないでいます。置き場は $ASSETS_ROOT に統一したので、compose の assets のつなぎを外してから --kit で回してください (キットは作りません)"
     KIT=0
+    kit_failed=1
   fi
 fi
 
@@ -159,9 +161,9 @@ if [ "$KIT" = 1 ]; then
   say "5/6 キット (build-kit.sh → $ASSETS_ROOT)"
   [ -d "$ASSETS_ROOT" ] || run sudo mkdir -p "$ASSETS_ROOT"
   if [ -w "$ASSETS_ROOT" ] || [ "$DRY" = 1 ]; then
-    run env ASSETS_ROOT="$ASSETS_ROOT" sh tools/build-kit.sh || warn "キットの作成に失敗しました (サーバーは起動します)"
+    run env ASSETS_ROOT="$ASSETS_ROOT" sh tools/build-kit.sh || { warn "キットの作成に失敗しました (サーバーは起動します)"; kit_failed=1; }
   else
-    run sudo env ASSETS_ROOT="$ASSETS_ROOT" sh tools/build-kit.sh || warn "キットの作成に失敗しました (サーバーは起動します)"
+    run sudo env ASSETS_ROOT="$ASSETS_ROOT" sh tools/build-kit.sh || { warn "キットの作成に失敗しました (サーバーは起動します)"; kit_failed=1; }
     run sudo chown -R 1000:1000 "$ASSETS_ROOT" || true
   fi
 else
@@ -180,6 +182,10 @@ if [ "$DRY" = 0 ]; then
   echo
   $DOCKER compose ps
   if [ "$ok" = 1 ]; then
+    if [ "$kit_failed" = 1 ]; then
+      warn "サーバーは起動しましたが、キットの反映は未完了です。原因を直して --kit で回し直してください。バックアップ: $BACKUP"
+      exit 1
+    fi
     say "できました: $OLD_VER → $NEW_VER (バックアップ $BACKUP)"
   else
     warn "しばらく (最大およそ3分) 待っても応答がありません。様子: $DOCKER compose logs --tail 50"
