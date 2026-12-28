@@ -12,6 +12,7 @@ import { seededRng } from '../src/engine/rng.js';
 import { turn } from '../src/engine/turn.js';
 import { newWorld, type World } from '../src/engine/types.js';
 import { formatHms, useItemAction } from '../src/engine/use.js';
+import { openOneShop } from './helpers.js';
 
 const T0 = 1_800_000_000;
 
@@ -189,9 +190,7 @@ test('陳列棚増築取壊キット: 同じ数なら何も使わずキャンセ
 
 test('棚を減らす見込みに出る費用・時間は、実行したときに掛かる分と同じ (目安箱#90)', () => {
   const now = T0 + 24 * 3600;
-  const g = new Game(newWorld(T0, MAX_ITEM), DEFAULT_CONFIG, seededRng(3), now);
-  const a = openShop(g, { name: 'alice', shopname: 'アリス商店' });
-  enterShop(g, a, true);
+  const { g, dt: a } = openOneShop({ now });
   const kit = itemNoByName('陳列棚増築取壊キット');
   const uses = BASE_ITEMS[kit].uses;
   for (let to = 1; to < uses.length; to++) {
@@ -200,7 +199,7 @@ test('棚を減らす見込みに出る費用・時間は、実行したとき�
     a.showcase = Array(to + 1).fill(0);
     a.price = Array(to + 1).fill(0);
     a.item[kit - 1] = 1;
-    a.time = now - 48 * 3600;
+    a.time = now - g.config.maxStockTime;
     a.money = use.money;
     assert.throws(
       () => useItemAction(g, a, kit, to - 1, { count: 1 }),
