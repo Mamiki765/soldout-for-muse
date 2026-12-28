@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — いいね家具: 貯めたいいねで、部屋に飾る家具を買う (2.25.2)
+// SOLD OUT for Muse — いいね家具: 貯めたいいねで、部屋に飾る家具を買う (2.26.0)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { type Game, GameError } from '../engine/game.js';

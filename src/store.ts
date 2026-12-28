@@ -963,7 +963,7 @@ export class Store {
     this.db.prepare(`INSERT INTO home_items(som,design,slot,ready_at,direction) VALUES(?,?,?,?,?)
       ON CONFLICT(som,design) DO UPDATE SET slot=excluded.slot,ready_at=excluded.ready_at,direction=excluded.direction`).run(som,design,slot,readyAt,direction);
   }
-  /** 新しい飾り家具を収納に入れる。もう持っていれば、今の行に触らず false (2.25.2) */
+  /** 新しい飾り家具を収納に入れる。もう持っていれば、今の行に触らず false (2.26.0) */
   addHomeItem(som: string, design: string): boolean {
     return this.db.prepare(`INSERT INTO home_items(som,design,slot,ready_at,direction) VALUES(?,?,NULL,0,'along')
       ON CONFLICT(som,design) DO NOTHING`).run(som,design).changes === 1;

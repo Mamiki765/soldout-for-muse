@@ -7,7 +7,7 @@ import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, others
 
 /** limited: 配る店を決めている限定の配布品。持っていない店には、あることも知らせない (2.24.1) */
 /**
- * likes: いいねショップで売る「いいね家具」の値段 (いいね。2.25.2)。13職では作れない、変わった家具の枠。
+ * likes: いいねショップで売る「いいね家具」の値段 (いいね。2.26.0)。13職では作れない、変わった家具の枠。
  * 増やすときは layout.json の家具に、limited・gift (作れない印) と一緒に likes を書くだけで、一覧・購入・観戦画面に並ぶ
  */
 const catalog: (typeof layout.furniture[number] & { limited?: boolean; likes?: number })[] = layout.furniture;
@@ -67,7 +67,7 @@ export function giftDesigns() {
   return catalog.filter(f => f.gift).map(f => ({id: f.id, name: f.name, gift: f.gift!}));
 }
 
-/** いいねショップで売る家具。並びは安い順 (2.25.2) */
+/** いいねショップで売る家具。並びは安い順 (2.26.0) */
 export function likeFurniture() {
   return catalog.flatMap(f => f.likes === undefined ? [] : [{design: f.id, name: f.name, likes: f.likes, size: f.size, file: f.file}])
     .sort((a, b) => a.likes - b.likes);

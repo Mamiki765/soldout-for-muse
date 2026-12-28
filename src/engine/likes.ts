@@ -409,7 +409,7 @@ export function likeShopText(d: ReturnType<typeof likeShopData>): string {
   return out.join('\n') + '\n';
 }
 
-/** 所持いいねから払い、残りを返す。足りなければ何も変えない (品でないもの = いいね家具の支払い。2.25.2) */
+/** 所持いいねから払い、残りを返す。足りなければ何も変えない (品でないもの = いいね家具の支払い。2.26.0) */
 export function spendLikes(g: Game, s: Shop, likes: number, what: string): string {
   const a = account(g, s, g.now);
   const left = BigInt(a.balance) - BigInt(likes);

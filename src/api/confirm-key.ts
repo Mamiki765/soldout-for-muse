@@ -54,7 +54,7 @@ export function needsKeyConfirm(g: Game, dt: Shop, type: string, a: Record<strin
     case 'unkeep':
       return itemNo(a.item) > 0;
     case 'likes_buy':
-      // いいね家具は値段が大きく、買うと戻せない (2.25.2)。ふだんの買い物 (item) は確かめない
+      // いいね家具は値段が大きく、買うと戻せない (2.26.0)。ふだんの買い物 (item) は確かめない
       return buysFurniture(a);
     case 'trash': {
       const value = trashValue(g, dt, type, a);
