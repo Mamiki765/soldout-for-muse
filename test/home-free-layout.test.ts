@@ -40,6 +40,28 @@ test('床・天板の家具には接地の範囲があり、固定家具の id �
   for (const id of [...Object.keys(geometry.FIXED), 'chara', 'partner']) assert.ok(!all.some((f) => f.id === id), id);
 });
 
+test('虹の魔王像の吹き出しは飾った部屋だけ。収納中・一覧・配置の編集画面には出ない', async () => {
+  const t = await setup();
+  try {
+    const id = 'mute-statue-rainbow';
+    const room = '/view/home/' + t.som;
+    const canTalk = async (path = room) => (await (await fetch(t.base + path)).text()).includes('うみみゃあ！');
+    t.own(id);
+    assert.equal(await canTalk(), false);
+    const home = (await t.call('GET', '/home')).json;
+    const slot = home.decor.catalog.find((c: Design) => c.id === id).fits[0];
+    assert.equal((await t.post({ action: 'place', id, slot })).status, 200);
+    assert.equal(await canTalk(), true);
+    assert.equal(await canTalk('/view/rooms'), false);
+    assert.equal(await canTalk(room + '?mode=layout'), false);
+    const move = (place: unknown) => t.post({ action: 'layout_update', changes: [{ id, place }] });
+    assert.equal((await move({ on: 'floor', x: 440, y: 280 })).status, 200);
+    assert.equal(await canTalk(), true);
+    assert.equal((await move(null)).status, 200);
+    assert.equal(await canTalk(), false);
+  } finally { t.done(); }
+});
+
 test('標準のどの枠のどの家具も、同じ見た位置のまま自由配置に写せる', async () => {
   const t = await setup();
   try {

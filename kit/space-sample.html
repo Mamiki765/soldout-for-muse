@@ -106,6 +106,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 @container (min-width: 1440px) { .home { zoom: 2; } }
 .home img { position: absolute; max-width: none; image-rendering: pixelated; }
 .home img.bg { left: 0; top: 0; z-index: 0; }
+.home .statue-talk { position:absolute; width:62px; height:90px; padding:0; border:0; background:transparent; cursor:pointer; }
+.home .statue-line { position:absolute; z-index:9998; pointer-events:none; transform:translateX(-50%); white-space:nowrap; color:#321828; background:#fff2c9; border:2px solid #30182a; border-radius:6px; box-shadow:inset 0 0 0 1px #e9ac58; padding:3px 7px; font:bold 13px/18px sans-serif; }
+.home .statue-line::after { content:""; position:absolute; left:45%; bottom:-6px; width:8px; height:8px; background:#fff2c9; border:solid #30182a; border-width:0 2px 2px 0; transform:rotate(45deg); }
 .home .spot { position: absolute; transform: translate(-50%, -50%); z-index: 9999; border: 2px solid var(--accent); background: rgba(255,255,255,.75); color: #2b2118; border-radius: 50%; width: 28px; height: 28px; font: bold 13px/24px var(--font); text-align: center; cursor: pointer; padding: 0; }
 .home .decor-spot { background: #decddd; border-color: #8b5d88; cursor: default; }
 .home-controls details { margin: 6px 0; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
@@ -293,7 +296,13 @@ function homeScene(h) {
   const position = (x,y) => `left:${x}px;top:${y}px`;
   const sprite = (c,alt) => `<img src="${esc(c.url)}" alt="${esc(alt)}" width="${c.size[0]}" height="${c.size[1]}" style="${position(c.x-c.feet[0],c.y-c.feet[1])};z-index:${c.depth ?? c.y}">`;
   const people = sprite(h.chara,h.owner_name) + (h.partner ? sprite(h.partner,h.partner.name || '相棒') : '');
-  const furniture = (h.decor?.layers ?? []).map(c => sprite(c,c.name)).join('');
+  const furniture = (h.decor?.layers ?? []).map(c => {
+    const image = sprite(c,c.name);
+    if (c.id !== 'mute-statue-rainbow') return image;
+    const top = c.y - c.feet[1];
+    return image + `<button type="button" class="statue-talk" aria-label="${esc(c.name)}に話しかける" style="left:${c.x-31}px;top:${top+5}px;z-index:${c.depth ?? c.y}"></button>
+      <span class="statue-line" role="status" hidden style="left:${Math.max(53, Math.min(w-53, c.x+5))}px;top:${Math.max(2, top-31)}px">うみみゃあ！</span>`;
+  }).join('');
   let spots = '';
   if (homeEdit === 'chara') {
     spots = h.spots.map(s => `<button class="spot${s.no === h.chara.spot ? ' on' : ''}" data-spot="${s.no}" title="店主をここへ" style="${position(s.x,s.y)}">${s.no}</button>`).join('');
@@ -681,6 +690,13 @@ $('[data-view="furniture"]').addEventListener('click', ev => {
 homePanel.addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b || !shownHome || b.dataset.goto) return;
+  if (b.classList.contains('statue-talk')) {
+    const line = b.nextElementSibling;
+    clearTimeout(line.hideTimer);
+    line.hidden = false;
+    line.hideTimer = setTimeout(() => { line.hidden = true; }, 1800);
+    return;
+  }
   if (b.dataset.homeMode) {
     homeEdit = homeEdit === b.dataset.homeMode ? '' : b.dataset.homeMode;
     homePanel.innerHTML = homeView(shownHome);
