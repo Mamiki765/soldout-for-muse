@@ -139,12 +139,12 @@
     {"id":"mute-statue-silver","name":"魔王の銀像","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-silver.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true,"likes":500000},
     {"id":"mute-statue-gold","name":"魔王の金像","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-gold.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true,"likes":2000000},
     {"id":"mute-statue-rainbow","name":"RGB発光ゲーミング魔王像","mount":"floor","size":[96,96],"feet":[48,95],"materials":[],"file":"art/mute-statue-rainbow.png","seconds":0,"catalog":null,"gift":"2.24.1","limited":true,"likes":10000000},
-    {"id":"like-sign","name":"いいねの看板","mount":"floor","size":[38,54],"feet":[19,53],"materials":[],"file":"art/like-sign.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":300000},
-    {"id":"ufo-cow-lamp","name":"牛さらいUFOランプ","mount":"floor","size":[42,59],"feet":[21,58],"materials":[],"file":"art/ufo-cow-lamp.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":300000},
+    {"id":"like-sign","name":"いいね看板","mount":"floor","size":[38,54],"feet":[19,53],"materials":[],"file":"art/like-sign.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":300000},
+    {"id":"ufo-cow-lamp","name":"牛さらいのUFOランプ","mount":"floor","size":[42,59],"feet":[21,58],"materials":[],"file":"art/ufo-cow-lamp.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":300000},
     {"id":"jukebox","name":"ジュークボックス","mount":"floor","size":[42,68],"feet":[31,67],"materials":[],"file":"art/jukebox.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":1000000},
-    {"id":"plush-crane","name":"ぬいぐるみクレーンゲーム","mount":"floor","size":[42,85],"feet":[27,84],"materials":[],"file":"art/plush-crane.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":1000000},
-    {"id":"potion-vendor","name":"ポーション自動販売機","mount":"floor","size":[42,88],"feet":[27,87],"materials":[],"file":"art/potion-vendor.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":1000000},
-    {"id":"gaming-pc","name":"ゲーミングパソコン","mount":"floor","size":[75,74],"feet":[49,73],"materials":[],"file":"art/gaming-pc.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":2000000}
+    {"id":"plush-crane","name":"ぬいぐるみクレーン","mount":"floor","size":[42,85],"feet":[27,84],"materials":[],"file":"art/plush-crane.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":1000000},
+    {"id":"potion-vendor","name":"薬瓶の自販機","mount":"floor","size":[42,88],"feet":[27,87],"materials":[],"file":"art/potion-vendor.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":1000000},
+    {"id":"gaming-pc","name":"ゲーミングPCセット","mount":"floor","size":[75,74],"feet":[49,73],"materials":[],"file":"art/gaming-pc.png","seconds":0,"catalog":null,"gift":"2.25.2","limited":true,"likes":2000000}
   ],
   "slots": [
     {"no":1,"name":"暖炉前","x":400,"y":248,"mount":"floor","width":75},
