@@ -14,6 +14,7 @@ import { taxRankingText, treeData, treeText } from '../engine/tree.js';
 import * as tut from '../engine/tutorial.js';
 import { shownPeople } from '../engine/types.js';
 import * as xmas from '../engine/xmas.js';
+import { newyearData, newyearText } from '../engine/newyear.js';
 import { catalogTicketNote } from '../home/catalog-swap.js';
 import { CATALOG_TICKET, fixedData, fixedInProgress } from '../home/furniture.js';
 import { likeFurnitureData, likeFurnitureText } from '../home/like-furniture.js';
@@ -237,6 +238,14 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
       handle: ({ g, dt }) => {
         const d = xmas.xmasData(g, dt);
         return { status: 200, text: xmas.xmasText(d), json: d };
+      },
+    },
+    {
+      // お正月の納品「街の大福袋」とお年玉減税 (2.28.0)。職ごとの品と買い取り値・街のポイント・減税の終わり
+      method: 'GET', path: '/newyear',
+      handle: ({ g, dt }) => {
+        const d = newyearData(g, dt);
+        return { status: 200, text: newyearText(d), json: d };
       },
     },
     {

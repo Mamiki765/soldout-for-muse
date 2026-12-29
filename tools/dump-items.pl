@@ -167,6 +167,8 @@ apply_diff('v2250-cut-stone.json');
 apply_diff('v2250-tool-wear-info.json');
 # 2.26.0: 陳列棚増築取壊キットの説明に、費用と時間は変えたあとの棚の数で決まり、減らすときも掛かると書く (文だけ、目安箱#90)
 apply_diff('v2252-shelf-kit-info.json');
+# 2.28.0: お正月の納品「街の大福袋」とお年玉減税のイベント
+apply_diff('v2280-newyear.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

@@ -20,8 +20,13 @@ import { peopleDownShare } from './population.js';
 import { popPoint } from './popularity.js';
 import { giveXmasEve, openXmasSeason, startXmasGlow, XMAS_EVENT } from './xmas.js';
 import { XMAS_GLOW_EVENT } from './xmas-glow.js';
+import { openNewyear } from './newyear.js';
+import { NEWYEAR_EVENT, NEWYEAR_TAX_EVENT } from './newyear-state.js';
 import { refillNpcOrders } from './npc-orders.js';
 import { noteSoloSale } from './solo-likes.js';
+
+/** くじではなく日付などで開くが、終わりの知らせは出すイベント */
+const DATED_EVENTS: ReadonlySet<string> = new Set([XMAS_EVENT, XMAS_GLOW_EVENT, NEWYEAR_EVENT, NEWYEAR_TAX_EVENT]);
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -284,7 +289,7 @@ export function turnProc(g: Game): void {
       const ev = EVENTS.get(key);
       // 原作の %EVENT には自然発生しないイベント (start -1) は入っていない。聖夜の市 (2.3.0) はくじではなく日付で開くが、終わりの知らせは出す
       // 聖夜の輝き (2.11.0) もツリーがそろうと開くので、同じく終わりの知らせを出し、開いている間は組 (祝福の光と同じ) を使う
-      const E = ev && (ev.auto_start || ev.code === XMAS_EVENT || ev.code === XMAS_GLOW_EVENT) ? ev : undefined;
+      const E = ev && (ev.auto_start || DATED_EVENTS.has(ev.code)) ? ev : undefined;
       if (w.events[key] < temptimenow + timespan) {
         let ret = 1;
         if (E?.endfunc) {
@@ -314,6 +319,9 @@ export function turnProc(g: Game): void {
     giveXmasEve(g, temptimenow + timespan);
     // 2.11.0 聖夜の輝き: ツリーの全段がそろっていて、まだ開いていなければ開く (そろった時の納品でも開く。これは版を入れた時にもうそろっていた場合のため)
     if (startXmasGlow(g)) activeGroups.add(EVENTS.get(XMAS_GLOW_EVENT)?.group ?? '');
+
+    // 2.28.0 お正月の納品とお年玉減税: 日付で開く
+    openNewyear(g, temptimenow + timespan);
 
     // イベント開始処理 (原作は Perl のハッシュ順。ここでは定義順)
     for (const E of EVENTS.values()) {

@@ -19,6 +19,7 @@ import { loadUses, type RtUse, useItemAction, useResultMessages } from '../engin
 import * as watch from '../engine/watch.js';
 import { editWish, wishedFor, wishedLine } from '../engine/wish.js';
 import * as xmas from '../engine/xmas.js';
+import { deliverNewyear } from '../engine/newyear.js';
 import { buyLikeFurniture, buysFurniture } from '../home/like-furniture.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME } from '../town/town.js';
 import type { App } from './app.js';
@@ -391,15 +392,7 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
     }
     case 'xmas': {
       // 2.3.0 聖夜の市: 街のクリスマスツリーへ納める。items: [{item, count}] か item / count
-      const raw = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [{ item: a.item, count: a.count }];
-      const lines = raw.map((x, i) => {
-        const v = x?.item;
-        const no = typeof v === 'string' && v.trim() !== '' && !Number.isFinite(Number(v)) ? itemByName(v.trim()) : Math.trunc(Number(v));
-        const count = Number(x?.count);
-        if (!Number.isFinite(no) || !Number.isFinite(count)) throw new GameError(`items[${i}] は {item, count} で指定してください`);
-        return { item: no, count };
-      });
-      const r = xmas.deliverXmas(g, dt, lines);
+      const r = xmas.deliverXmas(g, dt, itemLines(a));
       // 全段そろった: 営業中の全店 (と納めたあと改装中の店) の店主に記念の飾り家具 (持っていれば飛ばす)。街の保存と同じトランザクションで
       // 2.16.3 そろったあと (聖夜の輝き) に納めた店も、持っていなければもらえる
       // 同じ送信の前の行動で、もう届ける予定になっていれば「届けた」は1回だけ
@@ -413,6 +406,9 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
       }
       return r.msgs;
     }
+    case 'newyear':
+      // 2.28.0 お正月の納品: 街の大福袋へ納める。items の書き方は xmas と同じ
+      return deliverNewyear(g, dt, itemLines(a));
     case 'wish':
     case 'unwish':
       // ほしい物リスト (1.7.0)。時間はかからない。item なしなら今のリスト
@@ -526,7 +522,7 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
       const hint = ACTION_HINTS[typeIn];
       throw new GameError(
         (typeIn ? '知らない行動です: ' + typeIn : '行動の type がありません。') + (hint ? ` (${hint})` : '') +
-          ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver likes likes_buy cancel_order renew_order reprice_order set_order reserve auto (ack:true で未確認の自動取引を確認) autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas。くわしくは GET /api/v1/help',
+          ' 使える type: buy shelf shelves use deposit(=withdraw) trash order deliver likes likes_buy cancel_order renew_order reprice_order set_order reserve auto (ack:true で未確認の自動取引を確認) autodeliver wish unwish keep unkeep coupon alerts tutorial comment rename paint move rest reopen close xmas newyear。くわしくは GET /api/v1/help',
       );
     }
   }
@@ -593,7 +589,19 @@ const ACTION_ALIASES: Record<string, string> = {
 };
 
 /** doAction が受け付ける行動 (改装中の確認は、知らない行動には行わない。知らない行動の案内を先に出すため) */
-const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'likes', 'likes_buy', 'cancel_order', 'renew_order', 'reprice_order', 'set_order', 'reserve', 'auto', 'autodeliver', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas']);
+const KNOWN_ACTIONS: ReadonlySet<string> = new Set(['buy', 'shelf', 'showcase', 'use', 'shelves', 'deposit', 'trash', 'order', 'deliver', 'likes', 'likes_buy', 'cancel_order', 'renew_order', 'reprice_order', 'set_order', 'reserve', 'auto', 'autodeliver', 'wish', 'unwish', 'keep', 'unkeep', 'comment', 'coupon', 'alerts', 'tutorial', 'rename', 'paint', 'move', 'rest', 'reopen', 'close', 'xmas', 'newyear']);
+
+/** 街が買い手の納品 (xmas・newyear) の items: [{item, count}] か、item / count */
+function itemLines(a: Record<string, unknown>): { item: number; count: number }[] {
+  const raw = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [{ item: a.item, count: a.count }];
+  return raw.map((x, i) => {
+    const v = x?.item;
+    const no = typeof v === 'string' && v.trim() !== '' && !Number.isFinite(Number(v)) ? itemByName(v.trim()) : Math.trunc(Number(v));
+    const count = Number(x?.count);
+    if (!Number.isFinite(no) || !Number.isFinite(count)) throw new GameError(`items[${i}] は {item, count} で指定してください`);
+    return { item: no, count };
+  });
+}
 
 /** renew の値。日本語の名前でも受ける */
 function renewIn(v: unknown): string | undefined {

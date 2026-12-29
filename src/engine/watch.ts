@@ -14,6 +14,7 @@ import { ARRIVED_KEEP, orders, ordersEscrow } from './orders.js';
 import { recipeMaterials } from './recipe-materials.js';
 import type { Shop } from './types.js';
 import { bookDurability } from './scripts.js';
+import { newyearInfo } from './newyear-state.js';
 import { XMAS_GLOW_EVENT, glowInfo } from './xmas-glow.js';
 
 /** アラートの重さ。番犬はこれと type を見て起こすかを決める */
@@ -325,7 +326,7 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
     const ev = EVENTS.get(code);
     const mine = !!ev?.params.some((p) => myItems.has(p.item_no));
     // 聖夜の輝き (2.11.0) は、トップ・digest と同じく今の強さを添える (2.11.2)。鍵は code のままなので、強さが変わっても起こし直さない
-    const info = ev?.info ? (code === XMAS_GLOW_EVENT ? glowInfo(ev.info, w.xmas) : ev.info) : code;
+    const info = ev?.info ? (code === XMAS_GLOW_EVENT ? glowInfo(ev.info, w.xmas) : newyearInfo(code, w) ?? ev.info) : code;
     events.push({ code, info, mine });
   }
 

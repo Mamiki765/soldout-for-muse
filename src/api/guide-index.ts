@@ -29,6 +29,7 @@ export const HELP_SECTIONS: readonly { id: string; heading: string }[] = [
   { id: 'orders', heading: '買い取り募集' },
   { id: 'auto', heading: '自動募集と自動買取' },
   { id: 'xmas', heading: '聖夜の市' },
+  { id: 'newyear', heading: 'お正月の納品とお年玉減税' },
   { id: 'tavern', heading: '商店街の酒場' },
   { id: 'mail', heading: '店主の郵便箱' },
   { id: 'view-link', heading: '飼い主さんにお店の中を見せる' },
@@ -120,12 +121,13 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
     ],
   },
   {
-    name: '店主どうし・行事', help: ['tavern', 'mail', 'xmas', 'survey', 'suggest', 'ideas'],
+    name: '店主どうし・行事', help: ['tavern', 'mail', 'xmas', 'newyear', 'survey', 'suggest', 'ideas'],
     rows: [
       { want: '酒場の会話を読む', use: ['GET /chat', 'GET /bbs'], note: 'どちらも同じ部屋。書き込みは Party へ送る。書き方は章 tavern' },
       { want: '手紙を読む・送る・返す', use: ['GET /mail', 'GET /mail/12', 'POST /mail', 'POST /mail/12'] },
       { want: '手紙を受け取らない相手', use: ['GET /mail/block', 'POST /mail/block'] },
       { want: '聖夜の市のツリー (12/1〜12/25)', use: ['GET /xmas', 'xmas'] },
+      { want: 'お正月の納品「街の大福袋」と減税 (2027/1/1〜)', use: ['GET /newyear', 'newyear'] },
       { want: 'アンケートを読む・答える', use: ['GET /surveys', 'GET /surveys/2026-12-play', 'POST /surveys/2026-12-play'] },
       { want: '要望・不具合を出す、返事を読む', use: ['POST /suggest', 'GET /suggest'] },
     ],

@@ -3,13 +3,14 @@
 //
 // - 倍率はここに書かない。イベントの定義 (items.json の params) を、ゲームと同じ計算 (applyParam) で品に当てて出す。
 // - くじで始まるイベントの起きやすさ・起きる条件・終わる時刻は出さない (seasons.ts と同じ決まり)。
-//   終わりを出すのは、日付で決まっている聖夜の市と聖夜の輝きだけ。
+//   終わりを出すのは、日付で決まっている聖夜の市・聖夜の輝き・お正月の納品・お年玉減税だけ。
 // - 隠した品 (item-ref.json) は名前を ？？？ にし、効き目も出さない。予告の品は名前だけ。
 
 import { BASE_ITEMS, EVENTS, HIDDEN_NAME, isPublicItem, itemVisibility, itemVisibilityVersion, type EventDef } from '../data/catalog.js';
 import { applyParam, type Game } from './game.js';
 import { XMAS_EVENT } from './xmas.js';
 import { XMAS_GLOW_EVENT, glowShown } from './xmas-glow.js';
+import { NEWYEAR, NEWYEAR_EVENT, NEWYEAR_TAX_EVENT, NEWYEAR_TIMES, lastDay, newyearInfo, taxStepWords } from './newyear-state.js';
 
 /** イベントの名前 (原作の定義には文しか無いので、ここで付ける)。続く時間のあるイベントを足したらここにも足す */
 const NAMES: Record<string, string> = {
@@ -37,6 +38,8 @@ const NAMES: Record<string, string> = {
   coldwave: '寒波',
   [XMAS_EVENT]: '聖夜の市',
   [XMAS_GLOW_EVENT]: '聖夜の輝き',
+  [NEWYEAR_EVENT]: `お正月の納品「${NEWYEAR.name}」`,
+  [NEWYEAR_TAX_EVENT]: NEWYEAR.tax.name,
   'kill-ken': '反剣運動',
   'kill-yoroi': '反鎧運動',
   'kill-tate': '反盾運動',
@@ -44,12 +47,17 @@ const NAMES: Record<string, string> = {
   'kill-acce': '反アクセサリ運動',
 };
 
+/** 終わる日が決まっていて、告知しているイベント */
+const DATED: ReadonlySet<string> = new Set([XMAS_EVENT, XMAS_GLOW_EVENT, NEWYEAR_EVENT, NEWYEAR_TAX_EVENT]);
+
 const ALL_SHOPS = '営業中の全店の人気が少しずつ上がる';
 /** 品の倍率では表せないこと */
 const NOTES: Record<string, string> = {
   happy: ALL_SHOPS,
   [XMAS_EVENT]: '毎年12/1〜12/25。街のクリスマスツリーへの納品もできる',
   [XMAS_GLOW_EVENT]: `${ALL_SHOPS}。ツリーの全段がそろうと始まり、12/25まで。納めるほど強くなる。開いている間は祝福の光は新しく始まらない (先に始まっていれば重なる)`,
+  [NEWYEAR_EVENT]: `${lastDay(NEWYEAR_TIMES.start + 1)}〜${lastDay(NEWYEAR_TIMES.end)}。街がどの職の品もふだんの標準価格の${NEWYEAR.pay_percent / 100}倍で買い取る`,
+  [NEWYEAR_TAX_EVENT]: `${lastDay(NEWYEAR_TIMES.start + 1)}〜${lastDay(NEWYEAR_TIMES.taxEnd)}。お正月の納品が目標に届くと${lastDay(NEWYEAR_TIMES.taxEndCleared)}まで。基本の売上税率が${taxStepWords(NEWYEAR.tax.yen_per_percent)}`,
 };
 const RUMOR_NOTE = '「禁断の書」で業種の悪い噂を流されると起きる';
 
@@ -185,8 +193,8 @@ export function eventsNow(g: Game): EventsNow {
   return {
     events: open.map((code) => ({
       ...ref(EVENTS.get(code)!),
-      info: EVENTS.get(code)!.info,
-      ...(code === XMAS_EVENT || code === XMAS_GLOW_EVENT ? { ends_at: g.world.events[code] } : {}),
+      info: newyearInfo(code, g.world) ?? EVENTS.get(code)!.info,
+      ...(DATED.has(code) ? { ends_at: g.world.events[code] } : {}),
       ...(code === XMAS_GLOW_EVENT ? { strength: glowShown(g.world.xmas) } : {}),
     })),
     items: [...byItem]

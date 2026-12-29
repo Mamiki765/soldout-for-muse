@@ -39,6 +39,7 @@ import { effectRows, effectWords, eventBook, eventsNow, overlapWord, type EventE
 import { treeData } from '../engine/tree.js';
 import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
+import { newyearData, newyearLine, newyearOpen, newyearTaxLine, newyearTaxOpen } from '../engine/newyear.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
 
 interface Reply {
@@ -656,13 +657,24 @@ export function xmasProgress(g: Game): string {
   return s + '<hr>';
 }
 
+/** お正月の納品 (街のポイントと職ごとの品) と、お年玉減税の終わり (2.28.0) */
+export function newyearProgress(g: Game): string {
+  if (!newyearOpen(g) && !newyearTaxOpen(g)) return '';
+  const d = newyearData(g);
+  let s = `●お正月の納品「${esc(d.name)}」 <b>${esc(newyearLine(d))}</b>`;
+  if (d.tax.open) s += `<br>${esc(newyearTaxLine(d))}`;
+  if (d.open) s += `<br><details><summary>街が買い取る品 (ふだんの標準価格の${d.pay_percent / 100}倍)</summary><small>${d.jobs.map((j) => `${esc(j.name)}: ${j.items.map((i) => `${itemIcon(g, i.item)}${esc(i.name)} ￥${comma(i.pay)}`).join('、')}`).join('<br>')}</small></details>`;
+  if (d.shops.length) s += `<br><small>納めた店: ${d.shops.map((x) => raw(x)).join(' / ')}</small>`;
+  return s + '<hr>';
+}
+
 function topPage(app: App, g: Game): string {
   const start = app.party && app.partyPublicUrl && viewerGateOn(app) && app.store.getSetting('party_join_invite')
     ? ' <a href="./start">[Museでもわかる！導入法]</a>' : '';
   // トップの看板絵 (1.8.0)。版が変わって絵を替えるときはファイル名ごと替える (画像は1週間キャッシュされる)
   let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors(g)}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
   if (g.eventMessages.length) s += '●街の様子<br>' + g.eventMessages.map(esc).join('<br>') + '<hr>';
-  s += xmasProgress(g);
+  s += xmasProgress(g) + newyearProgress(g);
   // 住所は店主ページへ。カードには点数と今期のいいねを並べる。
   let main = `●街の地図 <a href="/view/town">[大きく見る]</a> <a href="/view/tree">[ミューズの樹]</a><div id="town-mini" class="town-mini"></div>${townEmbed(app, g)}<hr>`;
   main += `●街のお店 (人口 ${shownPeople(g.world)}人 / ${g.shops.length}店・順位順) <a href="/view/ranking">[ランキング]</a><div class="grid">`;
@@ -825,7 +837,7 @@ function likesShopPage(app: App, g: Game): string {
 /** 買い取り募集の一覧 (原作にない追加) */
 function ordersPage(g: Game): string {
   const d = ordersData(g, undefined, {});
-  let s = '●買い取り募集<hr>' + xmasProgress(g);
+  let s = '●買い取り募集<hr>' + xmasProgress(g) + newyearProgress(g);
   if (d.npc_orders.length) {
     s += `<b>住民の注文</b> (どの店でも納められます。1店主1期${NPC_ORDER_RULES.perPeriod}件まで)<table><tr><td>番号</td><td>商品</td><td>単価</td><td>数</td><td>注文した住民</td><td>締切</td></tr>`;
     for (const o of d.npc_orders) {
