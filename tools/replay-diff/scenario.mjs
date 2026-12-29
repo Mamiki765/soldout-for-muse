@@ -199,6 +199,47 @@ export async function scenario(t) {
   const xmas = (await read('/xmas', a.token)).json;
   for (const no of [...new Set(JSON.stringify(xmas).match(/"item":(\d+)/g) ?? [])].slice(0, 3)) await one(a, { type: 'xmas', item: Number(no.slice(7)), count: 3 });
   await one(a, { type: 'xmas', items: [{ item: 'x' }] });
+
+  // ---- 単価を下げる・自動募集が開く/縮む/締まる/改装で休む・住民の注文・万引き・首飾り ----
+  await one(b, { type: 'order', item: 2, price: 120, count: 20 });
+  const cut = (await read('/orders?mine=1', b.token)).json;
+  for (const o of cut.orders ?? cut) await one(b, { type: 'reprice_order', order: o.id ?? o.order, price: 60 });
+  const [g8, h] = [shops[7], shops[8]];
+  for (const s of [g8, h]) {
+    rich(s, 0.2);
+    await one(s, { type: 'reserve', minutes: 'max' });
+    rich(s, 0.2);
+    await one(s, { type: 'order', item: 5, price: 1100, restock_below: 800 });
+    await t.pass(300);
+  }
+  t.shop(g8.id).item[5 - 1] += 100;
+  t.save();
+  await t.pass(300);
+  const auto = (await read('/orders?mine=1', g8.token)).json;
+  for (const o of auto.orders ?? auto) await one(g8, { type: 'cancel_order', order: o.id ?? o.order });
+  await one(h, { type: 'rest', days: 1, confirm: true });
+  const npc = (await read('/orders', a.token)).json.npc_orders ?? [];
+  rich(a, 0.9);
+  for (const o of npc.slice(0, 3)) await one(a, { type: 'deliver', order: o.id, count: o.count });
+  const [book, necklace, robot] = ['禁断の書', 'ナユタの首飾り', '店番ロボット'].map((name) => items.find((x) => x.name === name).no);
+  for (let i = 0; i < 12; i++) {
+    rich(e, 0.2);
+    t.shop(e.id).item[book - 1] = 1;
+    t.shop(b.id).item[robot - 1] = 0;
+    t.save();
+    await one(e, { type: 'use', item: book, use: 1, target: b.id, message: '見本', confirm: true });
+  }
+  rich(g8, 0.5);
+  await one(g8, { type: 'shelf', slot: 1, item: necklace, price: 80000 });
+
+  // ---- 聖夜の輝き (ツリーがそろったあとの納品) ----
+  await t.setup('ツリーの段を全部そろえる', (w) => {
+    w.xmas.stage = 99;
+  });
+  await t.pass(300);
+  const glowing = (await read('/xmas', a.token)).json;
+  rich(a, 0.9);
+  for (const no of [...new Set(JSON.stringify(glowing).match(/"item":(\d+)/g) ?? [])].slice(0, 4)) await one(a, { type: 'xmas', item: Number(no.slice(7)), count: 3 });
   await one(a, { type: 'paint', roof: 2, door: 3 });
   await one(a, { type: 'paint', roof: 3, door: 3 });
   await one(a, { type: 'paint', roof: 999 });
@@ -326,7 +367,7 @@ export async function scenario(t) {
     '/me/history': ['', '?n=2&item=1'],
     '/market/history': ['', '?item=1,鉄塊&n=3', '?item=1,2,3,4,5,6', '?item=zzz'],
     '/shops': ['', '?view=items', '?view=items&item=1', '?view=x', '?item=1', '?limit=2'],
-    '/find': ['', '?item=1,薬草', '?item=1:50', '?item=zzz', '?for=home', '?for=home&id=bed', '?for=home&id=zzz', '?for=x', '?for=home&item=1'],
+    '/find': ['', '?item=5,6,獣の革,29,30', '?item=1,薬草', '?item=1:50', '?item=zzz', '?for=home', '?for=home&id=bed', '?for=home&id=zzz', '?for=x', '?for=home&item=1'],
     '/orders': ['', '?mine=1', '?item=1'],
     '/log': ['?all=1', '?scope=town', '?since=0&limit=20', '?scope=me&all=1', ''],
     '/town/around': ['', '?scope=district', '?vacant=1'],

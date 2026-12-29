@@ -322,8 +322,7 @@ function today(g: Game): number {
   return jstDay(g.now);
 }
 
-/** GET /api/v1/xmas の中身 */
-/** dt なし (観戦トップ) なら、手持ち・今日納めたかは出さない */
+/** GET /api/v1/xmas の中身。dt なし (観戦トップ) なら、手持ち・今日納めたかは出さない */
 export function xmasData(g: Game, dt?: Shop) {
   const open = xmasOpen(g);
   const win = xmasWindow(g.now);

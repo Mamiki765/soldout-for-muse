@@ -1046,10 +1046,6 @@ function recipeData(g: Game, tool: number, useNo: number, dt?: Shop) {
 }
 
 /**
- * 1 商品の詳しい説明。dt があれば、その店での時間と今使えるかも付ける。
- * 隠した品は呼ぶ前に findItem で弾く。予告の品は teaserText を返す
- */
-/**
  * 1品の値動き (0.6.0)。今の値・今期ここまでの最安/最高・決算ごとの記録 (新しい順)。
  * history は保存側から渡す (渡さなければ空)
  */
@@ -1104,6 +1100,10 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   return lines;
 }
 
+/**
+ * 1 商品の詳しい説明。dt があれば、その店での時間と今使えるかも付ける。
+ * 隠した品は呼ぶ前に findItem で弾く。予告の品は teaserText を返す
+ */
 export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: PeriodPriceRow[]) {
   const it = g.items[itemno];
   const base = BASE_ITEMS[itemno];

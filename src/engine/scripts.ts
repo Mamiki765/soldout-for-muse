@@ -49,8 +49,7 @@ function itemAddItem(g: Game, dt: Shop, u: RtUse, itemno: number, count: number,
   u.result.addmsg.push(msg);
 }
 
-/** item::WriteLog / event::WriteLog ($mode,$from,$msg) */
-/** news: Muse がやった万引き・悪い噂の結果。段 3 や NPC と同じ文でも、街の噂として酒場に流す (1.8.0) */
+/** item::WriteLog / event::WriteLog ($mode,$from,$msg)。news: Muse がやった万引き・悪い噂の結果。段 3 や NPC と同じ文でも、街の噂として酒場に流す (1.8.0) */
 function log(g: Game, mode: number, from: number, msg: string, news?: boolean): void {
   g.writeLog(mode, from, 0, msg, news);
 }
@@ -146,7 +145,6 @@ function addBookWear(g: Game, dt: Shop, u: RtUse, itemno: number, wear: number, 
   return durabilityLine(g, dt, itemno, '耐久', 'いつ壊れてもおかしくない。この%は使っている1個のもので、買い足した分は予備として壊れたあと新品から使います') + (tip ? ` (${tip})` : '');
 }
 
-/** 抽選される宝くじの品番 (宝くじ・宝くじ（いいね）) */
 /** 6等 (宝くじの標準価格が戻る) は何枚に1枚か (2.17.0) */
 export const LOTTERY_SMALL_ODDS = 10;
 const LOTTERY_ROLL_MAX = 6096454;
@@ -164,6 +162,7 @@ export function lotteryRankYen(price: number): number {
   return Math.max(0, Math.floor(price - expected));
 }
 
+/** 抽選される宝くじの品番 (宝くじ・宝くじ（いいね）) */
 export const LOTTERY_ITEMS = () => [itemNoByName('宝くじ'), itemNoByName('宝くじ（いいね）')];
 const ROBOT = (): number => itemNoByName('店番ロボット');
 /** 干し草 (0.6.0) */
@@ -585,7 +584,6 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
 USE_FUNCS['port-exp-free:_local_1'] = USE_FUNCS['port-exp:_local_1'];
 USE_CANCEL_CHECKS['port-exp-free:_local_1'] = USE_CANCEL_CHECKS['port-exp:_local_1'];
 
-/** USE の functionbefore。0=通常 1=使えない 2=表示だけ */
 /**
  * 材料の数が店の状態で変わる使い方 (干し草を与えて搾る: 干し草が1回に頭数ぶん) の材料を、その店の数に直す。
  * 実行前の判定 (USE_BEFORE_FUNCS) と、判定を通さずに材料を見るところ (他店の棚に など) の両方で使う
@@ -596,6 +594,7 @@ export function scaleUseMaterials(dt: Shop, u: RtUse): void {
   if (line) line.count = Math.max(1, dt.item[25 - 1]);
 }
 
+/** USE の functionbefore。0=通常 1=使えない 2=表示だけ */
 export type UseBeforeFunc = (g: Game, dt: Shop, u: RtUse) => number;
 
 /** 2.14.0 おしごと福袋: params[0] はその開け方で開けられる職コード (カンマ区切り、空=職なし)。分ける前の親の職ならどの子の開け方でもよい */

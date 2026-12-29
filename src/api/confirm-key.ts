@@ -11,7 +11,7 @@ import { loadUses } from '../engine/use.js';
 import { buysFurniture } from '../home/like-furniture.js';
 import type { Owner } from '../store.js';
 import { HttpError, isYes, scalarNumber } from './http.js';
-import { itemByName } from './item-input.js';
+import { itemRef } from './item-input.js';
 
 /** 捨てるときに確かめる線 (標準価格、円)。1個がこれ以上の品か、1回の送信で捨てる合計がこれ以上になるとき。いらない素材の処分には当たらない額 */
 export const TRASH_CONFIRM_PRICE = 10_000;
@@ -24,7 +24,7 @@ const LOSES_SKILL: ReadonlySet<string> = new Set(['port-exp:_local_1', 'mute-ham
 function itemNo(x: unknown): number {
   if (typeof x !== 'string' && typeof x !== 'number' && typeof x !== 'boolean') return 0;
   try {
-    const no = typeof x === 'string' && x.trim() !== '' && !Number.isFinite(Number(x)) ? itemByName(x.trim()) : Math.trunc(Number(x));
+    const no = itemRef(x);
     return no >= 1 && no <= MAX_ITEM ? no : 0;
   } catch {
     return 0;

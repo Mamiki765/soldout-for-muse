@@ -150,8 +150,6 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
   resetTracking(dt);
 }
 
-/** 熟練の合計 (1000 が 100%) */
-
 /** 決算での熟練の減り。減る前と後の合計を返す (決算の出来事に出す。2.27.0、第3回アンケート) */
 function decayExp(g: Game, dt: Shop): { before: number; after: number } {
   const cfg = g.config;

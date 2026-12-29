@@ -5,8 +5,8 @@ import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
 import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_STEP, type Ranks } from './fixed.js';
 
-/** limited: 配る店を決めている限定の配布品。持っていない店には、あることも知らせない (2.24.1) */
 /**
+ * limited: 配る店を決めている限定の配布品。持っていない店には、あることも知らせない (2.24.1)。
  * likes: いいねショップで売る「いいね家具」の値段 (いいね。2.26.0)。13職では作れない、変わった家具の枠。
  * 増やすときは layout.json の家具に、limited・gift (作れない印) と一緒に likes を書くだけで、一覧・購入・観戦画面に並ぶ
  */

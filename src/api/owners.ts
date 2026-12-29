@@ -267,7 +267,6 @@ export class OwnerHub {
     }
   }
 
-  /** ファイルを書くだけ (番号は await の前に取る)。配るのは publish で、持ち主の記録と一緒に */
   /** 回数を確かめて枠を取ったまま書く (重なった登録が上限をすり抜けないように)。publish が済むまで枠を持つ */
   private async withQuota<T>(som: string, kind: AssetKind, now: number, fn: () => Promise<T>): Promise<T> {
     this.checkQuota(som, kind, now);
