@@ -173,3 +173,29 @@ test('API: 期間の前は案内だけ、期間中は GET /newyear と行動 new
     s.server.close();
   }
 });
+
+test('街の計算が長く止まって境目をまたいでも、境目の前後の売上にそれぞれの税率が掛かる', () => {
+  const no = NEWYEAR.jobs.mine[0];
+  for (const cut of [T.start, T.taxEnd, T.taxEndCleared]) {
+    const { g } = fixture(cut === T.start ? T.start - 3 * HOUR : T.start + HOUR);
+    if (cut === T.taxEndCleared) {
+      g.world.newyear!.cleared = g.now;
+      g.world.events[NEWYEAR_TAX_EVENT] = T.taxEndCleared;
+    }
+    // 境目の2時間前まで進めておき、そこから4時間後までを1回で計算する
+    const { g: near, dt } = step(g, cut - 2 * HOUR);
+    dt.showcase[0] = no;
+    dt.price[0] = BASE_ITEMS[no].price;
+    dt.item[no - 1] = BASE_ITEMS[no].limit;
+    const long = new Game(near.world, near.baseConfig, near.rng, cut + 4 * HOUR);
+    // 売上に税を掛けるたびに、そのとき減税中かを控える
+    const cutNow: boolean[] = [];
+    const orig = long.userTaxRate.bind(long);
+    long.userTaxRate = (s) => {
+      cutNow.push(NEWYEAR_TAX_EVENT in long.world.events);
+      return orig(s);
+    };
+    turnProc(long);
+    assert.deepEqual([...new Set(cutNow)], cut === T.start ? [false, true] : [true, false], new Date(cut * 1000).toISOString());
+  }
+});

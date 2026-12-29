@@ -47,6 +47,9 @@ export const NEWYEAR_TIMES = (() => {
   return Object.freeze({ start, end, taxEnd: end, taxEndCleared: start + NEWYEAR.tax.days_cleared * DAY });
 })();
 
+/** 街の計算の区間を分ける時刻 (始まり・納品の終わり・達成したときの減税の終わり)。小さい順 */
+export const NEWYEAR_CUTS: readonly number[] = Object.freeze([...new Set(Object.values(NEWYEAR_TIMES))].sort((a, b) => a - b));
+
 /** この回の状態。まだ始まっていない・前の回のものなら undefined */
 export function newyearState(w: NewyearWorld): NewyearState | undefined {
   return w.newyear?.start === NEWYEAR.starts_on ? w.newyear : undefined;
