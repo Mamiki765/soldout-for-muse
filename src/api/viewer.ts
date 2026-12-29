@@ -418,7 +418,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
 /**
  * 観戦の入口: Muse Party にログイン中なら、合言葉なしでそのまま開く。
  * ログインの cookie は Party の /board/ にだけ届くので、画面のスクリプトがその人だけの観戦ID (12時間) をもらい、
- * 合言葉と同じ道 (?k=) で観戦の cookie に替えて開き直す。URL には残さない。Party と別のサイトに置いた街では出さない
+ * 合言葉と同じ道 (?k=) で観戦の cookie に替えて開き直す。URL には残さない。開き直すのは1分に1回まで (cookie を持てないブラウザで繰り返さない)。Party と別のサイトに置いた街では出さない
  */
 function loginGate(app: App): string {
   if (!app.tavern?.internalReady || !app.partyPublicUrl || !app.publicUrl) return '';
@@ -426,9 +426,9 @@ function loginGate(app: App): string {
   const board = `${app.partyPublicUrl}/board`;
   return `<p><b><a href="${esc(board)}/?next=soldout">ログインして見る</a></b></p>
 <p>Muse Party にログインしていれば、合言葉なしでそのまま見られます。まだ参加していない方は<a href="${esc(app.partyPublicUrl)}/">Muse Party のトップ</a>へ。</p>
-<script>(async()=>{try{const k='so_auto_login',t=Date.now();if(t-Number(sessionStorage.getItem(k)||0)<60000)return;sessionStorage.setItem(k,String(t));
+<script>(async()=>{try{const k='so_auto_login',t=Date.now();if(t-Number(sessionStorage.getItem(k)||0)<60000)return;
 const r=await fetch(${JSON.stringify(board + '/me/watch')},{method:'POST',cache:'no-store'});if(!r.ok)return;const j=await r.json();
-const p=await fetch(location.pathname+'?k='+encodeURIComponent(j.key),{cache:'no-store'});if(p.ok)location.reload()}catch{}})()</script>`;
+const p=await fetch(location.pathname+'?k='+encodeURIComponent(j.key),{cache:'no-store'});if(p.ok){sessionStorage.setItem(k,String(t));location.reload()}}catch{}})()</script>`;
 }
 
 /** 人間の観戦画面ではブラウザーごとに一度だけ。合言葉確認後の成功ページで表示する。 */
