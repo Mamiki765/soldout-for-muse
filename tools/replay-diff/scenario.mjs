@@ -453,11 +453,43 @@ export async function scenario(t) {
   await call('GET', '/view/shop?key=' + vk);
   await read('/digest', vk);
 
+  // ---- お正月の納品: 始まる前・開催中・目標を達成したあと (品と日付は GET /newyear から読む) ----
+  const newyear = async (s, list) => one(s, { type: 'newyear', items: list });
+  const fest = async () => (await read('/newyear', a.token)).json;
+  const goodsOf = (d) => [...new Set(d.jobs.flatMap((j) => j.items.map((x) => x.item)))];
+  /** 開催中に1回だけ: 断られる納め方・1品・まとめて・達成するまで。達成の前後で返事をひととおり読む */
+  let feasted = false;
+  const feast = async (d) => {
+    feasted = true;
+    const nos = goodsOf(d);
+    // 長い留守で閉店した店もあるので、残っている店で納める
+    const open = shops.filter((s) => t.shop(s.id)?.status);
+    if (!open.includes(a)) throw new Error('お正月までに店 a が閉店しました');
+    rich(a, 0.9);
+    for (const list of [[], [{ item: 1, count: 1 }], [{ item: nos[0], count: 0 }], [{ item: nos[0], count: 1e9 }], [{ item: nos[0], count: 1 }, { item: nos[0], count: 1 }], 'x']) await newyear(a, list);
+    await newyear(a, [{ item: nos[0], count: 1 }]);
+    await sweep([a.token]);
+    for (let i = 0; i < 40 && !(await fest()).cleared; i++) {
+      const s = open[i % open.length];
+      rich(s, 0.9);
+      await newyear(s, nos.map((item) => ({ item, count: Math.max(1, Math.floor(t.shop(s.id).item[item - 1] / 2)) })));
+    }
+    if (!(await fest()).cleared) throw new Error('お正月の納品が目標に届きませんでした (納める量を増やす)');
+    await newyear(a, [{ item: nos[1], count: 1 }]);
+    await t.pass(300);
+    await sweep([a.token, open.at(-1).token]);
+    for (const p of pages) await call('GET', p + (p.includes('?') ? '&' : '?') + 'k=aikotoba');
+  };
+  await newyear(a, [{ item: goodsOf(await fest())[0], count: 1 }]);
+
   // ---- 長く留守にして、閉店・倒産・日数のたつ計算 ----
   for (let i = 0; i < 10; i++) {
     await t.pass(27 * 3600);
     await one(a, { type: 'wish' });
+    const d = await fest();
+    if (d.open && !feasted) await feast(d);
   }
+  await newyear(a, [{ item: goodsOf(await fest())[0], count: 1 }]);
   await t.pass(10 * 86400);
   await sweep([a.token]);
 
