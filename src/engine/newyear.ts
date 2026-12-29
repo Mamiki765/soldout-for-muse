@@ -7,7 +7,7 @@
 // - お年玉減税は同じ日に始まる。税率は売れた瞬間に決まるので、決算を待たずに始まり、終わる。
 //   合計が目標に届くと、減税の終わりが days_cleared 日目まで延びる。達成したあとも、納品は終わりの日まで続く。
 
-import { BASE_ITEMS, CATALOG } from '../data/catalog.js';
+import { BASE_ITEMS, CATALOG, EVENTS } from '../data/catalog.js';
 import { doorTime } from '../home/fixed.js';
 import { GameError, type Game } from './game.js';
 import { SALE_TAX_YEN_PER_PERCENT } from './jobs.js';
@@ -28,9 +28,15 @@ export function newyearTaxOpen(g: Game): boolean {
   return NEWYEAR_TAX_EVENT in g.world.events;
 }
 
-/** 街の計算の区切りごとに呼ぶ (turn.ts)。期間に入っていて、まだ開いていなければ開く。終わりは普段のイベントと同じく時刻で消える */
-export function openNewyear(g: Game, at: number): void {
+/** 街の計算の区切り (時刻 at) ごとに呼ぶ (turn.ts)。終わりの時刻になっていれば閉じ、期間に入っていてまだ開いていなければ開く */
+export function switchNewyear(g: Game, at: number): void {
   const w = g.world;
+  for (const code of [NEWYEAR_EVENT, NEWYEAR_TAX_EVENT]) {
+    if (!(code in w.events) || at < w.events[code]) continue;
+    delete w.events[code];
+    const msg = EVENTS.get(code)?.endmsg;
+    if (msg) g.writeLog(2, 0, 0, msg);
+  }
   const t = NEWYEAR_TIMES;
   if (at < t.start) return;
   if (!(NEWYEAR_EVENT in w.events) && at < t.end) {

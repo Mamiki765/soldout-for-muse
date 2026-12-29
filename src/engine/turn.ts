@@ -20,14 +20,13 @@ import { peopleDownShare } from './population.js';
 import { popPoint } from './popularity.js';
 import { giveXmasEve, openXmasSeason, startXmasGlow, XMAS_EVENT } from './xmas.js';
 import { XMAS_GLOW_EVENT } from './xmas-glow.js';
-import { openNewyear } from './newyear.js';
+import { switchNewyear } from './newyear.js';
 import { NEWYEAR_CUTS, NEWYEAR_EVENT, NEWYEAR_TAX_EVENT } from './newyear-state.js';
 import { refillNpcOrders } from './npc-orders.js';
 import { noteSoloSale } from './solo-likes.js';
 
-const NEWYEAR_EVENTS: ReadonlySet<string> = new Set([NEWYEAR_EVENT, NEWYEAR_TAX_EVENT]);
 /** くじではなく日付などで開くが、終わりの知らせは出すイベント */
-const DATED_EVENTS: ReadonlySet<string> = new Set([XMAS_EVENT, XMAS_GLOW_EVENT, ...NEWYEAR_EVENTS]);
+const DATED_EVENTS: ReadonlySet<string> = new Set([XMAS_EVENT, XMAS_GLOW_EVENT, NEWYEAR_EVENT, NEWYEAR_TAX_EVENT]);
 
 /**
  * 原作 Turn: 前回の計算から updateTime 秒以上たっていれば TurnProc を行う。
@@ -46,7 +45,7 @@ export function turn(g: Game): boolean {
 }
 
 /**
- * 計算の区間を、決まった時刻 cuts (UNIX秒) でも区切る (2.28.0)。イベントは区間の終わりに切り替わるので、
+ * 計算の区間を、決まった時刻 cuts (UNIX秒) でも区切る (2.28.0)。お年玉減税は区間の終わりに切り替わるので、
  * 街の計算が長く止まって日付の境目をまたいでも、境目の前後の売上にそれぞれの税率が掛かるようにする
  */
 function splitSpans(spans: [boolean, number][], start: number, cuts: readonly number[]): void {
@@ -258,6 +257,8 @@ export function turnProc(g: Game): void {
     // 00分の取引と募集の期限切れを時刻順に処理する。同時刻なら期限切れが先。決算までに両方を済ませる
     const end = temptimenow + timespan;
     const tradeAt = autoTradeHour(g, temptimenow, end) ?? end;
+    // 2.28.0 お正月の納品とお年玉減税は日付で開け閉めする。境目ちょうどの00分の取引には切り替えた後の税率が掛かるように、客への売上のあと・取引の前に行う
+    switchNewyear(g, end);
     sweepOrders(g, tradeAt);
     autoOrdersTick(g, temptimenow, tradeAt);
     if (tradeAt < end) {
@@ -306,9 +307,7 @@ export function turnProc(g: Game): void {
       // 原作の %EVENT には自然発生しないイベント (start -1) は入っていない。聖夜の市 (2.3.0) はくじではなく日付で開くが、終わりの知らせは出す
       // 聖夜の輝き (2.11.0) もツリーがそろうと開くので、同じく終わりの知らせを出し、開いている間は組 (祝福の光と同じ) を使う
       const E = ev && (ev.auto_start || DATED_EVENTS.has(ev.code)) ? ev : undefined;
-      // お正月の行事は区間を終わりの時刻で区切ってあるので、ちょうどの時刻で終える (ほかは原作どおり、過ぎてから)
-      const over = temptimenow + timespan - w.events[key];
-      if (over > 0 || (over === 0 && NEWYEAR_EVENTS.has(key))) {
+      if (w.events[key] < temptimenow + timespan) {
         let ret = 1;
         if (E?.endfunc) {
           const fn = EVENT_FUNCS[E.endfunc] ?? EVENT_FUNCS[`${E.code}:end`];
@@ -337,9 +336,6 @@ export function turnProc(g: Game): void {
     giveXmasEve(g, temptimenow + timespan);
     // 2.11.0 聖夜の輝き: ツリーの全段がそろっていて、まだ開いていなければ開く (そろった時の納品でも開く。これは版を入れた時にもうそろっていた場合のため)
     if (startXmasGlow(g)) activeGroups.add(EVENTS.get(XMAS_GLOW_EVENT)?.group ?? '');
-
-    // 2.28.0 お正月の納品とお年玉減税: 日付で開く
-    openNewyear(g, temptimenow + timespan);
 
     // イベント開始処理 (原作は Perl のハッシュ順。ここでは定義順)
     for (const E of EVENTS.values()) {

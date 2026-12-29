@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BASE_ITEMS, CATALOG, EVENTS } from '../src/data/catalog.js';
 import { Game, GameError } from '../src/engine/game.js';
+import { enterShop, openShop } from '../src/engine/actions.js';
+import { addReserveAction, createAutoOrder, editAutoDeliver } from '../src/engine/autoorders.js';
+import { staleAt } from '../src/engine/orders.js';
 import { HANDY, JOB_PARENT, SALE_TAX_YEN_PER_PERCENT } from '../src/engine/jobs.js';
 import { deliverNewyear, newyearData, newyearOpen, newyearTaxOpen } from '../src/engine/newyear.js';
 import { NEWYEAR, NEWYEAR_EVENT, NEWYEAR_ITEMS, NEWYEAR_TAX_EVENT, NEWYEAR_TIMES } from '../src/engine/newyear-state.js';
@@ -197,5 +200,35 @@ test('街の計算が長く止まって境目をまたいでも、境目の前�
     };
     turnProc(long);
     assert.deepEqual([...new Set(cutNow)], cut === T.start ? [false, true] : [true, false], new Date(cut * 1000).toISOString());
+  }
+});
+
+test('境目ちょうどの00分の自動納品には、切り替えた後の税率が掛かる', () => {
+  const no = NEWYEAR.jobs.mine[0];
+  for (const cut of [T.start, T.taxEnd]) {
+    const opened = staleAt(cut) - cut; // 募集が自動納品の相手になるまでの時間
+    const { g, dt: seller } = fixture(cut - opened - HOUR);
+    const buyer = openShop(g, { name: 'kai', shopname: '買い手の店' });
+    Object.assign(buyer, { time: g.now - 24 * HOUR, money: 10_000_000 });
+    const at = new Game(g.world, g.baseConfig, g.rng, cut - opened);
+    enterShop(at, buyer, true);
+    addReserveAction(at, buyer, 120);
+    createAutoOrder(at, buyer, { itemno: no, price: BASE_ITEMS[no].price, keep: BASE_ITEMS[no].limit });
+    // 棚は空にして、売上は自動納品だけにする
+    for (const s of [seller, buyer]) s.showcase.fill(0);
+    seller.item[no - 1] = BASE_ITEMS[no].limit;
+    enterShop(at, seller, true);
+    addReserveAction(at, seller, 120);
+    editAutoDeliver(at, seller, { item: no, keep: 0, minPrice: 1 });
+    const over = new Game(g.world, g.baseConfig, g.rng, cut + 600);
+    const seen: boolean[] = [];
+    const orig = over.userTaxRate.bind(over);
+    over.userTaxRate = (s) => {
+      seen.push(newyearTaxOpen(over));
+      return orig(s);
+    };
+    turnProc(over);
+    assert.ok(seller.item[no - 1] < BASE_ITEMS[no].limit, '自動納品が成立した');
+    assert.deepEqual([...new Set(seen)], [cut === T.start], new Date(cut * 1000).toISOString());
   }
 });
