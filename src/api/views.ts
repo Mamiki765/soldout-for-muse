@@ -26,11 +26,13 @@ import { AUTO_RULES_LINE, autoSlots, ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_
 import { autoBothOff, autoLogNow, reserveOf } from '../engine/autoorders.js';
 import type { BoardPost, StoredLog, Suggestion } from '../store.js';
 import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
-import { JOB_CHILDREN, SALE_TAX_BASE_PERCENT } from '../engine/jobs.js';
+import { JOB_CHILDREN, SALE_TAX_BASE_PERCENT, SALE_TAX_YEN_PER_PERCENT } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
+import { NEWYEAR_TAX_EVENT, newyearInfo } from '../engine/newyear-state.js';
+import { NEWYEAR_HAVE } from '../engine/seasons.js';
 import { seasonsData } from '../engine/seasons.js';
 import { specialtyLine, specialtyOf } from '../engine/specialty.js';
 
@@ -61,11 +63,13 @@ export const pct = (rank: number) => Math.trunc(rank / 100);
  * /me の tax.sale_rate の決まり (2.6.0、アンケート2回目「8%から15%に変わった理由が分からない」)。
  * 原作どおり、決算ごとに直近の期の利益をならした額 (profitstock) 2万円につき1%、最大50%
  */
-export const SALE_RATE_NOTE = '基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして2万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります';
+export const SALE_RATE_NOTE = `基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして${SALE_TAX_YEN_PER_PERCENT / 10000}万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります`;
 /** 職の割引がある店 (行商人) には、割引を添える (2.23.0)。sale_rate は割引したあとの率 */
-export function saleRateNote(job: string): string {
+export function saleRateNote(job: string, g?: Game): string {
+  const cut = g && newyearInfo(NEWYEAR_TAX_EVENT, g.world);
+  const now = cut && NEWYEAR_TAX_EVENT in g.world.events ? `。いまは ${cut}` : '';
   const pct = SALE_TAX_BASE_PERCENT[job];
-  return pct === undefined ? SALE_RATE_NOTE : `${SALE_RATE_NOTE}。${CATALOG.jobTypes[job]}はこの率が${100 - pct}%引きです (sale_rate は引いたあと)`;
+  return pct === undefined ? SALE_RATE_NOTE + now : `${SALE_RATE_NOTE}。${CATALOG.jobTypes[job]}はこの率が${100 - pct}%引きです (sale_rate は引いたあと)${now}`;
 }
 
 /** 耐久0%の品に添える一言 (2.6.0、アンケート2回目「壊れたのかまだ使えるのか分からない」) */
@@ -465,6 +469,9 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     const x = d.xmas;
     lines.push(`聖夜の市 ツリー${x.done}/${x.stages}段 今の段「${x.name}」の残り ` + x.items.map((i) => `${i.name}${i.left}${i.have ? `(在庫${i.have})` : ''}`).join(' ') + ' → 納め方は GET /api/v1/xmas');
   }
+  // お正月の納品 (2.28.0): 進み具合と減税はイベント行に出るので、ここは出せる手持ちだけ
+  const give = d.seasons.find((s) => s.code === 'newyear')?.lines.find((l) => l.startsWith(NEWYEAR_HAVE));
+  if (give) lines.push(`お正月の納品に${give} → GET /api/v1/newyear`);
   if (d.housing.length) {
     lines.push('固定家具の納め途中 ' + d.housing.map((h) => `${h.name}→ランク${h.next_rank} ` + (h.left.length ? 'あと' + h.left.map((x) => `${x.name}${x.left}`).join('・') : `納め終わり(工賃￥${h.fee}で上げられる)`)).join(' / ') + ' → GET /api/v1/home');
   }
@@ -534,7 +541,7 @@ export function meData(g: Game, dt: Shop) {
     pay: { today: dt.paytoday, yesterday: dt.payyesterday },
     cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) },
     // stock_tax_free: 入金庫の税がかからない額 (100万円＋出金箱のランクごとの加算。2.3.0、目安箱・アンケートの声で)
-    tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: saleRateNote(dt.job), stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
+    tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: saleRateNote(dt.job, g), stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
     next_period: g.nextPeriodTime(),
     // 宝くじ (2.21.1、目安箱#79・#80)
     lottery: lotteryData(g, dt),
@@ -1355,6 +1362,10 @@ export function ordersText(d: ReturnType<typeof ordersData>): string {
         ? xmasGlowLines(x.glow).join(' / ')
         : '全部の飾りがそろいました';
     lines.unshift(head, body, x.reward_text);
+  }
+  for (const s of d.seasons) {
+    if (s.code === 'xmas') continue;
+    lines.unshift(`★${s.name}`, ...s.lines, ...(s.how ? [`${s.how}。品の一覧は ${s.api}`] : []));
   }
   lines.unshift(ORDER_RULES_LINE + ORDER_RENEW_LINE + AUTO_RULES_LINE);
   if (d.npc_orders.length) {

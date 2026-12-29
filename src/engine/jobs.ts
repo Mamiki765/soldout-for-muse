@@ -14,6 +14,9 @@ export const MERCHANT_JOB_MULTIPLIER: Readonly<Record<string, number>> = {
   handy: 1.3,
 };
 
+/** 基本の売上税率の目盛り (原作どおり): ならした利益がこの額ごとに1%。お年玉減税の間だけ newyear.json の額になる (newyear-state.ts の saleTaxStep) */
+export const SALE_TAX_YEN_PER_PERCENT = 20000;
+
 /**
  * 2.23.0 基本の売上税率 (最近の利益で上がる分) に掛ける%。載っていない職は100。売れた時点の職で決まる。
  * 行商人だけ軽くして、仕入れて売る商いの個性にする (リカさん 2026-12-26)。標準より高く並べた分の税には掛けない。

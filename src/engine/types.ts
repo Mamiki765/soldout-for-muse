@@ -2,6 +2,7 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 import type { TreeState } from './tree.js';
+import type { NewyearState } from './newyear-state.js';
 import type { XmasState } from './xmas.js';
 
 /**
@@ -255,6 +256,8 @@ export interface World {
   tree?: TreeState;
   /** 2.3.0 聖夜の市の共同納品 (engine/xmas.ts)。行事が始まった年から入る */
   xmas?: XmasState;
+  /** 2.28.0 お正月の納品 (engine/newyear.ts)。行事が始まってから入る */
+  newyear?: NewyearState;
   /** 1回だけの直しを済ませた印 (2.5.0 研磨宝石を倍に など)。古い保存データには無い */
   upgrades?: string[];
   /** 街の人口 ($DTpeople) */
