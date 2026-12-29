@@ -471,6 +471,35 @@ test('2.0.1 観戦の合言葉は Party と同じ1本。移る間は前の合言
   });
 });
 
+test('Party にログイン中のマスターの観戦ID は、何人いても合言葉の人を締め出さず、切れたら通らない。同じサイトの街だけログインを案内する', async () => {
+  let now = 1_800_000_000;
+  const live = new Set([sha256('みんなの合言葉')]);
+  const party = (c: { path: string; body: any }) => ({ status: 200, json: { ok: c.path !== '/api/internal/viewer-check' || live.has(c.body.key_hash) } });
+  const run = (publicUrl: string, fn: (open: (path: string, c?: string) => Promise<Response>) => Promise<void>) => withApp(party, async ({ base }) => {
+    await fn((path, c = '') => fetch(base + path, { headers: c ? { cookie: c } : {} }));
+  }, { clock: () => now, partyPublicUrl: 'https://party.example', publicUrl });
+  await run('https://party.example/soldout', async (open) => {
+    assert.match(await (await open('/')).text(), /party\.example\/board\/\?next=soldout/);
+    const enter = async (k: string) => (await open('/?k=' + encodeURIComponent(k))).headers.get('set-cookie')!.split(';')[0];
+    const shared = await enter('みんなの合言葉');
+    const mine: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      live.add(sha256('dv_master' + i));
+      mine.push(await enter('dv_master' + i));
+    }
+    for (const c of [shared, ...mine]) assert.equal((await open('/', c)).status, 200);
+    const [h] = mine[0].slice('so_dv='.length).split('.');
+    assert.equal((await open('/', `so_dv=${h}.forged`)).status, 401);
+    live.delete(sha256('dv_master0'));
+    now += 601;
+    assert.equal((await open('/', mine[0])).status, 401, 'Party で切れたら遅くとも10分で通らない');
+    assert.equal((await open('/', mine[1])).status, 200);
+  });
+  await run('https://other.example', async (open) => {
+    assert.doesNotMatch(await (await open('/')).text(), /next=soldout/, '別のサイトには cookie が届かないので案内しない');
+  });
+});
+
 test('2.0.1 Party とつながっていない街では、mat_ の形をしただけのトークンで管理 API は使えない', async () => {
   const store = new Store(':memory:');
   store.setSetting('admin_token_hash', sha256('sa_dev'));

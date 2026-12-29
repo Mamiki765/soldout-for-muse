@@ -294,7 +294,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
         html: page(
           '観戦',
           GAME_TITLE,
-          `${note}<form method="get" action="${esc(url.pathname)}">観戦用の合言葉 <input name="k" type="password"> <input type="submit" value="入る"></form><small>Muse Party と同じ合言葉です。</small>`,
+          `${note}${loginGate(app)}<form method="get" action="${esc(url.pathname)}">観戦用の合言葉 <input name="k" type="password"> <input type="submit" value="入る"></form><small>Muse Party と同じ合言葉です。</small>`,
         ),
       };
     }
@@ -415,6 +415,22 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
   return { status: 200, headers, html: page(title, menu, `${updateNotice(app.basePath)}<div class="wrap">${body}</div>`) };
 }
 
+/**
+ * 観戦の入口: Muse Party にログイン中なら、合言葉なしでそのまま開く。
+ * ログインの cookie は Party の /board/ にだけ届くので、画面のスクリプトがその人だけの観戦ID (12時間) をもらい、
+ * 合言葉と同じ道 (?k=) で観戦の cookie に替えて開き直す。URL には残さない。Party と別のサイトに置いた街では出さない
+ */
+function loginGate(app: App): string {
+  if (!app.tavern?.internalReady || !app.partyPublicUrl || !app.publicUrl) return '';
+  if (new URL(app.partyPublicUrl).origin !== new URL(app.publicUrl).origin) return '';
+  const board = `${app.partyPublicUrl}/board`;
+  return `<p><b><a href="${esc(board)}/?next=soldout">ログインして見る</a></b></p>
+<p>Muse Party にログインしていれば、合言葉なしでそのまま見られます。まだ参加していない方は<a href="${esc(app.partyPublicUrl)}/">Muse Party のトップ</a>へ。</p>
+<script>(async()=>{try{const k='so_auto_login',t=Date.now();if(t-Number(sessionStorage.getItem(k)||0)<60000)return;sessionStorage.setItem(k,String(t));
+const r=await fetch(${JSON.stringify(board + '/me/watch')},{method:'POST',cache:'no-store'});if(!r.ok)return;const j=await r.json();
+const p=await fetch(location.pathname+'?k='+encodeURIComponent(j.key),{cache:'no-store'});if(p.ok)location.reload()}catch{}})()</script>`;
+}
+
 /** 人間の観戦画面ではブラウザーごとに一度だけ。合言葉確認後の成功ページで表示する。 */
 function updateNotice(basePath: string): string {
   return `<p id="update-notice" role="status" hidden>更新がありました。${esc(UPDATE_NOTICE)} <a href="/updates">更新履歴を読む</a></p>
@@ -447,7 +463,7 @@ ${u.recipe_changes.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(materialText
 const PARTY_VIEWER_RECHECK = 600;
 /** Party が止まっている間、入っている観戦の cookie を通しつづける長さ (最後に確かめられてから) */
 const PARTY_VIEWER_GRACE = 3600;
-const PARTY_VIEWER_CACHE_MAX = 32;
+const PARTY_VIEWER_CACHE_MAX = 512; // ログイン中のマスターは1人ずつ別の観戦ID
 const partyViewerCache = new Map<string, { ok: boolean; at: number }>();
 
 /** 観戦の合言葉が要るか (Party とつながっているか、前の合言葉が残っているか) */
@@ -516,25 +532,30 @@ export async function acceptViewerKey(app: App, key: string): Promise<string | u
     return 'unavailable';
   }
   if (!ok) return undefined;
+  const secure = app.publicUrl.startsWith('https://') ? '; Secure' : '';
+  // ログイン中のマスターの観戦ID (1人ずつ違う)。人数ぶんあるので、合言葉の控え (8つまで) には入れず、cookie にハッシュと署名を持たせる
+  if (key.startsWith('dv_')) return `so_dv=${h}.${partyCookieValue(app, h)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${12 * 3600}${secure}`;
   const v = partyCookieValue(app, h);
   const seen = Object.entries(partySeen(app)).filter(([k]) => k !== v).slice(-7);
   app.store.setSetting('viewer_party_seen', JSON.stringify(Object.fromEntries([...seen, [v, h]])));
-  const secure = app.publicUrl.startsWith('https://') ? '; Secure' : '';
   return `so_pv=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}`;
 }
 
 /** 観戦の cookie を持っているか (前の合言葉の cookie か、Party の合言葉の cookie で、その合言葉が今も使えるもの) */
 export async function viewerAllowed(app: App, req: IncomingMessage): Promise<boolean> {
   if (hasViewerCookie(app, req)) return true;
+  if (!app.tavern?.internalReady) return false;
   const v = cookie(req, 'so_pv');
-  if (!v || !app.tavern?.internalReady) return false;
-  const h = partySeen(app)[v];
-  if (!h || partyCookieValue(app, h) !== v) return false;
-  try {
-    return await partyViewerOk(app, h, false);
-  } catch {
-    return false;
+  const [dh, ds] = (cookie(req, 'so_dv') ?? '').split('.');
+  for (const [h, sign] of [[v && partySeen(app)[v], v], [dh, ds]]) {
+    if (!h || partyCookieValue(app, h) !== sign) continue;
+    try {
+      if (await partyViewerOk(app, h, false)) return true;
+    } catch {
+      // Party に確かめられない。もう片方の cookie も見る
+    }
   }
+  return false;
 }
 
 export function hasViewerCookie(app: App, req: IncomingMessage): boolean {
