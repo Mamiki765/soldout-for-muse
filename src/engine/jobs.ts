@@ -83,3 +83,8 @@ export function splitJob(dt: Shop): void {
   }
   if (best && !tie) dt.job = best;
 }
+
+/** 熟練の合計 (10 = 1%) */
+export function expTotal(dt: Pick<Shop, 'exp'>): number {
+  return Object.values(dt.exp).reduce((a, b) => a + b, 0);
+}

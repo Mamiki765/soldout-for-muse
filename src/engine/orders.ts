@@ -67,6 +67,11 @@ export function staleAt(created: number): number {
 /** 自動募集の期限 (期限では締めないので、ずっと先の時刻を入れておく。2100-01-01) */
 export const AUTO_EXPIRES = 4102444800;
 
+/** 店 dt の募集で届いて、まだ倉庫に入れず預かっている品 item の数 (所持上限を見るときに倉庫の数に足す) */
+export function heldFor(g: Game, dt: Shop, item: number): number {
+  return orders(g).reduce((sum, o) => (o.shop === dt.id && o.item === item ? sum + o.count - o.left : sum), 0);
+}
+
 /** 自動募集の枠: 棚4までは4、棚5以上は棚の数 */
 export function autoSlots(dt: Shop): number {
   return Math.max(AUTO_RULES.minSlots, dt.showcasecount);
@@ -299,7 +304,7 @@ function extendOrder(g: Game, o: BuyOrder, upTo: number): boolean {
   o.expires += k * span;
   o.renewed = (o.renewed ?? 0) + k;
   const item = g.items[o.item];
-  g.writeLog(0, o.shop, 0, `募集#${o.id} ${item.name}は1個も届かなかったので期限を延ばしました (${k > 1 ? `${k}回分、` : ''}〆${fmt(g, o.expires)})`);
+  g.writeLog(0, o.shop, 0, `募集#${o.id} ${item.name}は1個も届かなかったので期限を延ばしました (${k > 1 ? `${k}回分、` : ''}〆${g.clock(o.expires)})`);
   return true;
 }
 
@@ -361,18 +366,12 @@ function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
     0,
     buyer.id,
     0,
-    `募集#${o.id} ${item.name}を再掲しました (残り${o.left}${item.scale}@￥${o.price}、〆${fmt(g, o.expires)}` +
+    `募集#${o.id} ${item.name}を再掲しました (残り${o.left}${item.scale}@￥${o.price}、〆${g.clock(o.expires)}` +
       (o.renew ? `、${renewLabel(o)}` : '、再掲はこれで最後') +
       (got ? `。届いた${got}${item.scale}を倉庫へ` + (put < got ? `、所持上限を超えた${got - put}${item.scale}は破棄` : '') : '') +
       ')',
   );
   return true;
-}
-
-function fmt(g: Game, t: number): string {
-  const d = new Date((t + g.config.tzOffset) * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 }
 
 /** 自分の募集の期限切れの扱いを変える (時間はかからない) */
@@ -639,9 +638,7 @@ export function deliverableOrders(g: Game, dt: Shop, items?: Iterable<number>): 
     // deliver が通る数があるか: 最低納品数 (残りが少なければ残り) を、手持ちと買い手の倉庫の空き (預かり中も数える) の両方が満たすこと
     const need = Math.min(o.min || 1, o.left);
     if (dt.item[o.item - 1] < need) continue;
-    const held = orders(g)
-      .filter((x) => x.shop === buyer.id && x.item === o.item)
-      .reduce((a, x) => a + x.count - x.left, 0);
+    const held = heldFor(g, buyer, o.item);
     if (g.items[o.item].limit - buyer.item[o.item - 1] - held < need) continue;
     out.push(o);
   }
@@ -723,9 +720,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[], e
     const have = dt.item[o.item - 1];
     if (have < num) throw new GameError(`募集#${id}: ${item.name}の在庫が足りません (在庫${have})`);
     // 買い手の倉庫に入る分だけ (募集の後で在庫が増えていた場合)。預かり中の品も数える
-    const held = orders(g)
-      .filter((x) => x.shop === buyer.id && x.item === o.item)
-      .reduce((a, x) => a + x.count - x.left, 0);
+    const held = heldFor(g, buyer, o.item);
     const room = item.limit - buyer.item[o.item - 1] - held;
     if (room < num) num = Math.max(0, room);
     if (!num) throw new GameError(`上限: 募集#${id}は${buyer.shopname}の${item.name}が所持上限のため、あと0${item.scale}です`);

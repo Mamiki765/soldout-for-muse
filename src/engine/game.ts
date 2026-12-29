@@ -493,6 +493,13 @@ export class Game {
     return ex;
   }
 
+  /** 街の時計で「月/日 時:分」 (01/02 09:05) */
+  clock(t: number): string {
+    const d = new Date((t + this.config.tzOffset) * 1000);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  }
+
   /** 買い取り募集・いいね共通の期番号。境界ちょうどは新しい期。 */
   periodAt(t: number): number {
     const cfg = this.config;

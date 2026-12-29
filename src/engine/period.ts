@@ -8,7 +8,7 @@ import { recordCostReport, resetTracking } from './costs.js';
 import type { Game } from './game.js';
 import type { Shop } from './types.js';
 import { onTutorialPeriod } from './tutorial.js';
-import { HANDY, HANDY_EXP_SUM_MAX } from './jobs.js';
+import { expTotal, HANDY, HANDY_EXP_SUM_MAX } from './jobs.js';
 import { collectPeriodSales } from './prices.js';
 import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
@@ -151,13 +151,12 @@ export function settleShop(g: Game, dt: Shop, at: number, rankNo: number): void 
 }
 
 /** 熟練の合計 (1000 が 100%) */
-const expSum = (dt: Shop): number => Object.values(dt.exp).reduce((a, b) => a + b, 0);
 
 /** 決算での熟練の減り。減る前と後の合計を返す (決算の出来事に出す。2.27.0、第3回アンケート) */
 function decayExp(g: Game, dt: Shop): { before: number; after: number } {
   const cfg = g.config;
   // 熟練度の自然減少。なんでも屋は熟練の合計が4000以下なら減りが軽い (2.0.0、寝台とは掛け算)
-  const expsum = expSum(dt);
+  const expsum = expTotal(dt);
   const handyRate = dt.job === HANDY && expsum <= HANDY_EXP_SUM_MAX ? CATALOG.handyDecayRate : 1000;
   const treeCut = treeExpDownCut(g.world);
   for (const key of Object.keys(dt.exp)) {
@@ -167,7 +166,7 @@ function decayExp(g: Game, dt: Shop): { before: number; after: number } {
     dt.exp[k] -= Math.trunc(Math.trunc(Math.trunc(loss * (100 - 10 * rank(dt, 'bed')) / 100) * handyRate / 1000) * (1 - treeCut));
     if (dt.exp[k] <= 0) delete dt.exp[k];
   }
-  return { before: expsum, after: expSum(dt) };
+  return { before: expsum, after: expTotal(dt) };
 }
 
 /**
@@ -247,8 +246,7 @@ function topGetItem(g: Game, dt: Shop, list: Prize[], head: string): void {
 export function updateResetAfter(g: Game): void {
   const techs = ['鍛冶屋の技術', '魔法の知識', '解体屋の魂', '目利きの真髄'].map(itemNoByName);
   for (const dt of g.shops) {
-    let expsum = 0;
-    for (const v of Object.values(dt.exp)) expsum += v;
+    let expsum = expTotal(dt);
     if (expsum <= 4000) continue;
     expsum -= 4000;
     for (const itemno of techs) {

@@ -11,13 +11,13 @@ import { lotteryResultText } from './lottery.js';
 import type { LotteryResult, Shop } from './types.js';
 import { formatHms, itemUseTime, type RtUse } from './use.js';
 
-/** 1.0.0 の飼い葉桶 (干し草を与えて搾るの牛乳が 頭数×1本 増える) */
 import { giveJobGift } from './campaign.js';
 import { HANDY, JOB_PARENT } from './jobs.js';
 import { joblvName } from './joblv.js';
 import { xmasDisplayTurn, xmasOpen } from './xmas.js';
 import { XMAS_GLOW_EVENT, glowStrength } from './xmas-glow.js';
 
+/** 1.0.0 の飼い葉桶 (干し草を与えて搾るの牛乳が 頭数×1本 増える) */
 const TROUGH = 131;
 
 // ---------------------------------------------------------------------------
@@ -62,6 +62,26 @@ function itemsText(g: Game, list: [number, number][]): string {
   return [...sum].map(([no, n]) => `${g.items[no].name}${n}${g.items[no].scale}`).join('・');
 }
 
+/**
+ * 店 dt の棚の品を1棚ごとに 1/part ずつ持ち去る (万引き・強盗)。持ち去った品と、棚の値段での合計を返す。
+ * thief があれば、その店の倉庫に入る分だけ移す
+ */
+function takeFromShelves(g: Game, dt: Shop, part: number, thief?: Shop): { yen: number; taken: [number, number][] } {
+  let yen = 0;
+  const taken: [number, number][] = [];
+  for (let slot = 0; slot < dt.showcasecount; slot++) {
+    const itemno = dt.showcase[slot];
+    if (!itemno) continue;
+    let cnt = Math.trunc(dt.item[itemno - 1] / part);
+    if (thief && thief.item[itemno - 1] + cnt > g.items[itemno].limit) cnt = g.items[itemno].limit - thief.item[itemno - 1];
+    dt.item[itemno - 1] -= cnt;
+    if (thief) thief.item[itemno - 1] += cnt;
+    yen += cnt * dt.price[slot];
+    taken.push([itemno, cnt]);
+  }
+  return { yen, taken };
+}
+
 function capRank(dt: Shop): void {
   if (dt.rank > 10000) dt.rank = 10000;
 }
@@ -100,6 +120,17 @@ export function wearStep(g: Game, dt: Shop, itemno: number, wear: number): boole
   w[0] = Math.max(0, w[0] - w[1]);
   w[1] = newLife();
   return true;
+}
+
+/**
+ * 品 itemno を have 個持つ店で wear だけ傷ませ、寿命に届いた個数を返す (品物は減らさない)。
+ * まとめて傷ませると続けて何個も尽きることがあるので、たまった傷みが無くなるまで数える
+ */
+function wearOut(g: Game, dt: Shop, itemno: number, wear: number, have: number): number {
+  if (!(have > 0) || !wearStep(g, dt, itemno, wear)) return 0;
+  let lost = 1;
+  while (lost < have && wearStep(g, dt, itemno, 0)) lost++;
+  return lost;
 }
 
 /** 1回に1セット (1往復) だけ使ったときに耐久の行へ添える一言 (1.8.2)。置き場の本・地図 (作業に使う本) は何セットまとめても傷むのは1回分 */
@@ -208,11 +239,7 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     // 搾るたびに p1*p1/1000×回数 だけ老い、寿命 (0.7〜1.3) に届くごとに1頭。平均の頭数は原作と同じ
     const useproba = p1 * p1;
     const heads = dt.item[25 - 1];
-    let usecount = 0;
-    if (heads > 0 && wearStep(g, dt, 25, (useproba / 1000) * count)) {
-      usecount = 1;
-      while (usecount < heads && wearStep(g, dt, 25, 0)) usecount++;
-    }
+    const usecount = wearOut(g, dt, 25, (useproba / 1000) * count, heads);
     if (usecount) {
       itemUseItem(dt, u, 25, usecount, g.items[25].name + 'が' + (p1 === 1 ? '寿命' : '過労') + 'で天に召されました');
     }
@@ -259,11 +286,7 @@ export const USE_FUNCS: Record<string, UseFunc> = {
       itemUseItem(dt, u, TROUGH, broken, g.items[TROUGH].name + 'が壊れました');
       ret += ' (' + g.items[TROUGH].name + 'が' + broken + '個壊れました)';
     }
-    let died = 0;
-    if (heads > 0 && wearStep(g, dt, 25, (1 / 1000) * count)) {
-      died = 1;
-      while (died < heads && wearStep(g, dt, 25, 0)) died++;
-    }
+    const died = wearOut(g, dt, 25, (1 / 1000) * count, heads);
     if (died) itemUseItem(dt, u, 25, died, g.items[25].name + 'が寿命で天に召されました');
     const lines = [ret];
     if (heads > 0) lines.push(durabilityLine(g, dt, 25, '寿命', 'いつ天に召されてもおかしくない'));
@@ -359,19 +382,7 @@ export const USE_FUNCS: Record<string, UseFunc> = {
           log(g, 3, 0, `${dt.shopname}が${dts.shopname}へ万引きに入りましたが${g.items[robot].name}に捕まりました`, true);
         }
       } else {
-        let manbikiCount = 0;
-        const taken: [number, number][] = [];
-        for (let idx = 0; idx < dts.showcasecount; idx++) {
-          const itemno = dts.showcase[idx];
-          if (itemno) {
-            let cnt = Math.trunc(dts.item[itemno - 1] / 4);
-            if (dt.item[itemno - 1] + cnt > g.items[itemno].limit) cnt = g.items[itemno].limit - dt.item[itemno - 1];
-            dts.item[itemno - 1] -= cnt;
-            dt.item[itemno - 1] += cnt;
-            manbikiCount += cnt * dts.price[idx];
-            taken.push([itemno, cnt]);
-          }
-        }
+        const { yen: manbikiCount, taken } = takeFromShelves(g, dts, 4, dt);
         ret = '万引きは成功しました';
         // 動いた品を両方の明細に残す (2.12.1)。盗まれた側には誰の仕業かを書かない (街の出来事と同じ)
         const what = itemsText(g, taken);
@@ -639,11 +650,8 @@ export const TURN_FUNCS: Record<string, TurnFunc> = {
         dt.rank += rankup;
         capRank(dt);
       }
-      const have = dt.item[item.no - 1];
-      if (wear > 0 && have > 0 && wearStep(g, dt, item.no, wear)) {
-        // まとめて計算したとき (長く誰も来なかったあと) は、寿命の短い首飾りが続けて尽きることがある。牛と同じく残りも数える
-        let lost = 1;
-        while (lost < have && wearStep(g, dt, item.no, 0)) lost++;
+      const lost = wear > 0 ? wearOut(g, dt, item.no, wear, dt.item[item.no - 1]) : 0;
+      if (lost) {
         dt.item[item.no - 1] -= lost;
         log(g, 0, dt.id, `${item.name}が${lost}つすり減ってなくなりました`);
       }
@@ -677,16 +685,7 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
         log(g, 0, dt.id, `万引きが入り、${g.items[robot].name}が1${g.items[robot].scale}壊されました`);
         return [0, dt.shopname + 'へ万引きが入り' + g.items[robot].name + 'が破壊されました'];
       }
-      let count = 0;
-      const taken: [number, number][] = [];
-      for (let idx = 0; idx < dt.showcasecount; idx++) {
-        const itemno = dt.showcase[idx];
-        if (!itemno) continue;
-        const cnt = Math.trunc(dt.item[itemno - 1] / 10);
-        dt.item[itemno - 1] -= cnt;
-        count += cnt * dt.price[idx];
-        taken.push([itemno, cnt]);
-      }
+      const { yen: count, taken } = takeFromShelves(g, dt, 10);
       // 当たった店の明細にも、どの品が何個減ったかを残す (2.12.1。前は街の出来事に総額だけ)
       if (count) log(g, 0, dt.id, `万引きに入られ、${itemsText(g, taken)}を盗まれました (計￥${count})`);
       if (count) return [0, dt.shopname + 'が総額￥' + count + 'の万引き被害に遭いました'];
@@ -706,16 +705,7 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
       }
       const down = Math.trunc(dt.rank / 5);
       dt.rank -= down;
-      let count = 0;
-      const taken: [number, number][] = [];
-      for (let idx = 0; idx < dt.showcasecount; idx++) {
-        const itemno = dt.showcase[idx];
-        if (!itemno) continue;
-        const cnt = Math.trunc(dt.item[itemno - 1] / 4);
-        dt.item[itemno - 1] -= cnt;
-        count += cnt * dt.price[idx];
-        taken.push([itemno, cnt]);
-      }
+      const { yen: count, taken } = takeFromShelves(g, dt, 4);
       log(g, 0, dt.id, `強盗に入られ、${count ? `${itemsText(g, taken)}を奪われ (計￥${count})、` : ''}人気が${Math.trunc(down / 100)}%下がりました`);
       if (count) return [0, dt.shopname + 'が総額￥' + count + 'の強盗被害に遭いました'];
       return [0, dt.shopname + 'に入った強盗犯は何も取らずに逃げました'];

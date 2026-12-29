@@ -6,6 +6,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import type { Game } from './game.js';
+import { expTotal } from './jobs.js';
 import type { Shop } from './types.js';
 
 /** 何期ぶん残すか (値動きの記録と同じ約34日) */
@@ -51,8 +52,7 @@ export interface ShopPeriodRow {
 export function shopPeriodRow(dt: Shop, at: number, state: ShopPeriodRow['state']): ShopPeriodRow {
   const shelf: [number, number][] = [];
   for (let i = 0; i < dt.showcasecount; i++) if (dt.showcase[i]) shelf.push([dt.showcase[i], dt.price[i] ?? 0]);
-  let expsum = 0;
-  for (const v of Object.values(dt.exp)) expsum += v;
+  const expsum = expTotal(dt);
   return {
     at,
     shop: dt.id,

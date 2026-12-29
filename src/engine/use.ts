@@ -10,7 +10,7 @@ import { checkWholeStore } from './market.js';
 import { durabilityLine, jobBagFits, USE_BEFORE_FUNCS, USE_CANCEL_CHECKS, USE_FUNCS, wearStep } from './scripts.js';
 import { GATHER_TOOL_WEAR_TIP, gatherToolFor } from './gather-tools.js';
 import type { Shop } from './types.js';
-import { hasJobBonus, isHandyRecipe } from './jobs.js';
+import { expTotal, hasJobBonus, isHandyRecipe } from './jobs.js';
 import { JOBLV_YIELD_PCT, joblvProgress } from './joblv.js';
 import { xmasOpen } from './xmas.js';
 
@@ -482,8 +482,7 @@ export function useItem(g: Game, dt: Shop, u: RtUse, countIn: number): void {
     let expplus = Math.trunc(u.exp * u.result.count * skillPct / 100);
     if (exp + expplus > 1000) expplus = 1000 - exp;
     dt.exp[u.expno] = exp + expplus;
-    let expsum = 0;
-    for (const v of Object.values(dt.exp)) expsum += v;
+    let expsum = expTotal(dt);
     if (g.config.limitExp > 0 && expsum > g.config.limitExp) {
       expsum -= g.config.limitExp;
       const keys = Object.keys(dt.exp)

@@ -23,6 +23,7 @@ import {
   closeOrder,
   collectFrom,
   fillOrder,
+  heldFor,
   ORDER_RULES,
   orders,
   pauseAutoOrder,
@@ -39,12 +40,6 @@ function minutes(sec: number): string {
   return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}` : `${m}分`;
 }
 
-function fmt(g: Game, t: number): string {
-  const d = new Date((t + g.config.tzOffset) * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
-}
-
 /** 店の自動募集 */
 export function autoOrdersOf(g: Game, dt: Shop): BuyOrder[] {
   return orders(g).filter((o) => o.shop === dt.id && o.keep);
@@ -57,17 +52,14 @@ export function reserveOf(dt: Shop): number {
 
 /** 今期の自動の記録 (digest 用)。t の期でなければ0から */
 export function autoLog(g: Game, dt: Shop, t = g.now): NonNullable<Shop['autolog']> {
-  const c = g.config;
-  const period = Math.floor((t + c.tzOffset - c.dateReviseTime) / c.oneDayTime);
+  const period = g.periodAt(t);
   if (dt.autolog?.period !== period) dt.autolog = { period, bought: 0, boughtYen: 0, sold: 0, soldYen: 0, delivered: 0, deliveredYen: 0, time: 0 };
   return dt.autolog;
 }
 
 /** 今期の自動の記録を読むだけ (前の期のなら null) */
 export function autoLogNow(g: Game, dt: Shop): Shop['autolog'] | null {
-  const c = g.config;
-  const period = Math.floor((g.now + c.tzOffset - c.dateReviseTime) / c.oneDayTime);
-  return dt.autolog?.period === period ? dt.autolog : null;
+  return dt.autolog?.period === g.periodAt(g.now) ? dt.autolog : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +130,7 @@ export function autoStateLine(g: Game, dt: Shop, o: BuyOrder): string {
   if (o.stopped === 'money') return `自動募集#${o.id}は資金が足りず開けません (代金は開くときに全額預けます)`;
   if (o.left > 0) {
     const from = collectFrom(o, dt);
-    return `自動募集#${o.id}は${item.name}を${o.left}${item.scale}募集中です` + (from ? ` (${fmt(g, from)} からは、埋まっていなければほかの店の棚から自動買取)` : '');
+    return `自動募集#${o.id}は${item.name}を${o.left}${item.scale}募集中です` + (from ? ` (${g.clock(from)} からは、埋まっていなければほかの店の棚から自動買取)` : '');
   }
   return `自動募集#${o.id}は手持ちが足りているので休んでいます (補充ラインを下回ったら開きます)`;
 }
@@ -514,7 +506,7 @@ function autoDeliverFor(g: Game, s: Shop, h: number, stale: BuyOrder[], active: 
       if (excess < minNum) break;
       if (!(o.left > 0) || !orders(g).includes(o)) continue;
       const buyer = active.get(o.shop)!;
-      const held = orders(g).filter((x) => x.shop === buyer.id && x.item === itemno).reduce((a, x) => a + x.count - x.left, 0);
+      const held = heldFor(g, buyer, itemno);
       const room = item.limit - buyer.item[itemno - 1] - held;
       const num = Math.min(excess, o.left, room);
       // 1回が標準価格の合計 autoMinStd 円以上のときだけ (リカさん)。最低納品数も守る
@@ -580,7 +572,7 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
   for (const src of sources) {
     if (n >= budget || !(o.left > 0)) break;
     // 所持上限: 倉庫 + 同じ品の募集の預かり中 (この募集のぶんも)
-    const held = orders(g).filter((x) => x.shop === buyer.id && x.item === o.item).reduce((a, x) => a + x.count - x.left, 0);
+    const held = heldFor(g, buyer, o.item);
     const room = item.limit - buyer.item[o.item - 1] - held;
     const need = Math.min(o.min || 1, o.left);
     if (room < need) break;
