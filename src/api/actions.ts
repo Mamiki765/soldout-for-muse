@@ -407,7 +407,7 @@ function doAction(app: App, g: Game, dt: Shop, typeIn: string, a: Record<string,
       return r.msgs;
     }
     case 'newyear':
-      // 2.28.0 お正月の納品: 街の大福袋へ納める。items の書き方は xmas と同じ
+      // 2.28.0 お正月の納品: 新春大商い祭に納める。items の書き方は xmas と同じ
       return deliverNewyear(g, dt, itemLines(a));
     case 'wish':
     case 'unwish':

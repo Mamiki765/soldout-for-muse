@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — お正月の納品「街の大福袋」とお年玉減税 (2.28.0、リカさん 2026-12-29)。原作にない追加機能。
+// SOLD OUT for Muse — お正月の納品「新春大商い祭　〜もちもち福袋大作戦〜」とお年玉減税 (2.28.0、リカさん 2026-12-29)。原作にない追加機能。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 //
 // - 日付で開く (src/data/newyear.json の starts_on から days 日)。運営の手作業はいらない。
@@ -55,7 +55,7 @@ function state(g: Game): NewyearState {
   return newyearState(g.world) ?? (g.world.newyear = { start: NEWYEAR.starts_on, total: 0, by: {} });
 }
 
-/** 街の大福袋へ納める */
+/** 新春大商い祭に納める */
 export function deliverNewyear(g: Game, dt: Shop, lines: { item: number; count: number }[]): string[] {
   // 街の計算は数分おきなので、終わりの時刻は時計でも確かめる
   if (!newyearOpen(g) || g.now >= NEWYEAR_TIMES.end) throw new GameError(`お正月の納品の期間 (${lastDay(NEWYEAR_TIMES.start + 1)}〜${lastDay(NEWYEAR_TIMES.end)}) ではありません`);
@@ -106,7 +106,7 @@ export function deliverNewyear(g: Game, dt: Shop, lines: { item: number; count: 
   if (st.cleared === undefined && st.total >= NEWYEAR.target_yen) {
     st.cleared = g.now;
     g.world.events[NEWYEAR_TAX_EVENT] = newyearTaxEnd(g.world);
-    const done = `${NEWYEAR.name}がいっぱいになりました。${NEWYEAR.tax.name}が${lastDay(NEWYEAR_TIMES.taxEndCleared)}まで続きます。納品は${lastDay(NEWYEAR_TIMES.end)}まで、同じ${TIMES_WORDS}で受け付けます`;
+    const done = `${NEWYEAR.name}の目標を達成しました。${NEWYEAR.tax.name}が${lastDay(NEWYEAR_TIMES.taxEndCleared)}まで続きます。納品は${lastDay(NEWYEAR_TIMES.end)}まで、同じ${TIMES_WORDS}で受け付けます`;
     g.writeLog(2, 0, 0, done);
     msgs.push(done);
   }

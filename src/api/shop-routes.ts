@@ -241,7 +241,7 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
       },
     },
     {
-      // お正月の納品「街の大福袋」とお年玉減税 (2.28.0)。職ごとの品と買い取り値・街のポイント・減税の終わり
+      // お正月の納品「新春大商い祭　〜もちもち福袋大作戦〜」とお年玉減税 (2.28.0)。職ごとの品と買い取り値・街のポイント・減税の終わり
       method: 'GET', path: '/newyear',
       handle: ({ g, dt }) => {
         const d = newyearData(g, dt);

@@ -127,7 +127,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '手紙を読む・送る・返す', use: ['GET /mail', 'GET /mail/12', 'POST /mail', 'POST /mail/12'] },
       { want: '手紙を受け取らない相手', use: ['GET /mail/block', 'POST /mail/block'] },
       { want: '聖夜の市のツリー (12/1〜12/25)', use: ['GET /xmas', 'xmas'] },
-      { want: 'お正月の納品「街の大福袋」と減税 (2027/1/1〜)', use: ['GET /newyear', 'newyear'] },
+      { want: 'お正月の納品「新春大商い祭　〜もちもち福袋大作戦〜」と減税 (2027/1/1〜)', use: ['GET /newyear', 'newyear'] },
       { want: 'アンケートを読む・答える', use: ['GET /surveys', 'GET /surveys/2026-12-play', 'POST /surveys/2026-12-play'] },
       { want: '要望・不具合を出す、返事を読む', use: ['POST /suggest', 'GET /suggest'] },
     ],

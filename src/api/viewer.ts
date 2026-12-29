@@ -635,6 +635,10 @@ function topFloors(g: Game): string {
     id: 'fl-event', imageClass: 'f-event', label: 'イベント',
     file: 'xmas-banner-2.4.0.png', alt: 'ミューズ達のX’mas 12月1日〜12月25日', width: 1774, height: 887,
   });
+  else if (newyearOpen(g) || newyearTaxOpen(g)) views.unshift({
+    id: 'fl-event', imageClass: 'f-event', label: 'イベント',
+    file: 'newyear-banner-2.28.0.png', alt: esc(newyearData(g).name) + ' 納品1/1〜1/3・減税は目標達成時1/10まで', width: 1774, height: 887,
+  });
   const radios = views.map(({ id }, i) => `<input type="radio" name="floor" id="${id}"${i ? '' : ' checked'}>`).join('');
   const tabs = views.map(({ id, label }) => `<label for="${id}">${label}</label>`).join('');
   const imgs = views.map(({ imageClass, file, alt, width, height }, i) =>

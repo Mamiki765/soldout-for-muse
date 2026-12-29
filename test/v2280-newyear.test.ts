@@ -1,4 +1,4 @@
-// お正月の納品「街の大福袋」とお年玉減税 (2.28.0) の決まり。日付・品・目標・税の目盛りは src/data/newyear.json にだけ置き、ここでは仕組みと大小を確かめる。
+// お正月の納品「新春大商い祭　〜もちもち福袋大作戦〜」とお年玉減税 (2.28.0) の決まり。日付・品・目標・税の目盛りは src/data/newyear.json にだけ置き、ここでは仕組みと大小を確かめる。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BASE_ITEMS, CATALOG, EVENTS } from '../src/data/catalog.js';
@@ -230,5 +230,56 @@ test('境目ちょうどの00分の自動納品には、切り替えた後の税
     turnProc(over);
     assert.ok(seller.item[no - 1] < BASE_ITEMS[no].limit, '自動納品が成立した');
     assert.deepEqual([...new Set(seen)], [cut === T.start], new Date(cut * 1000).toISOString());
+  }
+});
+
+test('観戦トップの新春バナーは納品中または達成による減税延長中だけ表示し、通常の4階も残す', async () => {
+  for (const clear of [false, true]) {
+    let now = T.start - HOUR;
+    const s = await startServer({ clock: () => now, basePath: '/soldout' });
+    try {
+      const { auth } = await registerShop(s.base + '/soldout', '初売り堂');
+      const top = async () => (await fetch(s.base + '/soldout/')).text();
+      const banner = '/soldout/images/newyear-banner-2.28.0.png';
+      const absent = (html: string) => {
+        assert.match(html, /id="fl1" checked/);
+        assert.ok(!html.includes(banner));
+      };
+      const shown = (html: string) => {
+        assert.match(html, /id="fl-event" checked/);
+        assert.ok(html.includes('<div class="tabs"><label for="fl-event">イベント</label>'));
+        assert.ok(html.includes('src="' + banner + '"'));
+        assert.ok(html.includes('alt="' + NEWYEAR.name));
+        assert.match(html, /width="1774" height="887"/);
+        assert.doesNotMatch(html, /xmas-banner/);
+        for (let floor = 1; floor <= 4; floor++) assert.ok(html.includes('id="fl' + floor + '"'));
+      };
+      absent(await top());
+      now = T.start + HOUR;
+      shown(await top());
+      const image = await fetch(s.base + banner);
+      assert.equal(image.status, 200);
+      assert.equal(image.headers.get('content-type'), 'image/png');
+      const buffer = Buffer.from(await image.arrayBuffer());
+      assert.equal(buffer.readUInt32BE(16), 1774);
+      assert.equal(buffer.readUInt32BE(20), 887);
+      if (clear) {
+        const no = NEWYEAR_ITEMS[0];
+        s.app.world.newyear!.total = NEWYEAR.target_yen - 1;
+        s.app.world.shops[0].item[no - 1] = 1;
+        const r = await (await fetch(s.base + '/soldout/api/v1/actions?format=json', {
+          method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+          body: JSON.stringify({ type: 'newyear', item: no, count: 1 }),
+        })).json() as { results: { ok: boolean }[] };
+        assert.ok(r.results[0].ok);
+        assert.ok(s.app.world.newyear!.cleared);
+      }
+      now = T.end + 600;
+      if (clear) shown(await top()); else absent(await top());
+      now = T.taxEndCleared + 600;
+      absent(await top());
+    } finally {
+      s.server.close();
+    }
   }
 });

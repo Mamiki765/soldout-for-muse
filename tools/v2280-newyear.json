@@ -1,5 +1,5 @@
 {
-  "note": "2.28.0 お正月の納品「街の大福袋」とお年玉減税。どちらも日付で開く (auto_start false)。品の数字は変えない。日付・品・目標は src/data/newyear.json、仕組みは src/engine/newyear.ts (リカさん 12/29)",
+  "note": "2.28.0 お正月の納品「新春大商い祭　〜もちもち福袋大作戦〜」とお年玉減税。どちらも日付で開く (auto_start false)。品の数字は変えない。日付・品・目標は src/data/newyear.json、仕組みは src/engine/newyear.ts (リカさん 12/29)",
   "add_events": [
     {
       "auto_start": false,
@@ -9,7 +9,7 @@
       "endfuncparam": null,
       "endmsg": "お正月の納品が終わりました。ご参加ありがとうございました",
       "group": "33",
-      "info": "お正月の納品「街の大福袋」を集めています",
+      "info": "「新春大商い祭　〜もちもち福袋大作戦〜」の品を集めています",
       "local_funcend": null,
       "local_funcnow": null,
       "local_funcstart": null,
