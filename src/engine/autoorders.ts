@@ -11,7 +11,7 @@
 import { doorTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
 import { asShop } from './actions.js';
-import { GameError, type Game } from './game.js';
+import { GameError, refundMoney, type Game } from './game.js';
 import { isKept } from './keep.js';
 import { getWholeStore } from './market.js';
 import { canEarn, standardLikes } from './likes.js';
@@ -29,7 +29,6 @@ import {
   priceRange,
   recordAutoUnread,
   refundAutoReserve,
-  refundMoney,
   staleAt,
 } from './orders.js';
 import { getResaleStore, takeResale } from './resale.js';
@@ -214,7 +213,7 @@ export function adjustAutoOrder(g: Game, dt: Shop, o: BuyOrder, t: number): void
   }
   // 縮める (足りれば休む)
   const d = o.left - need;
-  refundMoney(g, dt, d * o.price);
+  refundMoney(dt, d * o.price);
   o.escrow -= d * o.price;
   o.count -= d;
   o.left -= d;
@@ -606,12 +605,7 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
     let from: string;
     if (src.shop) {
       const s = src.shop;
-      const [, tax] = g.saleTax(o.item, num, amount, g.userTaxRate(s));
-      s.item[o.item - 1] -= num;
-      s.itemtoday[o.item] = (s.itemtoday[o.item] ?? 0) + num;
-      s.moneystock += amount - tax;
-      s.saletoday += amount;
-      g.recordSaleTax(s, tax, amount);
+      const tax = g.bookSale(s, o.item, num, amount);
       const ls = autoLog(g, s, t);
       ls.sold++;
       ls.soldYen += amount;
@@ -629,7 +623,7 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
     // 買い手: 預かり金から棚の値段で払い、単価との差額は資金へ戻す
     o.escrow -= num * o.price;
     const diff = num * (o.price - src.price);
-    if (diff > 0) refundMoney(g, buyer, diff);
+    if (diff > 0) refundMoney(buyer, diff);
     buyer.paytoday += amount;
     addMerchantYen(buyer, amount);
     o.left -= num;

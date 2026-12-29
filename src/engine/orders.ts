@@ -11,7 +11,7 @@
 import { doorTime, shelfTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
 import { asShop } from './actions.js';
-import { GameError, type Game } from './game.js';
+import { GameError, refundMoney, type Game } from './game.js';
 import { assertNotKept, isKept } from './keep.js';
 import { addMerchantYen } from './merchant.js';
 import { earnLikes, likeData, LIKE_RULES, standardLikes } from './likes.js';
@@ -405,33 +405,14 @@ export function repriceOrder(g: Game, dt: Shop, id: number, price: number): stri
   if (diff > 0 && dt.money < diff) throw new GameError(`資金が足りません (残り${o.left}${item.scale}の差額￥${diff}を預けます)`);
   const usetime = shelfTime(dt, CATALOG.timeEditShowcase);
   g.useTime(usetime);
-  let back = -diff;
-  let toStock = 0;
-  if (back > 0 && dt.money + back > g.maxMoney) {
-    toStock = dt.money + back - g.maxMoney;
-    back -= toStock;
-  }
-  dt.money += back;
-  dt.moneystock += toStock;
+  if (diff > 0) dt.money -= diff;
+  else refundMoney(dt, -diff);
   o.escrow += diff;
   const old = o.price;
   o.price = p;
   const msg = `募集#${o.id} ${item.name}の単価を￥${old}から￥${p}にしました (残り${o.left}${item.scale}、預かりを${diff > 0 ? `￥${diff}足しました` : `￥${-diff}戻しました`}。${Math.round(usetime / 60)}分、募集の回数は使っていません)`;
   g.writeLog(0, dt.id, 0, msg);
   return msg;
-}
-
-/** 預かり金を資金へ戻す (資金の上限を超える分は入金庫へ)。入金庫へ回した額を返す */
-export function refundMoney(g: Game, buyer: Shop, yen: number): number {
-  let back = yen;
-  let toStock = 0;
-  if (buyer.money + back > g.maxMoney) {
-    toStock = buyer.money + back - g.maxMoney;
-    back -= toStock;
-  }
-  buyer.money += back;
-  buyer.moneystock += toStock;
-  return toStock;
 }
 
 /** 未確認の報告に足し、対応する出来事を保存時にひも付ける */
@@ -476,7 +457,7 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
   const item = g.items[o.item];
   if (o.keep) {
     // 自動募集 (2.8.0): 品はもう倉庫にある。開いた回に1個も届いていなければ、開いたときの取引時間を予備時間へ戻す
-    const toStock = refundMoney(g, buyer, o.escrow);
+    const toStock = refundMoney(buyer, o.escrow);
     const timeBack = o.left > 0 && !o.recv ? refundAutoReserve(buyer, o.time) : 0;
     const msg =
       `自動募集#${o.id} ${item.name}を${reason} (返金￥${o.escrow}` +
@@ -490,14 +471,7 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
   // 店主が自分で取り下げたときは、その返事に届いた数が出るので控えない
   if (reason !== OWNER_CANCEL) noteArrivedRound(g, o, buyer, /^(集め終わりました|期限切れで終了)/.test(reason) ? 'closed' : 'canceled');
   const { got, put } = handOver(g, o, buyer);
-  let back = o.escrow;
-  let toStock = 0;
-  if (buyer.money + back > g.maxMoney) {
-    toStock = buyer.money + back - g.maxMoney;
-    back -= toStock;
-  }
-  buyer.money += back;
-  buyer.moneystock += toStock;
+  const toStock = refundMoney(buyer, o.escrow);
   // 取引時間は個数によらず1回ぶん。1個も買えなかったときだけ返す (棚で1回も買わなかったのと同じ)
   const timeBack = o.left === o.count ? o.time : 0;
   if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0, o.paidAt ?? o.created);
@@ -560,7 +534,7 @@ export function cancelOrdersToPay(g: Game, dt: Shop, charge: number): number {
  */
 export function pauseAutoOrder(g: Game, o: BuyOrder, buyer: Shop, reason: string, stop?: 'money' | 'reserve'): void {
   const timeBack = o.left > 0 && !o.recv ? refundAutoReserve(buyer, o.time) : 0;
-  if (o.left > 0) refundMoney(g, buyer, o.escrow);
+  if (o.left > 0) refundMoney(buyer, o.escrow);
   o.escrow = 0;
   o.count = o.left = 0;
   o.time = 0;
@@ -777,12 +751,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[], e
 export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: number, tag: string, credit?: bigint, at = g.now): string {
   const item = g.items[o.item];
   const amount = num * o.price;
-  const [, tax] = g.saleTax(o.item, num, amount, g.userTaxRate(dt));
-  dt.item[o.item - 1] -= num;
-  dt.itemtoday[o.item] = (dt.itemtoday[o.item] ?? 0) + num;
-  dt.moneystock += amount - tax;
-  dt.saletoday += amount;
-  g.recordSaleTax(dt, tax, amount);
+  const tax = g.bookSale(dt, o.item, num, amount);
   // 棚の「売り切れで人気が下がる」は掛けない (意図的)。納品は棚を使わないので売り切れ放置が起きない。
   // 人気・点数への効き過ぎは、1期に応じられる件数 (fillsPerDay) で抑える (リカさん判断 2026-11-14)
   // 買い手: 預り金から払う (時間は募集のときに払い済み)

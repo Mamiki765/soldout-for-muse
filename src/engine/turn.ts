@@ -174,13 +174,8 @@ export function turnProc(g: Game): void {
 
           // 売上処理
           const saleprice = sale * price;
-          const [, tax] = g.saleTax(itemno, sale, saleprice, g.userTaxRate(dt));
-          dt.moneystock += saleprice - tax;
-          dt.saletoday += saleprice;
+          g.bookSale(dt, itemno, sale, saleprice);
           dt.lastmobsale = temptimenow + timespan; // 人口の見張り (1.7.0)。まとめて計算するときも、その区切りの時刻で残す
-          dt.item[itemno - 1] -= sale;
-          dt.itemtoday[itemno] = (dt.itemtoday[itemno] ?? 0) + sale;
-          g.recordSaleTax(dt, tax, saleprice);
           // ほかにどの店も並べていない品なら、独占販売のいいねに数える (2.27.0)
           noteSoloSale(g, dt, itemno, sale);
           // 客に売れた素材の一部は市場の掘り出し物へ (1.9.0)

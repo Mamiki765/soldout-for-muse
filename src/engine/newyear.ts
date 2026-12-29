@@ -86,12 +86,7 @@ export function deliverNewyear(g: Game, dt: Shop, lines: { item: number; count: 
   let given = 0;
   for (const [no, num] of take) {
     const amount = payFor(no, num);
-    const [, tax] = g.saleTax(no, num, amount, g.userTaxRate(dt));
-    dt.item[no - 1] -= num;
-    dt.itemtoday[no] = (dt.itemtoday[no] ?? 0) + num;
-    dt.moneystock += amount - tax;
-    dt.saletoday += amount;
-    g.recordSaleTax(dt, tax, amount);
+    const tax = g.bookSale(dt, no, num, amount);
     given += num * BASE_ITEMS[no].price;
     total += amount;
     taxSum += tax;

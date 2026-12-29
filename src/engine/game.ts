@@ -380,6 +380,20 @@ export class Game {
     return [taxrate, tax];
   }
 
+  /**
+   * 店 dt の品が売れたときの帳簿を1か所でつける: 倉庫から出す・売上税・代金を入金庫へ・今期の売上と売れた数。引いた税を返す。
+   * 客・ほかの店・募集・街への納品の、どの売れ方でも同じ。棚の売り切れの人気や記録の文は、売れ方ごとに呼び手で行う
+   */
+  bookSale(dt: Shop, itemno: number, num: number, gross: number): number {
+    const [, tax] = this.saleTax(itemno, num, gross, this.userTaxRate(dt));
+    dt.item[itemno - 1] -= num;
+    dt.itemtoday[itemno] = (dt.itemtoday[itemno] ?? 0) + num;
+    dt.moneystock += gross - tax;
+    dt.saletoday += gross;
+    this.recordSaleTax(dt, tax, gross);
+    return tax;
+  }
+
   /** 売上から差し引いたときに記録し、期の集計は従来どおり更新する */
   recordSaleTax(dt: Shop, tax: number, gross: number): void {
     dt.taxtoday += tax;
@@ -427,14 +441,8 @@ export class Game {
       const extra = CATALOG.timeSendMoneyPlus ? Math.trunc((CATALOG.timeSendMoney * price) / CATALOG.timeSendMoneyPlus) : 0;
       return merchantTime(Math.trunc((CATALOG.timeSendMoney + extra) * (100 - 8 * rank(dt,'desk')) / 100), dt);
     }
-    if (!itemcount) return 0;
-    const std = this.items[itemno].price;
-    let mul = 1;
-    if (price && std) mul = std / (price / itemcount);
-    if ((!price && std) || mul > 20) mul = 20;
-    // 買い取り募集は「棚で買うのと同じ時間」なので、棚で買うときと同じくソファも効かせる (2.1.1。前は効いていなかった)
-    const door = doorTime(dt, Math.trunc(this.timeSendItem * mul));
-    return merchantTime(Math.trunc(door * (100 - 8 * rank(dt, 'sofa')) / 100), dt);
+    // 品の取引 (買い取り募集) は「棚で買うのと同じ時間」。式は buyTime の1か所
+    return itemcount ? this.buyTime(itemno, price / itemcount, false, dt) : 0;
   }
 
   /**
@@ -458,15 +466,15 @@ export class Game {
    * 市場からは基本時間が半分。個数には関係しない (何個買っても1回ぶん)。
    * 基本時間 timeSendItem は enterShop で店ごとに決まる (行商人1/2・目利きの真髄3/4)。
    */
-  buyTime(itemno: number, unitPrice: number, market: boolean): number {
+  buyTime(itemno: number, unitPrice: number, market: boolean, dt = this.dt): number {
     const base = market ? Math.trunc(this.timeSendItem / 2) : this.timeSendItem;
     const std = this.items[itemno].price;
     let mul = 1;
     if (unitPrice && std) mul = std / unitPrice;
     if ((!unitPrice && std) || mul > 20) mul = 20;
-    const door = doorTime(this.dt, Math.trunc(base * mul));
-    const time = market ? door : Math.trunc(door * (100 - 8 * rank(this.dt,'sofa')) / 100);
-    return merchantTime(time, this.dt);
+    const door = doorTime(dt, Math.trunc(base * mul));
+    const time = market ? door : Math.trunc(door * (100 - 8 * rank(dt, 'sofa')) / 100);
+    return merchantTime(time, dt);
   }
 
   /**
@@ -549,9 +557,14 @@ export function returnOrders(dt: Shop, list: readonly BuyOrder[], items: readonl
     dt.item[o.item - 1] += n;
     got += n;
   }
-  // 資金の上限を超える分は入金庫へ (募集を締めたときの closeOrder と同じ)
+  refundMoney(dt, yen);
+  return { yen, items: got };
+}
+
+/** 預かり金を資金へ戻す (資金の上限を超える分は入金庫へ)。入金庫へ回した額を返す */
+export function refundMoney(dt: Shop, yen: number): number {
   const toStock = Math.max(0, dt.money + yen - CATALOG.maxMoney);
   dt.money += yen - toStock;
   dt.moneystock += toStock;
-  return { yen, items: got };
+  return toStock;
 }
