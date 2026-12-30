@@ -37,20 +37,18 @@ test('本執筆キットで書く本は、どれも読書週間に入ってい�
   assert.deepEqual(missing('boom-book', madeFrom('本執筆キット').filter((it) => it.type === book)), []);
 });
 
-test('装飾品は、部屋や手元で使う品と黒玉のほかはどれもファッションブームに入っている', () => {
+test('装飾品は、部屋や手元で使う品のほかはどれもファッションブームに入っている', () => {
   const NOT_WORN = ['漆塗りの小箱', '揺り椅子', '木のリュート', '硝子細工の燭台'];
-  // 石炭・黒玉は寒波のほかのイベントに入れない (test/v150-coal.test.ts)
-  const JET = '黒玉のブローチ';
   const type = BASE_ITEMS[itemNoByName('鉄のピアス')].type;
   const worn = madeFrom('革細工入門', '木工細工入門', '装飾細工入門').filter((it) => it.type === type);
-  assert.deepEqual(missing('boom-fashion', worn, [...NOT_WORN, JET]), []);
+  assert.deepEqual(missing('boom-fashion', worn, NOT_WORN), []);
 });
 
 test('後から入れた品は、前からある似た品と同じか、それより控えめに動く', () => {
   assert.deepEqual(effectIn('boom-milk', 'ミノバター'), effectIn('boom-milk', 'ミノチーズ'));
   assert.deepEqual(effectIn('boom-wood', '漆'), effectIn('boom-wood', '樹脂'));
   // 装飾細工屋は一番稼げる職なので、上位の装飾品は入門の装飾品より控えめにする
-  for (const name of ['宝石と硝子の髪飾り', '星硝子のティアラ']) {
+  for (const name of ['黒玉のブローチ', '宝石と硝子の髪飾り', '星硝子のティアラ']) {
     const e = effectIn('boom-fashion', name);
     assert.ok(e.customers! > 1, name);
     assert.ok(e.customers! < effectIn('boom-fashion', '宝石のブローチ').customers!, name);
