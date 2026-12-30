@@ -228,8 +228,8 @@ function updateResetBefore(g: Game): void {
   const shops = g.shops;
   if (shops[0]) topGetItem(g, shops[0], RANK_PRIZES.first, '今回優勝の');
   if (shops[1]) topGetItem(g, shops[1], RANK_PRIZES.second, '惜しくも2位の');
-  if (shops[2]) topGetItem(g, shops[2], RANK_PRIZES.third, 'ぎりぎり入賞の');
-  for (let i = 3; i < Math.min(9, shops.length); i++) topGetItem(g, shops[i], RANK_PRIZES.runnerUp, `${i + 1}位入賞の`);
+  if (shops[2]) topGetItem(g, shops[2], RANK_PRIZES.third, '見事3位の');
+  for (let i = 3; i < Math.min(9, shops.length); i++) topGetItem(g, shops[i], RANK_PRIZES.runnerUp, `${i === 8 ? 'ぎりぎり' : ''}${i + 1}位入賞の`);
   // 原作: for($i=9; $i<$#DT; $i+=10)
   for (let i = 9; i < shops.length - 1; i += 10) {
     if (shops[i]) topGetItem(g, shops[i], RANK_PRIZES.special, '特別賞として' + (i + 1) + '位の');

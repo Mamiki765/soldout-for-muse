@@ -37,6 +37,16 @@ test('1〜9位と10位・20位…に賞品が1回ずつ。間の順位と改装�
   assert.equal(prized(resting.id), 0);
 });
 
+test('「ぎりぎり」と呼ばれるのは、入賞のいちばん下の順位だけ', () => {
+  const { g } = town(25);
+  const order = g.shops.map((s) => s.shopname);
+  turnPeriod(g, T0);
+  const awards = g.newLogs.filter((l) => /さんには.+が贈られました/.test(l.msg) && !l.msg.startsWith('特別賞')).map((l) => l.msg);
+  const barely = awards.filter((m) => m.startsWith('ぎりぎり'));
+  assert.equal(barely.length, 1);
+  assert.ok(barely[0].includes(order[awards.length - 1] + 'さん'));
+});
+
 test('店が9軒に満たない街でも、いる店だけに出る', () => {
   const { g, shops } = town(5);
   turnPeriod(g, T0);
