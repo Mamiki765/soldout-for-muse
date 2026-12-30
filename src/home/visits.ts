@@ -83,6 +83,27 @@ export class Visits {
     this.db.prepare('INSERT INTO home_visit_seen(som, period) VALUES(?,?) ON CONFLICT(som) DO UPDATE SET period = excluded.period').run(som, g.periodAt(g.now));
   }
 
+  /** 陳列中の家具だけを店主別に集める。自由配置では、配置図にあるだけでなく、完成・所持していることも必要。 */
+  private shownDesigns(now: number, freeLayout: boolean): Map<string, string[]> {
+    const free = new Map<string, Set<string>>();
+    if (freeLayout) {
+      const layouts = this.db.prepare("SELECT som, json FROM home_layouts WHERE mode = 'free'").all() as { som: string; json: string }[];
+      for (const r of layouts) free.set(r.som, new Set(Object.keys(readSaved(r.json).places)));
+    }
+    // 標準の枠に無い家具は、自由配置を使っている店の分だけ候補にする。収納を街じゅうから読み出さない。
+    const alsoFree = free.size ? " OR som IN (SELECT som FROM home_layouts WHERE mode = 'free')" : '';
+    const items = this.db.prepare(`SELECT som, design FROM home_items WHERE ready_at <= ? AND (slot IS NOT NULL${alsoFree})`).all(now) as { som: string; design: string }[];
+    const shown = new Map<string, string[]>();
+    for (const r of items) {
+      const places = free.get(r.som);
+      if (places && !places.has(r.design)) continue;
+      const list = shown.get(r.som);
+      if (list) list.push(r.design);
+      else shown.set(r.som, [r.design]);
+    }
+    return shown;
+  }
+
   /**
    * お部屋めぐりの一覧。部屋に出ている自由家具を自作と配布品に分けて数え、両方0の店と閉店中の店は載せない。
    * 並び (12/24 リカさん): 自作の多い順 → 模様替えの新しい順 → 配布品の多い順。
@@ -90,31 +111,25 @@ export class Visits {
    */
   rooms(g: Game, o: { sort: RoomSort; page: number; freeLayout: boolean }) {
     const day = (t: number) => Math.floor((t + g.config.tzOffset) / 86400);
-    const shown = new Map<string, string[]>();
-    for (const r of this.db.prepare('SELECT som, design FROM home_items WHERE slot IS NOT NULL AND ready_at <= ?').all(g.now) as { som: string; design: string }[]) {
-      const list = shown.get(r.som);
-      if (list) list.push(r.design);
-      else shown.set(r.som, [r.design]);
-    }
-    // 自由配置で見せている店は、枠ではなく自由配置に出ている家具を数える
-    if (o.freeLayout) {
-      for (const r of this.db.prepare("SELECT som, json FROM home_layouts WHERE mode = 'free'").all() as { som: string; json: string }[]) {
-        const owned = new Set(this.store.homeItems(r.som).filter((i) => i.ready_at <= g.now).map((i) => i.design));
-        shown.set(r.som, Object.keys(readSaved(r.json).places).filter((id) => owned.has(id)));
-      }
-    }
-    const decorated = new Map((this.db.prepare('SELECT som, decorated_at FROM home_rooms').all() as { som: string; decorated_at: number }[]).map((r) => [r.som, r.decorated_at]));
-    const all = [...shown].flatMap(([som, designs]) => {
+    const shown = this.shownDesigns(g.now, o.freeLayout);
+    // 家具を出した店だけ。店主が多くても、毎回一軒ずつプロフィールを取りに行かない。
+    const owners = this.db.prepare(`SELECT o.som, o.display_name, o.shop_id, r.decorated_at
+      FROM owners o LEFT JOIN home_rooms r ON r.som = o.som
+      WHERE o.som IN (SELECT value FROM json_each(?)) AND o.shop_id IS NOT NULL`).all(JSON.stringify([...shown.keys()])) as {
+        som: string; display_name: string; shop_id: number; decorated_at: number | null;
+      }[];
+    const all = owners.flatMap((ow) => {
+      const designs = shown.get(ow.som);
+      if (!designs) return [];
+      const shop = g.shopById(ow.shop_id);
+      if (!shop) return [];
       const { made, gifts } = displayedFurniture(designs);
       if (!made.length && !gifts.length) return [];
-      const ow = this.store.ownerBySom(som);
-      const shop = ow && ow.shop_id !== null ? g.shopById(ow.shop_id) : undefined;
-      if (!ow || !shop) return [];
       return [{
-        som, owner_name: ow.display_name, shop: shop.shopname, made: made.length, gifts: gifts.length,
+        som: ow.som, owner_name: ow.display_name, shop: shop.shopname, made: made.length, gifts: gifts.length,
         items: [...made, ...gifts].slice(0, ROOM_NAMES_SHOWN),
         /** 最後に家具を置いた・動かした・しまった時刻。記録が無ければ null */
-        decorated_at: decorated.get(som) || null,
+        decorated_at: ow.decorated_at || null,
       }];
     });
     const at = (r: (typeof all)[number]) => r.decorated_at ?? 0;
