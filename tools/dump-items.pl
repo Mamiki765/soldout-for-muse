@@ -180,7 +180,7 @@ apply_diff('v2250-tool-wear-info.json');
 apply_diff('v2252-shelf-kit-info.json');
 # 2.28.0: お正月の納品「新春大商い祭　〜もちもち福袋大作戦〜」とお年玉減税のイベント
 apply_diff('v2280-newyear.json');
-# 2.29.0: 後から足した品を、似た品の入っているブームに入れる (ミノバター・装飾の3品・図案集・家具カタログ・漆)
+# 2.29.0: 後から足した品を、似た品の入っているイベントに入れる (ミノバター・装飾の3品・図案集・家具カタログ・漆・銘木・織物・香木・チョーカー・鎧下)
 apply_diff('v2290-event-items.json');
 
 binmode STDOUT, ':raw';

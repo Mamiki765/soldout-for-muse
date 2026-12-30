@@ -1,4 +1,4 @@
-// SOLD OUT for Muse — 2.29.0 後から足した品がブームの対象から漏れない (掲示板の声、リカさん 2026-12-30)。
+// SOLD OUT for Muse — 2.29.0 後から足した品がイベントの対象から漏れない (掲示板の声、リカさん 2026-12-30)。
 // 倍率そのものは品のデータにだけ置き、ここでは「似た品はブームに入っている」ことと大小を確かめる。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
@@ -44,9 +44,24 @@ test('装飾品は、部屋や手元で使う品のほかはどれもファッ�
   assert.deepEqual(missing('boom-fashion', worn, NOT_WORN), []);
 });
 
+// ペリ子の指摘 (12/30): 好況だけ乗って不況を免れるのは変
+test('ファッションブームに乗る装飾品は、反アクセサリ運動も受ける', () => {
+  const acce = BASE_ITEMS[itemNoByName('鉄のピアス')].type;
+  const rumor = targets('kill-acce');
+  const free = [...targets('boom-fashion')].filter((no) => BASE_ITEMS[no].type === acce && !rumor.has(no));
+  assert.deepEqual(free.map((no) => BASE_ITEMS[no].name), []);
+});
+
+test('舶来の織物は、交易船が入港しても市場に湧かない (仕入れる行商人の売り物とぶつからない)', () => {
+  assert.ok(!targets('plusup-import').has(itemNoByName('舶来の織物')));
+});
+
 test('後から入れた品は、前からある似た品と同じか、それより控えめに動く', () => {
   assert.deepEqual(effectIn('boom-milk', 'ミノバター'), effectIn('boom-milk', 'ミノチーズ'));
-  assert.deepEqual(effectIn('boom-wood', '漆'), effectIn('boom-wood', '樹脂'));
+  for (const name of ['漆', '銘木']) assert.deepEqual(effectIn('boom-wood', name), effectIn('boom-wood', '樹脂'), name);
+  for (const name of ['舶来の織物', '香木']) assert.deepEqual(effectIn('priceup-spice', name), effectIn('priceup-spice', '香辛料'), name);
+  assert.deepEqual(effectIn('priceup-misuriru', 'ラメのチョーカー'), effectIn('priceup-misuriru', 'ミスリルの指輪'));
+  assert.deepEqual(effectIn('coldwave', '綿入れの鎧下'), effectIn('coldwave', '革のロングコート'));
   // 装飾細工屋は一番稼げる職なので、上位の装飾品は入門の装飾品より控えめにする
   for (const name of ['黒玉のブローチ', '宝石と硝子の髪飾り', '星硝子のティアラ']) {
     const e = effectIn('boom-fashion', name);
