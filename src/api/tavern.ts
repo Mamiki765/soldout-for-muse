@@ -5,9 +5,12 @@
 // - 2.0.1: 目安箱は Party の目安箱へ (本人のトークンのまま、game "soldout" の印を付けて)。店主名は Party の名前を数分ごとに引いて揃える。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { sha256 } from '../store.js';
 import type { LogEntry } from '../engine/types.js';
+import { TavernNewsQueue } from './tavern-news.js';
+
+export { isNews } from './tavern-news.js';
 
 export interface TavernOptions {
   /** Party の URL (SOLD OUT から届く所。VM では docker のネットワークの中) */
@@ -56,19 +59,6 @@ export interface TavernMessage {
   redacted?: boolean;
 }
 
-/** NPC の万引きイベントのうち、被害の出なかったもの (流さない)。Muse がやった万引きは news の印で別に拾う */
-const NPC_QUIET = [/へ万引きが入りましたが阻止されました$/, /へ万引きが入り.+が破壊されました$/, /に入った万引き犯は何も取らずに逃げました$/];
-/** 街の記録でも、噂にするほどでないもの */
-const NOT_NEWS = [/ギルド無所属ペナルティ/, /^初心を忘れ、/];
-
-/** 街の噂にする出来事か。段 1 (重要)・段 2 (街の出来事) の街全体の記録と、news の印が付いたもの */
-export function isNews(e: LogEntry): boolean {
-  if (e.news) return true;
-  if (e.from !== 0 || (e.mode !== 1 && e.mode !== 2)) return false;
-  if (NPC_QUIET.some((r) => r.test(e.msg)) || NOT_NEWS.some((r) => r.test(e.msg))) return false;
-  return true;
-}
-
 export class Tavern {
   readonly room: string;
   readonly title: string;
@@ -77,12 +67,7 @@ export class Tavern {
   private readonly fetch: typeof fetch;
   private readonly timeoutMs: number;
   private readonly key: string | undefined;
-  private queue: { text: string; id: string }[] = [];
-  private held = 0;
-  /** 一部だけ保存されていても、次の再送で ID と本文の組を変えない。後着分は held に別に足す。 */
-  private heldRetry: { text: string; client_id: string; count: number } | null = null;
-  private sentHour: number[] = [];
-  private flushing = false;
+  private readonly news: TavernNewsQueue;
   private lastBadges = '';
   readonly newsPerHour: number;
   readonly newsPerDay: number;
@@ -97,6 +82,7 @@ export class Tavern {
     this.timeoutMs = o.timeoutMs ?? 5000;
     this.newsPerHour = o.newsPerHour ?? 6;
     this.newsPerDay = o.newsPerDay ?? 30;
+    this.news = new TavernNewsQueue(this.newsPerHour, this.newsPerDay);
   }
 
   /** 人間向けの観戦ページ (Muse Party の観戦合言葉で開く) */
@@ -364,84 +350,25 @@ export class Tavern {
     return { posted, skipped };
   }
 
-  /** 保存できた記録から、噂にするものを列に積む */
+  /** 保存できた街の記録だけを受け取る。中の鍵がなければ送信待ちにも入れない。 */
   onLogs(logs: readonly LogEntry[]): void {
-    if (!this.key) return;
-    for (const e of logs) {
-      if (!isNews(e)) continue;
-      const text = e.msg.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-      this.queue.push({ text, id: 'news-' + sha256(`${e.time}|${e.mode}|${e.msg}`).slice(0, 24) });
-    }
-    if (this.queue.length > 200) {
-      this.held += this.queue.length - 200;
-      this.queue.splice(0, this.queue.length - 200);
-    }
+    if (this.key) this.news.enqueue(logs);
   }
 
-  /** 列の噂を柵の範囲で送る。柵を超えたぶんは数だけ覚えて、次に送れるときに「ほか N 件」にまとめる */
   async flushNews(nowMs = Date.now()): Promise<number> {
-    if (!this.key || this.flushing) return 0;
-    this.flushing = true;
+    if (!this.key) return 0;
     try {
-      this.sentHour = this.sentHour.filter((t) => nowMs - t < 24 * 3600 * 1000);
-      const inHour = this.sentHour.filter((t) => nowMs - t < 3600 * 1000).length;
-      let room = Math.min(this.newsPerHour - inHour, this.newsPerDay - this.sentHour.length);
-      if (room <= 0) {
-        this.held += this.queue.length;
-        this.queue = [];
-        return 0;
-      }
-      // 送っている間に積まれた噂を消さないよう、列はここで取り出しておく
-      const batch = this.queue;
-      this.queue = [];
-      const items: { text: string; client_id: string }[] = [];
-      if (!this.heldRetry && this.held > 0) {
-        const count = this.held;
-        this.heldRetry = {
-          text: `ほか${count}件の噂がありました (SOLD OUT の GET /api/v1/log?scope=town で読めます)`,
-          client_id: 'news-held-' + randomUUID(), count,
-        };
-        this.held = 0;
-      }
-      if (this.heldRetry) {
-        const { text, client_id } = this.heldRetry;
-        items.push({ text, client_id });
-        room--;
-      }
-      const take = batch.slice(0, Math.max(0, room));
-      const rest = batch.length - take.length;
-      for (const t of take) items.push({ text: t.text, client_id: t.id });
-      if (!items.length) return 0;
-      let ok = false;
-      try {
+      return await this.news.flush(nowMs, async (items) => {
         const r = await this.call('POST', '/api/internal/news', undefined, { items }, true);
         if (r.status !== 200) throw new Error('party news: HTTP ' + r.status);
-        ok = true;
-      } finally {
-        if (ok) {
-          this.heldRetry = null;
-          for (let i = 0; i < items.length; i++) this.sentHour.push(nowMs);
-          this.held += rest;
-        } else {
-          // 届かなかったら列を元に戻す (送っている間に積まれたぶんは後ろに)
-          this.queue = batch.concat(this.queue);
-          if (this.queue.length > 200) {
-            this.held += this.queue.length - 200;
-            this.queue.splice(0, this.queue.length - 200);
-          }
-        }
-      }
-      return items.length;
+      });
     } catch (e) {
       console.warn('街の噂を送れませんでした: ' + (e as Error).message);
       return 0;
-    } finally {
-      this.flushing = false;
     }
   }
 
-  /** テスト用: 列に残っている数 */
   get pending(): { queued: number; held: number } {
-    return { queued: this.queue.length, held: this.held + (this.heldRetry?.count ?? 0) };
+    return this.news.pending;
   }
 }
