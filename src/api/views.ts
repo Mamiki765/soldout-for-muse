@@ -9,8 +9,8 @@ import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, isUnlistedIte
 import { APP_VERSION } from '../updates.js';
 import type { Game } from '../engine/game.js';
 import { isKept, keepList } from '../engine/keep.js';
-import { getMarketStatus, getWholeStore } from '../engine/market.js';
-import { getResaleStore } from '../engine/resale.js';
+import { getMarketStatus, getWholeStore, wholeStoreCase } from '../engine/market.js';
+import { getResaleStore, resaleStoreCase } from '../engine/resale.js';
 import { shownPeople, type Shop } from '../engine/types.js';
 import { bookDurability, LOTTERY_ITEMS } from '../engine/scripts.js';
 import { checkUses, itemUseTime, loadUses, runLimit, type RtUse } from '../engine/use.js';
@@ -605,7 +605,8 @@ export function meText(d: ReturnType<typeof meData>): string {
 
 export function marketData(g: Game, prev: LastPrices = new Map()) {
   getMarketStatus(g);
-  const bargainOf = new Map(getResaleStore(g).map((c) => [c.itemno, c]));
+  const resale = getResaleStore(g);
+  const bargainOf = new Map(resale.map((c) => [c.itemno, c]));
   const cases = getWholeStore(g).map((c) => {
     const it = g.items[c.itemno];
     const p = prev.get(c.itemno);
@@ -634,7 +635,7 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
   });
   // 1.9.0 掘り出し物 (客に売れた素材の還流)。買うときは buy に "bargain":true
   const r = g.world.resale;
-  const bargains = getResaleStore(g).map((c) => ({
+  const bargains = resale.map((c) => ({
     item: c.itemno, name: g.items[c.itemno].name, stock: c.stock, price: c.price, std: g.items[c.itemno].price,
     cost: g.items[c.itemno].cost,
     deal_time: g.buyTime(c.itemno, c.price, true),
@@ -1056,8 +1057,8 @@ function recipeData(g: Game, tool: number, useNo: number, dt?: Shop) {
 export function itemPricesData(g: Game, itemno: number, history: PeriodPriceRow[] = []) {
   getMarketStatus(g);
   const it = g.items[itemno];
-  const wh = getWholeStore(g).find((c) => c.itemno === itemno);
-  const bargain = getResaleStore(g).find((c) => c.itemno === itemno);
+  const wh = wholeStoreCase(g, itemno);
+  const bargain = resaleStoreCase(g, itemno);
   const st = g.world.mstat;
   const e = st?.items[itemno];
   return {
@@ -1112,8 +1113,8 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
   const rev = reverse();
   const src = sourceOf(itemno);
   const note = itemNote(itemno).note;
-  const wholeCase = dt ? getWholeStore(g).find((c) => c.itemno === itemno && c.stock > 0) : undefined;
-  const bargainCase = dt ? getResaleStore(g).find((c) => c.itemno === itemno && c.stock > 0) : undefined;
+  const wholeCase = dt ? wholeStoreCase(g, itemno) : undefined;
+  const bargainCase = dt ? resaleStoreCase(g, itemno) : undefined;
   return {
     item: itemno,
     name: it.name,
@@ -1126,7 +1127,7 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
     flags: flagWords(it),
     market: src.market,
     // 1.3.0: 市場に今あれば、あなたが市場で1回買うのにかかる時間 (秒、個数に関係しない)
-    ...(dt && wholeCase ? { market_price: wholeCase.price, market_deal_time: g.buyTime(itemno, wholeCase.price, true) } : {}),
+    ...(dt && wholeCase && wholeCase.stock > 0 ? { market_price: wholeCase.price, market_deal_time: g.buyTime(itemno, wholeCase.price, true) } : {}),
     // 2.2.1: 市場の掘り出し物に今あれば、その単価と1回買う時間 (秒)
     ...(dt && bargainCase ? { bargain_price: bargainCase.price, bargain_deal_time: g.buyTime(itemno, bargainCase.price, true) } : {}),
     ...(note ? { note } : {}),

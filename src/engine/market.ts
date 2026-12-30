@@ -71,30 +71,41 @@ export interface WholeStoreCase {
   stock: number;
 }
 
-/** 原作 GetWholeStore: 市場を「店」の形にしたもの。在庫が多いほど安くなる */
-export function getWholeStore(g: Game): WholeStoreCase[] {
-  const list: number[] = [];
-  // 隠した品 (item-ref.json) は市場に並べない (見えない・買えない)
-  for (let i = 0; i < g.maxItem; i++) if (g.world.wholestore[i] && isPublicItem(i + 1)) list.push(i);
-  list.sort((a, b) => g.items[a + 1].sort - g.items[b + 1].sort);
-  const cases: WholeStoreCase[] = [];
-  for (const i of list) {
-    const stock = g.world.wholestore[i];
-    if (!stock) continue;
-    const itemno = i + 1;
-    const item = g.items[itemno];
-    let price = item.price;
-    if (item.pricehalf) {
-      // 1.0.2: 原作は最大50店 ($MAX_USER) の街を前提に pricebase/pricehalf を決めている。
-      // 在庫の上限と湧く量は店が増えるほど大きくなるので、pricebase/pricehalf も 店数÷50 倍に伸ばす
-      // (1.0.4 から段差なしの比例。115店なら2.3倍。50店までは1倍で原作どおり)
-      const k = g.marketUsers() / g.config.marketUserBase;
-      price = Math.trunc(price / ((stock - item.pricebase * k) / (item.pricehalf * k) + 1));
-      if (price <= 0 && item.price) price = 1;
-    }
-    cases.push({ itemno, price, stock });
+/** 原作は最大50店を前提にした在庫・価格。大きな街では pricebase/pricehalf を店数÷50 倍にする。 */
+export function marketScale(g: Game): number {
+  return g.marketUsers() / g.config.marketUserBase;
+}
+
+/** 通常・掘り出し物で共通の卸値。割増と端数処理は呼び出し側で行う。 */
+export function stockPrice(g: Game, itemno: number, stock: number, scale?: number): number {
+  const item = g.items[itemno];
+  if (!item.pricehalf) return item.price;
+  const k = scale ?? marketScale(g);
+  return item.price / ((stock - item.pricebase * k) / (item.pricehalf * k) + 1);
+}
+
+/** 品番指定の照会。全品の値段や棚順を組み立てず、今の在庫から同じ1行を返す。 */
+export function wholeStoreCase(g: Game, itemno: number, scale?: number): WholeStoreCase | undefined {
+  const stock = g.world.wholestore[itemno - 1];
+  if (!stock || !Number.isInteger(itemno) || itemno < 1 || itemno > g.maxItem || !isPublicItem(itemno)) return;
+  const item = g.items[itemno];
+  let price = item.price;
+  if (item.pricehalf) {
+    price = Math.trunc(stockPrice(g, itemno, stock, scale));
+    if (price <= 0 && item.price) price = 1;
   }
-  return cases;
+  return { itemno, price, stock };
+}
+
+/** 原作 GetWholeStore: 棚番号を使う入口のために全品を表示順で返す。店数は一覧ごとに1回だけ数える。 */
+export function getWholeStore(g: Game): WholeStoreCase[] {
+  const scale = marketScale(g);
+  const cases: WholeStoreCase[] = [];
+  for (let no = 1; no <= g.maxItem; no++) {
+    const row = wholeStoreCase(g, no, scale);
+    if (row) cases.push(row);
+  }
+  return cases.sort((a, b) => g.items[a.itemno].sort - g.items[b.itemno].sort);
 }
 
 /**

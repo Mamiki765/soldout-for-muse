@@ -10,7 +10,7 @@
 import { CATALOG, isPublicItem } from '../data/catalog.js';
 import type { Game } from './game.js';
 import type { ResaleCount, ResaleState } from './types.js';
-import { heldInTown, marketStockCap, wholeLimit, type WholeStoreCase } from './market.js';
+import { heldInTown, marketScale, marketStockCap, stockPrice, wholeLimit, type WholeStoreCase } from './market.js';
 
 /** 地図の品の分類 (item.type)。地図で採れる品は素材でなくても掘り出し物になる (石炭など) */
 const MAP_TYPE = 9;
@@ -51,7 +51,7 @@ export function resaleStock(g: Game, no: number): number {
 
 /** 卸値がちょうど標準価格になる市場在庫 (pricebase×k)。これより少ないときだけ戻す */
 export function resaleLine(g: Game, no: number): number {
-  return g.items[no].pricebase * (g.marketUsers() / g.config.marketUserBase);
+  return g.items[no].pricebase * marketScale(g);
 }
 
 /** 市場の上限のうち、店の手持ち・募集の預かり・ふつうの在庫・掘り出し物を除いた空き */
@@ -116,23 +116,31 @@ export function closeResalePeriod(g: Game): void {
 }
 
 /** 掘り出し物の卸値。掘り出し物の在庫だけで、ふつうの卸値と同じ式。その時点の plus が0以下なら bargainPrice 倍 */
-export function resalePrice(g: Game, no: number): number {
+export function resalePrice(g: Game, no: number, scale?: number): number {
   const item = g.items[no];
-  const stock = resaleStock(g, no);
-  const k = g.marketUsers() / g.config.marketUserBase;
-  let price = item.price;
-  if (item.pricehalf) price = price / ((stock - item.pricebase * k) / (item.pricehalf * k) + 1);
+  let price = stockPrice(g, no, resaleStock(g, no), scale);
   if (item.plus <= 0) price = (price * CATALOG.bargainPrice) / 1000;
   price = Math.trunc(price);
   if (price <= 0 && item.price) price = 1;
   return price;
 }
 
+/** 市場の掘り出し物を1品だけ照会する。リクエストをまたぐキャッシュは持たない。 */
+export function resaleStoreCase(g: Game, itemno: number, scale?: number): WholeStoreCase | undefined {
+  const stock = resaleStock(g, itemno);
+  if (!(stock > 0) || !isPublicItem(itemno)) return;
+  return { itemno, price: resalePrice(g, itemno, scale), stock };
+}
+
 /** 市場の掘り出し物の一覧 (在庫のある品だけ、市場と同じ並び) */
 export function getResaleStore(g: Game): WholeStoreCase[] {
   const r = g.world.resale;
   if (!r) return [];
-  const list = Object.keys(r.stock).map(Number).filter((no) => r.stock[no] > 0 && isPublicItem(no));
-  list.sort((a, b) => g.items[a].sort - g.items[b].sort || a - b);
-  return list.map((itemno) => ({ itemno, price: resalePrice(g, itemno), stock: r.stock[itemno] }));
+  const scale = marketScale(g);
+  const cases: WholeStoreCase[] = [];
+  for (const key of Object.keys(r.stock)) {
+    const row = resaleStoreCase(g, Number(key), scale);
+    if (row) cases.push(row);
+  }
+  return cases.sort((a, b) => g.items[a.itemno].sort - g.items[b.itemno].sort || a.itemno - b.itemno);
 }

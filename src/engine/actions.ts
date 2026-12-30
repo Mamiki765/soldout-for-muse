@@ -7,8 +7,8 @@ import { shelfTime } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import { GameError, type Game } from './game.js';
 import { assertNotKept } from './keep.js';
-import { getWholeStore, heldInTown, marketStockCap, wholeLimit } from './market.js';
-import { getResaleStore, resaleStock, takeResale } from './resale.js';
+import { wholeStoreCase, getWholeStore, heldInTown, marketStockCap, wholeLimit } from './market.js';
+import { resaleStoreCase, getResaleStore, resaleStock, takeResale } from './resale.js';
 import { addItemSub } from './scripts.js';
 import { FREE_JOB_ITEM, FREE_JOB_KEY, freeJobNotice } from './campaign.js';
 import { newShop, type Shop } from './types.js';
@@ -170,8 +170,8 @@ function shelvesOf(dt: Shop, itemno: number, except = -1): number[] {
 function buyInner(g: Game, dt: Shop, req: BuyRequest): string {
   if (req.from !== 0 || req.bargain !== undefined || req.slot !== undefined) return buyOne(g, dt, req);
   const no = Math.trunc(req.itemno);
-  const normal = (g.world.wholestore[no - 1] ?? 0) > 0 ? getWholeStore(g).find((c) => c.itemno === no) : undefined;
-  const bargain = getResaleStore(g).find((c) => c.itemno === no);
+  const normal = (g.world.wholestore[no - 1] ?? 0) > 0 ? wholeStoreCase(g, no) : undefined;
+  const bargain = resaleStoreCase(g, no);
   if (!normal || !bargain) return buyOne(g, dt, req);
   // 単価を指定したら、その単価の方だけ (両方同じ単価ならふつうの在庫)
   if (req.expectPrice !== undefined) return buyOne(g, dt, { ...req, bargain: req.expectPrice !== normal.price && req.expectPrice === bargain.price });
