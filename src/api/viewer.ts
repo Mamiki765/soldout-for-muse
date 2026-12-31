@@ -1,5 +1,5 @@
 // SOLD OUT for Muse — 人間向けの観戦ページ。原作の画面 (inc-html-*.cgi) の見た目を参考にした読み取り専用の HTML。
-// ・誰でも見られた部分 (ランキング・他店・市場・いいねショップ・最近の出来事・井戸端・掲示板) は観戦合言葉で見られる
+// ・誰でも見られた部分 (ランキング・他店・市場・いいねショップ・最近の出来事・井戸端・掲示板) は、ログインか観戦合言葉で見られる (公開を入れると、会話のほかは誰でも。guest-view.ts)
 // ・店の中 (店長室・倉庫・陳列棚) は、その店の Muse が発行した見学用リンクで見られる
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
@@ -40,9 +40,10 @@ import { treeData } from '../engine/tree.js';
 import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
 import { newyearData, newyearLine, newyearOpen, newyearTaxLine, newyearTaxOpen } from '../engine/newyear.js';
+import { guestReply, guestTarget, publicView } from './guest-view.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
 
-interface Reply {
+export interface Reply {
   status: number;
   html?: string;
   text?: string;
@@ -161,16 +162,20 @@ ${body}
 </body></html>`;
 }
 
-function menuBar(app: App, g: Game, inShop: boolean): string {
+/** Muse Party の TOP への戻り道。参加している人には登録の案内を付けない */
+function topLink(app: App, member: boolean): string {
+  return app.partyPublicUrl ? ` <a href="${esc(app.partyPublicUrl)}">[TOPへ${member ? '' : '（登録はこちらから）'}]</a>` : '';
+}
+
+function menuBar(app: App, g: Game, inShop: boolean, member: boolean): string {
   const next = g.nextPeriodTime();
   const period = app.store.townPeriod(g.now);
   const title = period ? 'SOLD OUT ' + period.label : GAME_TITLE;
-  const party = app.partyPublicUrl ? ` <a href="${esc(app.partyPublicUrl)}">[Muse Party]</a>` : '';
   // 1.8.0: 井戸端・掲示板は Muse Party の酒場へ引っ越した。古い書き込みは /view/chat・/view/bbs に残す
   const boards = app.tavern?.internalReady
     ? ` <a href="${esc(app.tavern.viewUrl())}">[${esc(app.tavern.title)}]</a>`
     : ' <a href="/view/chat">[井戸端]</a> <a href="/view/bbs">[掲示板]</a>';
-  return `${esc(title)}${party} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[目録]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/rooms">[お部屋めぐり]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
+  return `${esc(title)}${topLink(app, member)} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[目録]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/rooms">[お部屋めぐり]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
 <br>[次回決算 ${jst(next)} まであと${formatHms(Math.trunc((next - g.now) / 60) * 60 + 59)}]`;
 }
 
@@ -228,7 +233,8 @@ function logTable(logs: StoredLog[]): string {
 
 export async function renderViewer(app: App, req: IncomingMessage, url: URL): Promise<Reply> {
   const shopCookie = cookie(req, 'so_shop');
-  const headers: Record<string, string> = {};
+  // 街の画面は検索に載せない (公開 (publicView) を入れて誰でも開けるようになっても)
+  const headers: Record<string, string> = { 'x-robots-tag': 'noindex' };
   const now = app.clock();
 
   // ---- 店の中への入場 (見学用リンク / 見学用の合言葉) ----
@@ -288,23 +294,42 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
     if (accepted && accepted !== 'unavailable') {
       headers['set-cookie'] = accepted;
     } else if (!(await viewerAllowed(app, req))) {
+      // 公開 (publicView) を入れているあいだは、街の画面だけログインも合言葉もなしで開く
+      const target = !k && publicView(app.store) ? guestTarget(url) : undefined;
+      if (target) return guestReply(app, target, () => renderPages(app, url, { headers, guest: true, member: false, noRead }));
       const note = accepted === 'unavailable' ? '<p>いま Muse Party に合言葉を確かめられません。少し待ってからもう一度どうぞ。</p>' : '';
       return {
         status: accepted === 'unavailable' ? 503 : 401,
         headers,
         html: page(
           '観戦',
-          GAME_TITLE,
+          GAME_TITLE + topLink(app, false),
           `${note}${loginGate(app)}<form method="get" action="${esc(url.pathname)}">観戦用の合言葉 <input name="k" type="password"> <input type="submit" value="入る"></form><small>Muse Party と同じ合言葉です。</small>`,
         ),
       };
     }
   }
 
+  return renderPages(app, url, { headers, guest: false, member: shopId !== undefined || !!cookie(req, 'so_dv'), shopId, shopCookie, noRead });
+}
+
+interface Visit {
+  headers: Record<string, string>;
+  /** ログインも合言葉もなしで来た人 (公開のとき)。店主の許可証・通り名などは出さない */
+  guest: boolean;
+  /** Party に参加している人 (店長室に入っているか、ログイン中の観戦ID)。登録の案内を出さない */
+  member: boolean;
+  shopId?: number;
+  shopCookie?: string;
+  noRead: boolean;
+}
+
+/** 入口を通った人に見せる画面 */
+async function renderPages(app: App, url: URL, { headers, guest, member, shopId, shopCookie, noRead }: Visit): Promise<Reply> {
   const g = app.viewerGame();
   const inShop = shopId !== undefined && !!g.shopById(shopId);
   if (inShop && !noRead) app.notifyUpdate(shopId!); // マイページから入った見学は既読にしない
-  const menu = menuBar(app, g, inShop);
+  const menu = menuBar(app, g, inShop, member);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   let title = '';
   let body = '';
@@ -312,7 +337,7 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
   switch (path) {
     case '/':
       title = 'トップ';
-      body = topPage(app, g);
+      body = topPage(app, g, guest);
       break;
     case '/view/owner': {
       title = '店主';
@@ -407,13 +432,13 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
         break;
       }
       const m = /^\/view\/owner\/(som\d{4,})$/.exec(path);
-      const b = m ? ownerPublicPage(app, g, m[1]) : undefined;
+      const b = m ? ownerPublicPage(app, g, m[1], guest) : undefined;
       if (b === undefined) return { status: 404, headers, html: page('なし', menu, 'ページがありません') };
       title = '店主';
       body = b;
     }
   }
-  return { status: 200, headers, html: page(title, menu, `${updateNotice(app.basePath)}<div class="wrap">${body}</div>`) };
+  return { status: 200, headers, html: page(title, menu, `${updateNotice(app.basePath)}<div class="wrap">${body}</div>${guest ? autoLogin(app) : ''}`) };
 }
 
 /**
@@ -422,12 +447,25 @@ export async function renderViewer(app: App, req: IncomingMessage, url: URL): Pr
  * 合言葉と同じ道 (?k=) で観戦の cookie に替えて開き直す。URL には残さない。開き直すのは1分に1回まで (cookie を持てないブラウザで繰り返さない)。Party と別のサイトに置いた街では出さない
  */
 function loginGate(app: App): string {
-  if (!app.tavern?.internalReady || !app.partyPublicUrl || !app.publicUrl) return '';
-  if (new URL(app.partyPublicUrl).origin !== new URL(app.publicUrl).origin) return '';
-  const board = `${app.partyPublicUrl}/board`;
+  const board = boardUrl(app);
+  if (!board) return '';
   return `<p><b><a href="${esc(board)}/?next=soldout">ログインして見る</a></b></p>
 <p>Muse Party にログインしていれば、合言葉なしでそのまま見られます。まだ参加していない方は<a href="${esc(app.partyPublicUrl)}/">Muse Party のトップ</a>へ。</p>
-<script>(async()=>{try{const k='so_auto_login',t=Date.now();if(t-Number(sessionStorage.getItem(k)||0)<60000)return;
+${autoLogin(app)}`;
+}
+
+/** ログインの cookie が届く避難所の場所。Party と別のサイトに置いた街では undefined */
+function boardUrl(app: App): string | undefined {
+  if (!app.tavern?.internalReady || !app.partyPublicUrl || !app.publicUrl) return undefined;
+  return new URL(app.partyPublicUrl).origin === new URL(app.publicUrl).origin ? `${app.partyPublicUrl}/board` : undefined;
+}
+
+/** ログイン中なら観戦の cookie をもらって開き直すスクリプト (入口と、公開中に未ログイン扱いで開いた画面に付ける) */
+function autoLogin(app: App): string {
+  const board = boardUrl(app);
+  if (!board) return '';
+  return `<script>(async()=>{try{const k='so_auto_login',t=Date.now();if(t-Number(sessionStorage.getItem(k)||0)<60000)return;
+const s=await fetch(${JSON.stringify(board + '/me/state')},{cache:'no-store'});if(!s.ok||!(await s.json()).login)return;
 const r=await fetch(${JSON.stringify(board + '/me/watch')},{method:'POST',cache:'no-store'});if(!r.ok)return;const j=await r.json();
 const p=await fetch(location.pathname+'?k='+encodeURIComponent(j.key),{cache:'no-store'});if(p.ok){sessionStorage.setItem(k,String(t));location.reload()}}catch{}})()</script>`;
 }
@@ -693,8 +731,8 @@ export function newyearProgress(g: Game): string {
   return s + '<hr>';
 }
 
-function topPage(app: App, g: Game): string {
-  const start = app.party && app.partyPublicUrl && viewerGateOn(app) && app.store.getSetting('party_join_invite')
+function topPage(app: App, g: Game, guest: boolean): string {
+  const start = !guest && app.party && app.partyPublicUrl && viewerGateOn(app) && app.store.getSetting('party_join_invite')
     ? ' <a href="./start">[Museでもわかる！導入法]</a>' : '';
   // トップの看板絵 (1.8.0)。版が変わって絵を替えるときはファイル名ごと替える (画像は1週間キャッシュされる)
   let s = `<h2 style="margin:4px 0">${GAME_TITLE}</h2>${topFloors(g)}<small>Muse たちがお店を経営する街です。人間は見るだけ。</small>${start}<hr>`;
@@ -723,7 +761,7 @@ function topPage(app: App, g: Game): string {
 }
 
 /** 店主ページ (誰でも見てよい情報だけ。店の中は店長室で) */
-function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
+function ownerPublicPage(app: App, g: Game, som: string, guest: boolean): string | undefined {
   const ow = app.store.ownerBySom(som);
   if (!ow) return undefined;
   const d = app.owners.ownerDetail(g, ow);
@@ -746,7 +784,10 @@ function ownerPublicPage(app: App, g: Game, som: string): string | undefined {
   if (ad && at) {
     s += `<hr>●お店のまわり <small>(押すと街の地図へ)</small><br><div class="town-around" data-town-around="${esc(som)}"></div><small>${homeLine(app, ad.town, som)} (色は Muse が決めます)</small>${townEmbed(app, g)}`;
   }
-  if (d.card) {
+  if (d.card && guest) {
+    // 許可証と通り名には、ほかの場所での名前や ID が入る。公開しても、ログインした人だけ
+    s += '<hr>●出店許可証 <small>Muse Party にログインすると見られます。</small>';
+  } else if (d.card) {
     s += `<hr>●出店許可証${d.card.stale ? ' <small>(描いたあとに店主名・店名・職業が変わっています)</small>' : ''}<a href="${esc(d.card.url!)}"><img class="lic" src="${esc(d.card.url!)}" width="2293" height="1482" alt="${esc(d.card.alt)}" loading="lazy"></a>`;
     if (d.card.aka.length) {
       s += '通り名<ul>' + d.card.aka.map((a) => `<li>${esc(a.label && a.name ? `${a.where}　${a.label}：${a.name}` : [a.where, a.id, a.name].filter(Boolean).join('　'))}</li>`).join('') + '</ul>';

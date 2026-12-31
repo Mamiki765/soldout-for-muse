@@ -2,6 +2,7 @@
 //   node dist/src/main.js serve                 サーバーを起動する
 //   node dist/src/main.js set-party-invite <mip_…>  導入ページに載せる Party の招待コードを設定する
 //   node dist/src/main.js set-viewer-key <key>   前の観戦用の合言葉を設定する。2.0.1 から観戦は Party の合言葉 (./chatctl viewer-key)。空にすると前の合言葉を止める
+//   node dist/src/main.js public-view [on|off]    ログインも合言葉もなしで街を見られるようにする / やめる (はじめは off)
 //   node dist/src/main.js new-admin-token        管理用トークン (sa_...) を作り直す (Party とつながっていない開発用の街だけ。2.0.1)
 //   node dist/src/main.js tax-totals [som]       累計納税の記録開始時刻と店主別の累計を確認する
 //   node dist/src/main.js town-calendar [Unix秒] 街暦を確認する。引数ありで第1期の開始を設定する
@@ -37,6 +38,7 @@ import { readShopFromArchive, readShopFromBackup, reviveShop } from './revive.js
 import { TownService } from './town/town.js';
 import { OwnerHub } from './api/owners.js';
 import { importHomeSeeds } from './home/seed.js';
+import { publicView, setPublicView } from './api/guest-view.js';
 import { setViewerKey } from './api/viewer.js';
 import { httpPartyVerifier } from './api/party.js';
 import { Tavern } from './api/tavern.js';
@@ -77,6 +79,16 @@ if (cmd === 'set-invite') {
   setViewerKey({ store }, arg);
   store.close();
   console.log(arg ? '観戦用の合言葉を設定しました' : '観戦用の合言葉を消しました (誰でも観戦できます)');
+} else if (cmd === 'public-view') {
+  // 街の公開 (2.29.0)。動かしたまますぐ効く (サーバーは画面を開くたびに設定を読む)。Party の TOP の案内は、数分ごとの知らせで変わる
+  if (arg !== undefined && arg !== 'on' && arg !== 'off') {
+    console.error('public-view on (ログインなしで街を見られる) か public-view off (今までどおり) を指定してください。何も付けないと今の状態を出します');
+    process.exit(1);
+  }
+  const store = new Store(dbPath);
+  if (arg) setPublicView(store, arg === 'on');
+  console.log(publicView(store) ? '街の公開: ON (ログインも合言葉もなしで街を見られます)' : '街の公開: OFF (見るにはログインか観戦の合言葉が要ります)');
+  store.close();
 } else if (cmd === 'tax-totals') {
   const store = new Store(dbPath);
   try {
@@ -481,6 +493,6 @@ if (cmd === 'set-invite') {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 } else {
-  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
+  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | public-view [on|off] | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
   process.exit(2);
 }

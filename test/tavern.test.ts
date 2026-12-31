@@ -7,6 +7,7 @@ import { App } from '../src/api/app.js';
 import { Tavern, isNews } from '../src/api/tavern.js';
 import { sha256, Store } from '../src/store.js';
 import { setViewerKey } from '../src/api/viewer.js';
+import { GUEST_RENDERS_PER_MINUTE, setPublicView } from '../src/api/guest-view.js';
 import type { LogEntry } from '../src/engine/types.js';
 import { fakePartyVerifier, registerVia } from './helpers.js';
 
@@ -498,6 +499,73 @@ test('Party にログイン中のマスターの観戦ID は、何人いても�
   await run('https://other.example', async (open) => {
     assert.doesNotMatch(await (await open('/')).text(), /next=soldout/, '別のサイトには cookie が届かないので案内しない');
   });
+});
+
+test('街の公開: 入れると未ログインでも街だけ開き、会話・店長室・招待コード・許可証と通り名は出ない。切れば元どおり', async () => {
+  const now = 1_800_000_000;
+  const party = (c: { path: string; body: any }) => ({ status: 200, json: { ok: c.path !== '/api/internal/viewer-check' || c.body.key_hash === sha256('dv_me') } });
+  await withApp(party, async ({ base, app, store, calls }) => {
+    const open = async (path: string, c = '') => {
+      const r = await fetch(base + path, { headers: c ? { cookie: c } : {}, redirect: 'manual' });
+      return { status: r.status, noindex: r.headers.get('x-robots-tag'), cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '', text: await r.text() };
+    };
+    await post(base, '/api/v1/register', 'mct_a', { shopname: 'アイナ商店' });
+    const { som } = store.ownerByParty('owner-a')!;
+    const detail = app.owners.ownerDetail.bind(app.owners);
+    app.owners.ownerDetail = ((g: any, ow: any) => ({ ...detail(g, ow), card: { url: 'https://x.example/card.webp', alt: '許可証の絵', stale: false, aka: [{ where: 'よその街', id: 'himitsu-id' }] } })) as any;
+    const towns = ['/', '/updates', '/view/town', '/view/rooms', '/view/tree', '/view/ranking', '/view/shops', '/view/market', '/view/likes/shop', '/view/items', '/view/orders', '/view/log', `/view/owner/${som}`, `/view/home/${som}`];
+    const closed = ['/view/chat', '/view/bbs', '/view/shop', '/view/owner', '/view/nazo', '/view/chat/'];
+    for (const p of [...towns, ...closed]) assert.equal((await open(p)).status, 401, `はじめは閉じている ${p}`);
+
+    setPublicView(store, true);
+    for (const p of towns) {
+      const r = await open(p);
+      assert.equal(r.status, 200, p);
+      assert.equal(r.noindex, 'noindex', p);
+      assert.match(r.text, /TOPへ（登録はこちらから）/);
+      assert.doesNotMatch(r.text, /mip_test|href="\.\/start"/);
+    }
+    for (const p of closed) assert.equal((await open(p)).status, 401, `公開しても閉じている ${p}`);
+    assert.equal((await open('/?k=chigau')).status, 401, '違う合言葉は違うと知らせる');
+    assert.doesNotMatch((await open('/start')).text, /mip_test/);
+    assert.equal((await fetch(base + '/api/v1/market')).status, 401, 'Muse の API は変わらない');
+    assert.doesNotMatch((await open(`/view/owner/${som}`)).text, /himitsu-id|card\.webp/);
+
+    // ログイン中の人には今までどおり全部。使い回しの画面とも混ざらない
+    const me = (await open('/?k=dv_me')).cookie;
+    const mine = await open(`/view/owner/${som}`, me);
+    assert.match(mine.text, /himitsu-id/);
+    assert.match(mine.text, /\[TOPへ\]/);
+    assert.doesNotMatch((await open(`/view/owner/${som}`)).text, /himitsu-id/);
+    assert.equal((await open('/view/chat', me)).status, 200);
+
+    // Party へも知らせる (TOP の案内用)。変わったら送り直す
+    const sent = () => calls.filter((c) => c.path === '/api/internal/badges').map((c) => c.body.public_view);
+    await app.tavern!.sendBadges(app.tavernBadges(), true);
+    assert.equal(sent().at(-1), true);
+    await app.tavern!.sendBadges(app.tavernBadges(), false);
+    assert.equal(sent().at(-1), false);
+
+    setPublicView(store, false);
+    for (const p of towns) assert.equal((await open(p)).status, 401, `切ったらすぐ閉じる ${p}`);
+  }, { clock: () => now, partyPublicUrl: 'https://party.example', publicUrl: 'https://party.example/soldout', prepare: (s) => s.setSetting('party_join_invite', 'mip_test') });
+});
+
+test('街の公開: 未ログインの人には同じ画面を短く使い回し、描く数に上限がある。ログイン中の人は巻き込まない', async () => {
+  let now = 1_800_000_000;
+  const party = () => ({ status: 200, json: { ok: true } });
+  await withApp(party, async ({ base, store }) => {
+    setPublicView(store, true);
+    const get = (path: string, c = '') => fetch(base + path, { headers: c ? { cookie: c } : {} });
+    const me = (await get('/?k=dv_me')).headers.get('set-cookie')!.split(';')[0];
+    let last = 200;
+    for (let i = 1; i <= GUEST_RENDERS_PER_MINUTE + 1; i++) last = (await get(`/view/rooms?page=${i}`)).status;
+    assert.equal(last, 429);
+    assert.equal((await get('/view/rooms?page=1&x=1')).status, 200, '使い回しは数えない。関係ない指定も別扱いにしない');
+    assert.equal((await get('/', me)).status, 200);
+    now += 60;
+    assert.equal((await get('/')).status, 200, '時間がたてば戻る');
+  }, { clock: () => now, partyPublicUrl: 'https://party.example' });
 });
 
 test('2.0.1 Party とつながっていない街では、mat_ の形をしただけのトークンで管理 API は使えない', async () => {
