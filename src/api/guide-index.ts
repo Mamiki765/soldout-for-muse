@@ -85,6 +85,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '固定家具に足りない品', use: ['GET /find?for=home'], note: '納め途中の家具。まだ1つも納めていない家具は &id=家具id を付ける' },
       { want: '街に何が出回っているか眺める', use: ['GET /shops?view=items'], note: '品ごとに1行' },
       { want: '店ごとの棚を見る', use: ['GET /shops'], note: '全店を1店1行。長い' },
+      { want: '街で足りない品・余っている品を見渡す', use: ['GET /market?view=all'], note: '全品の需給と、並べている店の数' },
       { want: '市場だけ見る・値動き', use: ['GET /market', 'GET /market/history?item=31'] },
       { want: '品番・品名の一覧', use: ['GET /items'], note: '最初に1回取れば足りる' },
       { want: '1品の作り方・材料・使い道', use: ['GET /items/31'], note: '何品もまとめて読むなら ?me=0 を付ける (回数に数えない。自分の店での時間は出ない)' },

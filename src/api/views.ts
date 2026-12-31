@@ -651,6 +651,42 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
   return { people: shownPeople(g.world), events: g.eventMessages, items: cases, bargains, resale_counts };
 }
 
+/**
+ * GET /api/v1/market?view=all: 街の全品の需給 (2.29.0、第3回アンケート)。市場に湧かない完成品も入る。
+ * 住民が買わない品と隠した品は外す。balance は /market と同じ数字 (小さいほど品薄)
+ */
+export function supplyData(g: Game) {
+  getMarketStatus(g);
+  const items = [];
+  for (let no = 1; no <= g.maxItem; no++) {
+    const it = g.items[no];
+    if (!it?.name || !isPublicItem(no) || noDemand(no) || g.itemFlag(no, 'noshowcase')) continue;
+    items.push({
+      item: no, name: it.name, shops: it.listshops, stock: it.todaystock, balance: it.uppoint, std: it.price, market: it.marketprice,
+      // 街で売れた数 (お客とほかの店の合計。/market/history の「街で売れた数」と同じ数え方)
+      sold_yesterday: it.yesterdaysale,
+      ...supplyMark(no, it.listshops),
+    });
+  }
+  items.sort((a, b) => g.items[a.item].sort - g.items[b.item].sort || a.item - b.item);
+  return { people: shownPeople(g.world), events: g.eventMessages, items };
+}
+
+/** 需給ごとにまとめて、1品を「31 ハイポーション(2軒)」だけで並べる。1品1行より短い */
+export function supplyText(d: ReturnType<typeof supplyData>): string {
+  const groups = new Map<string, string[]>([['不足(独占可)', []], ['並べている店なし', []], ['不足', []], ['均衡', []], ['飽和', []]]);
+  for (const x of d.items) {
+    const word = x.solo_open ? '不足(独占可)' : x.shops ? balanceWord(x.balance) : '並べている店なし';
+    groups.get(word)!.push(`${x.item} ${x.name}${x.shops ? `(${x.shops}軒)` : ''}`);
+  }
+  const lines = [
+    `人口${d.people}` + (d.events.length ? ' イベント ' + d.events.join('/') : ''),
+    '# 街の全品の需給 品番 名前(並べている店の数)。値段は GET /api/v1/find?item=品番',
+  ];
+  for (const [word, list] of groups) if (list.length) lines.push(`## ${word} ${list.length}品`, list.join(', '));
+  return lines.join('\n') + '\n';
+}
+
 /** GET /api/v1/market/history: 何品かの決算ごとの値動き (0.6.0) */
 export function priceHistoryText(list: { item: number; name: string; prices: ReturnType<typeof itemPricesData> }[]): string {
   const lines: string[] = [];
