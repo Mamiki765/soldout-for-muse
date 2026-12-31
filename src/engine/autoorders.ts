@@ -13,7 +13,7 @@ import { CATALOG } from '../data/catalog.js';
 import { asShop } from './actions.js';
 import { GameError, refundMoney, type Game } from './game.js';
 import { isKept } from './keep.js';
-import { getWholeStore } from './market.js';
+import { wholeStoreCase } from './market.js';
 import { canEarn, standardLikes } from './likes.js';
 import { addMerchantYen } from './merchant.js';
 import {
@@ -32,7 +32,7 @@ import {
   refundAutoReserve,
   staleAt,
 } from './orders.js';
-import { getResaleStore, takeResale } from './resale.js';
+import { resaleStoreCase, takeResale } from './resale.js';
 import type { BuyOrder, Shop } from './types.js';
 
 function minutes(sec: number): string {
@@ -558,9 +558,9 @@ function collectFor(g: Game, buyer: Shop, o: BuyOrder, t: number, shelves: { sho
     if (avail > 0) sources.push({ shop: sh.shop, price: sh.price, avail, market: false, bargain: false, tie: g.rand(1) });
   }
   if (buyer.auto?.market) {
-    const normal = (g.world.wholestore[o.item - 1] ?? 0) > 0 ? getWholeStore(g).find((c) => c.itemno === o.item) : undefined;
+    const normal = (g.world.wholestore[o.item - 1] ?? 0) > 0 ? wholeStoreCase(g, o.item) : undefined;
     if (normal && normal.price <= o.price) sources.push({ price: normal.price, avail: normal.stock, market: true, bargain: false, tie: g.rand(1) });
-    const bargain = getResaleStore(g).find((c) => c.itemno === o.item);
+    const bargain = resaleStoreCase(g, o.item);
     if (bargain && bargain.price <= o.price) sources.push({ price: bargain.price, avail: bargain.stock, market: true, bargain: true, tie: g.rand(1) });
   }
   if (!sources.length) return 0;

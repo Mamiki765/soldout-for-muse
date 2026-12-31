@@ -7,8 +7,8 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import type { Game } from '../engine/game.js';
-import { getWholeStore } from '../engine/market.js';
-import { getResaleStore } from '../engine/resale.js';
+import { wholeStoreCase } from '../engine/market.js';
+import { resaleStoreCase } from '../engine/resale.js';
 import type { Shop } from '../engine/types.js';
 import type { fixedData } from '../home/furniture.js';
 import { dealWord, dur, waysToGet } from './views.js';
@@ -47,9 +47,9 @@ const byPrice = (a: Offer, b: Offer) => a.price - b.price || a.deal_time - b.dea
 /** その品を買える所。安い順。自分の店・改装中の店・購入不可の品の棚は除く */
 export function offersOf(g: Game, dt: Shop, no: number): Offer[] {
   const out: Offer[] = [];
-  const whole = getWholeStore(g).find((c) => c.itemno === no && c.stock > 0);
-  if (whole) out.push({ where: 'market', item: no, price: whole.price, stock: whole.stock, deal_time: g.buyTime(no, whole.price, true) });
-  const bargain = getResaleStore(g).find((c) => c.itemno === no && c.stock > 0);
+  const whole = wholeStoreCase(g, no);
+  if (whole && whole.stock > 0) out.push({ where: 'market', item: no, price: whole.price, stock: whole.stock, deal_time: g.buyTime(no, whole.price, true) });
+  const bargain = resaleStoreCase(g, no);
   if (bargain) out.push({ where: 'bargain', item: no, price: bargain.price, stock: bargain.stock, deal_time: g.buyTime(no, bargain.price, true) });
   if (!g.itemFlag(no, 'nobuy')) {
     for (const s of g.shops) {
