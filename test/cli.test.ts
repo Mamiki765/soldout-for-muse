@@ -4,13 +4,16 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openShop } from '../src/engine/actions.js';
+import { OTOSHIDAMA } from '../src/engine/campaign.js';
 import { Game } from '../src/engine/game.js';
+import { NEWYEAR_TIMES } from '../src/engine/newyear-state.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
+import { serveLockPath } from '../src/serve-lock.js';
 import { sha256, Store } from '../src/store.js';
 
 const CIG = 132;
@@ -20,7 +23,8 @@ function withDb(fn: (db: string, run: (...args: string[]) => ReturnType<typeof s
   const db = join(dir, 'so.sqlite');
   const run = (...args: string[]) =>
     spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'dist/src/main.js', ...args], {
-      env: { ...process.env, DB_PATH: db },
+      env: { ...process.env, DB_PATH: db, PORT: '0', HOST: '127.0.0.1' },
+      timeout: 30_000,
       encoding: 'utf8',
       windowsHide: true,
     });
@@ -31,9 +35,8 @@ function withDb(fn: (db: string, run: (...args: string[]) => ReturnType<typeof s
   }
 }
 
-function seedShop(db: string): void {
+function seedShop(db: string, now = Math.floor(Date.now() / 1000)): void {
   const store = new Store(db);
-  const now = Math.floor(Date.now() / 1000);
   const world = store.loadWorld(now);
   const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
   openShop(g, { name: 'mute', shopname: 'ミュート商店' });
@@ -88,6 +91,76 @@ test('give-time: 本数や名前がおかしいときは断る', () => {
     assert.notEqual(run('give-time', '0', 'x').status, 0);
     assert.notEqual(run('give-time', '4', 'Bad Name').status, 0);
     assert.equal(cigarettes(db), 0);
+  });
+});
+
+test('give-otoshidama: 見るだけでは配らず、配るのは一度きり。打ち直しても失敗にせず、増えない', () => {
+  withDb((db, run) => {
+    seedShop(db);
+    const bags = () => {
+      const store = new Store(db);
+      const w = store.loadWorld(Math.floor(Date.now() / 1000));
+      store.close();
+      return w.shops[0].item[OTOSHIDAMA - 1];
+    };
+    assert.equal(run('give-otoshidama', '--dry-run').status, 0);
+    assert.equal(bags(), 0);
+    const r1 = run('give-otoshidama');
+    assert.equal(r1.status, 0, String(r1.stderr));
+    assert.equal(bags(), 1);
+    const r2 = run('give-otoshidama');
+    assert.equal(r2.status, 0, String(r2.stderr));
+    assert.match(String(r2.stdout), /配り済み/);
+    assert.equal(bags(), 1);
+  });
+});
+
+test('give-otoshidama: サーバーが動いている間は断って何も変えない。サーバーが落ちたあとなら配れる', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'so-cli-'));
+  const db = join(dir, 'so.sqlite');
+  // 三が日に走らせても、サーバーが起動してすぐ自分で配らないよう、元日の前の日の時計で動かす
+  const eve = NEWYEAR_TIMES.start - 86400;
+  seedShop(db, eve);
+  const clock = `data:text/javascript,const n=Date.now,d=${eve * 1000}-n();Date.now=()=>n()+d`;
+  const node = ['--disable-warning=ExperimentalWarning', '--import', clock, 'dist/src/main.js'];
+  const env = { ...process.env, DB_PATH: db, PORT: '0', HOST: '127.0.0.1' };
+  const run = (...args: string[]) => spawnSync(process.execPath, [...node, ...args], { env, encoding: 'utf8', windowsHide: true });
+  const bags = () => {
+    const store = new Store(db);
+    const w = store.loadWorld(Math.floor(Date.now() / 1000));
+    store.close();
+    return [w.shops[0].item[OTOSHIDAMA - 1], w.gifted];
+  };
+  const server = spawn(process.execPath, [...node, 'serve'], { env, windowsHide: true });
+  const exited = new Promise((r) => server.once('exit', r));
+  try {
+    await new Promise<void>((ok, ng) => {
+      server.stdout.on('data', (d) => { if (String(d).includes('SOLD OUT for Muse:')) ok(); });
+      server.once('exit', () => ng(new Error('サーバーが起動しませんでした')));
+    });
+    const r = run('give-otoshidama');
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /動いているので配りません/);
+    assert.deepEqual(bags(), [0, undefined]);
+    assert.equal(run('give-otoshidama', '--dry-run').status, 0, '見るだけなら動いていてよい');
+    server.kill('SIGKILL');
+    await exited;
+    assert.equal(run('give-otoshidama').status, 0, '落ちても錠は残らない');
+    assert.equal(bags()[0], 1);
+  } finally {
+    server.kill('SIGKILL');
+    await exited;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('serve: 動いている印を付けられないときは起動しない', () => {
+  withDb((db, run) => {
+    mkdirSync(serveLockPath(db)); // 錠のファイルを開けない状態
+    const r = run('serve');
+    assert.equal(r.error, undefined);
+    assert.notEqual(r.status, 0);
+    assert.doesNotMatch(String(r.stdout), /SOLD OUT for Muse:/);
   });
 });
 
