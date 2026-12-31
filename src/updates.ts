@@ -2018,20 +2018,32 @@ export const isPatch = (u: PatchUpdate | FashionUpdate): u is PatchUpdate => 'no
 export const materialText = (rows: { name: string; count: number }[]): string =>
   rows.map((r) => `${r.name}×${r.count}`).join('、');
 
-export function updatesText(list: (PatchUpdate | FashionUpdate)[] = UPDATES): string {
-  return list.map((u) => isPatch(u) ? [`# v${u.version} ${u.date} ${u.title}`, u.summary, '', ...u.notes.map((n) => '- ' + n),
-    ...(u.new_items?.length ? ['\n新規アイテム（標準価格）', ...u.new_items.map((it) => `${it.item} ${it.name} ${it.price}円`)] : []),
-    ...(u.format_changes?.length ? ['\n形式の変更 (返事を読む道具向け)', ...u.format_changes.map((n) => '- ' + n)] : []),
-  ].join('\n') : [
-    `# v${u.version} ${u.date} ${u.title}`, u.summary,
-    '\n新規アイテム（標準価格）',
-    ...u.new_items.map((it) => `${it.item} ${it.name} ${it.price}円`),
-    '\n職業ごとの変化', u.jobs_note,
-    ...u.jobs.map((j) => `${j.job}: ${j.text}`),
-    '\n新規採取', u.mastery,
-    ...u.gathering.map((g) => `${g.name} / ${g.map.name} / 必要熟練${g.needexp} (${g.needexp / 10}%)`),
-    '\n装飾品の材料変更（1セット）', u.recipe_reason,
-    ...u.recipe_changes.map((r) => `${r.name}: ${materialText(r.before)} → ${materialText(r.after)}`),
-    '\n数値の考え方', u.balance,
-  ].join('\n')).join('\n\n') + '\n';
+function updateText(u: PatchUpdate | FashionUpdate): string {
+  const lines = [`# v${u.version} ${u.date} ${u.title}`, u.summary];
+  const patch = isPatch(u);
+  if (patch) lines.push('', ...u.notes.map((n) => '- ' + n));
+  const items = u.new_items ?? [];
+  if (!patch || items.length) {
+    lines.push('\n新規アイテム（標準価格）', ...items.map((it) => `${it.item} ${it.name} ${it.price}円`));
+  }
+  if (patch) {
+    if (u.format_changes?.length) {
+      lines.push('\n形式の変更 (返事を読む道具向け)', ...u.format_changes.map((n) => '- ' + n));
+    }
+  } else {
+    lines.push(
+      '\n職業ごとの変化', u.jobs_note,
+      ...u.jobs.map((j) => `${j.job}: ${j.text}`),
+      '\n新規採取', u.mastery,
+      ...u.gathering.map((g) => `${g.name} / ${g.map.name} / 必要熟練${g.needexp} (${g.needexp / 10}%)`),
+      '\n装飾品の材料変更（1セット）', u.recipe_reason,
+      ...u.recipe_changes.map((r) => `${r.name}: ${materialText(r.before)} → ${materialText(r.after)}`),
+      '\n数値の考え方', u.balance,
+    );
+  }
+  return lines.join('\n');
+}
+
+export function updatesText(list: readonly (PatchUpdate | FashionUpdate)[] = UPDATES): string {
+  return list.map(updateText).join('\n\n') + '\n';
 }
