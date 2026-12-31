@@ -13,6 +13,7 @@
 //   node dist/src/main.js give-time [本数] [名前] [文面] [--dry-run]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。
 //                                                  文面があれば各店の記録はその文面＋本数と使い方。--dry-run で配らずに記録の文と店の数だけ見る。サーバーを止めて実行
 //   node dist/src/main.js give-time-shop <店id> <本数> <名前>  2.0.2: 1店だけにタイムシガレットを配る (お詫び)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js give-otoshidama [--dry-run]  2.29.0: お年玉ポチ袋を全店に1つずつ配る。一度だけ。サーバーを止めて実行
 //   node dist/src/main.js give-time-list <店id:本数,店id:本数,…> <名前> [文面] [--dry-run]
 //                                                  2.12.0: 決めた店に店ごとの本数を配る (お詫び)。名前ごとに一度だけ。--dry-run で配らずに見るだけ。サーバーを止めて実行
 //   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
@@ -48,7 +49,7 @@ import { DEFAULT_CONFIG } from './config.js';
 import { Game } from './engine/game.js';
 import { seedWholeStore } from './engine/market.js';
 import { APOLOGY_HAY_PER_HEAD, giveApologyHay } from './engine/apology.js';
-import { EXISTING_SHOP_CIGARETTES, GIFT_TEXT_MAX, giftTimeText, giveShopTime } from './engine/campaign.js';
+import { EXISTING_SHOP_CIGARETTES, GIFT_TEXT_MAX, giftTimeText, giveOtoshidama, giveShopTime, OTOSHIDAMA_KEY, otoshidamaNotice } from './engine/campaign.js';
 import { shownPeople } from './engine/types.js';
 import { APP_VERSION, UPDATES } from './updates.js';
 import { readFairyBackfillInput } from './fairy-backfill-input.js';
@@ -309,6 +310,22 @@ if (cmd === 'set-invite') {
   store.close();
   console.log(`${rows.length} 店にタイムシガレットを配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
+} else if (cmd === 'give-otoshidama') {
+  // 2.29.0: お年玉ポチ袋を営業中の全店 (改装中も) に1つずつ配る。一度だけ。サーバーを止めて実行する (--dry-run は止めなくてよい)。
+  // 配り済みでも失敗にしない (貼り直しても、続きの起動まで進むように)
+  const dryRun = process.argv.includes('--dry-run');
+  const store = new Store(dbPath);
+  const now = Math.floor(Date.now() / 1000);
+  const world = store.loadWorld(now);
+  const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
+  const rows = giveOtoshidama(g, dryRun);
+  if (rows && !dryRun) store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
+  store.close();
+  if (!rows) console.log(`お年玉ポチ袋は配り済みです (${world.gifted?.[OTOSHIDAMA_KEY]})。二重には配りません`);
+  else {
+    console.log(`${dryRun ? '(見るだけ) 配る予定' : '配りました'}: お年玉ポチ袋 ${rows.length}店に1つずつ`);
+    console.log('各店の記録: ' + otoshidamaNotice(g));
+  }
 } else if (cmd === 'export-world') {
   // 2.0.1: 分けて保存している街を、前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すときに使う。サーバーを止めて実行する。
   // また新しい版で起動すると、world 表から分けた形へ移し直す
@@ -493,6 +510,6 @@ if (cmd === 'set-invite') {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 } else {
-  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | public-view [on|off] | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
+  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | public-view [on|off] | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | give-otoshidama [--dry-run] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
   process.exit(2);
 }

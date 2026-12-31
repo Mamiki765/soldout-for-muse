@@ -184,6 +184,8 @@ apply_diff('v2280-newyear.json');
 apply_diff('v2290-event-items.json');
 # 2.29.0: 本執筆キット・修行キットの維持費を標準価格の1割に
 apply_diff('v2290-kit-upkeep.json');
+# 2.29.0: お年玉ポチ袋(2027) (175)。開けるとお金 (非課税) とココア味が出る。配るのは give-otoshidama
+apply_diff('v2290-otoshidama.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

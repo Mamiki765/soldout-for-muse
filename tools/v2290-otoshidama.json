@@ -1,0 +1,79 @@
+{
+ "note": "2.29.0 お年玉ポチ袋(2027) (リカさん 2026-12-31「202700円（非課税）とココア10本」)。give-otoshidama で営業中の全店 (改装中も) に1つ配る。お金は params[0]。時間0・維持費0・標準価格0・市場に入らない (plus 0)・陳列不可 (s)・郵便で送れない (m)・他店から買えない (b)・処分不可 (t)。ココアが全部入らないときは開けない。一覧には出さない (item-ref.json の unlisted)",
+ "add_items": [
+  {
+   "code": "otoshidama-2027",
+   "cost": 0,
+   "flag": "smbt",
+   "func": null,
+   "funcbuy": null,
+   "funcsale": null,
+   "functurn": null,
+   "info": "街からのお年玉です。開けると、202,700円（非課税）とタイムシガレット（ココア味）10本が入っています。開けるのに時間はかからず、期限もありません。棚に並べる・ほかのお店に渡す・処分することはできません",
+   "limit": 1,
+   "local_func": null,
+   "local_funcbuy": null,
+   "local_funcsale": null,
+   "local_functurn": null,
+   "name": "お年玉ポチ袋(2027)",
+   "no": 175,
+   "param": null,
+   "plus": 0,
+   "point": 0,
+   "popular": 0,
+   "price": 0,
+   "pricebase": 0,
+   "pricehalf": 0,
+   "scale": "袋",
+   "sort": 0,
+   "type": 10,
+   "uses": [
+    {
+     "action": "開ける",
+     "arg": "nocount",
+     "argmessage": null,
+     "argselect": null,
+     "exp": 0,
+     "exptime": 0,
+     "func": "otoshidama",
+     "func_before": null,
+     "func_info": null,
+     "get": [
+      {
+       "count": 10,
+       "item_no": 132,
+       "proba": 1000
+      }
+     ],
+     "info": "202,700円（非課税）が資金に入り、タイムシガレット（ココア味）10本が倉庫に入ります。時間はかかりません。10本ぜんぶ持てる空きがないときは、開けずにそのまま残ります",
+     "jobs": [],
+     "local_func": null,
+     "local_func_before": null,
+     "local_func_info": null,
+     "money": 0,
+     "name": "ポチ袋を開ける",
+     "needexp": null,
+     "ngmsg": null,
+     "no": 0,
+     "okmsg": "ポチ袋を開けました。今年もよろしくお願いします",
+     "params": [
+      "202700",
+      null,
+      null,
+      null
+     ],
+     "scale": "袋",
+     "time": 0,
+     "use": [
+      {
+       "count": 1,
+       "item_no": 175,
+       "proba": 1000
+      }
+     ]
+    }
+   ],
+   "wslimit": 0
+  }
+ ]
+}

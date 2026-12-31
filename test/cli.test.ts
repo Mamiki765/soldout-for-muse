@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openShop } from '../src/engine/actions.js';
+import { OTOSHIDAMA } from '../src/engine/campaign.js';
 import { Game } from '../src/engine/game.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { sha256, Store } from '../src/store.js';
@@ -88,6 +89,27 @@ test('give-time: 本数や名前がおかしいときは断る', () => {
     assert.notEqual(run('give-time', '0', 'x').status, 0);
     assert.notEqual(run('give-time', '4', 'Bad Name').status, 0);
     assert.equal(cigarettes(db), 0);
+  });
+});
+
+test('give-otoshidama: 見るだけでは配らず、配るのは一度きり。打ち直しても失敗にせず、増えない', () => {
+  withDb((db, run) => {
+    seedShop(db);
+    const bags = () => {
+      const store = new Store(db);
+      const w = store.loadWorld(Math.floor(Date.now() / 1000));
+      store.close();
+      return w.shops[0].item[OTOSHIDAMA - 1];
+    };
+    assert.equal(run('give-otoshidama', '--dry-run').status, 0);
+    assert.equal(bags(), 0);
+    const r1 = run('give-otoshidama');
+    assert.equal(r1.status, 0, String(r1.stderr));
+    assert.equal(bags(), 1);
+    const r2 = run('give-otoshidama');
+    assert.equal(r2.status, 0, String(r2.stderr));
+    assert.match(String(r2.stdout), /配り済み/);
+    assert.equal(bags(), 1);
   });
 });
 

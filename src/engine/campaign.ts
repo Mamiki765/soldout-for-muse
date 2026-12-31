@@ -4,6 +4,7 @@
 // - アップデートのお詫び (12〜48時間ぶん = 24〜96本) も give-time で、名前を変えて別に配る。
 // 数字は soldout/2026-11-19-job-change-campaign-draft.md 第2版 (1 = 7万円、30分 = 1本 = 1万円)。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
+import { itemNoByName } from '../data/catalog.js';
 import type { Game } from './game.js';
 import type { Shop } from './types.js';
 import { addItemSub } from './scripts.js';
@@ -124,5 +125,42 @@ export function giveFreeJobChange(g: Game, dryRun = false): FreeJobRow[] {
     }
     rows.push({ shop: dt.id, shopname: dt.shopname });
   }
+  return rows;
+}
+
+// ---------------------------------------------------------------------------
+// 2.29.0 お年玉ポチ袋 (リカさん 2026-12-31)。営業中の全店 (改装中も) に1つ配る。中身は品のデータ (tools/v2290-otoshidama.json)
+
+export const OTOSHIDAMA = itemNoByName('お年玉ポチ袋(2027)');
+/** 配った印 (world.gifted の鍵)。街の保存に入れるので、止め忘れて配った品が上書きで消えたときは印も消え、打ち直せば配れる */
+export const OTOSHIDAMA_KEY = 'otoshidama-2027';
+
+/** 届いたときの店の記録 (中身と開け方) */
+export function otoshidamaNotice(g: Game): string {
+  const it = g.items[OTOSHIDAMA];
+  const u = it.uses[0];
+  const gets = u.get.map((l) => `${g.items[l.item_no].name}${l.count}${g.items[l.item_no].scale}`).join('・');
+  return `『まおーさま』から${it.name}が1つ届きました。中身は${Number(u.params[0]).toLocaleString('en-US')}円（非課税）と${gets}です。` +
+    `{"type":"use","item":${OTOSHIDAMA},"use":${u.no}} で開けられます (時間はかからず、期限もありません)`;
+}
+
+export interface OtoshidamaRow {
+  shop: number;
+  shopname: string;
+}
+
+/** 全店にポチ袋を1つずつ配る。配り済みなら undefined (何も変えない)。dryRun なら相手だけ返して何も変えない */
+export function giveOtoshidama(g: Game, dryRun = false): OtoshidamaRow[] | undefined {
+  if (g.world.gifted?.[OTOSHIDAMA_KEY]) return undefined;
+  const rows: OtoshidamaRow[] = [];
+  for (const dt of g.allShops) {
+    if (!dt.status || dt.item[OTOSHIDAMA - 1] > 0) continue;
+    if (!dryRun) {
+      addItemSub(g, dt, OTOSHIDAMA, 1);
+      g.writeLog(1, dt.id, 0, otoshidamaNotice(g));
+    }
+    rows.push({ shop: dt.id, shopname: dt.shopname });
+  }
+  if (!dryRun) (g.world.gifted ??= {})[OTOSHIDAMA_KEY] = new Date(g.now * 1000).toISOString();
   return rows;
 }

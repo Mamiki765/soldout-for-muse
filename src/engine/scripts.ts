@@ -214,6 +214,14 @@ export const USE_FUNCS: Record<string, UseFunc> = {
     return ret;
   },
 
+  // 2.29.0 お年玉ポチ袋: params[0] 円を税なしで資金へ (ココア味は get の行で入る。入りきらないときは USE_CANCEL_CHECKS で開ける前に断る)
+  otoshidama(g, dt, u) {
+    const yen = Number(u.params[0]);
+    const ret = `￥${yen}が` + untaxedWhere(yen, payUntaxed(g, dt, yen)) + ' (非課税)';
+    u.result.logmsg = [ret];
+    return ret;
+  },
+
   // 資金調達の方法
   'book-work:_local_1'(g, dt, u, { count }) {
     dt.money += Number(u.params[0]) * count;
@@ -540,6 +548,15 @@ export const USE_CANCEL_CHECKS: Record<string, (g: Game, dt: Shop, u: RtUse, req
     parts.push(`職レベルは減りません。${g.items[u.itemno].name}1冊と時間${formatHms(itemUseTime(dt, u))}を使います`);
     return parts.join('。') + '。転職するなら同じ行動に "confirm":true を付けて送り直してください (まだ何も変えていません)';
   },
+  // 2.29.0 お年玉ポチ袋: 中の品が全部は持てないなら、開けずに返す (confirm を付けても捨てさせない)
+  otoshidama(g, dt, u) {
+    for (const line of u.result.create) {
+      const it = g.items[line.no];
+      const room = Math.max(0, it.limit - dt.item[line.no - 1]);
+      if (room < line.count) return `${it.name}が${line.count}${it.scale}入っていますが、所持上限${it.limit}まであと${room}${it.scale}しか持てません。使うなどして空けてから開けてください (袋はそのままです。何も変えていません)`;
+    }
+    return undefined;
+  },
   // 2.2.0 ミュートハンマー: 熟練が消えるので、confirm が無ければ見込みだけ返す。もともと 0% なら何も使わない
   'mute-hammer:_local_1'(g, dt, u, req) {
     const key = Number(u.params[0]);
@@ -781,8 +798,8 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
             if (itemno === paper) paperPrizes += getmoney;
             sum.hits[tier]++;
             sum.yen += getmoney;
-            const toMoney = payLottery(g, dt, getmoney);
-            log(g, 0, dt.id, `${g.items[itemno].name}で${hit}等￥${getmoney}が当たり、` + lotteryWhere(getmoney, toMoney));
+            const toMoney = payUntaxed(g, dt, getmoney);
+            log(g, 0, dt.id, `${g.items[itemno].name}で${hit}等￥${getmoney}が当たり、` + untaxedWhere(getmoney, toMoney));
             log(g, hit <= 3 ? 1 : 2, 0, `${dt.shopname}が${hit}等￥${getmoney}を当てました！`);
           }
         }
@@ -792,8 +809,8 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
           sum.hits[LOTTERY_TIERS.length] += small;
           sum.yen += getmoney;
           if (itemno === paper) paperPrizes += getmoney;
-          const toMoney = payLottery(g, dt, getmoney);
-          log(g, 0, dt.id, `${g.items[itemno].name}で6等が${small}枚当たり、￥${getmoney}が` + lotteryWhere(getmoney, toMoney));
+          const toMoney = payUntaxed(g, dt, getmoney);
+          log(g, 0, dt.id, `${g.items[itemno].name}で6等が${small}枚当たり、￥${getmoney}が` + untaxedWhere(getmoney, toMoney));
         }
       }
       // 賞金は売上と混ざって資金に入るので、合計を1行にまとめて残す (2.21.1、目安箱#79)
@@ -811,16 +828,18 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
 };
 
 /**
+ * 税なしのお金を資金へ (宝くじの当たり・お年玉ポチ袋)。
  * 2.17.0: 宝くじの当たりは税なしで資金へ (原作は入金庫で、決算ごとの入金庫の税と引き出しの時間で目減りしていた)。
  * 資金の上限を超えた分だけ入金庫へ回し、当たりを捨てない。資金に入った額を返す
  */
-function payLottery(g: Game, dt: Shop, getmoney: number): number {
+function payUntaxed(g: Game, dt: Shop, getmoney: number): number {
   const toMoney = Math.min(getmoney, Math.max(0, g.maxMoney - dt.money));
   dt.money += toMoney;
   dt.moneystock += getmoney - toMoney;
   return toMoney;
 }
-const lotteryWhere = (getmoney: number, toMoney: number) =>
+/** 税なしのお金がどこへ入ったか */
+const untaxedWhere = (getmoney: number, toMoney: number) =>
   toMoney === getmoney ? '資金に入りました' : `資金に￥${toMoney}、資金の上限を超えた￥${getmoney - toMoney}は入金庫に入りました`;
 
 /** イベント開催中に毎回呼ばれる func。キーはイベントコード */
