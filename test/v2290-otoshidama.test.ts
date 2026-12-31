@@ -4,25 +4,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { itemsData } from '../src/api/views.js';
-import { DEFAULT_CONFIG } from '../src/config.js';
-import { BASE_ITEMS, CATALOG, MAX_ITEM } from '../src/data/catalog.js';
-import { openShop, trash } from '../src/engine/actions.js';
+import { BASE_ITEMS, CATALOG } from '../src/data/catalog.js';
+import { trash } from '../src/engine/actions.js';
 import { CIGARETTE, giveOtoshidama, OTOSHIDAMA, otoshidamaNotice } from '../src/engine/campaign.js';
-import { Game, GameError } from '../src/engine/game.js';
+import { type Game, GameError } from '../src/engine/game.js';
 import * as rest from '../src/engine/rest.js';
-import { newWorld } from '../src/engine/types.js';
 import { useItemAction } from '../src/engine/use.js';
+import { openTown } from './helpers.js';
 
 const T0 = 1_800_000_000;
 const def = BASE_ITEMS[OTOSHIDAMA];
 const yen = Number(def.uses[0].params[0]);
 const cocoa = def.uses[0].get.find((l) => l.item_no === CIGARETTE)!.count;
 
-function town(n = 1) {
-  const g = new Game(newWorld(T0, MAX_ITEM), DEFAULT_CONFIG, { next: () => 0.5 }, T0);
-  const shops = Array.from({ length: n }, (_, i) => openShop(g, { name: 'n' + i, shopname: `お年玉の店${i}` }));
-  return { g, shops };
-}
+const town = (n = 1) => openTown({ now: T0, rand: 0.5, shops: Array.from({ length: n }, (_, i): [string, string] => ['n' + i, `お年玉の店${i}`]) });
 const open = (g: Game, s: ReturnType<typeof town>['shops'][number]) => useItemAction(g, s, OTOSHIDAMA, 0, { count: 1, confirm: true });
 
 test('開けると袋が1つ減り、お金とココア味が入る。時間・税・売上・仕入れ・点数の元は動かない', () => {
