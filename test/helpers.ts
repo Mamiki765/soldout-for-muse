@@ -39,7 +39,9 @@ export interface StartOptions extends Partial<Omit<AppOptions, 'store' | 'rng'>>
 export interface Started {
   base: string;
   server: Server;
-  app: App;
+  readonly app: App;
+  /** 同じ DB と HTTP サーバーを使って App だけを作り直す。再起動後はこのオブジェクトの app を参照する。 */
+  restartApp(): void;
   store: Store;
 }
 
@@ -50,7 +52,7 @@ export interface Started {
 export async function startServer(o: StartOptions = {}): Promise<Started> {
   const { seed = 7, store = new Store(':memory:'), prepare, ...rest } = o;
   prepare?.(store);
-  const app = new App({
+  const makeApp = () => new App({
     publicUrl: 'https://so.example',
     imagesDir: resolve('public/images'),
     sourceDir: resolve('.'),
@@ -61,10 +63,15 @@ export async function startServer(o: StartOptions = {}): Promise<Started> {
     store,
     rng: seededRng(seed),
   });
+  let app = makeApp();
   const server = createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address() as AddressInfo;
-  return { base: `http://127.0.0.1:${port}`, server, app, store };
+  return {
+    base: `http://127.0.0.1:${port}`, server, store,
+    get app() { return app; },
+    restartApp() { app = makeApp(); },
+  };
 }
 
 /** (偽の) Muse Party のトークンで開店して、トークンと Authorization ヘッダーを返す。name はログイン名と Party の名前 */

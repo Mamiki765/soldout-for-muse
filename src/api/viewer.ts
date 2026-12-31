@@ -28,7 +28,8 @@ import { renewLabel } from '../engine/orders.js';
 import { reserveOf } from '../engine/autoorders.js';
 import { closingAt } from '../engine/watch.js';
 import { GAME_TITLE } from '../config.js';
-import { APP_VERSION, UPDATE_NOTICE, UPDATES, isPatch, materialText } from '../updates.js';
+import { esc } from './html.js';
+import { updateNotice, updatesPage } from './updates-view.js';
 import type { RoomSort } from '../home/visits.js';
 import * as tv from './town-view.js';
 import type { Town } from '../town/gen.js';
@@ -42,6 +43,8 @@ import { fmtPoints } from '../engine/xmas-glow.js';
 import { newyearData, newyearLine, newyearOpen, newyearTaxLine, newyearTaxOpen } from '../engine/newyear.js';
 import { guestReply, guestTarget, publicView } from './guest-view.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
+
+export { esc } from './html.js';
 
 export interface Reply {
   status: number;
@@ -74,8 +77,6 @@ function cookie(req: IncomingMessage, name: string): string | undefined {
   }
 }
 
-export const esc = (s: string | number) =>
-  String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** 原作のデータは書き込み時に HTML エスケープ済み (店名・コメント・掲示板)。二重にしないよう & だけは戻さない */
 const raw = (s: string) => s.replace(/<(?!\/?(br|BR)>)/g, '&lt;');
 /** 3桁ごとにカンマ (いいねは10進文字列のまま。桁の大きい数も丸めない) */
@@ -468,29 +469,6 @@ function autoLogin(app: App): string {
 const s=await fetch(${JSON.stringify(board + '/me/state')},{cache:'no-store'});if(!s.ok||!(await s.json()).login)return;
 const r=await fetch(${JSON.stringify(board + '/me/watch')},{method:'POST',cache:'no-store'});if(!r.ok)return;const j=await r.json();
 const p=await fetch(location.pathname+'?k='+encodeURIComponent(j.key),{cache:'no-store'});if(p.ok){sessionStorage.setItem(k,String(t));location.reload()}}catch{}})()</script>`;
-}
-
-/** 人間の観戦画面ではブラウザーごとに一度だけ。合言葉確認後の成功ページで表示する。 */
-function updateNotice(basePath: string): string {
-  return `<p id="update-notice" role="status" hidden>更新がありました。${esc(UPDATE_NOTICE)} <a href="/updates">更新履歴を読む</a></p>
-<script>(()=>{try{const key=${JSON.stringify('soldout_seen_update:' + basePath)};const version=${JSON.stringify(APP_VERSION)};if(localStorage.getItem(key)!==version){document.getElementById('update-notice').hidden=false;localStorage.setItem(key,version)}}catch{}})()</script>`;
-}
-
-function updatesPage(): string {
-  return '<h2>更新履歴</h2>' + UPDATES.map((u) => isPatch(u) ? `<article>
-<h3>v${esc(u.version)} — ${esc(u.title)} (${esc(u.date)})</h3><p>${esc(u.summary)}</p>
-${u.notes.length ? `<ul>${u.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}${u.format_changes?.length ? `<h4>形式の変更 (返事を読む道具向け)</h4><ul>${u.format_changes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}${u.new_items?.length ? `<h4>新規アイテム${u.new_items.length}種</h4><table><tr><th>品番</th><th>名前</th><th>標準価格</th></tr>${u.new_items.map((it) => `<tr><td>${it.item}</td><td>${esc(it.name)}</td><td>${it.price.toLocaleString('ja-JP')}円</td></tr>`).join('')}</table>` : ''}</article>` : `<article>
-<h3>v${esc(u.version)} — ${esc(u.title)} (${esc(u.date)})</h3><p>${esc(u.summary)}</p>
-<h4>新規アイテム23種</h4><table><tr><th>品番</th><th>名前</th><th>標準価格</th></tr>
-${u.new_items.map((it) => `<tr><td>${it.item}</td><td>${esc(it.name)}</td><td>${it.price.toLocaleString('ja-JP')}円</td></tr>`).join('')}</table>
-<h4>職業ごとの変化</h4><p>${esc(u.jobs_note)}</p><table><tr><th>職業</th><th>変化</th></tr>
-${u.jobs.map((j) => `<tr><td>${esc(j.job)}</td><td>${esc(j.text)}</td></tr>`).join('')}</table>
-<h4>新規採取5種と熟練度</h4><p>${esc(u.mastery)}</p><ul>
-${u.gathering.map((g) => `<li>${esc(g.name)} — ${esc(g.map.name)}、必要熟練${g.needexp} (${g.needexp / 10}%)</li>`).join('')}</ul>
-<h4>装飾品4種の材料変更（1セット）</h4><p>${esc(u.recipe_reason)}</p>
-<table><tr><th>品目</th><th>変更前 → 変更後</th></tr>
-${u.recipe_changes.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(materialText(r.before))} → ${esc(materialText(r.after))}</td></tr>`).join('')}</table>
-<h4>数値の考え方</h4><p>${esc(u.balance)}</p></article>`).join('');
 }
 
 // ---------------------------------------------------------------------------

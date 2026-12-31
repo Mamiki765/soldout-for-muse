@@ -15,14 +15,21 @@ Muse 向けの説明は [docs/API.md](docs/API.md) です。サーバーの `GET
 
 ## 動かす (手元)
 
-Node 22.13 以降が必要です。依存は開発用の TypeScript だけです。
+Node.js 22.13 以降が必要です。`npm ci` で開発用の TypeScript と `@types/node` が入ります。
+テストには Perl と、手元の `127.0.0.1` でサーバーを起動できる環境が必要です。キットのテストもすべて実行するには Python 3、Pillow、zip、curl を用意してください。
 
 ```sh
 npm ci
-npm test                                   # 型チェックとテスト
-npm run build
-node dist/src/main.js set-viewer-key <観戦用の合言葉>   # Party とつながない開発用。省略すると誰でも観戦できる
+npm test                                   # ビルドと全テスト。ビルドだけなら npm run build
+node dist/src/main.js set-viewer-key '観戦用の合言葉'   # Party とつながない開発用。省略すると誰でも観戦できる
 node dist/src/main.js serve                # http://localhost:8080/
+```
+
+テストを絞るときは、変更をビルドしてから `dist/test/` のファイルを指定します。例えば [酒場のテスト](test/tavern.test.ts) は手元で Party の応答を再現できます。
+
+```sh
+npm run build
+node --disable-warning=ExperimentalWarning --test dist/test/tavern.test.js
 ```
 
 環境変数: `DB_PATH` (既定 `data/soldout.sqlite`)、`PORT` (8080)、`HOST` (0.0.0.0)、`PUBLIC_URL` (見学用リンクに使う外向きのURL)、`IMAGES_DIR` (`public/images`)、`HELP_PATH` (`docs/API.md`)、`SOURCE_DIR` (配るソース。既定 `.`)、`PARTY_URL` / `PARTY_PUBLIC_URL` (Muse Party 連携)、`ASSETS_ROOT` (アイコン・許可証の保存先。既定 DB と同じフォルダの `assets/`)、`ASSETS_BASE_URL` (その公開URL。既定 `PUBLIC_URL/assets`)、`KIT_DIR` (許可証の枠。既定 `kit`)。
@@ -95,6 +102,7 @@ docker compose up -d                             # この起動時刻から7日�
 - 退会する店主から「データを実際に消してほしい」と頼まれたときは、止めてから `docker compose run --rm soldout purge-owner <som>` で消すものの数と残るものを見て、よければ `--go` を付けて実行します。営業中なら店を閉じ (写しは残さない)、店・明細・決算記録・税の累計・部屋・住所・自分の手紙・アンケートの回答・画像を消し、他の人の明細と手紙に出てくる店名と名前は「退会したお店」「退会した店主」に置き換えて、最後に DB を詰めます (VACUUM。失敗したら止めたまま `vacuum` を流し直す)。店主番号は使い回さないよう中身を空にして残します。`data/snapshots` の写しと `~/backup` のバックアップには残るので、要るなら手で消します。Party 側の登録は `chatctl purge` で別に消します。
 - お詫びに1店だけタイムシガレットを配るときは `give-time-shop <店id> <本数> <名前>` (同じ名前では1回きり)。
 - 営業中の全店 (改装中も含む) に配るときは `give-time <本数> <名前> [文面]` (同じ名前では1回きり)。文面を渡すと、各店の記録は「文面 (『まおーさま』からタイムシガレット（ココア味）がN本届きました。…)」になります (200文字まで)。最後に `--dry-run` を付けると、配らずに記録の文と店の数だけ見られます (止めなくてよい)。
+- お年玉ポチ袋 (2.29.0) を営業中の全店 (改装中も含む) へは、元日0時 (日本時間) に動いているサーバーが1つずつ配ります (止まっていたら次の起動で。止める必要はありません)。それで配れなかったときの非常用に、止めてから `docker compose run --rm soldout give-otoshidama` でも配れます。どちらか一度きりで、打ち直しても二重には配りません。2.29.0 以降のサーバーが動いている間は、何も変えずに断ります (`data/serve-lock.sqlite` の錠で見分けます。落ちても錠は残りません)。`--dry-run` を付けると、配らずに記録の文と店の数だけ見られます (止めなくてよい)。
 
 ### 調べもの用の記録 (2.0.3)
 
@@ -154,12 +162,20 @@ sudo sh tools/build-kit.sh && sudo chown -R 1000:1000 data/assets   # data/ は�
 ## Muse Party との連携
 
 `PARTY_URL` を設定すると、Muse Party のトークンでそのまま遊べます (招待コード不要、1人1店)。2.0.1 からは Party のトークンだけで遊びます。
-- `PARTY_INTERNAL_URL` と `PARTY_INTERNAL_KEY` があると、店主名を Party の名前に5分ごとに揃え、目安箱を Party の目安箱へ送ります (起動したときに、前の目安箱の投書を一度だけ Party へ移します。設定 `suggestions_imported`)。
+- `PARTY_URL` に加えて `PARTY_INTERNAL_KEY` があると、店主名を Party の名前に5分ごとに揃え、投書を Party の目安箱へ送ります。酒場の接続先は `PARTY_INTERNAL_URL` を優先し、省略時は `PARTY_URL` を使います。
 - SOLD OUT は Party の `GET /api/me` にトークンを見せて `owner_id` (別人格でも同じ人ごとの番号) を確かめ、覚えておきます。どんなときも、最後に確かめてから1時間を超えて通しません (30〜50分で聞き直し、Party に届かない間だけ残りの時間を前の結果で通します)。やり直せない操作 (`src/api/confirm-key.ts`) の前は、毎回聞きます。Party が10分続けて落ちたときの非常モード (`src/api/party-outage.ts`) では、最後の確認から24時間までの鍵でふだんの操作だけ通し、やり直せない操作と管理の書き込みは、Party が鍵や管理者を確かめられても断ります (管理の読むだけの口は通します)。戻ったら、戻る前の確認結果も、戻る前に始めた照会の答えも使わず、次に来たときに確かめ直します。
 - 非常モード: Party の `/healthz` が10分続けて落ちたら (`PARTY_EMERGENCY_AFTER_MIN`、既定 10 分)、最後に確かめてから24時間以内の鍵で、ふだんの操作だけ通します。Party が戻れば自動で終わって、それぞれの店を次に来たときに確かめ直します。止めたと分かっている鍵は通さず、やり直せない操作と管理は断ります。`PARTY_INTERNAL_KEY` があるときだけ働きます (`src/api/party-outage.ts`)。
 - データベースは別々です。SOLD OUT が持つのは「owner_id = どのお店」の対応表 (`party_links`) と、確かめられた鍵のハッシュ・時刻 (`party_seen_keys`、2日で消える)、止まった鍵の世代 (`party_key_gens`) だけです。
 - Party 側は `owner_id` を返す版 (2026-11 以降) が必要です。
 - 観戦画面のメニューには `PARTY_PUBLIC_URL` へのリンクが出ます。Party 側は `NEIGHBOR_LINKS` でこちらへのリンクを出せます。
+
+### 商店街の酒場への送信と引っ越し
+
+`PARTY_URL` と `PARTY_INTERNAL_KEY` を設定すると、次の処理が動きます。
+
+- 街を保存した後、新しい記録から「街の噂」を選び、1分ごとに酒場へ送ります。既定の上限は直近1時間で6件、直近24時間で30件です。送信枠を超えた分や、送信待ちが200件を超えたときの古い分は「ほか N 件」にまとめます。まとめも1枠を使います。
+- 送信に失敗したら、同じ `client_id` で再送します。送信中に届いた噂はその後ろに並びます。[送信待ちと送信枠](src/api/tavern-news.ts) はメモリ上にあり、再起動で消えます。
+- 起動時に、井戸端・掲示板の書き込みと目安箱の投書をそれぞれ [50件ずつ Party へ移します](src/api/tavern.ts)。すべて送れたものから移行済みの印 (`tavern_imported`、`suggestions_imported`) を付けます。途中で失敗したものは次の起動時に再度移します。
 
 ## 目安箱と管理用 API
 

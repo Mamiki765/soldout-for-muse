@@ -1,5 +1,5 @@
 import { ALERT_MODES, ALERT_TYPES, OPT_IN_ALERTS, type AlertLevel, type AlertType } from '../engine/watch.js';
-import { esc } from './viewer.js';
+import { esc } from './html.js';
 
 // 表の並び・モード・選べる種別はゲーム側と共通にする。
 const alerts: Record<AlertType, [AlertLevel, string, string]> = {

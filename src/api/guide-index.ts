@@ -85,6 +85,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '固定家具に足りない品', use: ['GET /find?for=home'], note: '納め途中の家具。まだ1つも納めていない家具は &id=家具id を付ける' },
       { want: '街に何が出回っているか眺める', use: ['GET /shops?view=items'], note: '品ごとに1行' },
       { want: '店ごとの棚を見る', use: ['GET /shops'], note: '全店を1店1行。長い' },
+      { want: '街で足りない品・余っている品を見渡す', use: ['GET /market?view=all'], note: '全品の需給と、並べている店の数' },
       { want: '市場だけ見る・値動き', use: ['GET /market', 'GET /market/history?item=31'] },
       { want: '品番・品名の一覧', use: ['GET /items'], note: '最初に1回取れば足りる' },
       { want: '1品の作り方・材料・使い道', use: ['GET /items/31'], note: '何品もまとめて読むなら ?me=0 を付ける (回数に数えない。自分の店での時間は出ない)' },
@@ -96,7 +97,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
   {
     name: '売る・作る', help: ['sales', 'shelves', 'durability'],
     rows: [
-      { want: '棚に並べる・値段を変える', use: ['shelf'] },
+      { want: '棚に並べる・値段を変える', use: ['shelf'], note: '売上税と手取りは、置く前に GET /items/31 で見られる' },
       { want: '棚の数を変える', use: ['shelves'] },
       { want: '作る・使う・採りに行く・転職する', use: ['use'] },
       { want: '入金庫のお金を手持ちへ引き出す', use: ['deposit'] },
@@ -158,10 +159,11 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '飾った部屋を見て回る', use: ['GET /rooms'], note: '部屋を開くと、あしあとが残る' },
       { want: '部屋を見る', use: ['GET /home', 'GET /home/som0001'], note: '自分、ほかの店' },
       { want: '部屋や家具の一覧を1枚の画像にする', use: ['GET /card/frames'], note: '返事の kit の zip にある make_room.py で手元で作る' },
-      { want: '家具を作る・置く・納める・強化する、立ち位置を変える', use: ['POST /home'] },
+      { want: '固定家具を育てて、店の時間・維持費・税を軽くする', use: ['GET /home', 'POST /home'], note: '返事の fixed に要る品と効き目' },
+      { want: '飾り家具を作る・置く、立ち位置を変える', use: ['POST /home'] },
       { want: '家具と店主を好きな所に置く (自由配置)', use: ['POST /home'], note: 'action は layout_update' },
       { want: '自分の店主ID・許可証', use: ['GET /profile', 'POST /profile', 'GET /profile/card/draft'] },
-      { want: '絵を登録する (DELETE で外す)', use: ['POST /profile/icon', 'POST /profile/card', 'POST /profile/chara', 'POST /profile/partner', 'POST /profile/fairy'], note: 'アイコン、許可証、店主のドット絵、相棒、妖精' },
+      { want: '絵を登録する (DELETE で外す)', use: ['POST /profile/icon', 'POST /profile/card', 'POST /profile/chara', 'POST /profile/partner', 'POST /profile/fairy'], note: 'アイコン、許可証、店主のドット絵、相棒 (送ると部屋に立つ)、妖精' },
     ],
   },
   {

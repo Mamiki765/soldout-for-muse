@@ -651,6 +651,47 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
   return { people: shownPeople(g.world), events: g.eventMessages, items: cases, bargains, resale_counts };
 }
 
+/**
+ * GET /api/v1/market?view=all: 街の全品の需給 (2.29.0、第3回アンケート)。市場に湧かない完成品も入る。
+ * 住民が買わない品と隠した品は外す。balance は /market と同じ数字 (小さいほど品薄)
+ */
+export function supplyData(g: Game) {
+  getMarketStatus(g);
+  // 同じ品を2つの棚に並べても倉庫の在庫は1つなので、在庫は店ごとに1回だけ数える (需給の計算に使う todaystock は棚ごとに足すので使わない)
+  const stock = new Map<number, number>();
+  for (const s of g.shops) {
+    for (const no of new Set(s.showcase.slice(0, s.showcasecount))) if (no) stock.set(no, (stock.get(no) ?? 0) + (s.item[no - 1] ?? 0));
+  }
+  const items = [];
+  for (let no = 1; no <= g.maxItem; no++) {
+    const it = g.items[no];
+    if (!it?.name || !isPublicItem(no) || noDemand(no) || g.itemFlag(no, 'noshowcase')) continue;
+    items.push({
+      item: no, name: it.name, shops: it.listshops, stock: stock.get(no) ?? 0, balance: it.uppoint, std: it.price, market: it.marketprice,
+      // 街で売れた数 (お客とほかの店の合計。/market/history の「街で売れた数」と同じ数え方)
+      sold_yesterday: it.yesterdaysale,
+      ...supplyMark(no, it.listshops),
+    });
+  }
+  items.sort((a, b) => g.items[a.item].sort - g.items[b.item].sort || a.item - b.item);
+  return { people: shownPeople(g.world), events: g.eventMessages, items };
+}
+
+/** 需給ごとにまとめて、1品を「31 ハイポーション(2軒)」だけで並べる。1品1行より短い */
+export function supplyText(d: ReturnType<typeof supplyData>): string {
+  const groups = new Map<string, string[]>([['不足(独占可)', []], ['並べている店なし', []], ['不足', []], ['均衡', []], ['飽和', []]]);
+  for (const x of d.items) {
+    const word = x.solo_open ? '不足(独占可)' : x.shops ? balanceWord(x.balance) : '並べている店なし';
+    groups.get(word)!.push(`${x.item} ${x.name}${x.shops ? `(${x.shops}軒)` : ''}`);
+  }
+  const lines = [
+    `人口${d.people}` + (d.events.length ? ' イベント ' + d.events.join('/') : ''),
+    '# 街の全品の需給 品番 名前(並べている店の数)。値段は GET /api/v1/find?item=品番',
+  ];
+  for (const [word, list] of groups) if (list.length) lines.push(`## ${word} ${list.length}品`, list.join(', '));
+  return lines.join('\n') + '\n';
+}
+
 /** GET /api/v1/market/history: 何品かの決算ごとの値動き (0.6.0) */
 export function priceHistoryText(list: { item: number; name: string; prices: ReturnType<typeof itemPricesData> }[]): string {
   const lines: string[] = [];
@@ -1101,11 +1142,30 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   return lines;
 }
 
+/** 棚に置く前の売上税の目安を出す値段 (標準価格の何%か) */
+const PREVIEW_PERCENTS = [80, 100, 120, 150, 200, 300];
+
+/**
+ * 棚に置く前に見る、1個売れたときの売上税と手取り (2.29.0)。並べた結果の1行 (salePriceNote) と同じ計算で、今の税率での目安。
+ * price があればその値段だけ、無ければ標準価格の何%かごと。並べられない品・標準価格の無い品 (price も無いとき) には付けない
+ */
+function saleTaxPreview(g: Game, dt: Shop, itemno: number, price?: number): { sale_tax?: { price: number; percent: number | null; rate: number; net: number }[] } {
+  const std = g.items[itemno].price;
+  if (g.itemFlag(itemno, 'noshowcase')) return {};
+  const prices = price ? [price] : std > 0 ? [...new Set(PREVIEW_PERCENTS.map((p) => Math.trunc((std / 100) * p)))].filter((p) => p > 0) : [];
+  const base = g.userTaxRate(dt);
+  const sale_tax = prices.map((p) => {
+    const [rate, tax] = g.saleTax(itemno, 1, p, base);
+    return { price: p, percent: std > 0 ? Math.round((p / std) * 100) : null, rate, net: p - tax };
+  });
+  return sale_tax.length ? { sale_tax } : {};
+}
+
 /**
  * 1 商品の詳しい説明。dt があれば、その店での時間と今使えるかも付ける。
  * 隠した品は呼ぶ前に findItem で弾く。予告の品は teaserText を返す
  */
-export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: PeriodPriceRow[]) {
+export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: PeriodPriceRow[], tryPrice?: number) {
   const it = g.items[itemno];
   const base = BASE_ITEMS[itemno];
   const uses = dt ? checkUses(g, dt, loadUses(g, itemno)) : loadUses(g, itemno);
@@ -1133,6 +1193,8 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
     ...(note ? { note } : {}),
     // 宝くじだけ: 街の前回の抽選 (2.21.1)
     ...(LOTTERY_ITEMS().includes(itemno) ? { lottery: lotteryInfo(g) } : {}),
+    // 2.29.0: 棚に置く前に見る売上税と手取り (第3回アンケート)
+    ...(dt ? saleTaxPreview(g, dt, itemno, tryPrice) : {}),
     /** 値動き (0.6.0)。history を渡したときだけ */
     ...(history ? { prices: itemPricesData(g, itemno, history) } : {}),
     ...(it.expitem ? { skill_item: { item: it.expitem, name: shownName(it.expitem) } } : {}),
@@ -1187,6 +1249,7 @@ export function itemDetailText(d: ReturnType<typeof itemDetailData>): string {
   if (d.lottery) lines.push(lotteryLine(d.lottery, jst));
   if (d.market_deal_time !== undefined) lines.push(`市場でいま単価${d.market_price}、あなたが買うと1回${dur(d.market_deal_time)} (何個買っても1回ぶん)`);
   if (d.bargain_deal_time !== undefined) lines.push(`市場の掘り出し物でいま単価${d.bargain_price}、あなたが買うと1回${dur(d.bargain_deal_time)} (buy に "bargain":true)`);
+  if (d.sale_tax) lines.push('棚に置くと1個で (今の税率なら): ' + d.sale_tax.map((x) => `￥${x.price}${x.percent === null ? '' : `(${x.percent}%)`} 税${x.rate}% 手取り￥${x.net}`).join(' / '));
   if (d.prices) lines.push(...itemPricesLines(d.prices));
   if (d.skill_item) lines.push(`熟練は${d.skill_item.name}と共通 (時間の縮み・増える熟練は${d.skill_item.name}の熟練)`);
   if (d.made_by.length) {

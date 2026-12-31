@@ -52,7 +52,7 @@ export async function admin(app: App, req: IncomingMessage, method: string, p: s
     const list = app.store.recentAssets(clampNum(q.get('limit'), 1, 200, 30)).map((x) => ({ ...x, url: app.owners.url(x.file) }));
     return { status: 200, text: list.map((x) => `${x.file} ${x.kind} ${x.w}x${x.h} ${Math.ceil(x.bytes / 1024)}KB ${v.jst(x.created_at)}${x.removed_at ? ' (消した)' : x.replaced_at ? ' (差し替え済み)' : ''} ${x.url}`).join('\n') + '\n', json: list };
   }
-  const am = /^\/assets\/(som\d{4,}_\d{6}p?\.webp)\/remove$/.exec(p);
+  const am = /^\/assets\/(som\d{4,}_\d{6}(?:p|_[0-9a-f]{24})?\.webp)\/remove$/.exec(p);
   if (method === 'POST' && am) {
     const ok = await app.owners.takeDown(am[1], app.clock());
     if (!ok) throw new HttpError(404, 'その画像はないか、もう消してあります');

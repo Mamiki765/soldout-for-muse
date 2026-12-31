@@ -1045,6 +1045,26 @@ export class Store {
     return seq;
   }
 
+  assetsOfKind(kind: StoredAsset['kind']): StoredAsset[] {
+    return this.db.prepare('SELECT * FROM assets WHERE kind = ? ORDER BY seq').all(kind) as unknown as StoredAsset[];
+  }
+
+  /** 許可証の名前を替える。新しい名前は「増えた」、前の名前は「消えた」と差分に出す。登録の回数・使い終わりの時刻は引き継ぐ */
+  renameAsset(a: StoredAsset, file: string, now: number): void {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('UPDATE assets SET seq = ?, file = ? WHERE file = ?').run(this.nextAssetSeq(), file, a.file);
+      // 前の名前の行。登録の回数 (24時間に5回) に数えないよう created_at は 0
+      this.db.prepare('INSERT INTO assets(seq,file,som,kind,w,h,bytes,created_at,removed_at,removed_seq) VALUES(?,?,?,?,?,?,?,0,?,?)')
+        .run(a.seq, a.file, a.som, a.kind, a.w, a.h, a.bytes, now, this.nextAssetSeq());
+      if (this.ownerBySom(a.som)?.card_file === a.file) this.updateOwner(a.som, { card_file: file }, now);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
   /** 使い終わった印を付ける (すぐには消さない。消すのは sweepAssets) */
   markAssetReplaced(file: string, now: number): void {
     // 差分のカーソルも進める (外した・差し替えた時点で、スペースは店主の今の画像を読み直す。ファイルを消すのは1日後)
