@@ -39,6 +39,21 @@ test('全品の需給は、市場・品ごとの表示と同じ数字で、住�
   assert.match(text, new RegExp(`${POTION} ハイポーション\\(2軒\\)`));
 });
 
+test('同じ店が2つの棚に並べても、在庫は倉庫の数だけ数える', () => {
+  const { g, shops: [a, b] } = openTown({ now: 1_800_000_000, shops: [['a', '二棚の店'], ['b', '一棚の店']], each: { showcasecount: 2 } });
+  for (const k of [0, 1]) {
+    a.showcase[k] = POTION;
+    a.price[k] = 300 + k;
+  }
+  a.item[POTION - 1] = 5;
+  b.showcase[0] = POTION;
+  b.price[0] = 300;
+  b.item[POTION - 1] = 3;
+  const x = supplyData(g).items.find((i) => i.item === POTION)!;
+  assert.deepEqual([x.shops, x.stock], [2, 5 + 3]);
+  assert.equal(x.balance, itemPricesData(g, POTION).balance, '需給は今までの計算のまま');
+});
+
 test('GET /market?view=all だけ形が変わり、付けない返事は今までどおり。知らない view は断る', async (t) => {
   const { base, server } = await startServer();
   t.after(() => server.close());

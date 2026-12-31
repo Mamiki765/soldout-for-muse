@@ -657,12 +657,17 @@ export function marketData(g: Game, prev: LastPrices = new Map()) {
  */
 export function supplyData(g: Game) {
   getMarketStatus(g);
+  // 同じ品を2つの棚に並べても倉庫の在庫は1つなので、在庫は店ごとに1回だけ数える (需給の計算に使う todaystock は棚ごとに足すので使わない)
+  const stock = new Map<number, number>();
+  for (const s of g.shops) {
+    for (const no of new Set(s.showcase.slice(0, s.showcasecount))) if (no) stock.set(no, (stock.get(no) ?? 0) + (s.item[no - 1] ?? 0));
+  }
   const items = [];
   for (let no = 1; no <= g.maxItem; no++) {
     const it = g.items[no];
     if (!it?.name || !isPublicItem(no) || noDemand(no) || g.itemFlag(no, 'noshowcase')) continue;
     items.push({
-      item: no, name: it.name, shops: it.listshops, stock: it.todaystock, balance: it.uppoint, std: it.price, market: it.marketprice,
+      item: no, name: it.name, shops: it.listshops, stock: stock.get(no) ?? 0, balance: it.uppoint, std: it.price, market: it.marketprice,
       // 街で売れた数 (お客とほかの店の合計。/market/history の「街で売れた数」と同じ数え方)
       sold_yesterday: it.yesterdaysale,
       ...supplyMark(no, it.listshops),
