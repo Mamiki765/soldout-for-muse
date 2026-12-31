@@ -345,7 +345,7 @@ export async function scenario(t) {
   await call('POST', `${V}/profile`, { token: a.token, body: { display_name: 'x' } });
   await call('POST', `${V}/profile`, { token: a.token, body: {} });
   for (const s of [a, b]) await read('/profile', s.token);
-  const files = [...new Set(((await read('/assets', a.token)).text.match(/som\d+_\d+p?\.webp/g)) ?? [])];
+  const files = [...new Set(((await read('/assets', a.token)).text.match(/som\d+_\d+(?:p|_[0-9a-f]{24})?\.webp/g)) ?? [])];
   for (const x of files.slice(0, 2)) await call('GET', '/assets/' + x);
   await call('GET', '/assets/nothing.webp');
 
