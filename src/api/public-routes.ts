@@ -111,7 +111,10 @@ export function publicRoutes(app: App): Route<PublicCtx, Reply>[] {
         const token = app.bearer(req);
         const shopId = token && !app.isAdminToken(token) && q.get('me') !== '0' ? (await app.authInfo(req)).shopId : undefined; // 合鍵 (vk_) でも読める
         const { g } = app.game();
-        const d = v.itemDetailData(g, no, shopId === undefined ? undefined : app.me(g, shopId), app.store.priceHistory(no, clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10)));
+        // ?price=450: その値段で棚に置いたときの売上税と手取り (2.29.0)
+        const price = q.get('price');
+        if (price !== null && !(/^\d+$/.test(price) && Number(price) >= 1 && Number(price) <= g.maxMoney)) throw new HttpError(400, `price は1〜${g.maxMoney}の数で指定してください (例 ?price=450)`);
+        const d = v.itemDetailData(g, no, shopId === undefined ? undefined : app.me(g, shopId), app.store.priceHistory(no, clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10)), price === null ? undefined : Number(price));
         return { status: 200, text: v.itemDetailText(d), json: d };
       },
     },

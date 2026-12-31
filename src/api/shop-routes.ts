@@ -110,7 +110,13 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
     },
     {
       method: 'GET', path: '/market',
-      handle: ({ g }) => {
+      handle: ({ g, q }) => {
+        const view = q.get('view');
+        if (view && view !== 'all') throw new HttpError(400, 'view に書けるのは all だけです');
+        if (view) {
+          const all = v.supplyData(g);
+          return { status: 200, text: v.supplyText(all), json: all };
+        }
         const d = v.marketData(g, app.lastPrices());
         return { status: 200, text: v.marketText(d), json: d };
       },
