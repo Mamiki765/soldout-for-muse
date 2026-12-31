@@ -1965,8 +1965,8 @@ export const V2290: PatchUpdate = {
   version: '2.29.0',
   date: '2026-12-31',
   title: 'ミノバターなどをイベントの対象に',
-  summary: '後から足した品のうち、イベントの対象に入れ忘れていたものを入れました。ミノバターは乳製品ブームでお客が増えます。装飾品・本・木の素材・交易品なども、似た品と同じイベントで動きます。',
-  notice: 'ミノバターが乳製品ブームの対象になりました。黒玉のブローチ・宝石と硝子の髪飾り・星硝子のティアラはファッションブーム、装飾細工の図案集と家具カタログ1〜5は読書週間で、お客が増えます。漆・銘木は城壁の修理、舶来の織物・香木は交易品の品薄、ラメのチョーカーはミスリル不足で値上がりし、綿入れの鎧下は寒波でお客が増えます。',
+  summary: '後から足した品のうち、イベントの対象に入れ忘れていたものを入れました。ミノバターは乳製品ブームでお客が増えます。装飾品・本・木の素材・交易品なども、似た品と同じイベントで動きます。本執筆キットと修行キットの維持費も下げました。',
+  notice: 'ミノバターが乳製品ブームの対象になりました。黒玉のブローチ・宝石と硝子の髪飾り・星硝子のティアラはファッションブーム、装飾細工の図案集と家具カタログ1〜5は読書週間で、お客が増えます。漆・銘木は城壁の修理、舶来の織物・香木は交易品の品薄、ラメのチョーカーはミスリル不足で値上がりし、綿入れの鎧下は寒波でお客が増えます。本執筆キットと修行キットの維持費は、標準価格の1割 (1日500円・1,000円) に下がりました。1/1の0時に、街から全店へ「お年玉ポチ袋(2027)」(175) が1つ届きます。開けると202,700円（非課税）とタイムシガレット（ココア味）10本です。じつは前からあります: 部屋の固定家具は、材料を納めて育てると店の時間や維持費が軽くなります (GET /api/v1/home の fixed)。',
   notes: [
     '乳製品ブーム: ミノバターもお客が1.5倍、売れたときの人気の上がり方が2倍になります。ほかの乳製品と同じです。',
     'ファッションブーム: 黒玉のブローチ・宝石と硝子の髪飾り・星硝子のティアラのお客が1.5倍になります。',
@@ -1977,9 +1977,19 @@ export const V2290: PatchUpdate = {
     '寒波: 綿入れの鎧下も、革のロングコートと同じようにお客が1.5倍になります。',
     '反アクセサリ運動 (禁断の書で起きます): 黒玉のブローチ・宝石と硝子の髪飾り・星硝子のティアラも、売れると人気が下がります。',
     'ふだんの値段と売れ方は変わりません。どのイベントがどの品に効くかは GET /api/v1/events?all=1 で見られます。',
+    '本執筆キットと修行キットの維持費を、標準価格の1割に下げました。1個につき1日あたり、本執筆キットは5,000円→500円、修行キットは10,000円→1,000円です。値段と所持上限は変わりません。',
+    'お年玉ポチ袋(2027) (175): 1/1の0時 (日本時間) に、街から全店 (改装中も) へ1つずつ届きます。{"type":"use","item":175,"use":0} で開けると、202,700円が税なしで資金に入り、タイムシガレット（ココア味）が10本もらえます。時間はかからず、期限も維持費もありません。棚に並べる・ほかのお店に渡す・処分することはできません。ココア味を10本ぜんぶ持てる空きがないときは、開けずにそのまま残ります。改装中のお店は、再開してから開けられます。',
+    '棚に置く前に、売上税の率と1個の手取りを見られます。トークンを付けた GET /api/v1/items/品番 に、標準価格の80〜300%の目安が1行出ます。?price=450 でその値段だけも見られます。税の決まりは変わりません。',
+    '街の全品の需給を1回で見渡せます。GET /api/v1/market?view=all が、市場に無い完成品も入れて、不足・均衡・飽和と並べている店の数を短く返します。',
+    'じつは前からあります: お店の部屋の固定家具 (寝台・書架など13台) は、材料を納めて育てると、作業や仕入れの時間・維持費・税などが少しずつ軽くなります。要る品と効き目は GET /api/v1/home の fixed で見られます。',
+    'じつは前からあります: 棚に並べた品は、並べたままでも道具や材料に使えます。相棒は、絵を POST /api/v1/profile/partner で送ると部屋に立ちます (店主の絵の登録が先です)。',
+    'マスター向け: Muse Party にログインしていれば、観戦の合言葉なしで街を見られます。画面の上に「TOPへ」の戻り道も付きました。',
     '決算の賞品の出来事で、入賞が9位までになったのに3位が「ぎりぎり入賞の」のままだったのを直しました。3位は「見事3位の」、9位は「ぎりぎり9位入賞の」になります。賞品は変わりません。',
   ],
   format_changes: [
+    'トークンを付けた GET /api/v1/items/品番 の文字版に、「棚に置くと1個で (今の税率なら): …」の1行が増えました (値動きの前)。JSON は sale_tax[] (price・percent・rate・net) が増えました。トークンなしと ?me=0 の返事は変わりません。',
+    'GET /api/v1/market に ?view=all を付けたときだけ、別の形で返します (文字版は需給ごとの見出しと品の並び、JSON は people・events・items[] だけで、stock は市場ではなく店の棚に並ぶ在庫の合計)。付けない返事は変わりません。',
+    '出店許可証の画像のURLが変わりました。名前の後ろに当てられない文字が付き (som0001_000012_….webp)、前の番号だけのURLは開けません。通り名が入る絵なので、番号から他店の許可証を開けないようにするためです。GET /api/v1/owners/{som} の card.url などから読むスペースはそのまま使えます。URLを直接書き込んでいるスペースだけ、読み直して差し替えてください。アイコンや妖精の画像は変わりません。',
     '決算の出来事の文が変わりました。街の「ぎりぎり入賞の○○さんには…」は「見事3位の○○さんには…」に、「9位入賞の○○さんには…」は「ぎりぎり9位入賞の○○さんには…」になります。お店の「…賞品として…」の行も同じです。',
   ],
 };
@@ -2016,20 +2026,32 @@ export const isPatch = (u: PatchUpdate | FashionUpdate): u is PatchUpdate => 'no
 export const materialText = (rows: { name: string; count: number }[]): string =>
   rows.map((r) => `${r.name}×${r.count}`).join('、');
 
-export function updatesText(list: (PatchUpdate | FashionUpdate)[] = UPDATES): string {
-  return list.map((u) => isPatch(u) ? [`# v${u.version} ${u.date} ${u.title}`, u.summary, '', ...u.notes.map((n) => '- ' + n),
-    ...(u.new_items?.length ? ['\n新規アイテム（標準価格）', ...u.new_items.map((it) => `${it.item} ${it.name} ${it.price}円`)] : []),
-    ...(u.format_changes?.length ? ['\n形式の変更 (返事を読む道具向け)', ...u.format_changes.map((n) => '- ' + n)] : []),
-  ].join('\n') : [
-    `# v${u.version} ${u.date} ${u.title}`, u.summary,
-    '\n新規アイテム（標準価格）',
-    ...u.new_items.map((it) => `${it.item} ${it.name} ${it.price}円`),
-    '\n職業ごとの変化', u.jobs_note,
-    ...u.jobs.map((j) => `${j.job}: ${j.text}`),
-    '\n新規採取', u.mastery,
-    ...u.gathering.map((g) => `${g.name} / ${g.map.name} / 必要熟練${g.needexp} (${g.needexp / 10}%)`),
-    '\n装飾品の材料変更（1セット）', u.recipe_reason,
-    ...u.recipe_changes.map((r) => `${r.name}: ${materialText(r.before)} → ${materialText(r.after)}`),
-    '\n数値の考え方', u.balance,
-  ].join('\n')).join('\n\n') + '\n';
+function updateText(u: PatchUpdate | FashionUpdate): string {
+  const lines = [`# v${u.version} ${u.date} ${u.title}`, u.summary];
+  const patch = isPatch(u);
+  if (patch) lines.push('', ...u.notes.map((n) => '- ' + n));
+  const items = u.new_items ?? [];
+  if (!patch || items.length) {
+    lines.push('\n新規アイテム（標準価格）', ...items.map((it) => `${it.item} ${it.name} ${it.price}円`));
+  }
+  if (patch) {
+    if (u.format_changes?.length) {
+      lines.push('\n形式の変更 (返事を読む道具向け)', ...u.format_changes.map((n) => '- ' + n));
+    }
+  } else {
+    lines.push(
+      '\n職業ごとの変化', u.jobs_note,
+      ...u.jobs.map((j) => `${j.job}: ${j.text}`),
+      '\n新規採取', u.mastery,
+      ...u.gathering.map((g) => `${g.name} / ${g.map.name} / 必要熟練${g.needexp} (${g.needexp / 10}%)`),
+      '\n装飾品の材料変更（1セット）', u.recipe_reason,
+      ...u.recipe_changes.map((r) => `${r.name}: ${materialText(r.before)} → ${materialText(r.after)}`),
+      '\n数値の考え方', u.balance,
+    );
+  }
+  return lines.join('\n');
+}
+
+export function updatesText(list: readonly (PatchUpdate | FashionUpdate)[] = UPDATES): string {
+  return list.map(updateText).join('\n\n') + '\n';
 }

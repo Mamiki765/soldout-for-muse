@@ -4,6 +4,8 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { giveOtoshidama, OTOSHIDAMA_KEY } from '../engine/campaign.js';
+import { NEWYEAR_TIMES } from '../engine/newyear-state.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -28,6 +30,7 @@ import { plantTree, taxRanking } from '../engine/tree.js';
 import * as tut from '../engine/tutorial.js';
 import { sha256, Store } from '../store.js';
 import * as v from './views.js';
+import { publicView } from './guest-view.js';
 import { dropViewSessions, renderViewer } from './viewer.js';
 import type { MigrationGiftConfig } from '../engine/migration-gift.js';
 import { treeStatic } from './tree-view.js';
@@ -220,6 +223,7 @@ export class App {
     this.visits = new Visits(this.store);
     // 0.5.0 より前からある店に som を渡す (開店日の古い順)
     this.owners.migrate(this.world, (id) => this.store.partyOwnerOfShop(id), this.clock());
+    this.owners.hideOldCards(this.clock());
     if (o.fairyBackfill !== undefined) {
       const totals = (id: number) => {
         const owner = this.store.ownerByShop(id);
@@ -534,11 +538,6 @@ export class App {
     this.worldNeedsReload = false;
   }
 
-  /**
-   * 2.2.0 ミューズの樹を植える (まだ無い街だけ)。過去の納税は記録してある合計 (今期すでに払われた分も含む)。
-   * 植えたあとに払われた税は Game.recordTax で数えて次の決算で足すので、二重に数えない。B は導入直前の前期の街の税収から。
-   * 植えた樹は次の保存で街と一緒に残る。保存の前に読み直しても、同じ値で植え直すだけ
-   */
   /** 高額納税者の順位 (前期 = 前の決算で納めた税、累計 = 記録を始めてからの納税)。/tree と観戦ページで共通 */
   treeRanking(g: Game, myId: number) {
     const shops = g.allShops.filter((s) => s.status);
@@ -551,6 +550,11 @@ export class App {
     };
   }
 
+  /**
+   * 2.2.0 ミューズの樹を植える (まだ無い街だけ)。過去の納税は記録してある合計 (今期すでに払われた分も含む)。
+   * 植えたあとに払われた税は Game.recordTax で数えて次の決算で足すので、二重に数えない。B は導入直前の前期の街の税収から。
+   * 植えた樹は次の保存で街と一緒に残る。保存の前に読み直しても、同じ値で植え直すだけ
+   */
   private plantTreeIfMissing(world: World): void {
     if (world.tree) return;
     const live = world.shops.filter((s) => s.status);
@@ -603,6 +607,40 @@ export class App {
     } catch (e) {
       console.error(`閉店の片付けに失敗しました (店id ${shopId})。次の起動時に続きをします:`, e);
     }
+  }
+
+  /**
+   * お年玉ポチ袋 (2.29.0): 元日0時 (日本時間) を過ぎていて、まだなら全店に配って保存する。三が日を過ぎたら配らない。
+   * 街の時間・売上・乱数は進めない (turn を呼ばない)。失敗したら、保存してある街に戻して投げる。返すのは次に見る時刻 (秒、もう要らなければ undefined)
+   */
+  sendOtoshidama(): number | undefined {
+    const now = this.clock();
+    if (now < NEWYEAR_TIMES.start) return NEWYEAR_TIMES.start;
+    if (now >= NEWYEAR_TIMES.end || this.world.gifted?.[OTOSHIDAMA_KEY]) return undefined;
+    const g = new Game(this.world, this.config, this.rng, now);
+    let shops: number;
+    try {
+      shops = giveOtoshidama(g)?.length ?? 0;
+    } catch (e) {
+      this.reloadWorld();
+      throw e;
+    }
+    this.save(g); // 保存に失敗したら、save が保存してある街に戻す
+    console.log(`お年玉ポチ袋を ${shops} 店に配りました`);
+    return undefined;
+  }
+
+  /** 元日0時に sendOtoshidama を呼ぶ。止まっていて過ぎていたらすぐ、失敗したら retryMs ごとにやり直す (main.ts から1回だけ呼ぶ) */
+  scheduleOtoshidama(retryMs = 30_000): void {
+    let wait = retryMs;
+    try {
+      const next = this.sendOtoshidama();
+      if (next === undefined) return;
+      wait = Math.min(Math.max(next * 1000 - Date.now(), 100), 86_400_000);
+    } catch (e) {
+      console.error('お年玉ポチ袋を配れませんでした (あとでやり直します):', e);
+    }
+    setTimeout(() => this.scheduleOtoshidama(retryMs), wait).unref();
   }
 
   /** 管理の操作を1件実行する (店の行動ではないので lastlogin は動かさない)。失敗したら元に戻す */
@@ -953,9 +991,11 @@ export class App {
       const immutable = ASSET_FILE_RE.test(name) || /\.(zip|webp|ttf)$/.test(name);
       return {
         status: 200,
-        binary: a,
+        binary: { data: a.data, type: a.type },
         headers: {
-          'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+          // 許可証は途中 (Cloudflare) に残さない。見た人のブラウザだけが覚える
+          ...(a.card ? { 'x-robots-tag': 'noindex' } : {}),
+          'cache-control': a.card ? 'private, max-age=31536000, immutable' : immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
           'x-content-type-options': 'nosniff',
           etag: '"' + createHash('sha1').update(a.data).digest('base64url').slice(0, 16) + '"',
         },
@@ -1166,7 +1206,7 @@ export class App {
     // 開店したら酒場に入れておく (失敗しても開店は止めない。Party のルールを了承していなければ、了承したあと自分で入れる)
     if (this.tavern?.internalReady && joinTavern) void this.tavern.join(token).catch(() => undefined);
     // 開店をすぐ Party に知らせる (Party の「お店が開きました」画面が5分待たずに変わるように。3.0.0)
-    if (this.tavern?.internalReady) void this.tavern.sendBadges(this.tavernBadges()).catch(() => undefined);
+    if (this.tavern?.internalReady) void this.tavern.sendBadges(this.tavernBadges(), publicView(this.store)).catch(() => undefined);
     return {
       status: 201,
       text,
@@ -1211,7 +1251,7 @@ export class App {
     const t = this.tavern;
     if (!t?.internalReady) return;
     const badges = async () => {
-      try { await t.sendBadges(this.tavernBadges()); }
+      try { await t.sendBadges(this.tavernBadges(), publicView(this.store)); }
       catch (e) { console.warn('店名表記を送れませんでした: ' + (e as Error).message); }
     };
     void this.importLegacyBoards()

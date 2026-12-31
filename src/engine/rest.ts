@@ -17,19 +17,13 @@ export const REST_MAX_DAYS = 30;
 /** 改装中でもできる行動 (これ以外の行動は、再開できる時刻を過ぎていれば店を再開してから行う) */
 export const REST_ALLOWED_ACTIONS: ReadonlySet<string> = new Set(['rest', 'reopen', 'alerts', 'tutorial', 'coupon', 'comment', 'rename', 'keep', 'unkeep', 'close', 'reserve']);
 
-function fmt(g: Game, t: number): string {
-  const d = new Date((t + g.config.tzOffset) * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
-}
-
 /**
  * 改装に入る。今期の維持費・棚の維持費・入金庫の税を、決算と同じ式でこの店だけ先に払う。
  * 出している買い取り募集は取り下げて返金する。
  * confirm が無ければ何も変えず、見込み (払う額・再開できる時刻・取り下げる募集) を「確認:」で返す (1.1.2)
  */
 export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = false): string[] {
-  if (dt.rest) throw new GameError(`もう改装中です (${fmt(g, dt.rest.min)}以降は {"type":"reopen"} かほかの行動で再開できます。${fmt(g, dt.rest.until)}に自動で再開します)`);
+  if (dt.rest) throw new GameError(`もう改装中です (${g.clock(dt.rest.min)}以降は {"type":"reopen"} かほかの行動で再開できます。${g.clock(dt.rest.until)}に自動で再開します)`);
   if (!Number.isInteger(days) || days < 1 || days > REST_MAX_DAYS) throw new GameError(`days は1〜${REST_MAX_DAYS}の日数で指定してください (休める最長は${REST_MAX_DAYS}日)`);
   const charge = periodCharge(g, dt);
   if (charge > dt.money + dt.moneystock) {
@@ -41,8 +35,8 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
     const min = g.nextPeriodTime();
     const until = Math.max(min, g.now + days * 86400);
     throw new GameError(
-      `確認: 改装中 (休業) に入ると、今期の維持費など ￥${charge} をすぐ払い、${fmt(g, min)} (この期の決算) までは再開できません。` +
-        `${fmt(g, until)} には自動で再開します。` +
+      `確認: 改装中 (休業) に入ると、今期の維持費など ￥${charge} をすぐ払い、${g.clock(min)} (この期の決算) までは再開できません。` +
+        `${g.clock(until)} には自動で再開します。` +
         (orders(g).some((x) => x.shop === dt.id && x.keep) ? '自動募集は取り下げずに休み、再開するとまた開きます。' : '') +
         (mine.length ? `出している買い取り募集${mine.length}件 (${mine.map((o) => '#' + o.id).join(' ')}) は取り下げて返金します。` : '') +
         '休んでいる間は売れず、ランキングと賞から外れます。よければ "confirm":true を付けて送り直してください',
@@ -60,11 +54,11 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
   const min = g.nextPeriodTime();
   const until = Math.max(min, g.now + days * 86400);
   dt.rest = { since: g.now, min, until };
-  g.writeLog(1, 0, 0, `${dt.shopname}は改装のため、しばらくお休みします (${fmt(g, until)}まで)`);
+  g.writeLog(1, 0, 0, `${dt.shopname}は改装のため、しばらくお休みします (${g.clock(until)}まで)`);
   g.sortShops();
   msgs.unshift(
     `${by}改装に入りました。今期の維持費など ￥${charge} を払いました。` +
-      `${fmt(g, min)} (この期の決算) からは {"type":"reopen"} かほかの行動 (仕入れ・陳列など) で再開でき、${fmt(g, until)} には自動で再開します。` +
+      `${g.clock(min)} (この期の決算) からは {"type":"reopen"} かほかの行動 (仕入れ・陳列など) で再開でき、${g.clock(until)} には自動で再開します。` +
       '休んでいる間は売れず、維持費もかからず、ランキングと賞から外れます',
   );
   return msgs;
@@ -77,7 +71,7 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
 export function endRest(g: Game, dt: Shop, at: number = g.now, auto = false): string {
   const r = dt.rest;
   if (!r) throw new GameError('改装中ではありません');
-  if (!auto && at < r.min) throw new GameError(`改装はこの期の決算 (${fmt(g, r.min)}) が済むまで終われません`);
+  if (!auto && at < r.min) throw new GameError(`改装はこの期の決算 (${g.clock(r.min)}) が済むまで終われません`);
   dt.resttotal = (dt.resttotal ?? 0) + Math.max(0, at - r.since);
   delete dt.rest;
   // 自動再開は街の決算を進めた後に行う。使った時間は実際に営業を再開した期から数える。
@@ -104,7 +98,7 @@ export function wakeRested(g: Game): void {
 export function restGuard(g: Game, dt: Shop, type: string): string[] {
   if (!dt.rest || REST_ALLOWED_ACTIONS.has(type)) return [];
   if (g.now < dt.rest.min) {
-    throw new GameError(`改装中です。この期の決算 (${fmt(g, dt.rest.min)}) のあとに {"type":"reopen"} かほかの行動で再開できます (${fmt(g, dt.rest.until)}には自動で再開)`);
+    throw new GameError(`改装中です。この期の決算 (${g.clock(dt.rest.min)}) のあとに {"type":"reopen"} かほかの行動で再開できます (${g.clock(dt.rest.until)}には自動で再開)`);
   }
   return [endRest(g, dt)];
 }

@@ -2,6 +2,7 @@
 //   node dist/src/main.js serve                 サーバーを起動する
 //   node dist/src/main.js set-party-invite <mip_…>  導入ページに載せる Party の招待コードを設定する
 //   node dist/src/main.js set-viewer-key <key>   前の観戦用の合言葉を設定する。2.0.1 から観戦は Party の合言葉 (./chatctl viewer-key)。空にすると前の合言葉を止める
+//   node dist/src/main.js public-view [on|off]    ログインも合言葉もなしで街を見られるようにする / やめる (はじめは off)
 //   node dist/src/main.js new-admin-token        管理用トークン (sa_...) を作り直す (Party とつながっていない開発用の街だけ。2.0.1)
 //   node dist/src/main.js tax-totals [som]       累計納税の記録開始時刻と店主別の累計を確認する
 //   node dist/src/main.js town-calendar [Unix秒] 街暦を確認する。引数ありで第1期の開始を設定する
@@ -12,6 +13,7 @@
 //   node dist/src/main.js give-time [本数] [名前] [文面] [--dry-run]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。
 //                                                  文面があれば各店の記録はその文面＋本数と使い方。--dry-run で配らずに記録の文と店の数だけ見る。サーバーを止めて実行
 //   node dist/src/main.js give-time-shop <店id> <本数> <名前>  2.0.2: 1店だけにタイムシガレットを配る (お詫び)。名前ごとに一度だけ。サーバーを止めて実行
+//   node dist/src/main.js give-otoshidama [--dry-run]  2.29.0: 非常用。元日0時にサーバーが配るお年玉ポチ袋を、手で全店に1つずつ配る。一度だけ。サーバーを止めて実行
 //   node dist/src/main.js give-time-list <店id:本数,店id:本数,…> <名前> [文面] [--dry-run]
 //                                                  2.12.0: 決めた店に店ごとの本数を配る (お詫び)。名前ごとに一度だけ。--dry-run で配らずに見るだけ。サーバーを止めて実行
 //   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
@@ -28,6 +30,7 @@
 //           ASSETS_ROOT (アイコン・許可証の保存先。既定 DB と同じフォルダの assets/), ASSETS_BASE_URL (その公開URL。既定 PUBLIC_URL/assets), KIT_DIR (kit)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { takeServeLock } from './serve-lock.js';
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { delimiter, dirname, resolve } from 'node:path';
@@ -37,6 +40,7 @@ import { readShopFromArchive, readShopFromBackup, reviveShop } from './revive.js
 import { TownService } from './town/town.js';
 import { OwnerHub } from './api/owners.js';
 import { importHomeSeeds } from './home/seed.js';
+import { publicView, setPublicView } from './api/guest-view.js';
 import { setViewerKey } from './api/viewer.js';
 import { httpPartyVerifier } from './api/party.js';
 import { Tavern } from './api/tavern.js';
@@ -46,7 +50,7 @@ import { DEFAULT_CONFIG } from './config.js';
 import { Game } from './engine/game.js';
 import { seedWholeStore } from './engine/market.js';
 import { APOLOGY_HAY_PER_HEAD, giveApologyHay } from './engine/apology.js';
-import { EXISTING_SHOP_CIGARETTES, GIFT_TEXT_MAX, giftTimeText, giveShopTime } from './engine/campaign.js';
+import { EXISTING_SHOP_CIGARETTES, GIFT_TEXT_MAX, giftTimeText, giveOtoshidama, giveShopTime, OTOSHIDAMA_KEY, otoshidamaNotice } from './engine/campaign.js';
 import { shownPeople } from './engine/types.js';
 import { APP_VERSION, UPDATES } from './updates.js';
 import { readFairyBackfillInput } from './fairy-backfill-input.js';
@@ -77,6 +81,16 @@ if (cmd === 'set-invite') {
   setViewerKey({ store }, arg);
   store.close();
   console.log(arg ? '観戦用の合言葉を設定しました' : '観戦用の合言葉を消しました (誰でも観戦できます)');
+} else if (cmd === 'public-view') {
+  // 街の公開 (2.29.0)。動かしたまますぐ効く (サーバーは画面を開くたびに設定を読む)。Party の TOP の案内は、数分ごとの知らせで変わる
+  if (arg !== undefined && arg !== 'on' && arg !== 'off') {
+    console.error('public-view on (ログインなしで街を見られる) か public-view off (今までどおり) を指定してください。何も付けないと今の状態を出します');
+    process.exit(1);
+  }
+  const store = new Store(dbPath);
+  if (arg) setPublicView(store, arg === 'on');
+  console.log(publicView(store) ? '街の公開: ON (ログインも合言葉もなしで街を見られます)' : '街の公開: OFF (見るにはログインか観戦の合言葉が要ります)');
+  store.close();
 } else if (cmd === 'tax-totals') {
   const store = new Store(dbPath);
   try {
@@ -297,6 +311,29 @@ if (cmd === 'set-invite') {
   store.close();
   console.log(`${rows.length} 店にタイムシガレットを配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
+} else if (cmd === 'give-otoshidama') {
+  // 2.29.0: 非常用 (ふだんは元日0時にサーバーが配る)。お年玉ポチ袋を営業中の全店 (改装中も) に1つずつ配る。一度だけ。サーバーを止めて実行する (--dry-run は止めなくてよい)。
+  // 配り済みでも失敗にしない (貼り直しても、続きの起動まで進むように)
+  // 2.29.0 以降のサーバーが動いている間は断る (メモリの街の上書きで、袋が一部の店だけ消えるため)
+  const dryRun = process.argv.includes('--dry-run');
+  const unlock = dryRun ? undefined : takeServeLock(dbPath);
+  if (!dryRun && !unlock) {
+    console.error('サーバーが動いているので配りません (何も変えていません)。docker compose stop で止めてから、もう一度どうぞ');
+    process.exit(1);
+  }
+  const store = new Store(dbPath);
+  const now = Math.floor(Date.now() / 1000);
+  const world = store.loadWorld(now);
+  const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
+  const rows = giveOtoshidama(g, dryRun);
+  if (rows && !dryRun) store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
+  store.close();
+  unlock?.();
+  if (!rows) console.log(`お年玉ポチ袋は配り済みです (${world.gifted?.[OTOSHIDAMA_KEY]})。二重には配りません`);
+  else {
+    console.log(`${dryRun ? '(見るだけ) 配る予定' : '配りました'}: お年玉ポチ袋 ${rows.length}店に1つずつ`);
+    console.log('各店の記録: ' + otoshidamaNotice(g));
+  }
 } else if (cmd === 'export-world') {
   // 2.0.1: 分けて保存している街を、前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すときに使う。サーバーを止めて実行する。
   // また新しい版で起動すると、world 表から分けた形へ移し直す
@@ -419,6 +456,13 @@ if (cmd === 'set-invite') {
   const fairyBackfill = env.FAIRY_BACKFILL === '1'
     ? (env.FAIRY_BACKFILL_BACKUPS ?? '').split(delimiter).filter(Boolean).map((file) => readFairyBackfillInput(file))
     : undefined;
+  // 動いている間の印 (2.29.0)。街を読む前に取り、止まるまで持つ。配っている途中なら終わるのを待つ
+  // 錠を試せないとき (I/O の不良など) も、投げたまま起動しない (錠なしで動くと、動いている間に配れてしまう)
+  const unlock = takeServeLock(dbPath, 10_000);
+  if (!unlock) {
+    console.error('同じ DB を使うサーバーか配布のコマンドが動いているので、起動しません (serve-lock.sqlite)');
+    process.exit(1);
+  }
   const store = new Store(dbPath);
   if (env.TOWN_EPOCH) {
     const configured = Number(env.TOWN_EPOCH);
@@ -457,6 +501,7 @@ if (cmd === 'set-invite') {
       : undefined,
   });
   app.startTavern();
+  app.scheduleOtoshidama();
   // TICK_SECONDS を入れると、誰もアクセスしなくても街の時間がその間隔で確かめられ、5分刻みで進む。
   // 既定は 0 (止める): 今はアクセスだけで5分ごとに進んでいるので、番犬運用で止まると分かってから入れる (リカさん 2026-11-15)
   const tickSeconds = Number(env.TICK_SECONDS ?? 0);
@@ -474,6 +519,7 @@ if (cmd === 'set-invite') {
   const stop = (): void => {
     server.close(() => {
       store.close();
+      unlock();
       process.exit(0);
     });
     setTimeout(() => process.exit(0), 3000).unref();
@@ -481,6 +527,6 @@ if (cmd === 'set-invite') {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 } else {
-  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
+  console.error('使い方: main.js [serve | set-party-invite <mip_…> | set-viewer-key <key> | public-view [on|off] | new-admin-token | admin-grant <店> | admin-revoke <店> | seed-market [時間] | give-hay | give-time [本数] [名前] | give-otoshidama [--dry-run] | home-seed <フォルダ> | export-world | tax-totals [som] | town-calendar [Unix秒]]');
   process.exit(2);
 }

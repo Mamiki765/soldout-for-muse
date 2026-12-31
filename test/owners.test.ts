@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -14,7 +14,7 @@ import { inspectWebp } from '../src/api/webp.js';
 import { KIT_ZIP } from '../src/api/owners.js';
 import { seededRng } from '../src/engine/rng.js';
 import { sha256, Store } from '../src/store.js';
-import { fakePartyVerifier, registerVia } from './helpers.js';
+import { fakePartyVerifier, registerShop, registerVia, startServer } from './helpers.js';
 
 /** 中身は空の、形だけ正しい webp (VP8L の頭だけ。検品は頭しか見ない) */
 function webp(w: number, h: number, extra: { exif?: boolean; anim?: boolean } = {}): string {
@@ -332,6 +332,70 @@ test('お手伝い妖精の名前・立ち絵・店主室と決算の通知・30
     assert.ok(diffs.added.some((image: { kind: string }) => image.kind === 'fairy'));
   } finally {
     server.close();
+    store.close();
+    rmSync(assetsDir, { recursive: true, force: true });
+  }
+});
+
+test('許可証の画像: 番号からは開けず、返ってきたURLなら今までどおり <img> で読める。前からある許可証も起動で付け替わる', async () => {
+  const assetsDir = mkdtempSync(join(tmpdir(), 'soldout-card-'));
+  const store = new Store(':memory:');
+  const now = 1_800_000_000;
+  const start = async () => {
+    const t = await startServer({ store, clock: () => now, assetsDir, kitDir: resolve('kit') });
+    return { ...t, img: (file: string) => fetch(`${t.base}/assets/${file}`) };
+  };
+  let s = await start();
+  try {
+    const auth = { ...(await registerShop(s.base, 'ミュート商店')).auth, accept: 'application/json' };
+    const read = async (path: string) => (await fetch(s.base + path, { headers: auth })).json() as Promise<any>;
+    const post = (path: string, body: unknown) => fetch(s.base + path, { method: 'POST', headers: auth, body: JSON.stringify(body) });
+    assert.equal((await post('/api/v1/profile/icon', { image_base64: webp(200, 200) })).status, 201);
+    assert.equal((await post('/api/v1/profile/card', { image_base64: webp(2293, 1482), aka: [{ where: 'よその街', id: 'himitsu' }] })).status, 201);
+    const card = (await read('/api/v1/owners/som0001')).card;
+    assert.equal(card.url, 'https://so.example/assets/' + card.file);
+    const numbered = card.file.replace(/^(som\d+_\d+)_.*$/, '$1.webp');
+    assert.notEqual(numbered, card.file);
+    assert.equal((await s.img(numbered)).status, 404, '番号からは開けない');
+    const ok = await s.img(card.file);
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get('cache-control')!, /^private/, '途中のキャッシュに残さない');
+    assert.equal(ok.headers.get('access-control-allow-origin'), '*', 'スペースから読める');
+    // 一覧の base + ファイル名 でも読める。名前はトークンなしでは分からない
+    const town = await read('/api/v1/town');
+    assert.equal(town.shops[0].card, card.file);
+    for (const p of ['/api/v1/town', '/api/v1/owners', '/api/v1/owners/som0001', '/api/v1/assets?since=0']) assert.equal((await fetch(s.base + p)).status, 401, p);
+    const icon = town.shops[0].icon as string;
+    assert.match((await s.img(icon)).headers.get('cache-control')!, /^public/, 'アイコンは今までどおり');
+
+    // 前の版で登録した形 (番号だけの名前) に戻して、起動し直す
+    renameSync(join(assetsDir, card.file), join(assetsDir, numbered));
+    store.db.prepare('UPDATE assets SET file = ? WHERE file = ?').run(numbered, card.file);
+    store.db.prepare('UPDATE owners SET card_file = ? WHERE card_file = ?').run(numbered, card.file);
+    assert.equal((await s.img(numbered)).status, 404, '付け替える前でも、番号だけの名前では配らない');
+    const cursor = store.assetsCursor();
+    const uploads = store.assetTimesSince('som0001', 'card', now - 86400).length;
+    s.server.close();
+    // 画像の写し戻しがまだの起動では、行を替えずに待つ
+    renameSync(join(assetsDir, numbered), join(assetsDir, 'away'));
+    s = await start();
+    assert.equal(store.ownerBySom('som0001')!.card_file, numbered);
+    s.server.close();
+    renameSync(join(assetsDir, 'away'), join(assetsDir, numbered));
+    s = await start();
+    const moved = (await read('/api/v1/owners/som0001')).card;
+    assert.ok(![numbered, card.file].includes(moved.file));
+    assert.deepEqual(moved.aka, card.aka);
+    assert.equal((await s.img(moved.file)).status, 200);
+    assert.equal((await s.img(numbered)).status, 404);
+    assert.ok(!existsSync(join(assetsDir, numbered)), '前のファイルは残さない');
+    const diff = await read('/api/v1/assets?since=' + cursor);
+    assert.deepEqual(diff.added.map((a: { file: string }) => a.file), [moved.file]);
+    assert.deepEqual(diff.removed, [numbered]);
+    assert.equal(store.assetTimesSince('som0001', 'card', now - 86400).length, uploads, '付け替えは登録の回数に数えない');
+    assert.equal(s.app.owners.hideOldCards(now), 0, '2回目は何もしない');
+  } finally {
+    s.server.close();
     store.close();
     rmSync(assetsDir, { recursive: true, force: true });
   }

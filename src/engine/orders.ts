@@ -11,7 +11,7 @@
 import { doorTime, shelfTime } from '../home/fixed.js';
 import { CATALOG } from '../data/catalog.js';
 import { asShop } from './actions.js';
-import { GameError, type Game } from './game.js';
+import { GameError, refundMoney, type Game } from './game.js';
 import { assertNotKept, isKept } from './keep.js';
 import { addMerchantYen } from './merchant.js';
 import { earnLikes, likeData, LIKE_RULES, standardLikes } from './likes.js';
@@ -66,6 +66,11 @@ export function staleAt(created: number): number {
 
 /** 自動募集の期限 (期限では締めないので、ずっと先の時刻を入れておく。2100-01-01) */
 export const AUTO_EXPIRES = 4102444800;
+
+/** 店 dt の募集で届いて、まだ倉庫に入れず預かっている品 item の数 (所持上限を見るときに倉庫の数に足す) */
+export function heldFor(g: Game, dt: Shop, item: number): number {
+  return orders(g).reduce((sum, o) => (o.shop === dt.id && o.item === item ? sum + o.count - o.left : sum), 0);
+}
 
 /** 自動募集の枠: 棚4までは4、棚5以上は棚の数 */
 export function autoSlots(dt: Shop): number {
@@ -299,7 +304,7 @@ function extendOrder(g: Game, o: BuyOrder, upTo: number): boolean {
   o.expires += k * span;
   o.renewed = (o.renewed ?? 0) + k;
   const item = g.items[o.item];
-  g.writeLog(0, o.shop, 0, `募集#${o.id} ${item.name}は1個も届かなかったので期限を延ばしました (${k > 1 ? `${k}回分、` : ''}〆${fmt(g, o.expires)})`);
+  g.writeLog(0, o.shop, 0, `募集#${o.id} ${item.name}は1個も届かなかったので期限を延ばしました (${k > 1 ? `${k}回分、` : ''}〆${g.clock(o.expires)})`);
   return true;
 }
 
@@ -361,18 +366,12 @@ function repostOrder(g: Game, o: BuyOrder, buyer: Shop): string | true {
     0,
     buyer.id,
     0,
-    `募集#${o.id} ${item.name}を再掲しました (残り${o.left}${item.scale}@￥${o.price}、〆${fmt(g, o.expires)}` +
+    `募集#${o.id} ${item.name}を再掲しました (残り${o.left}${item.scale}@￥${o.price}、〆${g.clock(o.expires)}` +
       (o.renew ? `、${renewLabel(o)}` : '、再掲はこれで最後') +
       (got ? `。届いた${got}${item.scale}を倉庫へ` + (put < got ? `、所持上限を超えた${got - put}${item.scale}は破棄` : '') : '') +
       ')',
   );
   return true;
-}
-
-function fmt(g: Game, t: number): string {
-  const d = new Date((t + g.config.tzOffset) * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 }
 
 /** 自分の募集の期限切れの扱いを変える (時間はかからない) */
@@ -405,33 +404,14 @@ export function repriceOrder(g: Game, dt: Shop, id: number, price: number): stri
   if (diff > 0 && dt.money < diff) throw new GameError(`資金が足りません (残り${o.left}${item.scale}の差額￥${diff}を預けます)`);
   const usetime = shelfTime(dt, CATALOG.timeEditShowcase);
   g.useTime(usetime);
-  let back = -diff;
-  let toStock = 0;
-  if (back > 0 && dt.money + back > g.maxMoney) {
-    toStock = dt.money + back - g.maxMoney;
-    back -= toStock;
-  }
-  dt.money += back;
-  dt.moneystock += toStock;
+  if (diff > 0) dt.money -= diff;
+  else refundMoney(dt, -diff);
   o.escrow += diff;
   const old = o.price;
   o.price = p;
   const msg = `募集#${o.id} ${item.name}の単価を￥${old}から￥${p}にしました (残り${o.left}${item.scale}、預かりを${diff > 0 ? `￥${diff}足しました` : `￥${-diff}戻しました`}。${Math.round(usetime / 60)}分、募集の回数は使っていません)`;
   g.writeLog(0, dt.id, 0, msg);
   return msg;
-}
-
-/** 預かり金を資金へ戻す (資金の上限を超える分は入金庫へ)。入金庫へ回した額を返す */
-export function refundMoney(g: Game, buyer: Shop, yen: number): number {
-  let back = yen;
-  let toStock = 0;
-  if (buyer.money + back > g.maxMoney) {
-    toStock = buyer.money + back - g.maxMoney;
-    back -= toStock;
-  }
-  buyer.money += back;
-  buyer.moneystock += toStock;
-  return toStock;
 }
 
 /** 未確認の報告に足し、対応する出来事を保存時にひも付ける */
@@ -476,7 +456,7 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
   const item = g.items[o.item];
   if (o.keep) {
     // 自動募集 (2.8.0): 品はもう倉庫にある。開いた回に1個も届いていなければ、開いたときの取引時間を予備時間へ戻す
-    const toStock = refundMoney(g, buyer, o.escrow);
+    const toStock = refundMoney(buyer, o.escrow);
     const timeBack = o.left > 0 && !o.recv ? refundAutoReserve(buyer, o.time) : 0;
     const msg =
       `自動募集#${o.id} ${item.name}を${reason} (返金￥${o.escrow}` +
@@ -490,14 +470,7 @@ export function closeOrder(g: Game, o: BuyOrder, buyer: Shop | undefined, reason
   // 店主が自分で取り下げたときは、その返事に届いた数が出るので控えない
   if (reason !== OWNER_CANCEL) noteArrivedRound(g, o, buyer, /^(集め終わりました|期限切れで終了)/.test(reason) ? 'closed' : 'canceled');
   const { got, put } = handOver(g, o, buyer);
-  let back = o.escrow;
-  let toStock = 0;
-  if (buyer.money + back > g.maxMoney) {
-    toStock = buyer.money + back - g.maxMoney;
-    back -= toStock;
-  }
-  buyer.money += back;
-  buyer.moneystock += toStock;
+  const toStock = refundMoney(buyer, o.escrow);
   // 取引時間は個数によらず1回ぶん。1個も買えなかったときだけ返す (棚で1回も買わなかったのと同じ)
   const timeBack = o.left === o.count ? o.time : 0;
   if (timeBack) g.refundTime(buyer, timeBack, o.coupon ?? 0, o.couponWeek ?? 0, o.paidAt ?? o.created);
@@ -560,7 +533,7 @@ export function cancelOrdersToPay(g: Game, dt: Shop, charge: number): number {
  */
 export function pauseAutoOrder(g: Game, o: BuyOrder, buyer: Shop, reason: string, stop?: 'money' | 'reserve'): void {
   const timeBack = o.left > 0 && !o.recv ? refundAutoReserve(buyer, o.time) : 0;
-  if (o.left > 0) refundMoney(g, buyer, o.escrow);
+  if (o.left > 0) refundMoney(buyer, o.escrow);
   o.escrow = 0;
   o.count = o.left = 0;
   o.time = 0;
@@ -665,9 +638,7 @@ export function deliverableOrders(g: Game, dt: Shop, items?: Iterable<number>): 
     // deliver が通る数があるか: 最低納品数 (残りが少なければ残り) を、手持ちと買い手の倉庫の空き (預かり中も数える) の両方が満たすこと
     const need = Math.min(o.min || 1, o.left);
     if (dt.item[o.item - 1] < need) continue;
-    const held = orders(g)
-      .filter((x) => x.shop === buyer.id && x.item === o.item)
-      .reduce((a, x) => a + x.count - x.left, 0);
+    const held = heldFor(g, buyer, o.item);
     if (g.items[o.item].limit - buyer.item[o.item - 1] - held < need) continue;
     out.push(o);
   }
@@ -749,9 +720,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[], e
     const have = dt.item[o.item - 1];
     if (have < num) throw new GameError(`募集#${id}: ${item.name}の在庫が足りません (在庫${have})`);
     // 買い手の倉庫に入る分だけ (募集の後で在庫が増えていた場合)。預かり中の品も数える
-    const held = orders(g)
-      .filter((x) => x.shop === buyer.id && x.item === o.item)
-      .reduce((a, x) => a + x.count - x.left, 0);
+    const held = heldFor(g, buyer, o.item);
     const room = item.limit - buyer.item[o.item - 1] - held;
     if (room < num) num = Math.max(0, room);
     if (!num) throw new GameError(`上限: 募集#${id}は${buyer.shopname}の${item.name}が所持上限のため、あと0${item.scale}です`);
@@ -777,12 +746,7 @@ export function deliver(g: Game, dt: Shop, toId: number, lines: DeliverLine[], e
 export function fillOrder(g: Game, dt: Shop, buyer: Shop, o: BuyOrder, num: number, tag: string, credit?: bigint, at = g.now): string {
   const item = g.items[o.item];
   const amount = num * o.price;
-  const [, tax] = g.saleTax(o.item, num, amount, g.userTaxRate(dt));
-  dt.item[o.item - 1] -= num;
-  dt.itemtoday[o.item] = (dt.itemtoday[o.item] ?? 0) + num;
-  dt.moneystock += amount - tax;
-  dt.saletoday += amount;
-  g.recordSaleTax(dt, tax, amount);
+  const tax = g.bookSale(dt, o.item, num, amount);
   // 棚の「売り切れで人気が下がる」は掛けない (意図的)。納品は棚を使わないので売り切れ放置が起きない。
   // 人気・点数への効き過ぎは、1期に応じられる件数 (fillsPerDay) で抑える (リカさん判断 2026-11-14)
   // 買い手: 預り金から払う (時間は募集のときに払い済み)

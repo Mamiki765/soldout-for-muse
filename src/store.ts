@@ -55,12 +55,12 @@ export interface Suggestion {
 export const SUGGESTION_STATUS = ['open', 'seen', 'accepted', 'done', 'rejected'] as const;
 export const SUGGESTION_CATEGORY = ['feature', 'bug', 'balance', 'other'] as const;
 
-/** 店主 (人ごと)。som は表向きの番号で、閉店・建て直しでも変わらない */
 /** 決算前の写しを残す数 (2.0.2、リカさん 2026-12-03「10回分」) */
 export const SNAPSHOT_KEEP = 10;
 /** 期限の来た出来事を、調べもの用の控え (logs_archive) に残す長さ (秒)。2.1.0 */
 export const LOG_ARCHIVE_KEEP_SECONDS = 14 * 24 * 3600;
 
+/** 店主 (人ごと)。som は表向きの番号で、閉店・建て直しでも変わらない */
 export interface Owner {
   som: string;
   num: number;
@@ -279,16 +279,10 @@ export class Store {
       );
     `);
     // 2.15.0: いいねショップで今期・今月に買った回数 {"p":{枠:回数},"m":{…}}
-    if (!new Set(this.db.prepare('PRAGMA table_info(owner_likes)').all().map((row) => row.name)).has('bought')) {
-      this.db.exec("ALTER TABLE owner_likes ADD COLUMN bought TEXT NOT NULL DEFAULT '{}'");
-    }
-    const columns = new Set(this.db.prepare('PRAGMA table_info(owners)').all().map((row) => row.name));
-    if (!columns.has('fairy_name')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_name TEXT');
-    if (!columns.has('fairy_file')) this.db.exec('ALTER TABLE owners ADD COLUMN fairy_file TEXT');
+    this.addColumn('owner_likes', 'bought', "TEXT NOT NULL DEFAULT '{}'");
+    for (const c of ['fairy_name', 'fairy_file']) this.addColumn('owners', c, 'TEXT');
     // 2.0.0-alpha: 部屋に立つドット絵 (店主と相棒)。初期配置 (000000) は別の列に持つ
-    for (const c of ['chara_file', 'chara_seed', 'partner_file', 'partner_seed', 'partner_name']) {
-      if (!columns.has(c)) this.db.exec(`ALTER TABLE owners ADD COLUMN ${c} TEXT`);
-    }
+    for (const c of ['chara_file', 'chara_seed', 'partner_file', 'partner_seed', 'partner_name']) this.addColumn('owners', c, 'TEXT');
     // 部屋 (2.0.0-alpha)。街のデータ (world) とは別の表で、開いたときだけ読む。鍵は som (閉店しても残る)
     this.db.exec(`CREATE TABLE IF NOT EXISTS home_items (
       som TEXT NOT NULL, design TEXT NOT NULL, slot INTEGER, ready_at INTEGER NOT NULL DEFAULT 0,
@@ -298,9 +292,7 @@ export class Store {
       som TEXT NOT NULL, design TEXT NOT NULL, rank INTEGER NOT NULL CHECK(rank BETWEEN 0 AND 5),
       progress INTEGER NOT NULL CHECK(progress >= 0), PRIMARY KEY(som,design))`);
     // 2.0.0-beta: 指定の品を指定数納める形 (12/01)。納めた数を {"品番": 数} で持つ
-    if (!new Set(this.db.prepare('PRAGMA table_info(home_fixed)').all().map((row) => row.name)).has('delivered')) {
-      this.db.exec("ALTER TABLE home_fixed ADD COLUMN delivered TEXT NOT NULL DEFAULT '{}'");
-    }
+    this.addColumn('home_fixed', 'delivered', "TEXT NOT NULL DEFAULT '{}'");
     this.db.exec(`CREATE TABLE IF NOT EXISTS home_rooms (
       som TEXT PRIMARY KEY, bg TEXT NOT NULL DEFAULT 'room-1',
       chara_spot INTEGER NOT NULL DEFAULT 1, partner_spot INTEGER,
@@ -308,9 +300,7 @@ export class Store {
       rev INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
     )`);
     // 2.22.0: 模様替えの時刻 (お部屋めぐりの並び)。updated_at は家財を納めても動くので別に持つ。はじめは今の updated_at を写す
-    if (!new Set(this.db.prepare('PRAGMA table_info(home_rooms)').all().map((row) => row.name)).has('decorated_at')) {
-      this.db.exec('ALTER TABLE home_rooms ADD COLUMN decorated_at INTEGER NOT NULL DEFAULT 0; UPDATE home_rooms SET decorated_at = updated_at');
-    }
+    if (this.addColumn('home_rooms', 'decorated_at', 'INTEGER NOT NULL DEFAULT 0')) this.db.exec('UPDATE home_rooms SET decorated_at = updated_at');
     // 2.19.0: 自由配置。標準の配置 (home_items の slot) とは別に持つ。rev は home_rooms のものを一緒に使う
     this.db.exec(`CREATE TABLE IF NOT EXISTS home_layouts (
       som TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('slots','free')),
@@ -332,6 +322,13 @@ export class Store {
     this.db.exec('CREATE TABLE IF NOT EXISTS party_seen_keys (token_hash TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, gen INTEGER NOT NULL, checked_at INTEGER NOT NULL)');
     this.db.exec(WORLD_SPLIT_SCHEMA);
     this.migrateWorldSplit();
+  }
+
+  /** 前の版で作った表に、あとから増えた列を足す。もうあれば何もしない。足したら true */
+  private addColumn(table: string, column: string, def: string): boolean {
+    if (this.db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column)) return false;
+    this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+    return true;
   }
 
   /**
@@ -942,12 +939,12 @@ export class Store {
     return this.db.prepare('SELECT * FROM owners WHERE rev > ? ORDER BY num').all(since) as unknown as Owner[];
   }
 
-  /** 店主の欄を書き換えて rev を進める */
   /** 中身は owners の外 (店名など) で変わったとき、差分に出すため rev だけ進める */
   touchOwner(som: string, now: number): void {
     this.db.prepare('UPDATE owners SET rev = ?, updated_at = ? WHERE som = ?').run(this.nextRev(), now, som);
   }
 
+  /** 店主の欄を書き換えて rev を進める */
   updateOwner(som: string, f: Partial<Pick<Owner, OwnerField>>, now: number): void {
     const keys = Object.keys(f) as (keyof typeof f)[];
     if (!keys.length) return;
@@ -1048,6 +1045,26 @@ export class Store {
     return seq;
   }
 
+  assetsOfKind(kind: StoredAsset['kind']): StoredAsset[] {
+    return this.db.prepare('SELECT * FROM assets WHERE kind = ? ORDER BY seq').all(kind) as unknown as StoredAsset[];
+  }
+
+  /** 許可証の名前を替える。新しい名前は「増えた」、前の名前は「消えた」と差分に出す。登録の回数・使い終わりの時刻は引き継ぐ */
+  renameAsset(a: StoredAsset, file: string, now: number): void {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('UPDATE assets SET seq = ?, file = ? WHERE file = ?').run(this.nextAssetSeq(), file, a.file);
+      // 前の名前の行。登録の回数 (24時間に5回) に数えないよう created_at は 0
+      this.db.prepare('INSERT INTO assets(seq,file,som,kind,w,h,bytes,created_at,removed_at,removed_seq) VALUES(?,?,?,?,?,?,?,0,?,?)')
+        .run(a.seq, a.file, a.som, a.kind, a.w, a.h, a.bytes, now, this.nextAssetSeq());
+      if (this.ownerBySom(a.som)?.card_file === a.file) this.updateOwner(a.som, { card_file: file }, now);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
   /** 使い終わった印を付ける (すぐには消さない。消すのは sweepAssets) */
   markAssetReplaced(file: string, now: number): void {
     // 差分のカーソルも進める (外した・差し替えた時点で、スペースは店主の今の画像を読み直す。ファイルを消すのは1日後)
@@ -1098,13 +1115,13 @@ export class Store {
     return this.db.prepare('SELECT * FROM assets ORDER BY seq DESC LIMIT ?').all(limit) as unknown as StoredAsset[];
   }
 
-  /** その店主が今日 (since 以降) 上げた数 */
   /** since 以降の登録の時刻を古い順に (24時間の回数の上限で、次に登録できる時刻を出すため。2.6.0) */
   assetTimesSince(som: string, kind: string, since: number): number[] {
     const rows = this.db.prepare('SELECT created_at FROM assets WHERE som = ? AND kind = ? AND created_at >= ? ORDER BY created_at').all(som, kind, since) as { created_at: number }[];
     return rows.map((r) => r.created_at);
   }
 
+  /** その店主が今日 (since 以降) 上げた数 */
   countAssetsSince(som: string, kind: string, since: number): number {
     const row = this.db.prepare('SELECT COUNT(*) AS c FROM assets WHERE som = ? AND kind = ? AND created_at >= ?').get(som, kind, since) as { c: number };
     return row.c;

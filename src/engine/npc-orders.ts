@@ -182,12 +182,7 @@ export function deliverNpc(g: Game, dt: Shop, id: number, count?: number): strin
   // 売り手の手間・税・売上は、店への納品 (orders.ts の fillOrder) と同じ
   g.useTime(doorTime(dt, CATALOG.timeEditShowcase));
   const amount = o.count * o.price;
-  const [, tax] = g.saleTax(o.item, o.count, amount, g.userTaxRate(dt));
-  dt.item[o.item - 1] -= o.count;
-  dt.itemtoday[o.item] = (dt.itemtoday[o.item] ?? 0) + o.count;
-  dt.moneystock += amount - tax;
-  dt.saletoday += amount;
-  g.recordSaleTax(dt, tax, amount);
+  const tax = g.bookSale(dt, o.item, o.count, amount);
   s.filled[dt.id] = done + 1;
   s.list.splice(s.list.indexOf(o), 1);
   const msg = `住民の注文#${id} ${o.name}に${item.name}を${o.count}${item.scale}@￥${o.price}(計￥${amount}、税￥${tax})で納品しました。${earnLikes(g, dt, likes)}`;

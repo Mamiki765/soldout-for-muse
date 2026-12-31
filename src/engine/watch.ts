@@ -521,10 +521,6 @@ export function alertMark(key: string): string {
 }
 
 /**
- * 重いアラートの段階。残り時間が区切り (降順) を下回るたびに段階が上がり、鍵が変わるので、番犬にはもう一度「新着」として届く
- * (例: 不在閉店は 2日前 → 1日前 → 6時間前。案: GPT レビューより)
- */
-/**
  * 自分の募集を締めたときに、所持上限を超えて捨てられる数 (募集ごと)。
  * 同じ品の募集が複数あれば、締まる順 (並び順) に前の募集の預かり分を足して数える
  */
@@ -544,6 +540,10 @@ export function discardPlan(g: Game, dt: Shop): Map<number, number> {
   return out;
 }
 
+/**
+ * 重いアラートの段階。残り時間が区切り (降順) を下回るたびに段階が上がり、鍵が変わるので、番犬にはもう一度「新着」として届く
+ * (例: 不在閉店は 2日前 → 1日前 → 6時間前。案: GPT レビューより)
+ */
 function stage(left: number, marks: number[]): number {
   return marks.filter((m) => left <= m).length;
 }

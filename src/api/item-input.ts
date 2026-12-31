@@ -26,6 +26,16 @@ export function itemByName(nameIn: string): number {
   throw new GameError(`「${name}」という商品はありません。品番か、GET /api/v1/items の名前で書いてください`);
 }
 
+/** 行動の欄に書かれた値が、品番 (数字) ではなく品名か */
+export function isItemName(x: unknown): x is string {
+  return typeof x === 'string' && x.trim() !== '' && !Number.isFinite(Number(x));
+}
+
+/** 行動の欄の「品番か品名」を品番に。小数は切り捨て、数として読めなければ NaN */
+export function itemRef(x: unknown): number {
+  return isItemName(x) ? itemByName(x.trim()) : Math.trunc(Number(x));
+}
+
 /**
  * 一覧を品で絞る item の読み方: 品番か品名、カンマで何品でも (2.18.0)。書いていなければ undefined (絞らない)。
  * 前は品番1つしか読めず、品名や「1,2」だと黙って全部を返していた。品番の数字は、無い品でも前と同じく「0件」にする
