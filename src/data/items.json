@@ -1583,6 +1583,18 @@
                "key" : "popular",
                "op" : "*",
                "value" : 1.5
+            },
+            {
+               "item_no" : 84,
+               "key" : "price",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 84,
+               "key" : "popular",
+               "op" : "*",
+               "value" : 1.5
             }
          ],
          "plustime" : 0,
@@ -2042,6 +2054,24 @@
                "key" : "popular",
                "op" : "/",
                "value" : 2
+            },
+            {
+               "item_no" : 141,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 154,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 155,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
             }
          ],
          "plustime" : 86400,
@@ -2127,6 +2157,42 @@
             },
             {
                "item_no" : 113,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 145,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 148,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 149,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 156,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 159,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 170,
                "key" : "popular",
                "op" : "/",
                "value" : 1.5
@@ -2236,6 +2302,18 @@
                "key" : "point",
                "op" : "*",
                "value" : 2
+            },
+            {
+               "item_no" : 157,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 157,
+               "key" : "point",
+               "op" : "*",
+               "value" : 2
             }
          ],
          "plustime" : 86400,
@@ -2339,6 +2417,30 @@
             },
             {
                "item_no" : 100,
+               "key" : "popular",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 138,
+               "key" : "price",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 138,
+               "key" : "popular",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 151,
+               "key" : "price",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 151,
                "key" : "popular",
                "op" : "*",
                "value" : 1.5
@@ -2510,6 +2612,24 @@
                "key" : "point",
                "op" : "=",
                "value" : -200
+            },
+            {
+               "item_no" : 141,
+               "key" : "point",
+               "op" : "=",
+               "value" : -300
+            },
+            {
+               "item_no" : 154,
+               "key" : "point",
+               "op" : "=",
+               "value" : -300
+            },
+            {
+               "item_no" : 155,
+               "key" : "point",
+               "op" : "=",
+               "value" : -300
             }
          ],
          "plustime" : 0,
@@ -2568,6 +2688,30 @@
                "key" : "popular",
                "op" : "*",
                "value" : 1.5
+            },
+            {
+               "item_no" : 152,
+               "key" : "price",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 152,
+               "key" : "popular",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 94,
+               "key" : "price",
+               "op" : "*",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 94,
+               "key" : "popular",
+               "op" : "*",
+               "value" : 1.5
             }
          ],
          "plustime" : 43200,
@@ -2605,6 +2749,12 @@
             },
             {
                "item_no" : 85,
+               "key" : "popular",
+               "op" : "/",
+               "value" : 1.5
+            },
+            {
+               "item_no" : 126,
                "key" : "popular",
                "op" : "/",
                "value" : 1.5

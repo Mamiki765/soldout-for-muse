@@ -30,9 +30,10 @@ test('石炭・黒玉の原石は原料、黒玉のブローチは装飾品。�
   assert.ok(BASE_ITEMS[COAL].price < BASE_ITEMS[JET].price && BASE_ITEMS[JET].price < BASE_ITEMS[BROOCH].price, '石炭 < 原石 < ブローチ');
 });
 
-test('石炭と黒玉は寒波のほかのどのイベントの対象でもない', () => {
+// 鉱石が暴落しても掘れる先なので、原料の石炭・黒玉の原石は流入・不足などのイベントに入れない。完成品のブローチは原料ではないので含めない
+test('石炭と黒玉の原石は寒波のほかのどのイベントの対象でもない', () => {
   for (const [code, ev] of EVENTS) {
-    const touches = ev.params.some((p) => p.item_no === COAL || p.item_no === JET || p.item_no === BROOCH);
+    const touches = ev.params.some((p) => p.item_no === COAL || p.item_no === JET);
     assert.equal(touches, code === 'coldwave', code);
   }
   const cold = EVENTS.get('coldwave')!;
