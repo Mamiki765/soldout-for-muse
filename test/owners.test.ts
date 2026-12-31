@@ -376,6 +376,12 @@ test('許可証の画像: 番号からは開けず、返ってきたURLなら今
     const cursor = store.assetsCursor();
     const uploads = store.assetTimesSince('som0001', 'card', now - 86400).length;
     s.server.close();
+    // 画像の写し戻しがまだの起動では、行を替えずに待つ
+    renameSync(join(assetsDir, numbered), join(assetsDir, 'away'));
+    s = await start();
+    assert.equal(store.ownerBySom('som0001')!.card_file, numbered);
+    s.server.close();
+    renameSync(join(assetsDir, 'away'), join(assetsDir, numbered));
     s = await start();
     const moved = (await read('/api/v1/owners/som0001')).card;
     assert.ok(![numbered, card.file].includes(moved.file));

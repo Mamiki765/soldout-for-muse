@@ -163,11 +163,10 @@ export class OwnerHub {
       try {
         if (a.removed_at === null) {
           const file = cardFileName(a.file);
-          // 写してから行を替え、最後に前のファイルを消す。途中で落ちても絵は無くならない
-          if (existsSync(old)) {
-            copyFileSync(old, join(dir, file + '.tmp'));
-            renameSync(join(dir, file + '.tmp'), join(dir, file));
-          }
+          // 写してから行を替え、最後に前のファイルを消す。途中で落ちても絵は無くならない。
+          // 元のファイルが無ければ (画像の写し戻しがまだのとき) ここで止まり、行は前のまま次の起動を待つ
+          copyFileSync(old, join(dir, file + '.tmp'));
+          renameSync(join(dir, file + '.tmp'), join(dir, file));
           this.store.renameAsset(a, file, now);
           done++;
         }
