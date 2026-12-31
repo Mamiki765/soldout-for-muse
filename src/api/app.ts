@@ -28,6 +28,7 @@ import { plantTree, taxRanking } from '../engine/tree.js';
 import * as tut from '../engine/tutorial.js';
 import { sha256, Store } from '../store.js';
 import * as v from './views.js';
+import { publicView } from './guest-view.js';
 import { dropViewSessions, renderViewer } from './viewer.js';
 import type { MigrationGiftConfig } from '../engine/migration-gift.js';
 import { treeStatic } from './tree-view.js';
@@ -1166,7 +1167,7 @@ export class App {
     // 開店したら酒場に入れておく (失敗しても開店は止めない。Party のルールを了承していなければ、了承したあと自分で入れる)
     if (this.tavern?.internalReady && joinTavern) void this.tavern.join(token).catch(() => undefined);
     // 開店をすぐ Party に知らせる (Party の「お店が開きました」画面が5分待たずに変わるように。3.0.0)
-    if (this.tavern?.internalReady) void this.tavern.sendBadges(this.tavernBadges()).catch(() => undefined);
+    if (this.tavern?.internalReady) void this.tavern.sendBadges(this.tavernBadges(), publicView(this.store)).catch(() => undefined);
     return {
       status: 201,
       text,
@@ -1211,7 +1212,7 @@ export class App {
     const t = this.tavern;
     if (!t?.internalReady) return;
     const badges = async () => {
-      try { await t.sendBadges(this.tavernBadges()); }
+      try { await t.sendBadges(this.tavernBadges(), publicView(this.store)); }
       catch (e) { console.warn('店名表記を送れませんでした: ' + (e as Error).message); }
     };
     void this.importLegacyBoards()

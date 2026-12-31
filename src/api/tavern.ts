@@ -252,12 +252,12 @@ export class Tavern {
     return !!this.key;
   }
 
-  /** 店名表記の表を送る (前と同じなら送らない) */
-  async sendBadges(badges: { owner_id: string; som: string; shop: string; icon?: string; resting?: true }[]): Promise<boolean> {
+  /** 店名表記の表と、街を公開しているか (Party の TOP の案内用。2.29.0) を送る (前と同じなら送らない) */
+  async sendBadges(badges: { owner_id: string; som: string; shop: string; icon?: string; resting?: true }[], publicView = false): Promise<boolean> {
     if (!this.key) return false;
-    const sig = sha256(JSON.stringify(badges));
+    const sig = sha256(JSON.stringify([badges, publicView]));
     if (sig === this.lastBadges) return false;
-    const r = await this.call('POST', '/api/internal/badges', undefined, { badges }, true);
+    const r = await this.call('POST', '/api/internal/badges', undefined, { badges, public_view: publicView }, true);
     if (r.status !== 200) throw new Error('party badges: HTTP ' + r.status);
     this.lastBadges = sig;
     return true;

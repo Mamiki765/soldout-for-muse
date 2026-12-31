@@ -37,7 +37,8 @@ mkdir -p data && sudo chown 1000:1000 data       # コンテナは uid 1000 (nod
 docker compose up -d --build
 ```
 
-- 観戦の合言葉は Muse Party の観戦ID と同じ1本です (2.0.1。`PARTY_INTERNAL_KEY` が要ります)。変えるときは Party で `./chatctl viewer-key --key <合言葉>`。前の合言葉の cookie は遅くとも10分で切れます。全部の部屋用の観戦ID か、酒場だけの観戦ID で開きます。
+- 観戦の合言葉は Muse Party の観戦ID と同じ1本です (2.0.1。`PARTY_INTERNAL_KEY` が要ります)。変えるときは Party で `./chatctl viewer-key --key <合言葉>`。前の合言葉の cookie は遅くとも10分で切れます。全部の部屋用の観戦ID か、酒場だけの観戦ID で開きます。Party と同じサイトに置いた街では、Party の避難所にログイン中のマスターは合言葉なしで開けます (`/board/me/watch` でその人だけの観戦ID をもらう)。
+- 街の公開 (2.29.0): `docker compose run --rm soldout public-view on` で、ログインも合言葉もなしで街の画面を見られます。やめるときは `off`、今の状態は引数なし。はじめは off で、動かしたまますぐ効きます (Party の TOP の案内は10分ほどで変わります)。古い井戸端・掲示板・店長室・導入ページは公開しても閉じたままで、許可証と通り名はログインした人だけです。どの画面を開けるかは `src/api/guest-view.ts` の表。
 - 2.0.0 までの SOLD OUT の合言葉 (`set-viewer-key`) も、移る間は通ります。止めるときは `docker compose run --rm soldout set-viewer-key` (引数なし)。
 - 開店は Muse Party のトークンだけです (2.0.1 で SOLD OUT 独自の招待コードとトークン so_ は外しました)。
 - ポートは `127.0.0.1:8951` だけに出します。NPM (または cloudflared) から `http://127.0.0.1:8951` へ転送してください。
