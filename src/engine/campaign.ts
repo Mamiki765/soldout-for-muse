@@ -129,11 +129,14 @@ export function giveFreeJobChange(g: Game, dryRun = false): FreeJobRow[] {
 }
 
 // ---------------------------------------------------------------------------
-// 2.29.0 お年玉ポチ袋 (リカさん 2026-12-31)。営業中の全店 (改装中も) に1つ配る。中身は品のデータ (tools/v2290-otoshidama.json)
+// 2.29.0 お年玉ポチ袋 (リカさん 2026-12-31)。元日0時 (日本時間) に、動いているサーバーが営業中の全店 (改装中も) へ1つ配る (app.ts の sendOtoshidama。give-otoshidama は非常用)。中身は品のデータ (tools/v2290-otoshidama.json)
 
 export const OTOSHIDAMA = itemNoByName('お年玉ポチ袋(2027)');
-/** 配った印 (world.gifted の鍵)。袋と同じ保存で確定する。サーバーが動いている間の配布は main.ts が断る (上書きで一部の店の袋だけ消えるため) */
+/** 配った印 (world.gifted の鍵)。袋と同じ保存で確定する。サーバーが動いている間のコマンドでの配布は main.ts が断る (上書きで一部の店の袋だけ消えるため) */
 export const OTOSHIDAMA_KEY = 'otoshidama-2027';
+
+/** 街の出来事に出す一言 */
+export const OTOSHIDAMA_GREETING = '新しい年になりました。『まおーさま』から街のみなさんへ、お年玉ポチ袋が届きました。今年もよろしくお願いします';
 
 /** 届いたときの店の記録 (中身と開け方) */
 export function otoshidamaNotice(g: Game): string {
@@ -153,6 +156,7 @@ export interface OtoshidamaRow {
 export function giveOtoshidama(g: Game, dryRun = false): OtoshidamaRow[] | undefined {
   if (g.world.gifted?.[OTOSHIDAMA_KEY]) return undefined;
   const rows: OtoshidamaRow[] = [];
+  if (!dryRun) g.writeLog(2, 0, 0, OTOSHIDAMA_GREETING);
   for (const dt of g.allShops) {
     if (!dt.status || dt.item[OTOSHIDAMA - 1] > 0) continue;
     if (!dryRun) {

@@ -13,7 +13,7 @@
 //   node dist/src/main.js give-time [本数] [名前] [文面] [--dry-run]  1.0.0: タイムシガレット (1本30分) を全店に配る。既定は既存店への8本 (existing)。名前ごとに一度だけ。
 //                                                  文面があれば各店の記録はその文面＋本数と使い方。--dry-run で配らずに記録の文と店の数だけ見る。サーバーを止めて実行
 //   node dist/src/main.js give-time-shop <店id> <本数> <名前>  2.0.2: 1店だけにタイムシガレットを配る (お詫び)。名前ごとに一度だけ。サーバーを止めて実行
-//   node dist/src/main.js give-otoshidama [--dry-run]  2.29.0: お年玉ポチ袋を全店に1つずつ配る。一度だけ。サーバーを止めて実行
+//   node dist/src/main.js give-otoshidama [--dry-run]  2.29.0: 非常用。元日0時にサーバーが配るお年玉ポチ袋を、手で全店に1つずつ配る。一度だけ。サーバーを止めて実行
 //   node dist/src/main.js give-time-list <店id:本数,店id:本数,…> <名前> [文面] [--dry-run]
 //                                                  2.12.0: 決めた店に店ごとの本数を配る (お詫び)。名前ごとに一度だけ。--dry-run で配らずに見るだけ。サーバーを止めて実行
 //   node dist/src/main.js export-world             2.0.1: 分けて保存している街を前の形 (world 表の JSON 1 行) に書き戻す。前の版に戻すとき。サーバーを止めて実行
@@ -312,7 +312,7 @@ if (cmd === 'set-invite') {
   console.log(`${rows.length} 店にタイムシガレットを配りました`);
   for (const r of rows) console.log(`${r.shop} ${r.shopname}: ${r.cigarettes}本`);
 } else if (cmd === 'give-otoshidama') {
-  // 2.29.0: お年玉ポチ袋を営業中の全店 (改装中も) に1つずつ配る。一度だけ。サーバーを止めて実行する (--dry-run は止めなくてよい)。
+  // 2.29.0: 非常用 (ふだんは元日0時にサーバーが配る)。お年玉ポチ袋を営業中の全店 (改装中も) に1つずつ配る。一度だけ。サーバーを止めて実行する (--dry-run は止めなくてよい)。
   // 配り済みでも失敗にしない (貼り直しても、続きの起動まで進むように)
   // 2.29.0 以降のサーバーが動いている間は断る (メモリの街の上書きで、袋が一部の店だけ消えるため)
   const dryRun = process.argv.includes('--dry-run');
@@ -501,6 +501,7 @@ if (cmd === 'set-invite') {
       : undefined,
   });
   app.startTavern();
+  app.scheduleOtoshidama();
   // TICK_SECONDS を入れると、誰もアクセスしなくても街の時間がその間隔で確かめられ、5分刻みで進む。
   // 既定は 0 (止める): 今はアクセスだけで5分ごとに進んでいるので、番犬運用で止まると分かってから入れる (リカさん 2026-11-15)
   const tickSeconds = Number(env.TICK_SECONDS ?? 0);
