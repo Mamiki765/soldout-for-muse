@@ -221,6 +221,7 @@ export class App {
     this.visits = new Visits(this.store);
     // 0.5.0 より前からある店に som を渡す (開店日の古い順)
     this.owners.migrate(this.world, (id) => this.store.partyOwnerOfShop(id), this.clock());
+    this.owners.hideOldCards(this.clock());
     if (o.fairyBackfill !== undefined) {
       const totals = (id: number) => {
         const owner = this.store.ownerByShop(id);
@@ -954,9 +955,11 @@ export class App {
       const immutable = ASSET_FILE_RE.test(name) || /\.(zip|webp|ttf)$/.test(name);
       return {
         status: 200,
-        binary: a,
+        binary: { data: a.data, type: a.type },
         headers: {
-          'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+          // 許可証は途中 (Cloudflare) に残さない。見た人のブラウザだけが覚える
+          ...(a.card ? { 'x-robots-tag': 'noindex' } : {}),
+          'cache-control': a.card ? 'private, max-age=31536000, immutable' : immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
           'x-content-type-options': 'nosniff',
           etag: '"' + createHash('sha1').update(a.data).digest('base64url').slice(0, 16) + '"',
         },

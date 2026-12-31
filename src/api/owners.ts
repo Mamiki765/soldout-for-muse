@@ -1,9 +1,12 @@
 // SOLD OUT for Muse — 店主 (som ID・店主名)・アイコン・出店許可証 (0.5.0 で追加)。
 // 画面 (スペース・許可証フォーム) は Muse が作る。サーバーは画像の検品・保管・配信と、そのための JSON を出すだけ (案: リカさんより)。
 // 画像のファイル名は不変 (som0001_000001.webp)。同じ名前の中身は変えないので、ずっとキャッシュしてよい。
+// 許可証だけは通り名 (ほかの場所での名前や ID) が絵に入るので、名前に当てられない文字を足す (som0001_000001_….webp)。
+// 名前はログインした画面とトークンの要る API にだけ出る。<img> から読むスペースは、返ってきた名前のまま今までどおり使える。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Game } from '../engine/game.js';
@@ -40,7 +43,10 @@ export function seedFileName(som: string, kind: 'chara' | 'partner'): string {
   return `${som}_${SEED_LOT}${kind === 'partner' ? 'p' : ''}.webp`;
 }
 /** 配る画像のファイル名 (投稿は som0001_000001.webp、初期配置の相棒だけ末尾に p) */
-export const ASSET_FILE_RE = /^som\d{4,}_\d{6}p?\.webp$/;
+export const ASSET_FILE_RE = /^som\d{4,}_\d{6}(?:p|_[0-9a-f]{24})?\.webp$/;
+/** 許可証の名前 (後ろの24文字は乱数) */
+const CARD_FILE_RE = /^som\d{4,}_\d{6}_[0-9a-f]{24}\.webp$/;
+const cardFileName = (numbered: string) => numbered.replace(/\.webp$/, `_${randomBytes(12).toString('hex')}.webp`);
 
 /** 1日 (24時間) に上げられる回数 (画像の種類ごと) */
 export const UPLOADS_PER_DAY = 5;
@@ -141,6 +147,35 @@ export class OwnerHub {
         this.frames.set(fr.frame, fr);
       }
     }
+  }
+
+  /**
+   * 2.29.0: 番号だけの名前だった許可証に、当てられない名前を付け直す (起動のときに1回。残りがあれば次の起動で続ける)。
+   * 差分 (/assets?since=) には「前の名前が消えて、新しい名前が増えた」と出るので、手元に持つスペースも入れ替わる。
+   */
+  hideOldCards(now: number): number {
+    const dir = this.o.assetsDir;
+    if (!dir) return 0;
+    let done = 0;
+    for (const a of this.store.assetsOfKind('card')) {
+      if (CARD_FILE_RE.test(a.file)) continue;
+      const old = join(dir, a.file);
+      try {
+        if (a.removed_at === null) {
+          const file = cardFileName(a.file);
+          // 写してから行を替え、最後に前のファイルを消す。途中で落ちても絵は無くならない。
+          // 元のファイルが無ければ (画像の写し戻しがまだのとき) ここで止まり、行は前のまま次の起動を待つ
+          copyFileSync(old, join(dir, file + '.tmp'));
+          renameSync(join(dir, file + '.tmp'), join(dir, file));
+          this.store.renameAsset(a, file, now);
+          done++;
+        }
+        if (existsSync(old)) unlinkSync(old);
+      } catch (e) {
+        console.error(`許可証 ${a.file} の名前を替えられませんでした (次の起動でもう一度。それまでこの絵は出ません):`, e);
+      }
+    }
+    return done;
   }
 
   get uploadsEnabled(): boolean {
@@ -289,7 +324,8 @@ export class OwnerHub {
     return this.withQuota(ow.som, kind, now, async () => {
       if (!this.o.assetsDir) throw new GameError('画像の保存先が設定されていないので、今は登録できません');
       const no = this.store.nextAssetNo(ow.som);
-      const file = `${ow.som}_${String(no).padStart(6, '0')}.webp`;
+      const numbered = `${ow.som}_${String(no).padStart(6, '0')}.webp`;
+      const file = kind === 'card' ? cardFileName(numbered) : numbered;
       const path = join(this.o.assetsDir, file);
       try {
         // ファイル名を確定しても assets に載るまでは外から読めない。
@@ -661,13 +697,16 @@ export class OwnerHub {
   }
 
   /** 画像を配る (assetsDir の直下の som…webp と、kit/ の下) */
-  async readAsset(name: string): Promise<{ data: Buffer; type: string } | undefined> {
+  async readAsset(name: string): Promise<{ data: Buffer; type: string; card?: boolean } | undefined> {
     if (ASSET_FILE_RE.test(name)) {
       if (!this.o.assetsDir) return undefined;
       const a = this.store.assetByFile(name);
       if (!a || a.removed_at !== null) return undefined;
+      const card = a.kind === 'card';
+      // 番号だけの名前の許可証は、付け替え (hideOldCards) が済んでいなくても配らない
+      if (card && !CARD_FILE_RE.test(name)) return undefined;
       const data = await readFile(join(this.o.assetsDir, name)).catch(() => undefined);
-      return data && { data, type: 'image/webp' };
+      return data && { data, type: 'image/webp', card };
     }
     // town/ は街の地図の絵とスクリプト (build-kit.sh がばらで置く。前は置いても配っていなかった。2.7.1)
     const m = /^kit\/((?:frames\/|town\/)?[\w.-]+\.(webp|png|json|zip|py|js|md|txt|ttf))$/.exec(name);
