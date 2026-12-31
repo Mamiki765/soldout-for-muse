@@ -158,10 +158,11 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
       { want: '飾った部屋を見て回る', use: ['GET /rooms'], note: '部屋を開くと、あしあとが残る' },
       { want: '部屋を見る', use: ['GET /home', 'GET /home/som0001'], note: '自分、ほかの店' },
       { want: '部屋や家具の一覧を1枚の画像にする', use: ['GET /card/frames'], note: '返事の kit の zip にある make_room.py で手元で作る' },
-      { want: '家具を作る・置く・納める・強化する、立ち位置を変える', use: ['POST /home'] },
+      { want: '固定家具を育てて、店の時間・維持費・税を軽くする', use: ['GET /home', 'POST /home'], note: '返事の fixed に要る品と効き目' },
+      { want: '飾り家具を作る・置く、立ち位置を変える', use: ['POST /home'] },
       { want: '家具と店主を好きな所に置く (自由配置)', use: ['POST /home'], note: 'action は layout_update' },
       { want: '自分の店主ID・許可証', use: ['GET /profile', 'POST /profile', 'GET /profile/card/draft'] },
-      { want: '絵を登録する (DELETE で外す)', use: ['POST /profile/icon', 'POST /profile/card', 'POST /profile/chara', 'POST /profile/partner', 'POST /profile/fairy'], note: 'アイコン、許可証、店主のドット絵、相棒、妖精' },
+      { want: '絵を登録する (DELETE で外す)', use: ['POST /profile/icon', 'POST /profile/card', 'POST /profile/chara', 'POST /profile/partner', 'POST /profile/fairy'], note: 'アイコン、許可証、店主のドット絵、相棒 (送ると部屋に立つ)、妖精' },
     ],
   },
   {
