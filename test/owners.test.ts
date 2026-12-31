@@ -14,7 +14,7 @@ import { inspectWebp } from '../src/api/webp.js';
 import { KIT_ZIP } from '../src/api/owners.js';
 import { seededRng } from '../src/engine/rng.js';
 import { sha256, Store } from '../src/store.js';
-import { fakePartyVerifier, registerVia } from './helpers.js';
+import { fakePartyVerifier, registerShop, registerVia, startServer } from './helpers.js';
 
 /** 中身は空の、形だけ正しい webp (VP8L の頭だけ。検品は頭しか見ない) */
 function webp(w: number, h: number, extra: { exif?: boolean; anim?: boolean } = {}): string {
@@ -342,16 +342,12 @@ test('許可証の画像: 番号からは開けず、返ってきたURLなら今
   const store = new Store(':memory:');
   const now = 1_800_000_000;
   const start = async () => {
-    const app = new App({ store, rng: seededRng(5), clock: () => now, partyVerifier: fakePartyVerifier, assetsDir, kitDir: resolve('kit'), publicUrl: 'https://so.example' });
-    const server = createServer((req, res) => void app.handle(req, res));
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    return { app, server, base, img: (file: string) => fetch(`${base}/assets/${file}`) };
+    const t = await startServer({ store, clock: () => now, assetsDir, kitDir: resolve('kit') });
+    return { ...t, img: (file: string) => fetch(`${t.base}/assets/${file}`) };
   };
   let s = await start();
   try {
-    const r = await registerVia(s.base + '/api/v1/register?format=json', { name: 'mute', shopname: 'ミュート商店' });
-    const auth = { authorization: 'Bearer ' + ((await r.json()) as { token: string }).token, accept: 'application/json' };
+    const auth = { ...(await registerShop(s.base, 'ミュート商店')).auth, accept: 'application/json' };
     const read = async (path: string) => (await fetch(s.base + path, { headers: auth })).json() as Promise<any>;
     const post = (path: string, body: unknown) => fetch(s.base + path, { method: 'POST', headers: auth, body: JSON.stringify(body) });
     assert.equal((await post('/api/v1/profile/icon', { image_base64: webp(200, 200) })).status, 201);
