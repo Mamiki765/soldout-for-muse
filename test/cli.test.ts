@@ -5,13 +5,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openShop } from '../src/engine/actions.js';
 import { OTOSHIDAMA } from '../src/engine/campaign.js';
 import { Game } from '../src/engine/game.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
+import { serveLockPath } from '../src/serve-lock.js';
 import { sha256, Store } from '../src/store.js';
 
 const CIG = 132;
@@ -21,7 +22,8 @@ function withDb(fn: (db: string, run: (...args: string[]) => ReturnType<typeof s
   const db = join(dir, 'so.sqlite');
   const run = (...args: string[]) =>
     spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'dist/src/main.js', ...args], {
-      env: { ...process.env, DB_PATH: db },
+      env: { ...process.env, DB_PATH: db, PORT: '0', HOST: '127.0.0.1' },
+      timeout: 30_000,
       encoding: 'utf8',
       windowsHide: true,
     });
@@ -147,6 +149,16 @@ test('give-otoshidama: サーバーが動いている間は断って何も変え
     await exited;
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('serve: 動いている印を付けられないときは起動しない', () => {
+  withDb((db, run) => {
+    mkdirSync(serveLockPath(db)); // 錠のファイルを開けない状態
+    const r = run('serve');
+    assert.equal(r.error, undefined);
+    assert.notEqual(r.status, 0);
+    assert.doesNotMatch(String(r.stdout), /SOLD OUT for Muse:/);
+  });
 });
 
 test('give-time-list: 店ごとの本数で配り、同じ名前は一度きり。--dry-run と変な引数は何も書かない', () => {

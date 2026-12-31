@@ -457,15 +457,11 @@ if (cmd === 'set-invite') {
     ? (env.FAIRY_BACKFILL_BACKUPS ?? '').split(delimiter).filter(Boolean).map((file) => readFairyBackfillInput(file))
     : undefined;
   // 動いている間の印 (2.29.0)。街を読む前に取り、止まるまで持つ。配っている途中なら終わるのを待つ
-  let unlock: (() => void) | undefined;
-  try {
-    unlock = takeServeLock(dbPath, 10_000);
-    if (!unlock) {
-      console.error('同じ DB を使うサーバーか配布のコマンドが動いているので、起動しません (serve-lock.sqlite)');
-      process.exit(1);
-    }
-  } catch (e) {
-    console.warn('動いている印を付けられませんでした (起動は続けます):', e);
+  // 錠を試せないとき (I/O の不良など) も、投げたまま起動しない (錠なしで動くと、動いている間に配れてしまう)
+  const unlock = takeServeLock(dbPath, 10_000);
+  if (!unlock) {
+    console.error('同じ DB を使うサーバーか配布のコマンドが動いているので、起動しません (serve-lock.sqlite)');
+    process.exit(1);
   }
   const store = new Store(dbPath);
   if (env.TOWN_EPOCH) {
@@ -522,7 +518,7 @@ if (cmd === 'set-invite') {
   const stop = (): void => {
     server.close(() => {
       store.close();
-      unlock?.();
+      unlock();
       process.exit(0);
     });
     setTimeout(() => process.exit(0), 3000).unref();
