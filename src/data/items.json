@@ -3686,7 +3686,7 @@
       },
       {
          "code" : "book-make",
-         "cost" : 5000,
+         "cost" : 500,
          "flag" : "",
          "func" : null,
          "funcbuy" : null,
@@ -11516,7 +11516,7 @@
       },
       {
          "code" : "book-syugyou",
-         "cost" : 10000,
+         "cost" : 1000,
          "flag" : "",
          "func" : null,
          "funcbuy" : null,
