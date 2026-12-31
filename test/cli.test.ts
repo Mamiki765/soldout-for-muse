@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { openShop } from '../src/engine/actions.js';
 import { OTOSHIDAMA } from '../src/engine/campaign.js';
 import { Game } from '../src/engine/game.js';
+import { NEWYEAR_TIMES } from '../src/engine/newyear-state.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { serveLockPath } from '../src/serve-lock.js';
 import { sha256, Store } from '../src/store.js';
@@ -34,9 +35,8 @@ function withDb(fn: (db: string, run: (...args: string[]) => ReturnType<typeof s
   }
 }
 
-function seedShop(db: string): void {
+function seedShop(db: string, now = Math.floor(Date.now() / 1000)): void {
   const store = new Store(db);
-  const now = Math.floor(Date.now() / 1000);
   const world = store.loadWorld(now);
   const g = new Game(world, DEFAULT_CONFIG, { next: Math.random }, now);
   openShop(g, { name: 'mute', shopname: 'ミュート商店' });
@@ -118,8 +118,11 @@ test('give-otoshidama: 見るだけでは配らず、配るのは一度きり。
 test('give-otoshidama: サーバーが動いている間は断って何も変えない。サーバーが落ちたあとなら配れる', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'so-cli-'));
   const db = join(dir, 'so.sqlite');
-  seedShop(db);
-  const node = ['--disable-warning=ExperimentalWarning', 'dist/src/main.js'];
+  // 三が日に走らせても、サーバーが起動してすぐ自分で配らないよう、元日の前の日の時計で動かす
+  const eve = NEWYEAR_TIMES.start - 86400;
+  seedShop(db, eve);
+  const clock = `data:text/javascript,const n=Date.now,d=${eve * 1000}-n();Date.now=()=>n()+d`;
+  const node = ['--disable-warning=ExperimentalWarning', '--import', clock, 'dist/src/main.js'];
   const env = { ...process.env, DB_PATH: db, PORT: '0', HOST: '127.0.0.1' };
   const run = (...args: string[]) => spawnSync(process.execPath, [...node, ...args], { env, encoding: 'utf8', windowsHide: true });
   const bags = () => {
