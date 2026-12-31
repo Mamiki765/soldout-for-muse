@@ -99,6 +99,38 @@ test('お部屋めぐり: 自由配置で見せている店は、自由配置に
   }
 });
 
+test('お部屋めぐり: 自由配置・標準の店が混ざっても、他店の所持品・製作中・収納中・閉店の部屋は見せない', async () => {
+  const t = await setup(['自由の部屋', '標準の部屋', '収納だけの部屋', '閉店した部屋']);
+  try {
+    const [free, slots, hidden, closed] = t.shops;
+    const name = (id: string) => layout.furniture.find((f) => f.id === id)!.name;
+    const place = { on: 'floor', x: 300, y: 300 };
+    const setFree = (som: string, ids: string[]) => t.store.putHomeLayout(som, 'free', JSON.stringify({
+      v: 1, places: Object.fromEntries(ids.map((id) => [id, place])), people: {},
+    }), t.clock.now);
+
+    t.store.putHomeItem(free.som, made[0], 1); // 標準枠の品は、自由配置に出さなければ数えない
+    t.store.putHomeItem(free.som, made[1], null, t.clock.now);
+    t.store.putHomeItem(free.som, made[2], null, t.clock.now + 60);
+    t.store.putHomeItem(slots.som, made[3], 1); // ほかの店が持っているだけでは自由配置に出ない
+    setFree(free.som, [made[1], made[2], made[3]]);
+    t.store.putHomeItem(hidden.som, made[0], 1);
+    setFree(hidden.som, []);
+    t.furnish(closed.som, 1, 0, t.clock.now);
+    t.store.db.prepare('UPDATE owners SET shop_id = NULL WHERE som = ?').run(closed.som);
+
+    const get = async () => (await t.call(slots.auth, 'GET', '/rooms')).json;
+    const d = await get();
+    assert.equal(d.total, 2);
+    assert.deepEqual(d.rooms.find((r: any) => r.som === free.som).items, [name(made[1])]);
+    assert.deepEqual(d.rooms.find((r: any) => r.som === slots.som).items, [name(made[3])]);
+    t.clock.now += 60;
+    assert.deepEqual((await get()).rooms.find((r: any) => r.som === free.som).items, [name(made[1]), name(made[2])]);
+  } finally {
+    t.server.close();
+  }
+});
+
 test('模様替えの時刻は、家具を置く・しまうと進み、立ち位置を変えただけでは進まない', async () => {
   const t = await setup(['模様替え店']);
   try {
