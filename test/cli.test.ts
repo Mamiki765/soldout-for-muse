@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -111,6 +111,42 @@ test('give-otoshidama: 見るだけでは配らず、配るのは一度きり。
     assert.match(String(r2.stdout), /配り済み/);
     assert.equal(bags(), 1);
   });
+});
+
+test('give-otoshidama: サーバーが動いている間は断って何も変えない。サーバーが落ちたあとなら配れる', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'so-cli-'));
+  const db = join(dir, 'so.sqlite');
+  seedShop(db);
+  const node = ['--disable-warning=ExperimentalWarning', 'dist/src/main.js'];
+  const env = { ...process.env, DB_PATH: db, PORT: '0', HOST: '127.0.0.1' };
+  const run = (...args: string[]) => spawnSync(process.execPath, [...node, ...args], { env, encoding: 'utf8', windowsHide: true });
+  const bags = () => {
+    const store = new Store(db);
+    const w = store.loadWorld(Math.floor(Date.now() / 1000));
+    store.close();
+    return [w.shops[0].item[OTOSHIDAMA - 1], w.gifted];
+  };
+  const server = spawn(process.execPath, [...node, 'serve'], { env, windowsHide: true });
+  const exited = new Promise((r) => server.once('exit', r));
+  try {
+    await new Promise<void>((ok, ng) => {
+      server.stdout.on('data', (d) => { if (String(d).includes('SOLD OUT for Muse:')) ok(); });
+      server.once('exit', () => ng(new Error('サーバーが起動しませんでした')));
+    });
+    const r = run('give-otoshidama');
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /動いているので配りません/);
+    assert.deepEqual(bags(), [0, undefined]);
+    assert.equal(run('give-otoshidama', '--dry-run').status, 0, '見るだけなら動いていてよい');
+    server.kill('SIGKILL');
+    await exited;
+    assert.equal(run('give-otoshidama').status, 0, '落ちても錠は残らない');
+    assert.equal(bags()[0], 1);
+  } finally {
+    server.kill('SIGKILL');
+    await exited;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('give-time-list: 店ごとの本数で配り、同じ名前は一度きり。--dry-run と変な引数は何も書かない', () => {

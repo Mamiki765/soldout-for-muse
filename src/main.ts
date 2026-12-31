@@ -30,6 +30,7 @@
 //           ASSETS_ROOT (アイコン・許可証の保存先。既定 DB と同じフォルダの assets/), ASSETS_BASE_URL (その公開URL。既定 PUBLIC_URL/assets), KIT_DIR (kit)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
+import { takeServeLock } from './serve-lock.js';
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { delimiter, dirname, resolve } from 'node:path';
@@ -313,7 +314,13 @@ if (cmd === 'set-invite') {
 } else if (cmd === 'give-otoshidama') {
   // 2.29.0: お年玉ポチ袋を営業中の全店 (改装中も) に1つずつ配る。一度だけ。サーバーを止めて実行する (--dry-run は止めなくてよい)。
   // 配り済みでも失敗にしない (貼り直しても、続きの起動まで進むように)
+  // 2.29.0 以降のサーバーが動いている間は断る (メモリの街の上書きで、袋が一部の店だけ消えるため)
   const dryRun = process.argv.includes('--dry-run');
+  const unlock = dryRun ? undefined : takeServeLock(dbPath);
+  if (!dryRun && !unlock) {
+    console.error('サーバーが動いているので配りません (何も変えていません)。docker compose stop で止めてから、もう一度どうぞ');
+    process.exit(1);
+  }
   const store = new Store(dbPath);
   const now = Math.floor(Date.now() / 1000);
   const world = store.loadWorld(now);
@@ -321,6 +328,7 @@ if (cmd === 'set-invite') {
   const rows = giveOtoshidama(g, dryRun);
   if (rows && !dryRun) store.saveWorld(world, g.newLogs, now, DEFAULT_CONFIG.logExpireTime * 2);
   store.close();
+  unlock?.();
   if (!rows) console.log(`お年玉ポチ袋は配り済みです (${world.gifted?.[OTOSHIDAMA_KEY]})。二重には配りません`);
   else {
     console.log(`${dryRun ? '(見るだけ) 配る予定' : '配りました'}: お年玉ポチ袋 ${rows.length}店に1つずつ`);
@@ -448,6 +456,17 @@ if (cmd === 'set-invite') {
   const fairyBackfill = env.FAIRY_BACKFILL === '1'
     ? (env.FAIRY_BACKFILL_BACKUPS ?? '').split(delimiter).filter(Boolean).map((file) => readFairyBackfillInput(file))
     : undefined;
+  // 動いている間の印 (2.29.0)。街を読む前に取り、止まるまで持つ。配っている途中なら終わるのを待つ
+  let unlock: (() => void) | undefined;
+  try {
+    unlock = takeServeLock(dbPath, 10_000);
+    if (!unlock) {
+      console.error('同じ DB を使うサーバーか配布のコマンドが動いているので、起動しません (serve-lock.sqlite)');
+      process.exit(1);
+    }
+  } catch (e) {
+    console.warn('動いている印を付けられませんでした (起動は続けます):', e);
+  }
   const store = new Store(dbPath);
   if (env.TOWN_EPOCH) {
     const configured = Number(env.TOWN_EPOCH);
@@ -503,6 +522,7 @@ if (cmd === 'set-invite') {
   const stop = (): void => {
     server.close(() => {
       store.close();
+      unlock?.();
       process.exit(0);
     });
     setTimeout(() => process.exit(0), 3000).unref();

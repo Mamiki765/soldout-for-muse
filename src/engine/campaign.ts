@@ -132,7 +132,7 @@ export function giveFreeJobChange(g: Game, dryRun = false): FreeJobRow[] {
 // 2.29.0 お年玉ポチ袋 (リカさん 2026-12-31)。営業中の全店 (改装中も) に1つ配る。中身は品のデータ (tools/v2290-otoshidama.json)
 
 export const OTOSHIDAMA = itemNoByName('お年玉ポチ袋(2027)');
-/** 配った印 (world.gifted の鍵)。街の保存に入れるので、止め忘れて配った品が上書きで消えたときは印も消え、打ち直せば配れる */
+/** 配った印 (world.gifted の鍵)。袋と同じ保存で確定する。サーバーが動いている間の配布は main.ts が断る (上書きで一部の店の袋だけ消えるため) */
 export const OTOSHIDAMA_KEY = 'otoshidama-2027';
 
 /** 届いたときの店の記録 (中身と開け方) */
