@@ -18,9 +18,9 @@ const added: Record<string, Use[]> = load('tools/v203-deco.json').add_uses;
 
 const noOf = (name: string) => now.find((x) => x.name === name)!.no;
 const byNo = (list: Item[], no: number) => list.find((x) => x.no === no)!;
-// maker: 2.4.0 までただ1つ作れた本。makers: 今作れる本 (精鋼板は 2.5.0 で盾の作り方・鎧の作り方に、ミスリル線は 2.7.0 で装飾細工入門に足した。リカさん 12/07・12/08)
+// maker: 2.4.0 までただ1つ作れた本。makers: 今作れる本 (精鋼板は 2.5.0 で盾の作り方・鎧の作り方に、ミスリル線は 2.7.0 で装飾細工入門に、研磨宝石は 2.30.0 で近くの鉱山への地図に足した。リカさん 12/07・12/08・12/31)
 const MATERIALS = [
-  { name: '研磨宝石', maker: '装飾細工入門', makers: ['装飾細工入門'] },
+  { name: '研磨宝石', maker: '装飾細工入門', makers: ['装飾細工入門', '近くの鉱山への地図'] },
   { name: '精鋼板', maker: '剣の鍛え方', makers: ['剣の鍛え方', '盾の作り方', '鎧の作り方'] },
   { name: 'ミスリル線', maker: '剣の鍛え方', makers: ['剣の鍛え方', '装飾細工入門'] },
 ];

@@ -3680,6 +3680,62 @@
                "scale" : "往復",
                "time" : 10800,
                "use" : []
+            },
+            {
+               "action" : "作りまくる",
+               "arg" : null,
+               "argmessage" : null,
+               "argselect" : null,
+               "exp" : 10,
+               "exptime" : 4800,
+               "func" : "lostbook",
+               "func_before" : null,
+               "func_info" : null,
+               "get" : [
+                  {
+                     "count" : 12,
+                     "item_no" : 102,
+                     "proba" : 900
+                  }
+               ],
+               "info" : "研磨宝石を作成します",
+               "jobs" : [
+                  {
+                     "job" : "material",
+                     "key" : "times",
+                     "op" : "/",
+                     "value" : 2
+                  }
+               ],
+               "local_func" : null,
+               "local_func_before" : null,
+               "local_func_info" : null,
+               "money" : 0,
+               "name" : "研磨宝石を作成する（簡易）",
+               "needexp" : null,
+               "ngmsg" : "作成に失敗しました…",
+               "no" : 9,
+               "okmsg" : "研磨宝石を作りました",
+               "params" : [
+                  "50",
+                  null,
+                  null,
+                  null
+               ],
+               "scale" : "セット",
+               "time" : 7200,
+               "use" : [
+                  {
+                     "count" : 20,
+                     "item_no" : 93,
+                     "proba" : 1000
+                  },
+                  {
+                     "count" : 4,
+                     "item_no" : 80,
+                     "proba" : 1000
+                  }
+               ]
             }
          ],
          "wslimit" : 1.5
@@ -9067,7 +9123,7 @@
                "local_func_before" : null,
                "local_func_info" : null,
                "money" : 0,
-               "name" : "精鋼板を作成する",
+               "name" : "精鋼板を作成する（簡易）",
                "needexp" : null,
                "ngmsg" : "鍛えるのに失敗しました…",
                "no" : 8,
@@ -9631,7 +9687,7 @@
                "local_func_before" : null,
                "local_func_info" : null,
                "money" : 0,
-               "name" : "精鋼板を作成する",
+               "name" : "精鋼板を作成する（簡易）",
                "needexp" : null,
                "ngmsg" : "鍛えるのに失敗しました…",
                "no" : 8,
@@ -15597,7 +15653,7 @@
                "local_func_before" : null,
                "local_func_info" : null,
                "money" : 0,
-               "name" : "ミスリル線を作成する",
+               "name" : "ミスリル線を作成する（簡易）",
                "needexp" : null,
                "ngmsg" : "鍛えるのに失敗しました…",
                "no" : 14,

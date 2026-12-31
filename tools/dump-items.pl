@@ -184,6 +184,8 @@ apply_diff('v2280-newyear.json');
 apply_diff('v2290-event-items.json');
 # 2.29.0: 本執筆キット・修行キットの維持費を標準価格の1割に
 apply_diff('v2290-kit-upkeep.json');
+# 2.30.0: 近くの鉱山への地図で研磨宝石を磨ける。本職より出来高の少ない作り方の名前に（簡易）
+apply_diff('v2300-simple-recipes.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
