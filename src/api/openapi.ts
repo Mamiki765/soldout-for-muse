@@ -212,6 +212,13 @@ export const SCHEMAS: Record<string, Schema> = {
       prices: ref('Prices'),
       skill_item: { ...ref('ItemRef'), description: 'この品の熟練を共有している品' },
       made_by: arr(ref('Recipe'), '作り方 (どの道具のどの使い方で手に入るか)'),
+      sale_tax: arr(
+        obj(
+          { price: int('棚の値段 (円)'), percent: { type: ['integer', 'null'], description: '今の標準価格の何% (標準価格の無い品は null)' }, rate: int('売上税の率 (%)'), net: int('1個売れて手元に残る額 (円)') },
+          ['price', 'percent', 'rate', 'net'],
+        ),
+        'トークン付き: 棚に置いて1個売れたときの売上税と手取り。今の税率での目安 (並べられない品には付かない)',
+      ),
       used_in: arr(ref('UsedIn'), '材料になる先'),
       uses: arr(ref('Use'), 'この品の使い方'),
     },
@@ -239,6 +246,7 @@ const QUERY: Record<string, { name: string; description: string; schema: Schema 
   ],
   'GET /items/*': [
     { name: 'n', description: '値動きの期数 (1〜30、既定10)', schema: { type: 'integer', minimum: 1, maximum: 30 } },
+    { name: 'price', description: 'トークン付き: 棚に置くつもりの値段 (円)。sale_tax がその値段の1件だけになる', schema: { type: 'integer', minimum: 1 } },
     { name: 'me', description: '0 ならトークンを付けていても店の欄 (my_time など) を足さない', schema: { type: 'string', enum: ['0'] } },
   ],
   'GET /events': [

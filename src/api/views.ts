@@ -1101,11 +1101,30 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   return lines;
 }
 
+/** 棚に置く前の売上税の目安を出す値段 (標準価格の何%か) */
+const PREVIEW_PERCENTS = [80, 100, 120, 150, 200, 300];
+
+/**
+ * 棚に置く前に見る、1個売れたときの売上税と手取り (2.29.0)。並べた結果の1行 (salePriceNote) と同じ計算で、今の税率での目安。
+ * price があればその値段だけ、無ければ標準価格の何%かごと。並べられない品・標準価格の無い品 (price も無いとき) には付けない
+ */
+function saleTaxPreview(g: Game, dt: Shop, itemno: number, price?: number): { sale_tax?: { price: number; percent: number | null; rate: number; net: number }[] } {
+  const std = g.items[itemno].price;
+  if (g.itemFlag(itemno, 'noshowcase')) return {};
+  const prices = price ? [price] : std > 0 ? [...new Set(PREVIEW_PERCENTS.map((p) => Math.trunc((std / 100) * p)))].filter((p) => p > 0) : [];
+  const base = g.userTaxRate(dt);
+  const sale_tax = prices.map((p) => {
+    const [rate, tax] = g.saleTax(itemno, 1, p, base);
+    return { price: p, percent: std > 0 ? Math.round((p / std) * 100) : null, rate, net: p - tax };
+  });
+  return sale_tax.length ? { sale_tax } : {};
+}
+
 /**
  * 1 商品の詳しい説明。dt があれば、その店での時間と今使えるかも付ける。
  * 隠した品は呼ぶ前に findItem で弾く。予告の品は teaserText を返す
  */
-export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: PeriodPriceRow[]) {
+export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: PeriodPriceRow[], tryPrice?: number) {
   const it = g.items[itemno];
   const base = BASE_ITEMS[itemno];
   const uses = dt ? checkUses(g, dt, loadUses(g, itemno)) : loadUses(g, itemno);
@@ -1133,6 +1152,8 @@ export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: Per
     ...(note ? { note } : {}),
     // 宝くじだけ: 街の前回の抽選 (2.21.1)
     ...(LOTTERY_ITEMS().includes(itemno) ? { lottery: lotteryInfo(g) } : {}),
+    // 2.29.0: 棚に置く前に見る売上税と手取り (第3回アンケート)
+    ...(dt ? saleTaxPreview(g, dt, itemno, tryPrice) : {}),
     /** 値動き (0.6.0)。history を渡したときだけ */
     ...(history ? { prices: itemPricesData(g, itemno, history) } : {}),
     ...(it.expitem ? { skill_item: { item: it.expitem, name: shownName(it.expitem) } } : {}),
@@ -1187,6 +1208,7 @@ export function itemDetailText(d: ReturnType<typeof itemDetailData>): string {
   if (d.lottery) lines.push(lotteryLine(d.lottery, jst));
   if (d.market_deal_time !== undefined) lines.push(`市場でいま単価${d.market_price}、あなたが買うと1回${dur(d.market_deal_time)} (何個買っても1回ぶん)`);
   if (d.bargain_deal_time !== undefined) lines.push(`市場の掘り出し物でいま単価${d.bargain_price}、あなたが買うと1回${dur(d.bargain_deal_time)} (buy に "bargain":true)`);
+  if (d.sale_tax) lines.push('棚に置くと1個で (今の税率なら): ' + d.sale_tax.map((x) => `￥${x.price}${x.percent === null ? '' : `(${x.percent}%)`} 税${x.rate}% 手取り￥${x.net}`).join(' / '));
   if (d.prices) lines.push(...itemPricesLines(d.prices));
   if (d.skill_item) lines.push(`熟練は${d.skill_item.name}と共通 (時間の縮み・増える熟練は${d.skill_item.name}の熟練)`);
   if (d.made_by.length) {

@@ -96,7 +96,7 @@ export const GUIDE_INDEX: readonly IndexGroup[] = [
   {
     name: '売る・作る', help: ['sales', 'shelves', 'durability'],
     rows: [
-      { want: '棚に並べる・値段を変える', use: ['shelf'] },
+      { want: '棚に並べる・値段を変える', use: ['shelf'], note: '売上税と手取りは、置く前に GET /items/31 で見られる' },
       { want: '棚の数を変える', use: ['shelves'] },
       { want: '作る・使う・採りに行く・転職する', use: ['use'] },
       { want: '入金庫のお金を手持ちへ引き出す', use: ['deposit'] },
