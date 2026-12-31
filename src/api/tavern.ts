@@ -323,27 +323,31 @@ export class Tavern {
   }
 
   /** SOLD OUT の目安箱に残っていた投書を Party へ移す (何度送っても二重にならない) */
-  async importSuggestions(items: unknown[]): Promise<{ posted: number; skipped: number }> {
-    if (!this.key) throw new Error('INTERNAL_KEY がありません');
-    let posted = 0;
-    let skipped = 0;
-    for (let i = 0; i < items.length; i += 50) {
-      const r = await this.call('POST', '/api/internal/suggestions/import', undefined, { game: 'soldout', items: items.slice(i, i + 50) }, true);
-      if (r.status !== 200) throw new Error('party suggestions import: HTTP ' + r.status);
-      posted += Number(r.json?.posted ?? 0);
-      skipped += Number(r.json?.skipped ?? 0);
-    }
-    return { posted, skipped };
+  importSuggestions(items: unknown[]): Promise<{ posted: number; skipped: number }> {
+    return this.importBatches('suggestions', items);
   }
 
   /** 古い書き込みを本人の発言として送る (何度送っても二重にならない) */
-  async importLegacy(items: { owner_id: string; text: string; created_at: number; client_id: string; name: string }[]): Promise<{ posted: number; skipped: number }> {
+  importLegacy(items: { owner_id: string; text: string; created_at: number; client_id: string; name: string }[]): Promise<{ posted: number; skipped: number }> {
+    return this.importBatches('boards', items);
+  }
+
+  /** 元の順で送る。途中で失敗したときは、呼び出し元が移行済みの印を付けないように例外を返す。 */
+  private async importBatches(kind: 'suggestions' | 'boards', items: readonly unknown[]) {
     if (!this.key) throw new Error('INTERNAL_KEY がありません');
+    const suggestions = kind === 'suggestions';
+    const path = suggestions ? '/api/internal/suggestions/import' : '/api/internal/import';
+    const batchSize = 50;
     let posted = 0;
     let skipped = 0;
-    for (let i = 0; i < items.length; i += 50) {
-      const r = await this.call('POST', '/api/internal/import', undefined, { items: items.slice(i, i + 50) }, true);
-      if (r.status !== 200) throw new Error('party import: HTTP ' + r.status);
+    for (let i = 0; i < items.length; i += batchSize) {
+      const batch = items.slice(i, i + batchSize);
+      const body = suggestions ? { game: 'soldout', items: batch } : { items: batch };
+      const r = await this.call('POST', path, undefined, body, true);
+      if (r.status !== 200) {
+        const label = suggestions ? 'party suggestions import' : 'party import';
+        throw new Error(label + ': HTTP ' + r.status);
+      }
       posted += Number(r.json?.posted ?? 0);
       skipped += Number(r.json?.skipped ?? 0);
     }
