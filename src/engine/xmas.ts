@@ -220,12 +220,7 @@ export function deliverXmas(g: Game, dt: Shop, lines: XmasLine[]): XmasDeliverRe
   for (const [no, num] of take) {
     const item = g.items[no];
     const amount = num * item.price;
-    const [, tax] = g.saleTax(no, num, amount, g.userTaxRate(dt));
-    dt.item[no - 1] -= num;
-    dt.itemtoday[no] = (dt.itemtoday[no] ?? 0) + num;
-    dt.moneystock += amount - tax;
-    dt.saletoday += amount;
-    g.recordSaleTax(dt, tax, amount);
+    const tax = g.bookSale(dt, no, num, amount);
     st.got[no] = (st.got[no] ?? 0) + num;
     total += amount;
     taxSum += tax;
@@ -304,12 +299,7 @@ function deliverGlow(g: Game, dt: Shop, st: XmasState, lines: XmasLine[]): XmasD
   for (const [no, num] of take) {
     const item = g.items[no];
     const amount = num * item.price;
-    const [, tax] = g.saleTax(no, num, amount, g.userTaxRate(dt));
-    dt.item[no - 1] -= num;
-    dt.itemtoday[no] = (dt.itemtoday[no] ?? 0) + num;
-    dt.moneystock += amount - tax;
-    dt.saletoday += amount;
-    g.recordSaleTax(dt, tax, amount);
+    const tax = g.bookSale(dt, no, num, amount);
     glow[no] = (glow[no] ?? 0) + amount;
     (st.glowBy ??= {})[dt.id] = (st.glowBy[dt.id] ?? 0) + amount;
     total += amount;
@@ -332,8 +322,7 @@ function today(g: Game): number {
   return jstDay(g.now);
 }
 
-/** GET /api/v1/xmas の中身 */
-/** dt なし (観戦トップ) なら、手持ち・今日納めたかは出さない */
+/** GET /api/v1/xmas の中身。dt なし (観戦トップ) なら、手持ち・今日納めたかは出さない */
 export function xmasData(g: Game, dt?: Shop) {
   const open = xmasOpen(g);
   const win = xmasWindow(g.now);

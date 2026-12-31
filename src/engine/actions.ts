@@ -295,13 +295,9 @@ function buyOne(g: Game, dt: Shop, req: BuyRequest, chargeTime = true, gift = tr
   }
   const fromCoupon = chargeTime ? g.useTime(usetime) : 0;
 
-  const [, tax] = g.saleTax(itemno, num, baseprice * num, dts ? g.userTaxRate(dts) : 0);
+  let tax = 0;
   if (dts) {
-    dts.item[itemno - 1] -= num;
-    dts.itemtoday[itemno] = (dts.itemtoday[itemno] ?? 0) + num;
-    dts.moneystock += num * baseprice - tax;
-    dts.saletoday += num * baseprice;
-    g.recordSaleTax(dts, tax, num * baseprice);
+    tax = g.bookSale(dts, itemno, num, num * baseprice);
     // 売り切れたら売った店の人気が下がる
     if (dts.item[itemno - 1] === 0) {
       let rankdown = (dts.rank / 100) ** 3 / 1000;

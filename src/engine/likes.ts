@@ -366,7 +366,6 @@ function jobLikesSpent(g: Game, a: LikeAccount): number {
   return sum;
 }
 
-/** 店ごとの残り回数は認証済みの表示・購入でだけ使う。 */
 /**
  * 今月の職業用品・上位本に使ったいいね。2.17.0 からの購入は払ったいいねの記録 (JOB_LIKES_SPENT) で、
  * 旧版の book1/book2 は買ったときの値段 (月がわりの物差し) で数える。値段が変わっても、買った分を今の値段で数え直さない
@@ -380,6 +379,7 @@ function usedJobLikes(g: Game, a: LikeAccount): { used: number; legacy: { item: 
   return { used, legacy };
 }
 
+/** 店ごとの残り回数は認証済みの表示・購入でだけ使う。 */
 function lineup(g: Game, a: LikeAccount): LikeShopLine[] {
   const offers = likeShopLineup(g);
   const { used: usedLikes, legacy } = usedJobLikes(g, a);

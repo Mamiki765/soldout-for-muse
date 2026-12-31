@@ -26,7 +26,7 @@ import { AUTO_RULES_LINE, autoSlots, ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_
 import { autoBothOff, autoLogNow, reserveOf } from '../engine/autoorders.js';
 import type { BoardPost, StoredLog, Suggestion } from '../store.js';
 import { changePct, pctWord, type PeriodPriceRow } from '../engine/prices.js';
-import { JOB_CHILDREN, SALE_TAX_BASE_PERCENT, SALE_TAX_YEN_PER_PERCENT } from '../engine/jobs.js';
+import { expTotal, JOB_CHILDREN, SALE_TAX_BASE_PERCENT, SALE_TAX_YEN_PER_PERCENT } from '../engine/jobs.js';
 import { joblvData, joblvName } from '../engine/joblv.js';
 import { merchantData } from '../engine/merchant.js';
 import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
@@ -554,7 +554,7 @@ export function meData(g: Game, dt: Shop) {
     rest: restInfo(dt),
     tax_paid_today: dt.taxtoday,
     tax_yesterday: dt.taxyesterday,
-    exp_total: Math.trunc(Object.values(dt.exp).reduce((a, b) => a + b, 0) / 10),
+    exp_total: Math.trunc(expTotal(dt) / 10),
     shelves: shelfData(g, dt),
     // 専門店かどうか (2.0.0-beta)。type は専門店の分類名 (でなければ '')、off は分類が違う棚の番号
     specialty: (() => {
@@ -1046,10 +1046,6 @@ function recipeData(g: Game, tool: number, useNo: number, dt?: Shop) {
 }
 
 /**
- * 1 商品の詳しい説明。dt があれば、その店での時間と今使えるかも付ける。
- * 隠した品は呼ぶ前に findItem で弾く。予告の品は teaserText を返す
- */
-/**
  * 1品の値動き (0.6.0)。今の値・今期ここまでの最安/最高・決算ごとの記録 (新しい順)。
  * history は保存側から渡す (渡さなければ空)
  */
@@ -1104,6 +1100,10 @@ export function itemPricesLines(p: ReturnType<typeof itemPricesData>): string[] 
   return lines;
 }
 
+/**
+ * 1 商品の詳しい説明。dt があれば、その店での時間と今使えるかも付ける。
+ * 隠した品は呼ぶ前に findItem で弾く。予告の品は teaserText を返す
+ */
 export function itemDetailData(g: Game, itemno: number, dt?: Shop, history?: PeriodPriceRow[]) {
   const it = g.items[itemno];
   const base = BASE_ITEMS[itemno];

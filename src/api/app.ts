@@ -534,11 +534,6 @@ export class App {
     this.worldNeedsReload = false;
   }
 
-  /**
-   * 2.2.0 ミューズの樹を植える (まだ無い街だけ)。過去の納税は記録してある合計 (今期すでに払われた分も含む)。
-   * 植えたあとに払われた税は Game.recordTax で数えて次の決算で足すので、二重に数えない。B は導入直前の前期の街の税収から。
-   * 植えた樹は次の保存で街と一緒に残る。保存の前に読み直しても、同じ値で植え直すだけ
-   */
   /** 高額納税者の順位 (前期 = 前の決算で納めた税、累計 = 記録を始めてからの納税)。/tree と観戦ページで共通 */
   treeRanking(g: Game, myId: number) {
     const shops = g.allShops.filter((s) => s.status);
@@ -551,6 +546,11 @@ export class App {
     };
   }
 
+  /**
+   * 2.2.0 ミューズの樹を植える (まだ無い街だけ)。過去の納税は記録してある合計 (今期すでに払われた分も含む)。
+   * 植えたあとに払われた税は Game.recordTax で数えて次の決算で足すので、二重に数えない。B は導入直前の前期の街の税収から。
+   * 植えた樹は次の保存で街と一緒に残る。保存の前に読み直しても、同じ値で植え直すだけ
+   */
   private plantTreeIfMissing(world: World): void {
     if (world.tree) return;
     const live = world.shops.filter((s) => s.status);

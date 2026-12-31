@@ -111,7 +111,6 @@ export async function profilePost(app: App, shopId: number, p: string, body: Rec
   throw new HttpError(404, 'ありません');
 }
 
-/** 部屋の様子 (文字) */
 /** 自由配置 (2.19.0) の並び。使ったことが無ければ何も出さない */
 function layoutLines(l: ReturnType<HomeService['data']>['layout']): string[] {
   if (!l || !l.saved) return [];
@@ -121,6 +120,7 @@ function layoutLines(l: ReturnType<HomeService['data']>['layout']): string[] {
   return [`配置: 自由配置で表示中 (下の枠の番号は標準の配置のほう) ${[...people, ...l.items.map((i) => `${i.id} ${i.place ? at(i.place) : '収納'}`)].join('・')}`];
 }
 
+/** 部屋の様子 (文字) */
 export function homeText(d: ReturnType<HomeService['data']> & { catalog_tickets?: { note: string } | null }): string {
   const who = (c: { kind: string; spot: number | null; size: [number, number] }, label: string) =>
     `${label}: ${{ own: '自分のドット絵', seed: '集合絵のドット', default: '既定の Jolly' }[c.kind] ?? c.kind} ${c.size[0]}×${c.size[1]} 立ち位置 ${c.spot ?? '店主のそば'}`;
