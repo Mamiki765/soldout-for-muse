@@ -4,6 +4,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import type { Game } from './game.js';
+import { NEWYEAR_HOW, newyearData, newyearLine, newyearOpen, newyearReward, newyearTaxLine, newyearTaxOpen } from './newyear.js';
 import type { Shop } from './types.js';
 import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from './xmas.js';
 
@@ -26,6 +27,9 @@ export interface SeasonView {
 
 const XMAS_HOW_STAGE = '納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (今の段の品を何回でも。標準価格で買い取り・売上税あり)';
 const XMAS_HOW_GLOW = '納め方: POST /api/v1/actions {"type":"xmas","items":[{"item":品番,"count":数}]} (今年の飾りの品ならどれでも何個でも。砂糖・香辛料は除く)';
+
+/** 納められる手持ちの行の頭 (digest の文字版でこの行だけ使う) */
+export const NEWYEAR_HAVE = '出せる手持ち ';
 
 /** 開催中の季節行事。無ければ空 */
 export function seasonsData(g: Game, dt?: Shop): SeasonView[] {
@@ -52,6 +56,22 @@ export function seasonsData(g: Game, dt?: Shop): SeasonView[] {
       how: x.stage ? XMAS_HOW_STAGE : x.glow?.open ? XMAS_HOW_GLOW : null,
       reward: xmasRewardLine(x),
       api: 'GET /api/v1/xmas',
+    });
+  }
+  if (newyearOpen(g) || newyearTaxOpen(g)) {
+    const n = newyearData(g, dt);
+    const lines = [newyearLine(n)];
+    if (n.tax.open) lines.push(newyearTaxLine(n));
+    const have = n.jobs.flatMap((j) => j.items).filter((i, k, all) => i.have && all.findIndex((x) => x.item === i.item) === k);
+    if (n.open && have.length) lines.push(NEWYEAR_HAVE + have.map((i) => `${i.name}(品番${i.item})@${i.pay} 在庫${i.have}`).join('、'));
+    out.push({
+      code: 'newyear',
+      name: n.open ? `お正月の納品「${n.name}」` : n.tax.name,
+      ends_at: n.open ? n.ends_at : n.tax.ends_at,
+      lines,
+      how: n.open ? NEWYEAR_HOW : null,
+      reward: n.open ? newyearReward(n) : null,
+      api: 'GET /api/v1/newyear',
     });
   }
   return out;

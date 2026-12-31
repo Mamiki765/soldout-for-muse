@@ -14,6 +14,7 @@ import type { PeriodPriceRow } from './prices.js';
 import { SALE_TAX_BASE_PERCENT } from './jobs.js';
 import { addMerchantYen, merchantTime } from './merchant.js';
 import { treeStockBonus } from './tree.js';
+import { newyearInfo, saleTaxStep } from './newyear-state.js';
 import { XMAS_GLOW_EVENT, glowInfo } from './xmas-glow.js';
 
 /** 時間クーポンの保存先 (Shop.user)。配られた週の開始時刻と残り秒 */
@@ -127,7 +128,7 @@ export class Game {
     const ev = EVENTS.get(code);
     if (!ev) return;
     // 聖夜の輝き (2.11.0) はいまの強さを添える
-    if (ev.info) this.eventMessages.push(code === XMAS_GLOW_EVENT ? glowInfo(ev.info, this.world.xmas) : ev.info);
+    if (ev.info) this.eventMessages.push(code === XMAS_GLOW_EVENT ? glowInfo(ev.info, this.world.xmas) : newyearInfo(code, this.world) ?? ev.info);
     for (const p of ev.params) {
       const item = this.items[p.item_no] as unknown as Record<string, number>;
       if (!item) continue;
@@ -357,9 +358,9 @@ export class Game {
     return count;
   }
 
-  /** 原作 GetUserTaxRate。2.23.0 から職ごとの割引 (行商人) を掛けて、小数は切り捨て */
+  /** 原作 GetUserTaxRate。2.23.0 から職ごとの割引 (行商人) を掛けて、小数は切り捨て。目盛りはお年玉減税の間だけ軽い (2.28.0) */
   userTaxRate(dt: Shop): number {
-    let taxrate = Math.trunc(dt.profitstock / 20000);
+    let taxrate = Math.trunc(dt.profitstock / saleTaxStep(this.world));
     if (taxrate < 0) taxrate = 0;
     if (taxrate > 50) taxrate = 50;
     return Math.trunc((taxrate * (SALE_TAX_BASE_PERCENT[dt.job] ?? 100)) / 100);

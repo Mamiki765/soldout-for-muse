@@ -108,7 +108,8 @@ test('噂のイベントも、同じ品に効くものとの重なりに、お�
 test('終わる時刻は日付で決まっている行事だけ。くじのイベントの終わり・起きやすさ・起きる条件は出さない', () => {
   for (const e of LISTED_EVENTS) {
     const now = eventsNow(game(e.code)).events[0];
-    assert.equal('ends_at' in now, e.code === 'xmas' || e.code === 'xmas-glow', e.code);
+    // 日付で決まっている行事 = くじでも噂 (kill-) でもないもの
+    assert.equal('ends_at' in now, !e.auto_start && !e.code.startsWith('kill-'), e.code);
   }
   const g = game('ken-sale');
   const json = JSON.stringify(eventsData(g, { all: true }));
