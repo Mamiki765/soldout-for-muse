@@ -14,6 +14,16 @@ export const LEGACY_ITEM_NAMES = new Map([
   ['『乳菓のレシピ』', '乳菓のレシピ'],
 ]);
 
+/**
+ * 名前の変わった使い方の旧名 → 今の名前 (品番ごと)。旧名で保存している Muse のために、行動 use の入口で1回だけ読み替える。
+ * 2.30.0: 本職より出来高の少ない作り方に（簡易）を付けた
+ */
+export const LEGACY_USE_NAMES: Readonly<Record<number, Readonly<Record<string, string>>>> = {
+  21: { '精鋼板を作成する': '精鋼板を作成する（簡易）' },
+  22: { '精鋼板を作成する': '精鋼板を作成する（簡易）' },
+  66: { 'ミスリル線を作成する': 'ミスリル線を作成する（簡易）' },
+};
+
 /** 商品名 (または商品コード) から品番 */
 export function itemByName(nameIn: string): number {
   // 倉庫の表示から名前を写すと「★」(大事なもの) が付いてくることがあるので外して読む (2.0.0)

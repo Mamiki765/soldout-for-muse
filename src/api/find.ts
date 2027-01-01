@@ -117,6 +117,16 @@ export function findHomeData(g: Game, dt: Shop, fixed: ReturnType<typeof fixedDa
   const trips = new Set<string>();
   const offers = new Map<string, Left>();
   const stock = [...dt.item];
+  // 代わりの品 (2.30.0): 元の品で足りない分 (short) を、全部こちらで納めるときの数。
+  // どちらで納めるかは店が決めるので、総計にもほかの行のまとめ買いにも入れない
+  const altOf = (alt: { item: number; name: string; per: number }, units: number) => {
+    const need = units * alt.per;
+    const have = haveOf(dt, [alt.item]);
+    const want = need - Math.min(need, stock[alt.item - 1] ?? 0);
+    const list = offersOf(g, dt, alt.item).map((offer) => ({ offer, left: offer.stock }));
+    return { item: alt.item, name: alt.name, per: alt.per, units, need, have, kept: kept(dt, [alt.item]), want, ...fill(list, want, new Set()),
+      ...(want > 0 && !list.length ? { how: waysToGet(alt.item) } : {}) };
+  };
   const housing = fixed.map((f) => {
     const items = f.needs.filter((n) => n.left > 0).map((n) => {
       // 家具カタログの行は、どのカタログでもよい
@@ -135,7 +145,8 @@ export function findHomeData(g: Game, dt: Shop, fixed: ReturnType<typeof fixedDa
       }
       // カタログの行はどの冊でもよく、手に入れ方を1つに決められないので付けない
       const how = want > 0 && !offers.get(key)!.length && typeof n.item === 'number' ? { how: waysToGet(n.item) } : {};
-      return { item: n.item, name: n.name, left: n.left, have, kept: kept(dt, nos), want, ...fill(offers.get(key)!, want, trips), ...how };
+      const main = { item: n.item, name: n.name, left: n.left, have, kept: kept(dt, nos), want, ...fill(offers.get(key)!, want, trips), ...how };
+      return n.alt && main.short > 0 ? { ...main, alt: altOf(n.alt, main.short) } : main;
     });
     return { id: f.id, name: f.name, next_rank: f.rank + 1, fee: f.fee, items };
   });
@@ -202,6 +213,8 @@ export function findText(d: ReturnType<typeof findData>): string {
   return lines.join('\n') + '\n';
 }
 
+const haveText = (x: { have: number; kept: boolean }) => (x.have ? ` 手持ち${x.have}${x.kept ? '(大事なもの。★のまま納められる)' : ''}` : '');
+
 /** rest: 省いた家具 (まだ1つも納めていない固定家具) */
 export function findHomeText(d: ReturnType<typeof findHomeData>, rest: readonly { id: string; name: string }[] = []): string {
   const more = rest.length ? `まだ1つも納めていない家具は &id=家具id で見られます (カンマで何台でも)。例 ?for=home&id=${rest[0].id}。id: ${rest.map((f) => `${f.id} ${f.name}`).join('・')}\n` : '';
@@ -212,8 +225,12 @@ export function findHomeText(d: ReturnType<typeof findHomeData>, rest: readonly 
     lines.push(`## ${h.name}→ランク${h.next_rank} (工賃${yen(h.fee)}は別)`);
     if (!h.items.length) lines.push('納め終わり');
     for (const x of h.items) {
-      const have = x.have ? ` 手持ち${x.have}${x.kept ? '(大事なもの。★のまま納められる)' : ''}` : '';
+      const have = haveText(x);
       lines.push(`${x.item === 'catalog' ? '' : x.item + ' '}${x.name} 残り${x.left}${have} ` + (x.want ? `足りない${x.want} | ${buyText(x, x.item === 'catalog')}` : '手持ちで足りる'));
+      if ('alt' in x) {
+        const a = x.alt;
+        lines.push(`  └ 代わりに ${a.item} ${a.name} ${a.per}個で1個ぶん。不足${a.units}個ぶんなら${a.need}個${haveText(a)} ` + (a.want ? `足りない${a.want} | ${buyText(a)}` : '手持ちで足りる') + ' (総計には入れていない)');
+      }
     }
   }
   lines.push(`${totalText(d.total)} / 工賃は別に${yen(d.total.fee)}`);

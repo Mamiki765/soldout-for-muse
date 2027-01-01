@@ -47,10 +47,12 @@ function fixture(job: string) {
 test('1.7.0 ツルハシ・木こりのオノ: エンジンの効き目は tools/v170-tool-jobs.json とそろい、ほかの職 (剣屋・木工細工屋) が作る', () => {
   const spec = JSON.parse(readFileSync('tools/v170-tool-jobs.json', 'utf8')).gather_tools;
   // 道具は版ごとの差分 (effect) に書く。エンジンの表は、その全部を合わせたものと同じ
-  const effects = readdirSync('tools').filter((f) => f.endsWith('.json')).flatMap((f) => {
-    const d = JSON.parse(readFileSync(`tools/${f}`, 'utf8'));
-    return (d.gather_tools?.effect ?? d.effect ?? []) as { tool: number }[];
-  }).sort((a, b) => a.tool - b.tool);
+  const diffs = readdirSync('tools').filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(`tools/${f}`, 'utf8')));
+  // あとの版で足した「効かない使い方」は effect_skip に書く (2.30.0)
+  const skips = diffs.flatMap((d) => (d.effect_skip ?? []) as { tool: number; skip: string[] }[]);
+  const effects = diffs.flatMap((d) => (d.gather_tools?.effect ?? d.effect ?? []) as { tool: number; skip: string[] }[])
+    .map((e) => ({ ...e, skip: [...e.skip, ...skips.filter((s) => s.tool === e.tool).flatMap((s) => s.skip)] }))
+    .sort((a, b) => a.tool - b.tool);
   assert.deepEqual(GATHER_TOOLS.map((t) => ({ ...t, skip: [...t.skip] })), effects);
   for (const it of spec.items) assert.equal(BASE_ITEMS[it.no].name, it.name);
   const pick = BASE_ITEMS[20].uses.find((u) => u.get[0]?.item_no === PICK)!;

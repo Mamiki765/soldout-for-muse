@@ -25,7 +25,7 @@ import { buyLikeFurniture, buysFurniture } from '../home/like-furniture.js';
 import { MOVE_ITEM, MOVE_TIME, PAINT_ITEM, PAINT_TIME } from '../town/town.js';
 import type { App } from './app.js';
 import { isYes, pickKey, scalarNumber } from './http.js';
-import { isItemName, itemRef, LEGACY_ITEM_NAMES } from './item-input.js';
+import { isItemName, itemRef, LEGACY_ITEM_NAMES, LEGACY_USE_NAMES } from './item-input.js';
 import * as v from './views.js';
 
 /** 行動1件に渡すもの: 店と、送られた本文 a の欄の読み方。値が無い・空文字は「書いていない」と読む */
@@ -133,7 +133,7 @@ const ACTIONS: readonly ActionDef[] = [
         // 本執筆キットの使い方を旧表記で保存していた Muse も実行できるようにする。
         const useName = itemno === 10
           ? name.replace(/^(.+)を執筆する$/u, (_, title: string) => (LEGACY_ITEM_NAMES.get(title) ?? title) + 'を執筆する')
-          : name;
+          : LEGACY_USE_NAMES[itemno]?.[name] ?? name;
         const found = loadUses(g, itemno).find((x) => x.name === useName);
         if (!found) throw new GameError(`使い方「${name}」はありません。GET /api/v1/items/${itemno} の「使い方」を見てください`);
         useNo = found.no;

@@ -11,12 +11,12 @@ export interface GatherTool {
   percent: number;
   /** 1回ごとの傷み (平均の寿命=1) */
   wear: number;
-  /** 効かない行き先 (今はなし。炭鉱にも効く) */
+  /** 効かない使い方の名前 (掘らない作業。炭鉱には効く) */
   skip: readonly string[];
 }
 
 export const GATHER_TOOLS: readonly GatherTool[] = [
-  { book: 9, tool: 142, percent: 10, wear: 0.05, skip: [] },
+  { book: 9, tool: 142, percent: 10, wear: 0.05, skip: ['研磨宝石を作成する（簡易）'] },
   { book: 12, tool: 143, percent: 10, wear: 0.05, skip: [] },
   { book: 14, tool: 174, percent: 20, wear: 0.05, skip: [] },
 ];

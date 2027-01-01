@@ -186,6 +186,8 @@ apply_diff('v2290-event-items.json');
 apply_diff('v2290-kit-upkeep.json');
 # 2.29.0: お年玉ポチ袋(2027) (175)。開けるとお金 (非課税) とココア味が出る。元日0時にサーバーが配る
 apply_diff('v2290-otoshidama.json');
+# 2.30.0: 近くの鉱山への地図で研磨宝石を磨ける。本職より出来高の少ない作り方の名前に（簡易）
+apply_diff('v2300-simple-recipes.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);

@@ -26,7 +26,7 @@ import type { LogEntry, Shop, World } from '../engine/types.js';
 import { applyFairyBackfill, planFairyBackfill, type FairyBackfillSnapshot } from '../engine/fairy-backfill.js';
 import * as ord from '../engine/orders.js';
 import { legacyLikes } from '../engine/likes.js';
-import { plantTree, taxRanking } from '../engine/tree.js';
+import { periodTaxRows, plantTree, taxRanking } from '../engine/tree.js';
 import * as tut from '../engine/tutorial.js';
 import { sha256, Store } from '../store.js';
 import * as v from './views.js';
@@ -55,6 +55,13 @@ import { toPartyCategory, toPartyStatus } from './suggest-routes.js';
 import { SEEN_SUGGEST } from './unread.js';
 import { publicRoutes } from './public-routes.js';
 import { shopDeleteRoutes, shopEarlyRoutes, shopGetRoutes, shopPostRoutes } from './shop-routes.js';
+
+/** 街の保存と同じトランザクションで書くもの (App.prepareSave) */
+interface SaveWrites {
+  extra: (() => void) | undefined;
+  /** 値動きの新しい行があるか */
+  newPrices: boolean;
+}
 
 export interface AppOptions {
   store: Store;
@@ -380,6 +387,7 @@ export class App {
   game(): { g: Game; turned: boolean } {
     const now = this.clock();
     const g = new Game(this.world, this.config, this.rng, now);
+    g.savedLottery = (period) => this.store.lotteryRanksByShop(period);
     const before = this.world.shops.map((s) => s.id);
     // この計算で決算をまたぐなら、計算の前の街 (保存してある DB) を写しておく (2.0.2)。失敗してもゲームは止めない
     const periodAt = g.nextPeriodTime();
@@ -411,18 +419,41 @@ export class App {
   }
 
   save(g: Game): void {
+    let writes: SaveWrites;
+    try {
+      writes = this.prepareSave(g);
+    } catch (e) {
+      // 書く前の読み取りで落ちても、計算の済んだメモリの街だけが残ると、次の保存で決算の記録や家具の無いまま確定してしまう
+      this.reloadWorld();
+      throw e;
+    }
+    this.persist(g.newLogs, g.now, writes.extra);
+    if (writes.newPrices) this.prevPrices = undefined;
+    g.newPriceRows.length = 0;
+    g.newTaxes.clear();
+    g.newLotteryRanks.clear();
+    g.changedLikes.clear();
+    g.newLogs.length = 0;
+  }
+
+  /** 保存で街と一緒に書くものをそろえる。ここでは DB に書かない */
+  private prepareSave(g: Game): SaveWrites {
     // 値動きと税額は街と一緒に確定する。閉店・倒産のsomを切り離す前に書く。
     const rows = g.newPriceRows;
     const shopRows = g.newShopRows.splice(0);
     const writes = g.pendingWrites.splice(0);
     // 店主の家に届ける飾り家具 (2.4.0 聖夜の市)。持っている店主は飛ばす
+    const delivered = new Set<string>();
     for (const hg of g.homeGifts.splice(0)) {
-      writes.push(() => {
-        for (const id of hg.shops) {
-          const som = this.store.ownerByShop(id)?.som;
-          if (som && !this.store.homeItems(som).some((i) => i.design === hg.design)) this.store.putHomeItem(som, hg.design, null, 0);
-        }
-      });
+      for (const id of hg.shops) {
+        const som = this.store.ownerByShop(id)?.som;
+        const key = `${som}:${hg.design}`;
+        // 止まっていて決算を続けて行うと、同じ家具が2回並ぶことがある
+        if (!som || delivered.has(key) || this.store.homeItems(som).some((i) => i.design === hg.design)) continue;
+        delivered.add(key);
+        writes.push(() => this.store.putHomeItem(som, hg.design, null, 0));
+        if (hg.note) g.writeLog(0, id, 0, hg.note, false, true);
+      }
     }
     // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
     const closed = g.closedShops.splice(0);
@@ -433,7 +464,7 @@ export class App {
       if (old) g.changedLikes.set(shop.id, old);
     }
     if (g.changedLikes.size) writes.push(() => this.store.saveLikes(g.changedLikes));
-    this.persist(g.newLogs, g.now, rows.length || shopRows.length || g.newTaxes.size || g.newLotteryRanks.size || writes.length || closed.length ? () => {
+    const extra = rows.length || shopRows.length || g.newTaxes.size || g.newLotteryRanks.size || writes.length || closed.length ? () => {
       if (rows.length) this.store.addPriceRows(rows, PRICE_HISTORY_KEEP);
       // 店の決算記録は閉じた店の som を切り離す前に (調べもの用、2.1.0)
       if (shopRows.length) this.store.addShopRows(shopRows, SHOP_HISTORY_KEEP);
@@ -441,13 +472,8 @@ export class App {
       if (g.newLotteryRanks.size) this.store.addLotteryRanks(g.newLotteryRanks);
       for (const w of writes) w();
       for (const s of closed) this.store.archiveShop(s, this.store.ownerByShop(s.id)?.som ?? null);
-    } : undefined);
-    if (rows.length) this.prevPrices = undefined;
-    rows.length = 0;
-    g.newTaxes.clear();
-    g.newLotteryRanks.clear();
-    g.changedLikes.clear();
-    g.newLogs.length = 0;
+    } : undefined;
+    return { extra, newPrices: rows.length > 0 };
   }
 
   /** いちばん新しい決算の値動き (digest・market の前期比用)。決算で書くまで覚えておく */
@@ -544,8 +570,8 @@ export class App {
     const totals = this.store.taxTotalsByShop();
     const lottery = this.store.lotteryRanksByShop(g.nextPeriodTime());
     return {
-      // 改装中の店の taxyesterday は休み始めた期のまま残る。その期より後の決算が済んだら、前期の納税は 0 (2.6.2、Codex 総点検)
-      period: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: Math.min(Number.MAX_SAFE_INTEGER, (s.rest && g.nextPeriodTime() - this.config.oneDayTime > s.rest.min ? 0 : s.taxyesterday) + (lottery.get(s.id)?.recent ?? 0)) })), myId),
+      // 次の決算で、この順位の1位が納税1位になる (engine/keepsake.ts)
+      period: taxRanking(periodTaxRows(shops, g.nextPeriodTime() - this.config.oneDayTime, (id) => lottery.get(id)?.recent ?? 0), myId),
       total: taxRanking(shops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: Math.min(Number.MAX_SAFE_INTEGER, (totals.get(s.id) ?? 0) + (lottery.get(s.id)?.total ?? 0)) })), myId),
     };
   }
@@ -648,6 +674,7 @@ export class App {
     this.game();
     const snapshot = structuredClone(this.world);
     const g = new Game(this.world, this.config, this.rng, this.clock());
+    g.savedLottery = (period) => this.store.lotteryRanksByShop(period);
     try {
       fn(g);
       g.sortShops();

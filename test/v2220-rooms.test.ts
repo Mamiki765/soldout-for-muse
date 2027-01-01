@@ -11,12 +11,15 @@ import { registerShop, startServer } from './helpers.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
 import { purgeOwner } from '../src/purge.js';
 import { Store } from '../src/store.js';
+import { displayedFurniture } from '../src/home/furniture.js';
 import { ROOMS_PER_PAGE, VISIT_KEEP_SECONDS, VISITORS_SHOWN } from '../src/home/visits.js';
 import layout from '../src/home/layout.json' with { type: 'json' };
 
 const DAY = DEFAULT_CONFIG.oneDayTime;
 const made = layout.furniture.filter((f) => !f.gift).map((f) => f.id);
-const gifts = layout.furniture.filter((f) => f.gift).map((f) => f.id);
+/** いいね家具は作れない印 (gift) も付いているが、配布品には数えない (2.30.0) */
+const likes = layout.furniture.filter((f) => 'likes' in f).map((f) => f.id);
+const gifts = layout.furniture.filter((f) => f.gift && !likes.includes(f.id)).map((f) => f.id);
 
 async function setup(names: string[]) {
   const clock = { now: 1_800_000_000 };
@@ -60,9 +63,31 @@ test('お部屋めぐり: 自作の数 → 模様替えの新しい日 → 配�
     assert.deepEqual([r.made, r.gifts], [2, 3]);
     const byNew = (await t.call(none.auth, 'GET', '/rooms?sort=new')).json.rooms.map((x: any) => x.decorated_at);
     assert.deepEqual(byNew, [...byNew].sort((a, b) => b - a));
-    assert.match(await t.text(none.auth, '/rooms'), /自作2・配布品3/);
+    assert.match(await t.text(none.auth, '/rooms'), /家具2・配布品3/);
     // 一覧だけでは付かない
     assert.deepEqual((await t.call(fresh.auth, 'GET', '/home')).json.visitors, []);
+  } finally {
+    t.server.close();
+  }
+});
+
+test('お部屋めぐり: いいね家具は作った家具と同じ数に入り、並び順にも効く。配布品は別に数える (2.30.0)', async () => {
+  const t = await setup(['自作だけの店', 'いいね家具の店', '配布品の店']);
+  try {
+    const [crafted, liked, gifted] = t.shops;
+    const now = t.clock.now;
+    // 模様替えは自作だけの店がいちばん新しい。数で並ばなければ、この店が先頭に来る
+    t.furnish(crafted.som, 1, 0, now);
+    t.furnish(liked.som, 1, 1, now - 5 * DAY);
+    t.store.putHomeItem(liked.som, likes[0], 5);
+    t.furnish(gifted.som, 0, 3, now);
+    const rooms = (await t.call(crafted.auth, 'GET', '/rooms')).json.rooms;
+    assert.deepEqual(rooms.map((r: any) => [r.som, r.made, r.gifts]), [[liked.som, 2, 1], [crafted.som, 1, 0], [gifted.som, 0, 3]]);
+    // どのいいね家具も、家具のほうに入る
+    for (const id of likes) assert.equal(displayedFurniture([id]).made.length, 1, id);
+    for (const id of gifts) assert.equal(displayedFurniture([id]).gifts.length, 1, id);
+    const page = await (await fetch(t.base + '/view/rooms', { headers: crafted.auth })).text();
+    assert.match(page, /家具2・配布品1/);
   } finally {
     t.server.close();
   }

@@ -1,0 +1,81 @@
+{
+ "note": "2.30.0 探鉱夫も研磨宝石を磨ける (リカさん 2026-12-31「うん」)。研磨宝石は装飾細工屋しか作れず、自分の品に使うのでほかの店に回らず、相場が標準の2.7倍になっていた。近くの鉱山への地図に足す。材料・時間・成功率は装飾細工入門と同じ、出来高は本職の20個より少ない12個 (決まり「後から足した作り方は本職を超えない」)。鍛冶屋の技術・魔法の知識は要らない (探鉱夫はふつう持っていない)。ツルハシは掘る道具なので効かない (src/engine/gather-tools.ts の skip)。12個なら税引き後の職の順位は変わらず、14個だと育ちきった探鉱夫が1位になる (試算 soldout/tools/simple-gem/)。あわせて、本職より出来高の少ない前からの作り方3つ (盾・鎧の作り方の精鋼板、装飾細工入門のミスリル線) の名前にも (簡易) を付ける。旧名は src/api/item-input.ts の表で受ける",
+ "effect_skip": [ { "tool": 142, "skip": ["研磨宝石を作成する（簡易）"] } ],
+ "add_uses": {
+  "9": [
+   {
+    "action": "作りまくる",
+    "arg": null,
+    "argmessage": null,
+    "argselect": null,
+    "exp": 10,
+    "exptime": 4800,
+    "func": "lostbook",
+    "func_before": null,
+    "func_info": null,
+    "get": [
+     {
+      "count": 12,
+      "item_no": 102,
+      "proba": 900
+     }
+    ],
+    "info": "研磨宝石を作成します",
+    "jobs": [
+     {
+      "job": "material",
+      "key": "times",
+      "op": "/",
+      "value": 2
+     }
+    ],
+    "local_func": null,
+    "local_func_before": null,
+    "local_func_info": null,
+    "money": 0,
+    "name": "研磨宝石を作成する（簡易）",
+    "needexp": null,
+    "ngmsg": "作成に失敗しました…",
+    "no": 9,
+    "okmsg": "研磨宝石を作りました",
+    "params": [
+     "50",
+     null,
+     null,
+     null
+    ],
+    "scale": "セット",
+    "time": 7200,
+    "use": [
+     {
+      "count": 20,
+      "item_no": 93,
+      "proba": 1000
+     },
+     {
+      "count": 4,
+      "item_no": 80,
+      "proba": 1000
+     }
+    ]
+   }
+  ]
+ },
+ "set_uses": {
+  "21": {
+   "8": {
+    "name": "精鋼板を作成する（簡易）"
+   }
+  },
+  "22": {
+   "8": {
+    "name": "精鋼板を作成する（簡易）"
+   }
+  },
+  "66": {
+   "14": {
+    "name": "ミスリル線を作成する（簡易）"
+   }
+  }
+ }
+}

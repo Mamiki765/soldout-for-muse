@@ -2,6 +2,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { randomUUID } from 'node:crypto';
+import { isQuietShoplift } from '../engine/crime-texts.js';
 import type { LogEntry } from '../engine/types.js';
 import { sha256 } from '../store.js';
 
@@ -19,6 +20,7 @@ const NOT_NEWS = [/ギルド無所属ペナルティ/, /^初心を忘れ、/];
 export function isNews(e: LogEntry): boolean {
   if (e.news) return true;
   if (e.from !== 0 || (e.mode !== 1 && e.mode !== 2)) return false;
+  if (isQuietShoplift(e.msg)) return false;
   if (NPC_QUIET.some((r) => r.test(e.msg)) || NOT_NEWS.some((r) => r.test(e.msg))) return false;
   return true;
 }
