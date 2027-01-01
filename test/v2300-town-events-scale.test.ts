@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { isNews } from '../src/api/tavern-news.js';
 import { EVENTS, itemNoByName } from '../src/data/catalog.js';
 import type { Game } from '../src/engine/game.js';
+import { BLOCKED_ENDS, ROBBERY_INTROS, SHOPLIFT_INTROS } from '../src/engine/crime-texts.js';
 import { EVENT_FUNCS, hitsPerEvent, SHOPS_PER_HIT } from '../src/engine/scripts.js';
 import { seededRng } from '../src/engine/rng.js';
 import { shownPeople, type Shop } from '../src/engine/types.js';
@@ -35,9 +36,9 @@ function town(n: number): Game {
 }
 
 const params = (code: Code) => (EVENTS.get(code)!.startfuncparam ?? '').split(',');
-const fire = (g: Game, code: Code) => {
+const fire = (g: Game, code: Code, at = g.now) => {
   g.newLogs.length = 0;
-  return EVENT_FUNCS[`${code}:start`](g, params(code), 0);
+  return EVENT_FUNCS[`${code}:start`](g, params(code), 0, at);
 };
 const mine = (g: Game, s: Shop) => g.newLogs.filter((l) => l.from === s.id);
 const townLines = (g: Game) => g.newLogs.filter((l) => l.from === 0);
@@ -145,7 +146,7 @@ test('店番ロボットは店ごとに1体で守り、何も盗まれない', (
   }
 });
 
-test('街の出来事は何軒に当たっても1行にまとまり、当たった店の名前が分かる。1軒だけの文は前と同じ', () => {
+test('街の出来事は何軒に当たっても1行にまとまり、当たった店の名前が分かる', () => {
   for (const code of CODES) {
     const g = town(320);
     g.rand = () => 0;
@@ -156,8 +157,6 @@ test('街の出来事は何軒に当たっても1行にまとまり、当たっ�
   }
   const g = town(3);
   g.rand = () => 0;
-  fire(g, 'goutou');
-  assert.match(townLines(g)[0].msg, /^みせ第\d+号が総額￥\d+の強盗被害に遭いました$/);
   fire(g, 'getmoney');
   assert.match(townLines(g)[0].msg, /^みせ第\d+号へ￥\d+の補助金が支給されました$/);
 });
@@ -170,8 +169,10 @@ test('強盗団は、被害・空振り・ロボットで防いだ店を1行に�
   g.rand = () => 0;
   fire(g, 'goutou');
   const yen = /計￥(\d+)/.exec(mine(g, hurt)[0].msg)![1];
+  assert.equal(townLines(g).length, 1);
+  const intro = ROBBERY_INTROS.find((t) => townLines(g)[0].msg.startsWith(t + hurt.shopname));
   assert.deepEqual(townLines(g).map((l) => l.msg), [
-    `強盗団が来ました。${hurt.shopname}で￥${yen}の被害が出ました。${empty.shopname}では何も取られませんでした。${guarded.shopname}では店番ロボットが破壊されました。`,
+    `${intro}${hurt.shopname}で￥${yen}の被害が出ました。${empty.shopname}では何も取られませんでした。${guarded.shopname}では店番ロボットが破壊されました。`,
   ]);
 });
 
@@ -201,6 +202,35 @@ test('万引きで被害が無かった分 (防いだ・壊れた・空振り) �
   g.rand = (n = 1) => (k++ % 2 ? n : 0);
   for (const s of g.shops) s.item[ROBOT - 1] = 1;
   fire(g, 'manbiki');
-  assert.match(townLines(g)[0].msg, /、.*へ万引きが入りましたが阻止されました$/);
+  assert.equal(townLines(g).length, 1);
+  assert.ok(BLOCKED_ENDS.some((t) => townLines(g)[0].msg.endsWith(t)), townLines(g)[0].msg);
+  for (const t of BLOCKED_ENDS) assert.ok(!isNews({ ...townLines(g)[0], msg: 'みせ' + t }), t);
   assert.ok(!isNews(townLines(g)[0]));
+});
+
+test('万引き・強盗の文はくじで変わり、どの文も全部出る。どれも店の名前と額が分かり、酒場に流れ、起きることは変わらない', () => {
+  for (const n of [3, 320]) {
+    for (const [code, intros] of [['manbiki', SHOPLIFT_INTROS], ['goutou', ROBBERY_INTROS.slice(1)]] as const) {
+      const seen = new Set<string>();
+      let same: unknown;
+      for (let t = 0; t < 80; t++) {
+        const g = town(n);
+        let rolls = 0;
+        g.rand = () => (rolls++, 0);
+        fire(g, code, g.now + t * 300);
+        const [line, ...rest] = townLines(g);
+        assert.equal(rest.length, 0);
+        assert.ok(isNews(line), line.msg);
+        for (const s of hits(g)) {
+          const yen = /計￥(\d+)/.exec(mine(g, s)[0].msg)![1];
+          assert.ok(line.msg.includes(s.shopname) && line.msg.includes('￥' + yen), line.msg);
+        }
+        seen.add(intros.find((i) => line.msg.startsWith(i)) ?? 'ふだんの文');
+        // 文が違っても、ゲームの乱数を引く回数と、店に起きたことは同じ
+        const state = [rolls, g.shops.map((s) => [s.item[LEATHER - 1], s.rank, mine(g, s).map((l) => l.msg)])];
+        assert.deepEqual(state, (same ??= state));
+      }
+      assert.deepEqual([...seen].sort(), [...intros, 'ふだんの文'].sort(), `${code} ${n}店`);
+    }
+  }
 });

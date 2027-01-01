@@ -2,6 +2,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { randomUUID } from 'node:crypto';
+import { BLOCKED_ENDS } from '../engine/crime-texts.js';
 import type { LogEntry } from '../engine/types.js';
 import { sha256 } from '../store.js';
 
@@ -10,8 +11,8 @@ const QUEUE_LIMIT = 200;
 
 type NewsItem = { text: string; client_id: string };
 
-/** NPC の万引きイベントのうち、被害の出なかったもの (流さない)。Muse がやった万引きは news の印で別に拾う */
-const NPC_QUIET = [/へ万引きが入りましたが阻止されました$/, /へ万引きが入り.+が破壊されました$/, /に入った万引き犯は何も取らずに逃げました$/];
+/** NPC の万引きイベントのうち、被害の出なかったもの (流さない。防いだ文は crime-texts.ts の BLOCKED_ENDS)。Muse がやった万引きは news の印で別に拾う */
+const NPC_QUIET = [/へ万引きが入り.+が破壊されました$/, /に入った万引き犯は何も取らずに逃げました$/];
 /** 街の記録でも、噂にするほどでないもの */
 const NOT_NEWS = [/ギルド無所属ペナルティ/, /^初心を忘れ、/];
 
@@ -19,6 +20,7 @@ const NOT_NEWS = [/ギルド無所属ペナルティ/, /^初心を忘れ、/];
 export function isNews(e: LogEntry): boolean {
   if (e.news) return true;
   if (e.from !== 0 || (e.mode !== 1 && e.mode !== 2)) return false;
+  if (BLOCKED_ENDS.some((t) => e.msg.endsWith(t))) return false;
   if (NPC_QUIET.some((r) => r.test(e.msg)) || NOT_NEWS.some((r) => r.test(e.msg))) return false;
   return true;
 }
