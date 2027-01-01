@@ -6,6 +6,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { KEEPSAKES } from '../src/engine/keepsake.js';
+import { giftDesigns, isLimited } from '../src/home/furniture.js';
 import { earnLikes } from '../src/engine/likes.js';
 import { turnPeriod } from '../src/engine/period.js';
 import type { Game } from '../src/engine/game.js';
@@ -73,4 +75,11 @@ test('納品いいねの今期1位にも、その決算で花輪が届く', () =
   const gift = g.homeGifts.find((h) => h.design === WREATH);
   assert.deepEqual(gift?.shops, [b.id]);
   assert.ok(!gift!.shops.includes(a.id));
+});
+
+test('1位の記念の家具は、作れない記念品としてだれでも一覧で見られる', () => {
+  for (const k of KEEPSAKES) {
+    assert.ok(giftDesigns().some((f) => f.id === k.design), k.design);
+    assert.ok(!isLimited(k.design), k.design);
+  }
 });

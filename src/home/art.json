@@ -79,6 +79,8 @@
   {"id":"mip-trophy","name":"栄冠の業物(ver1参加記念)","file":"mip-trophy.png","mount":"surface","size":[29,29],"feet":[16,28]},
   {"id":"xmas-tree-ornament","name":"聖夜のツリー飾り","file":"xmas-tree-ornament.png","mount":"floor","size":[60,96],"feet":[30,95]},
   {"id":"xmas-cake","name":"聖夜のケーキ","file":"xmas-cake.png","mount":"surface","size":[29,29],"feet":[14,28]},
+  {"id":"champion-flag","name":"はためく優勝旗","file":"champion-flag.png","mount":"floor","size":[42,84],"feet":[10,83]},
+  {"id":"like-wreath","name":"花びらの舞う花輪","file":"like-wreath.png","mount":"floor","size":[42,76],"feet":[33,75]},
   {"id":"window-seat","name":"窓辺の腰掛け","file":"window-seat.png","mount":"floor","size":[42,34],"feet":[28,33]},
   {"id":"star-tapestry","name":"星図のタペストリー","file":"star-tapestry.png","mount":"wall","size":[36,44],"feet":[18,34]},
   {"id":"planetarium","name":"小さなプラネタリウム","file":"planetarium.png","mount":"tabletop","size":[20,22],"feet":[10,21]},
