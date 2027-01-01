@@ -54,7 +54,8 @@ test('前の名前でも、同じ作り方が動く', async () => {
     const book = itemNoByName('盾の作り方');
     const send = async (use: string) => {
       const r = await fetch(`${t.base}/api/v1/actions?format=json`, { method: 'POST', headers: { ...me.auth, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'use', item: book, use }) });
-      return JSON.stringify(await r.json());
+      // digest の持ち時間は秒が進むと変わるので、行動の結果だけを比べる
+      return JSON.stringify(((await r.json()) as { results: unknown }).results);
     };
     // 本を持っていないので作れないが、名前が分からないときとは違う返事になる
     const now = await send('精鋼板を作成する（簡易）');
