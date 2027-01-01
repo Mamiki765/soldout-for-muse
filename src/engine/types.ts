@@ -46,7 +46,7 @@ export interface Shop {
    */
   bestpoint?: number;
   bestpointat?: number;
-  /** /tree の「前期の高額納税者」の1位で決算を迎えた回数 (2.30.0)。まだ無い店は欄も無い。始める前の分は残っている決算記録から埋める (store.ts) */
+  /** /tree の「前期の高額納税者」の1位で決算を迎えた回数 (2.30.0)。欄が無いのは前の版の店だけで、読み込みのときに残っている決算記録から1度だけ埋める (0回でも 0 を入れる。store.ts) */
   taxwins?: number;
   /** 前期の順位。新規店は 0 (原作では '') */
   rankingyesterday: number;
@@ -405,6 +405,7 @@ export function newShop(id: number, maxItem: number): Shop {
     saletoday: 0,
     costyesterday: 0,
     rankingcount: 0,
+    taxwins: 0,
     pointyesterday: 0,
     rankingyesterday: 0,
     paytoday: 0,

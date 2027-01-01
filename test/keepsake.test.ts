@@ -123,12 +123,16 @@ test('くじ込みで /tree の「前期の高額納税者」の1位の店に、
   try {
     const a = (await registerShop(s.base, '税の店', 'tax')).shopId;
     const b = (await registerShop(s.base, 'くじの店', 'loto')).shopId;
-    s.app.runAdmin((g) => { g.shopById(a)!.taxyesterday = 300; g.shopById(b)!.taxyesterday = 100; });
+    s.app.runAdmin((g) => { g.shopById(a)!.taxtoday = 300; g.shopById(b)!.taxtoday = 100; });
+    const settle = () => { now = s.app.game().g.nextPeriodTime() + 1; s.app.game(); };
+    settle();
     const period = s.app.game().g.nextPeriodTime();
     s.store.addLotteryRanks(new Map([[b, { period, recent: 1892n, total: 1892n }]]));
     assert.equal(s.app.treeRanking(s.app.game().g, 0).period.top[0].shop_id, b);
-    now = period + 1;
-    s.app.game();
+    settle();
+    // 起動し直しても、くじ込みで負けた店を決算記録の税だけで1位に数え直さない
+    s.restartApp();
+    settle();
     assert.deepEqual([a, b].map((id) => s.store.homeItems(s.app.owners.ownerOf(id).som).some((i) => i.design === PLAQUE)), [false, true]);
   } finally {
     s.server.close();
