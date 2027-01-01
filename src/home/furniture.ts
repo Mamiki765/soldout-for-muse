@@ -73,11 +73,16 @@ export function likeFurniture() {
     .sort((a, b) => a.likes - b.likes);
 }
 
-/** 部屋に出ている自由家具の名前を、作ったものと配布品 (gift) に分ける。並びは layout.json の順 (2.22.0) */
+/**
+ * 部屋に出ている自由家具の名前を、自分で手に入れた家具 (made) と配布品 (gifts) に分ける。並びは layout.json の順 (2.22.0)。
+ * いいね家具は作れない印 (gift) も付いているが、いいねを払って買うものなので、作った家具と同じ made に数える (2.30.0)。
+ * 買ったか配られたかの記録は無いので、家具の種類 (likes の有無) だけで見分ける
+ */
 export function displayedFurniture(ids: readonly string[]): { made: string[]; gifts: string[] } {
   const set = new Set(ids);
   const list = catalog.filter(f => set.has(f.id));
-  return {made: list.filter(f => !f.gift).map(f => f.name), gifts: list.filter(f => f.gift).map(f => f.name)};
+  const isGift = (f: Design) => !!f.gift && f.likes === undefined;
+  return {made: list.filter(f => !isGift(f)).map(f => f.name), gifts: list.filter(isGift).map(f => f.name)};
 }
 
 export function decorData(store: Store, som: string, url: string, now: number) {
