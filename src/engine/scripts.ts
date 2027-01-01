@@ -723,6 +723,17 @@ function logRobbed(g: Game, robbed: Robbed[], what: '万引き' | '強盗'): voi
   if (empty.length) log(g, 2, 0, `${namesText(empty.map((r) => r.name))}に入った${what}犯は何も取らずに逃げました`);
 }
 
+/** 1回に2軒以上へ入った強盗の街の出来事 (リカさん 2027-01-01)。文を増やすときはここに足す */
+function gangText(robbed: Robbed[], broken: string[], robot: string): string {
+  const hurt = robbed.filter((r) => r.yen).map((r) => `${r.name}で￥${r.yen}`);
+  const empty = robbed.filter((r) => !r.yen).map((r) => r.name);
+  let text = '強盗団が来ました。';
+  if (hurt.length) text += `${namesText(hurt)}の被害が出ました。`;
+  if (empty.length) text += `${namesText(empty)}では何も取られませんでした。`;
+  if (broken.length) text += `${namesText(broken)}では${robot}が破壊されました。`;
+  return text;
+}
+
 /** startfunc / endfunc。キーは関数名 (共通関数) または "イベントコード:start" */
 export const EVENT_FUNCS: Record<string, EventFunc> = {
   // 原作 inc/inc-event.cgi
@@ -777,8 +788,12 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
       log(g, 0, dt.id, `強盗に入られ、${yen ? `${itemsText(g, taken)}を奪われ (計￥${yen})、` : ''}人気が${Math.trunc(down / 100)}%下がりました`);
       robbed.push({ name: dt.shopname, yen });
     }
+    if (robbed.length + broken.length > 1) {
+      log(g, 2, 0, gangText(robbed, broken, g.items[robot].name));
+      return [0];
+    }
     logRobbed(g, robbed, '強盗');
-    if (broken.length) log(g, 2, 0, `${namesText(broken)}へ強盗が入り${g.items[robot].name}が破壊されました`);
+    if (broken.length) log(g, 2, 0, `${broken[0]}へ強盗が入り${g.items[robot].name}が破壊されました`);
     return [0];
   },
 

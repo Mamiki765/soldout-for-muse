@@ -162,6 +162,19 @@ test('街の出来事は何軒に当たっても1行にまとまり、当たっ�
   assert.match(townLines(g)[0].msg, /^みせ第\d+号へ￥\d+の補助金が支給されました$/);
 });
 
+test('強盗団は、被害・空振り・ロボットで防いだ店を1行にまとめ、店ごとの被害額が店の明細と合う', () => {
+  const g = town(SHOPS_PER_HIT.goutou * 3);
+  const [hurt, empty, guarded] = g.shops;
+  empty.showcase[0] = 0;
+  guarded.item[ROBOT - 1] = 1;
+  g.rand = () => 0;
+  fire(g, 'goutou');
+  const yen = /計￥(\d+)/.exec(mine(g, hurt)[0].msg)![1];
+  assert.deepEqual(townLines(g).map((l) => l.msg), [
+    `強盗団が来ました。${hurt.shopname}で￥${yen}の被害が出ました。${empty.shopname}では何も取られませんでした。${guarded.shopname}では店番ロボットが破壊されました。`,
+  ]);
+});
+
 test('とても大きい街でも、街の出来事の1行は酒場の1回の文字数に収まる', () => {
   const g = town(1200);
   for (const s of g.shops) s.shopname = ('あ'.repeat(16) + s.id).slice(0, 20);
