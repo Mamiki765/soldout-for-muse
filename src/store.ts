@@ -552,6 +552,7 @@ export class Store {
       if (likes.has(s.id)) s.likes = likes.get(s.id);
     }
     this.fillBestPoint(w.shops);
+    this.fillTaxWins(w.shops);
     return w;
   }
 
@@ -577,6 +578,23 @@ export class Store {
       const s = need.get(id)!;
       s.bestpoint = b.point;
       s.bestpointat = b.at;
+    }
+  }
+
+  /**
+   * 納税1位の回数 (2.30.0) をまだ持っていない店に、残っている決算記録 (shop_history、30期) で1位だった回数を入れる。
+   * 1位を数えた店は必ずこの欄を持つので、起動のたびに見ても二重には数えない。閉じた店が1位の決算は、だれにも数えない
+   */
+  private fillTaxWins(shops: Shop[]): void {
+    const need = new Map(shops.filter((s) => s.taxwins === undefined).map((s) => [s.id, s]));
+    if (!need.size) return;
+    const rows = this.db.prepare(`SELECT at, shop_id FROM (
+        SELECT at, shop_id, tax, MAX(tax) OVER (PARTITION BY at) AS top
+        FROM (SELECT at, shop_id, json_extract(json,'$.tax') AS tax FROM shop_history)
+      ) WHERE tax = top AND tax > 0`).all() as { at: number; shop_id: number }[];
+    for (const r of rows) {
+      const s = need.get(r.shop_id);
+      if (s && r.at >= s.foundation) s.taxwins = (s.taxwins ?? 0) + 1;
     }
   }
 

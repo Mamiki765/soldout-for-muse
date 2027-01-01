@@ -46,6 +46,8 @@ export interface Shop {
    */
   bestpoint?: number;
   bestpointat?: number;
+  /** 納税1位になった決算の回数 (2.30.0)。まだ無い店は欄も無い。始める前の分は残っている決算記録から埋める (store.ts) */
+  taxwins?: number;
   /** 前期の順位。新規店は 0 (原作では '') */
   rankingyesterday: number;
   paytoday: number;
