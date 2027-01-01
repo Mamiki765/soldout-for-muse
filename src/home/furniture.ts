@@ -3,7 +3,7 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, vanityMinutes, othersAverage, VANITY_STEP, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, rankAlt, vanityMinutes, othersAverage, VANITY_STEP, type FixedId, type Ranks } from './fixed.js';
 
 /**
  * limited: 配る店を決めている限定の配布品。持っていない店には、あることも知らせない (2.24.1)。
@@ -110,6 +110,12 @@ const matches = (want: number | 'catalog', item: number) => want === 'catalog' ?
 const wantName = (want: number | 'catalog') => want === 'catalog' ? '家具カタログ (1〜5のどれでも)' : BASE_ITEMS[want].name;
 const wantPrice = (want: number | 'catalog') => BASE_ITEMS[want === 'catalog' ? catalogItem : want].price;
 
+/** 「1個ぶんをラメのチョーカー6個でも可」。代わりの品が無い行は空 */
+const altNote = (id: FixedId, want: number | 'catalog') => {
+  const alt = rankAlt(id, want);
+  return alt ? `1個ぶんを${BASE_ITEMS[alt.item].name}${alt.per}個でも可` : '';
+};
+
 export function fixedData(store: Store, som: string) {
   const rows = store.homeFixed(som);
   const ranks: Ranks = Object.fromEntries(rows.map(r => [r.design,r.rank]));
@@ -121,7 +127,10 @@ export function fixedData(store: Store, som: string) {
     const list = RANK_ITEMS[f.id][level] ?? [];
     const needs = list.map(([want,count]) => {
       const done = Math.min(count, delivered[String(want)] ?? 0);
+      const alt = rankAlt(f.id, want);
       return {item: want, name: wantName(want), count, delivered: done, left: count - done,
+        // 代わりに納められる品 (2.30.0)。per 個で1個ぶん、left = 残り全部をこちらにしたときの数
+        ...(alt ? {alt: {item: alt.item, name: BASE_ITEMS[alt.item].name, per: alt.per, left: (count - done) * alt.per}} : {}),
         ...(want === 'catalog' ? {items: [...CATALOG_ITEMS]} : {})};
     });
     const target = list.reduce((a,[want,count]) => a + wantPrice(want) * count, 0);
@@ -141,10 +150,14 @@ export function fixedData(store: Store, som: string) {
       return label;
     };
     const open = level < HOUSING_OPEN.rank && list.length > 0;
-    // accepts は今納められる品 (品番ごと。limit = 残りの数)。カタログの行は1〜5のそれぞれを並べ、残りは共通
-    const accepts = open ? needs.filter(n => n.left > 0).flatMap(n => (n.item === 'catalog' ? [...CATALOG_ITEMS] : [n.item]).map(item => ({
-      item, name: BASE_ITEMS[item].name, value: BASE_ITEMS[item].price, limit: n.left, need: String(n.item),
-    }))) : [];
+    // accepts は今納められる品 (品番ごと。limit = 残りの数)。カタログの行は1〜5のそれぞれを並べ、残りは共通。
+    // 代わりの品 (2.30.0) にだけ per が付き、その倍数で納める
+    const accepts = open ? needs.filter(n => n.left > 0).flatMap((n): {item: number; name: string; value: number; limit: number; need: string; per?: number}[] => [
+      ...(n.item === 'catalog' ? [...CATALOG_ITEMS] : [n.item]).map(item => ({
+        item, name: BASE_ITEMS[item].name, value: BASE_ITEMS[item].price, limit: n.left, need: String(n.item),
+      })),
+      ...(n.alt ? [{item: n.alt.item, name: n.alt.name, value: BASE_ITEMS[n.alt.item].price, limit: n.alt.left, need: String(n.item), per: n.alt.per}] : []),
+    ]) : [];
     return {id:f.id,name:f.name,job:f.job,rank:level,max_rank:HOUSING_OPEN.rank,now:effect(level),next:level<5 ? effect(level+1) : null,
       needs: open ? needs : [], progress, target, fee:(RANK_COST[level] ?? 0) / 5, accepts, delivered};
   });
@@ -163,7 +176,7 @@ export function fixedInProgress(store: Store, som: string) {
       name: f.name,
       rank: f.rank,
       next_rank: f.rank + 1,
-      left: f.needs.filter((n) => n.left > 0).map((n) => ({ item: n.item, name: n.name, left: n.left })),
+      left: f.needs.filter((n) => n.left > 0).map((n) => ({ item: n.item, name: n.name, left: n.left, ...(n.alt ? { alt: n.alt } : {}) })),
       fee: f.fee,
     }));
 }
@@ -255,15 +268,20 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     if (!material || typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || n > material.limit) {
       throw new GameError('納品リストにある品番と、残りの数以下の個数を指定してください');
     }
+    const per = material.per ?? 1;
+    const need = f.needs.find(x => String(x.item) === material.need)!;
+    if (n % per) throw new GameError(`${material.name}は${need.name}1個の代わりに${per}個ずつ納めます。個数は${per}の倍数にしてください (あと${material.limit}個まで)`);
     if ((shop.item[material.item-1] ?? 0) < n) throw new GameError('家財の在庫が足りません');
-    const delivered = {...f.delivered, [material.need]: (f.delivered[material.need] ?? 0) + n};
+    // 代わりの品は、元の品の何個ぶんかに直して数える
+    const units = n / per;
+    const delivered = {...f.delivered, [material.need]: (f.delivered[material.need] ?? 0) + units};
     // 納めも明細に残す (2.11.2)。残りが無くなったかは在庫からは分からず、ミュートが納めを見失った (12/13)
-    const left = f.needs.filter(x => x.left > 0).reduce((a,x) => a + (String(x.item) === material.need ? x.left - n : x.left), 0);
+    const left = f.needs.filter(x => x.left > 0).reduce((a,x) => a + (String(x.item) === material.need ? x.left - units : x.left), 0);
     return {pay: () => {
       shop.item[material.item-1] -= n;
-      g.writeLog(0,shop.id,0,`${f.name}に${BASE_ITEMS[material.item].name}を${n}個納めました (ランク${f.rank+1}へ、${left ? `残り${left}個` : `そろいました。工賃￥${f.fee}で強化できます`})`);
+      g.writeLog(0,shop.id,0,`${f.name}に${BASE_ITEMS[material.item].name}を${n}個納めました (${per > 1 ? `${need.name}${units}個ぶん。` : ''}ランク${f.rank+1}へ、${left ? `残り${left}個` : `そろいました。工賃￥${f.fee}で強化できます`})`);
     },
-      write: () => store.putHomeFixed(som,f.id,f.rank,f.progress + material.value*n,JSON.stringify(delivered))};
+      write: () => store.putHomeFixed(som,f.id,f.rank,f.progress + wantPrice(need.item)*units,JSON.stringify(delivered))};
   }
   if (body.action !== 'upgrade' || body.rank !== f.rank+1) throw new GameError('次のランクを指定してください');
   if (!f.needs.length || f.needs.some(x => x.left > 0)) throw new GameError('納品リストの品がまだそろっていません');
@@ -276,7 +294,7 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     // 工賃は経費として今期の支払いに入れる (2.8.1、リカさん 12/10)。基本の売上税率を決める利益から引かれる
     shop.paytoday += f.fee;
     const next = f.rank+1 < HOUSING_OPEN.rank ? RANK_ITEMS[f.id][f.rank+1] ?? [] : [];
-    const nextText = next.length ? `。次のランク${f.rank+2}に納めるのは ${next.map(([want,count]) => `${wantName(want)}${count}個`).join('・')}` : '';
+    const nextText = next.length ? `。次のランク${f.rank+2}に納めるのは ${next.map(([want,count]) => `${wantName(want)}${count}個${altNote(f.id,want) && ` (${altNote(f.id,want)})`}`).join('・')}` : '';
     g.writeLog(0,shop.id,0,`${f.name}をランク${f.rank+1}に強化しました (工賃￥${f.fee})${nextText}`);
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
@@ -288,11 +306,12 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
 /** ハウジングガイド (public/home/HOUSING-BETA.md) の「固定家具を育てる」の2つの表。RANK_ITEMS から作る。
  * ガイドの表はこれと同じでなければならない (test/home-furniture.test.ts)。直すときは tools/housing/rank-table.mjs で書き直す */
 export function rankTableMarkdown() {
-  const cell = (list: readonly (readonly [number | 'catalog', number])[]) => list.map(([want,count]) => wantName(want).replace(' (','(') + count).join('・');
+  const cell = (id: FixedId, list: readonly (readonly [number | 'catalog', number])[]) => list.map(([want,count]) =>
+    wantName(want).replace(' (','(') + count + (altNote(id,want) && `(${altNote(id,want)})`)).join('・');
   const table = (from: number, to: number) => {
     const head = '| 家具 | ' + Array.from({length: to-from}, (_,i) => 'ランク' + (from+i+1)).join(' | ') + ' |';
     const sep = '|---|' + '---|'.repeat(to-from);
-    const rows = FIXED.map(f => '| ' + f.name + ' | ' + RANK_ITEMS[f.id].slice(from,to).map(cell).join(' | ') + ' |');
+    const rows = FIXED.map(f => '| ' + f.name + ' | ' + RANK_ITEMS[f.id].slice(from,to).map(list => cell(f.id,list)).join(' | ') + ' |');
     return [head, sep, ...rows].join('\n');
   };
   return [table(0,2), table(2,5)];

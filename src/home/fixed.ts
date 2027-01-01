@@ -80,6 +80,15 @@ export const RANK_ITEMS: Record<FixedId, readonly (readonly RankItem[])[]> = {
              [[84, 10], [86, 7], [141, 8]],
              [[70, 5], [86, 10], [141, 9]]],
 };
+/**
+ * 代わりに納められる品 (2.30.0、リカさん 2027-01-01)。want 1個ぶんを、item を per 個でも納められる。
+ * ナユタの首飾りは他店から買えず募集も出せないので、自分で作らなくても鏡台を上げられる道を足した。want そのものと混ぜてよい。
+ * per 個ずつ受け取り、納めた数は want の個数で数える (保存する形は前のまま。半端な数は受け取らないので損が出ない)
+ */
+export const RANK_ALTS: readonly { design: FixedId; want: number; item: number; per: number }[] = [
+  { design: 'vanity', want: 70, item: 84, per: 6 },
+];
+export const rankAlt = (design: FixedId, want: number | 'catalog') => RANK_ALTS.find(a => a.design === design && a.want === want);
 export function rank(shop: Shop | undefined, id: FixedId) { return shop?.housingRanks?.[id] ?? 0; }
 export function minimumRank(ranks: Ranks) { return Math.min(...FIXED.map(f => ranks[f.id] ?? 0)); }
 /** 鏡台の週クーポン (分): (ほかの12家具の平均ランク＋鏡台自身のランク)×30分。鏡台が0なら効かない。
