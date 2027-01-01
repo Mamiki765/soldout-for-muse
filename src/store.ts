@@ -583,6 +583,7 @@ export class Store {
 
   /**
    * 納税1位の回数 (2.30.0) をまだ持っていない店に、残っている決算記録 (shop_history、30期) で1位だった回数を入れる。
+   * 一番新しい決算の税は、次の決算までくじの分が足されて順位が決まるので、ここでは数えない (次の決算で数える)。過去のくじの分は記録が無いので足さない。
    * 1位を数えた店は必ずこの欄を持つので、起動のたびに見ても二重には数えない。閉じた店が1位の決算は、だれにも数えない
    */
   private fillTaxWins(shops: Shop[]): void {
@@ -591,7 +592,7 @@ export class Store {
     const rows = this.db.prepare(`SELECT at, shop_id FROM (
         SELECT at, shop_id, tax, MAX(tax) OVER (PARTITION BY at) AS top
         FROM (SELECT at, shop_id, json_extract(json,'$.tax') AS tax FROM shop_history)
-      ) WHERE tax = top AND tax > 0`).all() as { at: number; shop_id: number }[];
+      ) WHERE tax = top AND tax > 0 AND at < (SELECT MAX(at) FROM shop_history)`).all() as { at: number; shop_id: number }[];
     for (const r of rows) {
       const s = need.get(r.shop_id);
       if (s && r.at >= s.foundation) s.taxwins = (s.taxwins ?? 0) + 1;

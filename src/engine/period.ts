@@ -41,6 +41,7 @@ export function turnPeriod(g: Game, at: number = g.now): void {
     g.writeLog(1, 0, 0, msg);
   }
 
+  countTaxWinner(g, at);
   awardLikes(g, at);
   updateResetBefore(g);
 
@@ -62,7 +63,6 @@ export function turnPeriod(g: Game, at: number = g.now): void {
   g.sortShops();
   updateResetAfter(g);
   closePeriodShops(g, at, openAtStart);
-  countTaxWinner(g, at, openAtStart);
   giveKeepsakes(g, openAtStart);
   g.periodMode = false;
 }

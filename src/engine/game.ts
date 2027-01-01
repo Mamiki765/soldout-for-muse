@@ -74,6 +74,8 @@ export class Game {
   readonly newLogs: LogEntry[] = [];
   /** この処理で発生した税額。保存側で店idをsomに解決して街と一緒に確定する */
   readonly newTaxes = new Map<number, { sales: bigint; deposit: bigint }>();
+  /** 保存してある、その期の通常くじの期待黒字 (店id → 円)。まだ保存していない分は newLotteryRanks。App が DB につなぐ */
+  savedLottery: (period: number) => ReadonlyMap<number, { recent: number }> = () => new Map();
   /** 宝くじの樹ランキングだけに使う加算。税・資金とは別に保存する。 */
   readonly newLotteryRanks = new Map<number, { period: number; recent: bigint; total: bigint }>();
   /** この処理で変わった店主のいいねだけを、街とまとめて書く。 */

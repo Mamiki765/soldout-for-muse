@@ -2,7 +2,7 @@
 // - 点数1位・納品いいね1位・納税1位になると、決算で店主の部屋の収納に届く
 // - 一度もらえばずっと店主のもの。2回目からは増えず、置いた場所も変わらない。1位でなくなっても、店を閉めても残る
 // - この仕組みより前に1位になった店にも、最初の決算で届く
-// - 納税1位は、決算のすぐあとに見える「前期の高額納税者」の1位と同じ店。改装中の店に残った古い税は数えない
+// - 納税1位は、/tree の「前期の高額納税者」で1位のまま決算を迎えた店 (くじの分も足す)。改装中の店に残った古い税は数えない
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ import { giftDesigns, isLimited } from '../src/home/furniture.js';
 import { earnLikes } from '../src/engine/likes.js';
 import { turnPeriod } from '../src/engine/period.js';
 import type { Game } from '../src/engine/game.js';
-import { taxRanking } from '../src/engine/tree.js';
+import { periodTaxRows, taxRanking } from '../src/engine/tree.js';
 import type { Shop } from '../src/engine/types.js';
 import { openTown, registerShop, startServer } from './helpers.js';
 
@@ -88,29 +88,54 @@ test('1位の記念の家具は、作れない記念品としてだれでも一�
   }
 });
 
-test('納税1位の楯は、決算のすぐあとの「前期の高額納税者」の1位に届く (同額なら同じ1位、だれも納めなければ無し)', () => {
+test('納税1位の楯は、「前期の高額納税者」で1位のまま決算を迎えた店に届く (同額なら同じ1位)', () => {
   const { g, shops: [a, b, c] } = openTown({ now: 1_800_000_000, shops: [['a', 'A商店'], ['b', 'B商店'], ['c', 'C商店']], each: { money: 10_000_000 } });
+  const day = g.config.oneDayTime;
   let at = g.now;
+  /** 決算をして、楯の届け先に新しく入った店を返す。taxes はこの期に納めた税 (次の決算で順位になる) */
   const settle = (taxes: number[]) => {
+    at += day;
+    const wins = [a, b, c].map((s) => s.taxwins ?? 0);
     [a, b, c].forEach((s, i) => { s.taxtoday = taxes[i]; });
+    const shown = taxRanking(periodTaxRows(g.allShops, at - day, () => 0), 0).top.filter((r) => r.rank === 1).map((r) => r.shop_id);
     g.homeGifts.length = 0;
-    at += g.config.oneDayTime;
     turnPeriod(g, at);
-    return g.homeGifts.find((h) => h.design === PLAQUE)?.shops ?? [];
+    const won = [a, b, c].filter((s, i) => (s.taxwins ?? 0) > wins[i]).map((s) => s.id);
+    assert.deepEqual(won, shown, '決算の直前に見えていた順位の1位と同じ');
+    const gift = g.homeGifts.find((h) => h.design === PLAQUE)?.shops ?? [];
+    for (const id of won) assert.ok(gift.includes(id));
+    return won;
   };
-  assert.deepEqual(settle([0, 0, 0]), []);
-  assert.deepEqual(settle([100, 300, 200]), [b.id]);
-  const shown = taxRanking(g.allShops.map((s) => ({ shop_id: s.id, shop: s.shopname, tax: s.taxyesterday })), 0).top.filter((r) => r.rank === 1);
-  assert.deepEqual(shown.map((r) => r.shop_id), [b.id], '見えている順位の1位と同じ');
+  assert.deepEqual(settle([100, 300, 200]), [], 'まだだれも納めていない');
+  assert.deepEqual(settle([300, 100, 0]), [b.id]);
+  assert.deepEqual(settle([100, 0, 100]), [a.id]);
+  assert.deepEqual(settle([0, 0, 0]), [a.id, c.id], '同額は2店とも1位');
 
-  // b は前の期の税が残ったまま改装中。次の決算では数えない
-  b.rest = { since: at, min: at, until: at + 30 * g.config.oneDayTime };
+  // b は古い税が残ったまま改装中。休み始めた期より後の決算では数えない
+  b.rest = { since: at - 2 * day, min: at - day, until: at + 30 * day };
   b.taxyesterday = 999_999;
-  settle([100, 0, 100]);
-  assert.deepEqual([a, b, c].map((s) => s.taxwins ?? 0), [1, 1, 1], '同額は2店とも1位。改装中の店は増えない');
+  assert.deepEqual(settle([0, 0, 0]), []);
 });
 
-test('納税1位の回数は、始める前の分を残っている決算記録から1度だけ埋める', async () => {
+test('くじ込みで /tree の「前期の高額納税者」の1位の店に、楯が届く', async () => {
+  let now = 1_800_000_000;
+  const s = await startServer({ clock: () => now });
+  try {
+    const a = (await registerShop(s.base, '税の店', 'tax')).shopId;
+    const b = (await registerShop(s.base, 'くじの店', 'loto')).shopId;
+    s.app.runAdmin((g) => { g.shopById(a)!.taxyesterday = 300; g.shopById(b)!.taxyesterday = 100; });
+    const period = s.app.game().g.nextPeriodTime();
+    s.store.addLotteryRanks(new Map([[b, { period, recent: 1892n, total: 1892n }]]));
+    assert.equal(s.app.treeRanking(s.app.game().g, 0).period.top[0].shop_id, b);
+    now = period + 1;
+    s.app.game();
+    assert.deepEqual([a, b].map((id) => s.store.homeItems(s.app.owners.ownerOf(id).som).some((i) => i.design === PLAQUE)), [false, true]);
+  } finally {
+    s.server.close();
+  }
+});
+
+test('納税1位の回数は、始める前の分を残っている決算記録から1度だけ埋める (一番新しい決算の分は、次の決算で決まる)', async () => {
   const s = await startServer();
   try {
     const shops: number[] = [];
@@ -124,14 +149,15 @@ test('納税1位の回数は、始める前の分を残っている決算記録�
     settle(500, 100);
     settle(500, 100);
     settle(100, 500);
-    assert.deepEqual(wins(), [2, 1]);
+    assert.deepEqual(wins(), [2, 0]);
     // 前の版の街: 決算記録はあるが、回数の欄が無い
     s.app.runAdmin((g) => { for (const dt of g.allShops) delete dt.taxwins; });
     s.restartApp();
-    assert.deepEqual(wins(), [2, 1]);
+    assert.deepEqual(wins(), [2, 0]);
     settle(500, 100);
+    assert.deepEqual(wins(), [2, 1]);
     s.restartApp();
-    assert.deepEqual(wins(), [3, 1], '起動し直しても二重に数えない');
+    assert.deepEqual(wins(), [2, 1], '起動し直しても二重に数えない');
   } finally {
     s.server.close();
   }
@@ -145,7 +171,7 @@ test('1位になった決算で倒産した店主にも、記念の家具は残�
     const som = s.app.owners.ownerOf(shopId).som;
     s.app.runAdmin((g) => {
       const dt = g.shopById(shopId)!;
-      Object.assign(dt, { saletoday: 10_000_000, taxtoday: 1000, costtoday: 1_000_000_000 });
+      Object.assign(dt, { saletoday: 10_000_000, taxyesterday: 1000, costtoday: 1_000_000_000 });
       g.sortShops();
       assert.equal(g.shops[0].id, shopId);
       turnPeriod(g, g.now + g.config.oneDayTime);
@@ -156,3 +182,36 @@ test('1位になった決算で倒産した店主にも、記念の家具は残�
     s.server.close();
   }
 });
+
+for (const broken of ['ownerByShop', 'homeItems', 'putHomeItem'] as const) {
+  test(`決算の保存で ${broken} が1度失敗しても、街・決算の記録・記念の家具がそろって戻り、次で1度だけ確定する`, async () => {
+    let now = 1_800_000_000;
+    const s = await startServer({ clock: () => now });
+    try {
+      const { shopId } = await registerShop(s.base, '優勝商店', 'win');
+      const som = s.app.owners.ownerOf(shopId).som;
+      s.app.runAdmin((g) => { g.shopById(shopId)!.saletoday = 10_000_000; });
+      const at = s.app.game().g.nextPeriodTime();
+      const shop = () => s.app.world.shops.find((x: Shop) => x.id === shopId)!;
+      const db = (s.store as any).db;
+      const records = () => db.prepare('SELECT count(*) AS n FROM shop_history WHERE at = ? AND shop_id = ?').get(at, shopId).n as number;
+      const flags = () => s.store.homeItems(som).filter((i) => i.design === FLAG).length;
+      const seen = () => JSON.parse(JSON.stringify(shop()));
+      const before = seen();
+
+      now = at + 1;
+      const original = s.store[broken];
+      (s.store as any)[broken] = () => { throw new Error('故障の試験'); };
+      assert.throws(() => s.app.game(), /故障の試験/);
+      (s.store as any)[broken] = original;
+      assert.deepEqual(seen(), before, 'メモリの街も、決算の前に戻っている');
+      assert.deepEqual([records(), flags()], [0, 0]);
+
+      s.app.game();
+      assert.equal(shop().rankingcount, 1);
+      assert.deepEqual([records(), flags()], [1, 1]);
+    } finally {
+      s.server.close();
+    }
+  });
+}
