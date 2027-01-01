@@ -4,12 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config.js';
-import { itemNoByName } from '../src/data/catalog.js';
+import { EVENTS, itemNoByName } from '../src/data/catalog.js';
 import { buy, enterShop } from '../src/engine/actions.js';
 import { addReserveAction } from '../src/engine/autoorders.js';
 import { Game } from '../src/engine/game.js';
 import { EVENT_FUNCS, USE_FUNCS } from '../src/engine/scripts.js';
-import { type Shop } from '../src/engine/types.js';
+import { shownPeople, type Shop } from '../src/engine/types.js';
 import { loadUses, useItemAction } from '../src/engine/use.js';
 import { openTown } from './helpers.js';
 
@@ -74,12 +74,14 @@ test('use は実行した1回につき明細に1行 (入手・消費・時間)�
   assert.equal(mine(g, a).length, 0);
 });
 
-// 2.30.0 (リカさん 2027-01-01): 補助金の params は額そのものではなく下限になった (額は街の人口と同じ円)。人口の少ないテストの街では下限がそのまま届く
+// 2.30.0 (リカさん 2027-01-01): 補助金の params は額そのものではなく下限になった (額は街の人口と同じ円)
 test('街の行事の万引き・強盗・補助金・雑誌は、当たった店の明細にも残る (盗まれた品と数)', () => {
+  const least = EVENTS.get('getmoney')!.startfuncparam!;
+  const subsidy = Math.max(Number(least), shownPeople(setup().g.world));
   const cases: [string, string[], RegExp][] = [
     ['manbiki:start', ['1000', '0'], /^万引きに入られ、獣の革\d+.*を盗まれました \(計￥\d+\)$/],
     ['goutou:start', ['1000'], /^強盗に入られ、獣の革\d+.*を奪われ \(計￥\d+\)、人気が\d+%下がりました$/],
-    ['getmoney:start', ['100000'], /^補助金￥100000が資金に入りました$/],
+    ['getmoney:start', [least], new RegExp(`^補助金￥${subsidy}が資金に入りました$`)],
     ['getpop:start', ['1000'], /^雑誌で紹介され、人気が\d+%上がりました$/],
   ];
   for (const [fn, params, re] of cases) {
