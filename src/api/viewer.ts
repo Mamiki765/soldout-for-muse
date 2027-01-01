@@ -1175,7 +1175,7 @@ function roomsPage(app: App, g: Game, sort: RoomSort, want: number): string {
   const pager = d.pages > 1 ? `<p>${d.page > 1 ? link(sort, d.page - 1, '前') : ''} ${d.page}/${d.pages}ページ ${d.page < d.pages ? link(sort, d.page + 1, '次') : ''}</p>` : '';
   const cards = d.rooms.map((r) => {
     const room = app.home.visitorData(app.store.ownerBySom(r.som)!, app.clock());
-    return `<a class="room-card" href="/view/home/${esc(r.som)}">${homeScene(room, '', true)}<b>${raw(r.shop)}</b> <small>${esc(r.owner_name)}</small><br><small>自作${r.made}・配布品${r.gifts}${r.decorated_at ? ` ／ ${jst(r.decorated_at)} 模様替え` : ''}</small></a>`;
+    return `<a class="room-card" href="/view/home/${esc(r.som)}">${homeScene(room, '', true)}<b>${raw(r.shop)}</b> <small>${esc(r.owner_name)}</small><br><small>家具${r.made}・配布品${r.gifts}${r.decorated_at ? ` ／ ${jst(r.decorated_at)} 模様替え` : ''}</small></a>`;
   }).join('');
   return `<style>
 .rooms{display:flex;flex-wrap:wrap;gap:14px}
@@ -1183,7 +1183,7 @@ function roomsPage(app: App, g: Game, sort: RoomSort, want: number): string {
 .home{position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;background:#120d16;overflow:hidden}
 .home img{position:absolute;max-width:none}
 </style>
-●お部屋めぐり <small>自由家具を飾っている${d.total}店</small> ${sort === 'new' ? `${link('count', 1, '自作の多い順')} <b>模様替えの新しい順</b>` : `<b>自作の多い順</b> ${link('new', 1, '模様替えの新しい順')}`}
+●お部屋めぐり <small>自由家具を飾っている${d.total}店</small> ${sort === 'new' ? `${link('count', 1, '家具の多い順')} <b>模様替えの新しい順</b>` : `<b>家具の多い順</b> ${link('new', 1, '模様替えの新しい順')}`}
 <p><small>部屋を押すと大きく見られます。この画面で見ても、あしあとは付きません。</small></p>
 ${cards ? `<div class="rooms">${cards}</div>` : '<p>自由家具を飾っている部屋は、まだありません。</p>'}${pager}`;
 }

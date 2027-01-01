@@ -74,6 +74,8 @@ export class Game {
   readonly newLogs: LogEntry[] = [];
   /** この処理で発生した税額。保存側で店idをsomに解決して街と一緒に確定する */
   readonly newTaxes = new Map<number, { sales: bigint; deposit: bigint }>();
+  /** 保存してある、その期の通常くじの期待黒字 (店id → 円)。まだ保存していない分は newLotteryRanks。App が DB につなぐ */
+  savedLottery: (period: number) => ReadonlyMap<number, { recent: number }> = () => new Map();
   /** 宝くじの樹ランキングだけに使う加算。税・資金とは別に保存する。 */
   readonly newLotteryRanks = new Map<number, { period: number; recent: bigint; total: bigint }>();
   /** この処理で変わった店主のいいねだけを、街とまとめて書く。 */
@@ -87,8 +89,8 @@ export class Game {
   pendingPrices: { at: number; sold: Map<number, number> } | undefined;
   /** 街の保存と同じトランザクションで書くもの (街の地図の引っ越し・色など。1.2.0) */
   readonly pendingWrites: (() => void)[] = [];
-  /** 店主の家に届ける飾り家具 (2.4.0 聖夜の市)。保存側が、街の保存と同じトランザクションで、持っていない店主にだけ置く */
-  readonly homeGifts: { design: string; shops: number[] }[] = [];
+  /** 店主の家に届ける飾り家具 (2.4.0 聖夜の市)。保存側が、街の保存と同じトランザクションで、持っていない店主にだけ置く。note は、届いた店だけの出来事に書く文 */
+  readonly homeGifts: { design: string; shops: number[]; note?: string }[] = [];
   /** この計算で閉じた店の、閉じる直前の写し (2.0.2)。保存と同じトランザクションで closed_shops 表に残す */
   readonly closedShops: Shop[] = [];
 

@@ -13,6 +13,7 @@ import { collectPeriodSales } from './prices.js';
 import { settleJoblv } from './joblv.js';
 import { settleMerchant } from './merchant.js';
 import { awardLikes, exchangeCarried } from './likes.js';
+import { countTaxWinner, giveKeepsakes } from './keepsake.js';
 import { cancelOrdersToPay } from './orders.js';
 import { giveCelebration, givePrize } from './prize.js';
 import { settleSolo } from './solo-likes.js';
@@ -40,6 +41,7 @@ export function turnPeriod(g: Game, at: number = g.now): void {
     g.writeLog(1, 0, 0, msg);
   }
 
+  countTaxWinner(g, at);
   awardLikes(g, at);
   updateResetBefore(g);
 
@@ -61,6 +63,7 @@ export function turnPeriod(g: Game, at: number = g.now): void {
   g.sortShops();
   updateResetAfter(g);
   closePeriodShops(g, at, openAtStart);
+  giveKeepsakes(g, openAtStart);
   g.periodMode = false;
 }
 

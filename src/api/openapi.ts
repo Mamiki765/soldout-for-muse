@@ -254,7 +254,7 @@ const QUERY: Record<string, { name: string; description: string; schema: Schema 
     { name: 'all', description: '1 で、全部のイベントの対象と倍率も返す (item を付けたときは使わない)', schema: { type: 'string', enum: ['1'] } },
   ],
   'GET /rooms': [
-    { name: 'sort', description: 'new で、模様替えの新しい順 (省くと自作の多い順)', schema: { type: 'string', enum: ['new'] } },
+    { name: 'sort', description: 'new で、模様替えの新しい順 (省くと家具の多い順)', schema: { type: 'string', enum: ['new'] } },
     { name: 'page', description: '何ページ目か (1ページ10店)', schema: { type: 'integer', minimum: 1 } },
   ],
   'GET /home/:som': [
