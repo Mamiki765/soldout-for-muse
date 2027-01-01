@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { isNews } from '../src/api/tavern-news.js';
 import { EVENTS, itemNoByName } from '../src/data/catalog.js';
 import type { Game } from '../src/engine/game.js';
-import { BLOCKED_ENDS, ROBBERY_INTROS, SHOPLIFT_INTROS } from '../src/engine/crime-texts.js';
+import { ROBBERS, SHOPLIFTERS } from '../src/engine/crime-texts.js';
 import { EVENT_FUNCS, hitsPerEvent, SHOPS_PER_HIT } from '../src/engine/scripts.js';
 import { seededRng } from '../src/engine/rng.js';
 import { shownPeople, type Shop } from '../src/engine/types.js';
@@ -170,9 +170,9 @@ test('強盗団は、被害・空振り・ロボットで防いだ店を1行に�
   fire(g, 'goutou');
   const yen = /計￥(\d+)/.exec(mine(g, hurt)[0].msg)![1];
   assert.equal(townLines(g).length, 1);
-  const intro = ROBBERY_INTROS.find((t) => townLines(g)[0].msg.startsWith(t + hurt.shopname));
+  const who = ROBBERS.find((c) => townLines(g)[0].msg.startsWith(c.intro + hurt.shopname))!;
   assert.deepEqual(townLines(g).map((l) => l.msg), [
-    `${intro}${hurt.shopname}で￥${yen}の被害が出ました。${empty.shopname}では何も取られませんでした。${guarded.shopname}では店番ロボットが破壊されました。`,
+    `${who.intro}${hurt.shopname}で￥${yen}の被害が出ました。${guarded.shopname}${who.broken}${empty.shopname}${who.empty}`,
   ]);
 });
 
@@ -187,30 +187,34 @@ test('とても大きい街でも、街の出来事の1行は酒場の1回の文
   }
 });
 
-test('万引きで被害が無かった分 (防いだ・壊れた・空振り) は、何軒まとめても酒場の噂に流さない', () => {
+test('万引きで誰も被害に遭わなかった回 (防いだ・壊れた・空振り) は、どの犯人の文でも酒場の噂に流さない。文はその犯人のものでそろう', () => {
   const g = town(320);
-  g.shops.forEach((s, i) => {
-    if (i % 2) s.item[ROBOT - 1] = 1;
-    else s.showcase[0] = 0;
-  });
-  g.rand = () => 0;
-  fire(g, 'manbiki');
-  assert.equal(townLines(g).length, 2);
-  for (const l of townLines(g)) assert.ok(!isNews(l), l.msg);
-  // 阻止: 当たり (0) と、ロボットが壊れない目 (最大) を交互に
-  let k = 0;
-  g.rand = (n = 1) => (k++ % 2 ? n : 0);
-  for (const s of g.shops) s.item[ROBOT - 1] = 1;
-  fire(g, 'manbiki');
-  assert.equal(townLines(g).length, 1);
-  assert.ok(BLOCKED_ENDS.some((t) => townLines(g)[0].msg.endsWith(t)), townLines(g)[0].msg);
-  for (const t of BLOCKED_ENDS) assert.ok(!isNews({ ...townLines(g)[0], msg: 'みせ' + t }), t);
-  assert.ok(!isNews(townLines(g)[0]));
+  const seen = new Set<string>();
+  for (let t = 0; t < 80; t++) {
+    g.shops.forEach((s, i) => {
+      s.item[ROBOT - 1] = i % 2;
+      s.showcase[0] = 0;
+    });
+    // 店の当たりは必ず。ロボットの目だけ、防ぐ・壊れるを交互に (ロボットのいる店では 2回目の目)
+    let k = 0;
+    const robotRolls = [0, 1000]; // 壊れる・防ぐ
+    g.rand = (n = 1) => (n === 1 ? 1 : k++ % 3 === 2 ? robotRolls[Math.trunc(k / 3) % 2] : 0);
+    fire(g, 'manbiki', g.now + t * 300);
+    assert.ok(townLines(g).length >= 1);
+    for (const l of townLines(g)) assert.ok(!isNews(l), l.msg);
+    const who = SHOPLIFTERS.find((c) => townLines(g)[0].msg.startsWith(c.came));
+    seen.add(who?.came ?? 'ふだんの文');
+    if (who) {
+      assert.equal(townLines(g).length, 1);
+      for (const part of [who.blocked, who.broken, who.empty]) assert.ok(townLines(g)[0].msg.includes(part), townLines(g)[0].msg);
+    }
+  }
+  assert.equal(seen.size, SHOPLIFTERS.length + 1);
 });
 
 test('万引き・強盗の文はくじで変わり、どの文も全部出る。どれも店の名前と額が分かり、酒場に流れ、起きることは変わらない', () => {
   for (const n of [3, 320]) {
-    for (const [code, intros] of [['manbiki', SHOPLIFT_INTROS], ['goutou', ROBBERY_INTROS.slice(1)]] as const) {
+    for (const [code, intros] of [['manbiki', SHOPLIFTERS.map((c) => c.intro)], ['goutou', ROBBERS.slice(1).map((c) => c.intro)]] as const) {
       const seen = new Set<string>();
       let same: unknown;
       for (let t = 0; t < 80; t++) {

@@ -12,7 +12,7 @@ import { shownPeople, type LotteryResult, type Shop } from './types.js';
 import { formatHms, itemUseTime, type RtUse } from './use.js';
 
 import { giveJobGift } from './campaign.js';
-import { BLOCKED_ENDS, pickText, ROBBERY_INTROS, SHOPLIFT_INTROS } from './crime-texts.js';
+import { pickText, ROBBERS, SHOPLIFTERS } from './crime-texts.js';
 import { HANDY, JOB_PARENT } from './jobs.js';
 import { joblvName } from './joblv.js';
 import { xmasDisplayTurn, xmasOpen } from './xmas.js';
@@ -716,45 +716,45 @@ interface Robbed { name: string; yen: number }
 
 /** 店ごとの被害額「Aで￥1200、Bで￥800」 */
 const lossText = (hurt: Robbed[]): string => namesText(hurt.map((r) => `${r.name}で￥${r.yen}`));
-const seedOf = (at: number, names: string[]): string => `${at}|${names.join('|')}`;
-const robberEmpty = (empty: string[], what: string): string => `${namesText(empty)}に入った${what}犯は何も取らずに逃げました`;
+/** 店があれば「A、B」+ 文、無ければ空 */
+const after = (names: string[], text: string): string => (names.length ? namesText(names) + text : '');
+const robberEmpty = (empty: string[], what: string): string => after(empty, `に入った${what}犯は何も取らずに逃げました`);
 
-/** 万引きの街の出来事。被害・壊れた・防いだ・空振りで1行ずつ (被害の無い行は酒場に流さない)。文は crime-texts.ts */
+/** 万引きの街の出来事。ふだんの文は被害・壊れた・防いだ・空振りで1行ずつ、ほかの犯人 (crime-texts.ts) は全部で1行 */
 function logShoplift(g: Game, at: number, robbed: Robbed[], broken: string[], blocked: string[], robot: string): void {
   const hurt = robbed.filter((r) => r.yen);
   const empty = robbed.filter((r) => !r.yen).map((r) => r.name);
+  const all = [...robbed.map((r) => r.name), ...broken, ...blocked];
+  if (!all.length) return;
+  const who = pickText([undefined, ...SHOPLIFTERS], `${at}|${all.join('|')}`);
+  if (who) {
+    const loss = hurt.length ? `${who.intro}${lossText(hurt)}の万引き被害が出ました。` : who.came;
+    log(g, 2, 0, loss + after(blocked, who.blocked) + after(broken, who.broken) + after(empty, who.empty));
+    return;
+  }
   if (hurt.length) {
     const total = hurt.reduce((n, r) => n + r.yen, 0);
     const names = hurt.map((r) => (hurt.length > 1 ? `${r.name}(￥${r.yen})` : r.name));
-    const texts = [
-      `${namesText(names)}が総額￥${total}の万引き被害に遭いました`,
-      ...SHOPLIFT_INTROS.map((intro) => `${intro}${lossText(hurt)}の万引き被害が出ました。`),
-    ];
-    log(g, 2, 0, pickText(texts, seedOf(at, names)));
+    log(g, 2, 0, `${namesText(names)}が総額￥${total}の万引き被害に遭いました`);
   }
   if (empty.length) log(g, 2, 0, robberEmpty(empty, '万引き'));
-  if (broken.length) log(g, 2, 0, `${namesText(broken)}へ万引きが入り${robot}が破壊されました`);
-  if (blocked.length) log(g, 2, 0, namesText(blocked) + pickText(BLOCKED_ENDS, seedOf(at, blocked)));
+  if (broken.length) log(g, 2, 0, after(broken, `へ万引きが入り${robot}が破壊されました`));
+  if (blocked.length) log(g, 2, 0, after(blocked, 'へ万引きが入りましたが阻止されました'));
 }
 
-/** 強盗の街の出来事。何軒に入っても1行 (リカさん 2027-01-01)。被害が無い回はふだんの文だけ。文は crime-texts.ts */
+/** 強盗の街の出来事。何軒に入っても1行 (リカさん 2027-01-01)。1軒だけのときのふだんの文は原作のまま。ほかの文は crime-texts.ts */
 function logRobbery(g: Game, at: number, robbed: Robbed[], broken: string[], robot: string): void {
   const hurt = robbed.filter((r) => r.yen);
   const empty = robbed.filter((r) => !r.yen).map((r) => r.name);
-  const count = robbed.length + broken.length;
-  if (!count) return;
-  const gang = (intro: string): string =>
-    intro +
-    (hurt.length ? `${lossText(hurt)}の被害が出ました。` : '') +
-    (empty.length ? `${namesText(empty)}では何も取られませんでした。` : '') +
-    (broken.length ? `${namesText(broken)}では${robot}が破壊されました。` : '');
-  // 1軒だけのときのふだんの文は、原作のまま
-  let plain = gang(ROBBERY_INTROS[0]);
-  if (count === 1 && hurt.length) plain = `${hurt[0].name}が総額￥${hurt[0].yen}の強盗被害に遭いました`;
-  if (count === 1 && empty.length) plain = robberEmpty(empty, '強盗');
-  if (count === 1 && broken.length) plain = `${broken[0]}へ強盗が入り${robot}が破壊されました`;
-  const texts = hurt.length ? [plain, ...ROBBERY_INTROS.slice(1).map(gang)] : [plain];
-  log(g, 2, 0, pickText(texts, seedOf(at, [...robbed.map((r) => r.name), ...broken])));
+  const all = [...robbed.map((r) => r.name), ...broken];
+  if (!all.length) return;
+  const who = pickText(ROBBERS, `${at}|${all.join('|')}`);
+  let text = who.intro + (hurt.length ? `${lossText(hurt)}の被害が出ました。` : '') + after(broken, who.broken) + after(empty, who.empty);
+  if (all.length === 1 && who === ROBBERS[0]) {
+    if (hurt.length) text = `${hurt[0].name}が総額￥${hurt[0].yen}の強盗被害に遭いました`;
+    else text = robberEmpty(empty, '強盗') || after(broken, `へ強盗が入り${robot}が破壊されました`);
+  }
+  log(g, 2, 0, text);
 }
 
 /** startfunc / endfunc。キーは関数名 (共通関数) または "イベントコード:start" */
