@@ -416,13 +416,17 @@ export class App {
     const shopRows = g.newShopRows.splice(0);
     const writes = g.pendingWrites.splice(0);
     // 店主の家に届ける飾り家具 (2.4.0 聖夜の市)。持っている店主は飛ばす
+    const delivered = new Set<string>();
     for (const hg of g.homeGifts.splice(0)) {
-      writes.push(() => {
-        for (const id of hg.shops) {
-          const som = this.store.ownerByShop(id)?.som;
-          if (som && !this.store.homeItems(som).some((i) => i.design === hg.design)) this.store.putHomeItem(som, hg.design, null, 0);
-        }
-      });
+      for (const id of hg.shops) {
+        const som = this.store.ownerByShop(id)?.som;
+        const key = `${som}:${hg.design}`;
+        // 止まっていて決算を続けて行うと、同じ家具が2回並ぶことがある
+        if (!som || delivered.has(key) || this.store.homeItems(som).some((i) => i.design === hg.design)) continue;
+        delivered.add(key);
+        writes.push(() => this.store.putHomeItem(som, hg.design, null, 0));
+        if (hg.note) g.writeLog(0, id, 0, hg.note, false, true);
+      }
     }
     // 閉じた店は消さずに写しを残す (2.0.2)。店主 (som) とのつながりも、切り離す前のここで読む
     const closed = g.closedShops.splice(0);
