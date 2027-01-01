@@ -8,7 +8,7 @@
 // - 実 (み) は直近の税の多さで変わる見た目だけ。バフには関係しない。
 
 import type { Game } from './game.js';
-import type { World } from './types.js';
+import type { Shop, World } from './types.js';
 
 export const TREE_NAME = 'ミューズの樹';
 /** 必要 EXP の指数 (リカさん 12/05「標準」) */
@@ -201,6 +201,17 @@ export function treeText(d: NonNullable<ReturnType<typeof treeData>>): string {
 }
 
 export interface TaxRankRow { rank: number; shop_id: number; shop: string; tax: number }
+
+/**
+ * 「前期の高額納税者」の行: 前の決算 (lastSettle) で納めた税に、そのあと抽選された通常くじの期待黒字 (lottery) を足す。/tree の表示と、納税1位の記念品で共通。
+ * 改装中の店の taxyesterday は休み始めた期のまま残る。その期より後の決算が済んだら、前期の納税は 0 (2.6.2、Codex 総点検)
+ */
+export function periodTaxRows(shops: readonly Shop[], lastSettle: number, lottery: (shopId: number) => number): { shop_id: number; shop: string; tax: number }[] {
+  return shops.map((s) => ({
+    shop_id: s.id, shop: s.shopname,
+    tax: Math.min(Number.MAX_SAFE_INTEGER, (s.rest && lastSettle > s.rest.min ? 0 : s.taxyesterday) + lottery(s.id)),
+  }));
+}
 
 /**
  * 高額納税者の順位 (2.2.0、リカさん: 金額を出す・上位10と自分の順位まで)。同額は同じ順位。

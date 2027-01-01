@@ -105,8 +105,8 @@ export class Visits {
   }
 
   /**
-   * お部屋めぐりの一覧。部屋に出ている自由家具を自作と配布品に分けて数え、両方0の店と閉店中の店は載せない。
-   * 並び (12/24 リカさん): 自作の多い順 → 模様替えの新しい順 → 配布品の多い順。
+   * お部屋めぐりの一覧。部屋に出ている自由家具を、家具 (作ったもの・いいね家具) と配布品に分けて数え、両方0の店と閉店中の店は載せない。
+   * 並び (12/24 リカさん): 家具の多い順 → 模様替えの新しい順 → 配布品の多い順。
    * 模様替えは日にちで比べる (秒で比べると同じになることがほぼ無く、配布品の数が効かないため)。
    */
   rooms(g: Game, o: { sort: RoomSort; page: number; freeLayout: boolean }) {
@@ -149,12 +149,12 @@ const md = (t: number) => {
 };
 
 export function roomsText(d: RoomsData): string {
-  const head = `お部屋めぐり ${d.total}店 (${d.sort === 'new' ? '模様替えの新しい順' : '自作の多い順'}) ${d.page}/${d.pages}ページ`;
+  const head = `お部屋めぐり ${d.total}店 (${d.sort === 'new' ? '模様替えの新しい順' : '家具の多い順'}) ${d.page}/${d.pages}ページ`;
   if (!d.total) return head + '\n自由家具を飾っている部屋は、まだありません\n';
   const more = d.page < d.pages ? ` 続き ?${d.sort === 'new' ? 'sort=new&' : ''}page=${d.page + 1}` : '';
   return [
     head,
-    ...d.rooms.map((r) => `${r.som} ${r.shop} 自作${r.made}・配布品${r.gifts} ${r.items.join('・')}${r.made + r.gifts > r.items.length ? ' ほか' : ''}${r.decorated_at ? ` ${md(r.decorated_at)}模様替え` : ''}`),
+    ...d.rooms.map((r) => `${r.som} ${r.shop} 家具${r.made}・配布品${r.gifts} ${r.items.join('・')}${r.made + r.gifts > r.items.length ? ' ほか' : ''}${r.decorated_at ? ` ${md(r.decorated_at)}模様替え` : ''}`),
     `部屋を見る: GET /api/v1/home/${d.rooms[0].som} (あしあとが残ります。お返しは要りません)${more}`,
   ].join('\n') + '\n';
 }

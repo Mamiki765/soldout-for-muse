@@ -69,8 +69,26 @@ test('キットの zip だけで、標準の配置も自由配置も通信なし
     assert.ok(mixed.every(([, d]) => d > 0));
     assert.deepEqual(one.map(([, d]) => d), [80, 80, 80, 80, 80, 80]);
     assert.equal(none.length, 1);
-    const out = frames(...['slots', 'free', 'moving', 'still'].map((n) => join(dir, n + '.png')));
-    assert.deepEqual(out, [1, 1, Math.max(...count), 1], '動く家具があるときだけ、同じコマ数で動く。--still なら動かない');
+    const out = frames(...['slots', 'free', 'still'].map((n) => join(dir, n + '.png')));
+    assert.deepEqual(out, [1, 1, 1], '動く家具が無いときと --still のときは動かない');
+    // 動く部屋は、いちばん長い動きの1周で終わり、どれかの絵が変わる時刻でコマが変わる (周期の違う家具が混ざってもよい)
+    const spans = (...files: string[]) => JSON.parse(execFileSync('python3', ['-c', `import sys,json
+from PIL import Image
+out=[]
+for f in sys.argv[1:]:
+  im=Image.open(f); d=[]
+  for i in range(im.n_frames):
+    im.seek(i); im.load(); d.append(round(im.info['duration']))
+  out.append(d)
+print(json.dumps(out))`, ...files], { encoding: 'utf8' })) as number[][];
+    const sources = spans(...moving.map((f) => join(kit, 'home', f.file ?? f.id + '.png')));
+    const total = (d: number[]) => d.reduce((a, b) => a + b, 0);
+    const longest = Math.max(...sources.map(total));
+    const turns = new Set<number>();
+    for (const d of sources) for (let t = 0, i = 0; t < longest; t += d[i++ % d.length]) turns.add(t);
+    const [room] = spans(join(dir, 'moving.png'));
+    assert.equal(total(room), longest, 'いちばん長い動きの1周で終わる');
+    assert.deepEqual(room.map((_, i) => total(room.slice(0, i))), [...turns].sort((a, b) => a - b), '絵が変わる時刻を落とさない');
   } finally {
     s.server.close();
     rmSync(dir, { recursive: true, force: true });
