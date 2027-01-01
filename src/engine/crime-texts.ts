@@ -38,8 +38,8 @@ export interface Shoplifter { intro: string; came: string; blocked: string; brok
 /** ふだんの文 (原作のまま。scripts.ts) のほかの犯人 */
 export const SHOPLIFTERS: readonly Shoplifter[] = [
   {
-    intro: 'カラスの群れが、光るものをくわえて飛んでいきました。',
-    came: 'カラスの群れが来ました。',
+    intro: 'カラスの群れが、光るものをくわえて飛んでいきました。遠くで誰かが口笛を吹いていました。',
+    came: 'カラスの群れが来ました。遠くで誰かが口笛を吹いていました。',
     blocked: 'の店番ロボットが、かかしのふりで追い払いました。',
     broken: 'の店番ロボットは、光っていたので持っていかれました。',
     empty: 'では、鳴いただけで帰りました。',
