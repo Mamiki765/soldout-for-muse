@@ -8,10 +8,11 @@ import { rank, shelfCost } from '../home/fixed.js';
 import { CATALOG, itemNoByName } from '../data/catalog.js';
 import type { Game, RtItem } from './game.js';
 import { lotteryResultText } from './lottery.js';
-import type { LotteryResult, Shop } from './types.js';
+import { shownPeople, type LotteryResult, type Shop } from './types.js';
 import { formatHms, itemUseTime, type RtUse } from './use.js';
 
 import { giveJobGift } from './campaign.js';
+import { pickText, ROBBERS, SHOPLIFTERS } from './crime-texts.js';
 import { HANDY, JOB_PARENT } from './jobs.js';
 import { joblvName } from './joblv.js';
 import { xmasDisplayTurn, xmasOpen } from './xmas.js';
@@ -681,6 +682,81 @@ export const TURN_FUNCS: Record<string, TurnFunc> = {
 /** [ret, msg]。ret が 0 ならイベントは「開始しなかった」扱い (メッセージは出る) */
 export type EventFunc = (g: Game, params: string[], timespan: number, at?: number) => [number, string?];
 
+/** 何店につき1軒に当たるか (2.30.0、リカさん)。強盗は「治安がよくなった」ぶん控えめ */
+export const SHOPS_PER_HIT = { manbiki: 50, goutou: 100, getmoney: 50, getpop: 50 } as const;
+
+/** 1回に当たる軒数の平均 (下限1)。端数は、その割合の確率で1軒増やす */
+export const hitsPerEvent = (g: Game, code: keyof typeof SHOPS_PER_HIT): number => Math.max(1, g.shops.length / SHOPS_PER_HIT[code]);
+
+/**
+ * 万引き・強盗・補助金・雑誌が1回に当たる店 (2.30.0)。shops の順に1軒ずつ hitproba (1000 分率) で当たりを引く。
+ * 原作は1軒当たれば終わりで、店が増えるほど空気になっていた。店数に合わせた軒数 (hitsPerEvent) に当たるまで続ける。
+ * 起きる回数は増やさないので、先頭の店の当たりやすさは店数で変わらない。1回に同じ店へ2度は当たらない
+ */
+function* visited(g: Game, code: keyof typeof SHOPS_PER_HIT, shops: Shop[], hitproba: number): Generator<Shop> {
+  const mean = hitsPerEvent(g, code);
+  let left = Math.trunc(mean);
+  let extra = mean - left;
+  for (const dt of shops) {
+    if (g.rand(1000) > hitproba) continue;
+    yield dt;
+    if (--left > 0) continue;
+    if (!extra || g.rand(1) >= extra) return;
+    left = 1;
+    extra = 0;
+  }
+}
+
+/** 街の出来事の1行に並べる店の名前の上限。酒場の1回の文字数 (1000) にも収まるように */
+const NAMES_MAX = 10;
+const namesText = (names: string[]): string =>
+  names.slice(0, NAMES_MAX).join('、') + (names.length > NAMES_MAX ? `ほか${names.length - NAMES_MAX}軒` : '');
+
+interface Robbed { name: string; yen: number }
+
+/** 店ごとの被害額「Aで￥1200、Bで￥800」 */
+const lossText = (hurt: Robbed[]): string => namesText(hurt.map((r) => `${r.name}で￥${r.yen}`));
+/** 店があれば「A、B」+ 文、無ければ空 */
+const after = (names: string[], text: string): string => (names.length ? namesText(names) + text : '');
+const robberEmpty = (empty: string[], what: string): string => after(empty, `に入った${what}犯は何も取らずに逃げました`);
+
+/** 万引きの街の出来事。ふだんの文は被害・壊れた・防いだ・空振りで1行ずつ、ほかの犯人 (crime-texts.ts) は全部で1行 */
+function logShoplift(g: Game, at: number, robbed: Robbed[], broken: string[], blocked: string[], robot: string): void {
+  const hurt = robbed.filter((r) => r.yen);
+  const empty = robbed.filter((r) => !r.yen).map((r) => r.name);
+  const all = [...robbed.map((r) => r.name), ...broken, ...blocked];
+  if (!all.length) return;
+  const who = pickText([undefined, ...SHOPLIFTERS], `${at}|${all.join('|')}`);
+  if (who) {
+    const loss = hurt.length ? `${who.intro}${lossText(hurt)}の万引き被害が出ました。` : who.came;
+    log(g, 2, 0, loss + after(blocked, who.blocked) + after(broken, who.broken) + after(empty, who.empty));
+    return;
+  }
+  if (hurt.length) {
+    const total = hurt.reduce((n, r) => n + r.yen, 0);
+    const names = hurt.map((r) => (hurt.length > 1 ? `${r.name}(￥${r.yen})` : r.name));
+    log(g, 2, 0, `${namesText(names)}が総額￥${total}の万引き被害に遭いました`);
+  }
+  if (empty.length) log(g, 2, 0, robberEmpty(empty, '万引き'));
+  if (broken.length) log(g, 2, 0, after(broken, `へ万引きが入り${robot}が破壊されました`));
+  if (blocked.length) log(g, 2, 0, after(blocked, 'へ万引きが入りましたが阻止されました'));
+}
+
+/** 強盗の街の出来事。何軒に入っても1行 (リカさん 2027-01-01)。1軒だけのときのふだんの文は原作のまま。ほかの文は crime-texts.ts */
+function logRobbery(g: Game, at: number, robbed: Robbed[], broken: string[], robot: string): void {
+  const hurt = robbed.filter((r) => r.yen);
+  const empty = robbed.filter((r) => !r.yen).map((r) => r.name);
+  const all = [...robbed.map((r) => r.name), ...broken];
+  if (!all.length) return;
+  const who = pickText(ROBBERS, `${at}|${all.join('|')}`);
+  let text = who.intro + (hurt.length ? `${lossText(hurt)}の被害が出ました。` : '') + after(broken, who.broken) + after(empty, who.empty);
+  if (all.length === 1 && who === ROBBERS[0]) {
+    if (hurt.length) text = `${hurt[0].name}が総額￥${hurt[0].yen}の強盗被害に遭いました`;
+    else text = robberEmpty(empty, '強盗') || after(broken, `へ強盗が入り${robot}が破壊されました`);
+  }
+  log(g, 2, 0, text);
+}
+
 /** startfunc / endfunc。キーは関数名 (共通関数) または "イベントコード:start" */
 export const EVENT_FUNCS: Record<string, EventFunc> = {
   // 原作 inc/inc-event.cgi
@@ -691,65 +767,77 @@ export const EVENT_FUNCS: Record<string, EventFunc> = {
     return [g.world.wholestore[Number(itemno) - 1] >= Number(count) ? 1 : 0];
   },
 
-  'manbiki:start'(g, [hitproba, breakproba]) {
+  'manbiki:start'(g, [hitproba, breakproba], _timespan, at = g.now) {
     const robot = ROBOT();
-    for (const dt of g.shops) {
-      if (g.rand(1000) > Number(hitproba)) continue;
+    const blocked: string[] = [];
+    const broken: string[] = [];
+    const robbed: Robbed[] = [];
+    for (const dt of visited(g, 'manbiki', g.shops, Number(hitproba))) {
       if (dt.item[robot - 1]) {
-        if (g.rand(1000) > Number(breakproba)) return [0, dt.shopname + 'へ万引きが入りましたが阻止されました'];
+        if (g.rand(1000) > Number(breakproba)) {
+          blocked.push(dt.shopname);
+          continue;
+        }
         dt.item[robot - 1]--;
         log(g, 0, dt.id, `万引きが入り、${g.items[robot].name}が1${g.items[robot].scale}壊されました`);
-        return [0, dt.shopname + 'へ万引きが入り' + g.items[robot].name + 'が破壊されました'];
+        broken.push(dt.shopname);
+        continue;
       }
-      const { yen: count, taken } = takeFromShelves(g, dt, 10);
+      const { yen, taken } = takeFromShelves(g, dt, 10);
       // 当たった店の明細にも、どの品が何個減ったかを残す (2.12.1。前は街の出来事に総額だけ)
-      if (count) log(g, 0, dt.id, `万引きに入られ、${itemsText(g, taken)}を盗まれました (計￥${count})`);
-      if (count) return [0, dt.shopname + 'が総額￥' + count + 'の万引き被害に遭いました'];
-      return [0, dt.shopname + 'に入った万引き犯は何も取らずに逃げました'];
+      if (yen) log(g, 0, dt.id, `万引きに入られ、${itemsText(g, taken)}を盗まれました (計￥${yen})`);
+      robbed.push({ name: dt.shopname, yen });
     }
+    logShoplift(g, at, robbed, broken, blocked, g.items[robot].name);
     return [0];
   },
 
-  'goutou:start'(g, [hitproba]) {
+  'goutou:start'(g, [hitproba], _timespan, at = g.now) {
     const robot = ROBOT();
-    for (const dt of g.shops) {
-      if (g.rand(1000) > Number(hitproba)) continue;
+    const broken: string[] = [];
+    const robbed: Robbed[] = [];
+    for (const dt of visited(g, 'goutou', g.shops, Number(hitproba))) {
       if (dt.item[robot - 1]) {
         dt.item[robot - 1]--;
         log(g, 0, dt.id, `強盗が入り、${g.items[robot].name}が1${g.items[robot].scale}壊されました`);
-        return [0, dt.shopname + 'へ強盗が入り' + g.items[robot].name + 'が破壊されました'];
+        broken.push(dt.shopname);
+        continue;
       }
       const down = Math.trunc(dt.rank / 5);
       dt.rank -= down;
-      const { yen: count, taken } = takeFromShelves(g, dt, 4);
-      log(g, 0, dt.id, `強盗に入られ、${count ? `${itemsText(g, taken)}を奪われ (計￥${count})、` : ''}人気が${Math.trunc(down / 100)}%下がりました`);
-      if (count) return [0, dt.shopname + 'が総額￥' + count + 'の強盗被害に遭いました'];
-      return [0, dt.shopname + 'に入った強盗犯は何も取らずに逃げました'];
+      const { yen, taken } = takeFromShelves(g, dt, 4);
+      log(g, 0, dt.id, `強盗に入られ、${yen ? `${itemsText(g, taken)}を奪われ (計￥${yen})、` : ''}人気が${Math.trunc(down / 100)}%下がりました`);
+      robbed.push({ name: dt.shopname, yen });
     }
+    logRobbery(g, at, robbed, broken, g.items[robot].name);
     return [0];
   },
 
-  'getmoney:start'(g, [money]) {
-    for (const dt of [...g.shops].reverse()) {
-      if (g.rand(1000) > 300) continue;
+  'getmoney:start'(g, [least]) {
+    const names: string[] = [];
+    // 額は街の人口 (画面に出る数) と同じ円。params はその下限 (原作の額)。同じ回に当たった店はみな同じ額 (2.30.0)
+    const money = Math.max(Number(least), shownPeople(g.world));
+    for (const dt of visited(g, 'getmoney', [...g.shops].reverse(), 300)) {
       const before = dt.money;
-      dt.money += Number(money);
+      dt.money += money;
       if (dt.money > g.maxMoney) dt.money = g.maxMoney;
       log(g, 0, dt.id, `補助金￥${dt.money - before}が資金に入りました`);
-      return [0, dt.shopname + 'へ￥' + money + 'の補助金が支給されました'];
+      names.push(dt.shopname);
     }
+    if (names.length) log(g, 2, 0, `${namesText(names)}へ${names.length > 1 ? 'それぞれ' : ''}￥${money}の補助金が支給されました`);
     return [0];
   },
 
   'getpop:start'(g, [pop]) {
-    for (const dt of [...g.shops].reverse()) {
-      if (g.rand(1000) > 300) continue;
+    const names: string[] = [];
+    for (const dt of visited(g, 'getpop', [...g.shops].reverse(), 300)) {
       const before = dt.rank;
       dt.rank += Number(pop);
       capRank(dt);
       log(g, 0, dt.id, `雑誌で紹介され、人気が${Math.trunc((dt.rank - before) / 100)}%上がりました`);
-      return [0, dt.shopname + 'が雑誌で紹介され人気が上がったようです'];
+      names.push(dt.shopname);
     }
+    if (names.length) log(g, 2, 0, `${namesText(names)}が雑誌で紹介され人気が上がったようです`);
     return [0];
   },
 

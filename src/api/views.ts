@@ -173,7 +173,8 @@ export interface HousingProgress {
   name: string;
   rank: number;
   next_rank: number;
-  left: { item: number | 'catalog'; name: string; left: number }[];
+  /** alt: 代わりに納められる品 (2.30.0)。per 個で1個ぶん */
+  left: { item: number | 'catalog'; name: string; left: number; alt?: { item: number; name: string; per: number; left: number } }[];
   fee: number;
 }
 
@@ -473,7 +474,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
   const give = d.seasons.find((s) => s.code === 'newyear')?.lines.find((l) => l.startsWith(NEWYEAR_HAVE));
   if (give) lines.push(`お正月の納品に${give} → GET /api/v1/newyear`);
   if (d.housing.length) {
-    lines.push('固定家具の納め途中 ' + d.housing.map((h) => `${h.name}→ランク${h.next_rank} ` + (h.left.length ? 'あと' + h.left.map((x) => `${x.name}${x.left}`).join('・') : `納め終わり(工賃￥${h.fee}で上げられる)`)).join(' / ') + ' → GET /api/v1/home');
+    lines.push('固定家具の納め途中 ' + d.housing.map((h) => `${h.name}→ランク${h.next_rank} ` + (h.left.length ? 'あと' + h.left.map((x) => `${x.name}${x.left}` + (x.alt ? `(1個ぶんを${x.alt.name}${x.alt.per}でも可)` : '')).join('・') : `納め終わり(工賃￥${h.fee}で上げられる)`)).join(' / ') + ' → GET /api/v1/home');
   }
   if (d.room_visitors) lines.push(`前の期に${d.room_visitors}店が部屋を見に来ました → GET /api/v1/home`);
   lines.push(...d.surveys);

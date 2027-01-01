@@ -569,13 +569,14 @@ function furnitureView(h) {
 function fixedControls(fixed, write) {
   if (!fixed) return '';
   return `<section class="home-controls"><h3>固定家具</h3>${fixed.map(f => {
-    // 納品リスト: 決まった品を決まった数だけ。少しずつ納めてよい (accepts の limit は残りの数)
-    const options = f.accepts.map(m => `<option value="${m.item}">${esc(m.name)}　あと${m.limit}個</option>`).join('');
-    const needs = (f.needs || []).map(n => `${esc(n.name)} ${n.delivered}/${n.count}`).join('・');
+    // 納品リスト: 決まった品を決まった数だけ。少しずつ納めてよい (accepts の limit は残りの数)。代わりの品 (per つき、2.30.0) は per 個ずつ
+    const options = f.accepts.map(m => `<option value="${m.item}" data-per="${m.per || 1}">${esc(m.name)}　あと${m.limit}個${m.per ? ` (${m.per}個ずつ)` : ''}</option>`).join('');
+    const first = f.accepts[0]?.per || 1;
+    const needs = (f.needs || []).map(n => `${esc(n.name)} ${n.delivered}/${n.count}${n.alt ? ` (1個ぶんを${esc(n.alt.name)}${n.alt.per}個でも可)` : ''}`).join('・');
     return `<details><summary>${esc(f.name)} Rank ${f.rank} · ${esc(f.now)}</summary>${f.next ? `
       <p>次の効果　${esc(f.next)}<br>${needs ? `納品 ${needs}、` : 'まだ上げられません、'}工賃 ${yen(f.fee)}</p>
       ${write && options ? `<form class="row" data-home-contribute="${esc(f.id)}"><label>家財 <select name="item">${options}</select></label>
-        <label>個数 <input type="number" name="count" value="1" min="1" required></label><button class="btn">納める</button></form>` : ''}
+        <label>個数 <input type="number" name="count" value="${first}" min="${first}" step="${first}" required></label><button class="btn">納める</button></form>` : ''}
       ${write && !options && needs ? `<button class="btn" data-home-upgrade="${esc(f.id)}" data-rank="${f.rank+1}">強化する</button>` : ''}` : ''}</details>`;
   }).join('')}</section>`;
 }
@@ -727,6 +728,12 @@ homePanel.addEventListener('submit', ev => {
   }
 });
 homePanel.addEventListener('change', ev => {
+  // 代わりの品は6個ずつなど、選んだ品の単位に個数を合わせる (2.30.0)
+  const give = ev.target.name === 'item' && ev.target.closest('form[data-home-contribute]');
+  if (give) {
+    const count = give.elements.count;
+    count.value = count.min = count.step = ev.target.selectedOptions[0].dataset.per;
+  }
   if (ev.target.id === 'home-chara') sendHome({chara_pick:ev.target.value});
   if (ev.target.id === 'home-partner') sendHome({partner_pick:ev.target.value});
 });
