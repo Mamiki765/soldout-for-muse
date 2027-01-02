@@ -4,17 +4,17 @@
 // Copyright (C) 2001-2004 MUTOYS (original), SOLD OUT for Muse contributors (port)
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
-import { couponBonus, doorTime, rank } from '../home/fixed.js';
+import { afterRoomTaxCut, couponBonus, doorTime, rank } from '../home/fixed.js';
 import { BASE_ITEMS, CATALOG, EVENTS, MAX_ITEM, type EventParam, type ItemDef } from '../data/catalog.js';
 import type { GameConfig } from '../config.js';
 import type { BuyOrder, LogEntry, Shop, World } from './types.js';
 import type { Rng } from './rng.js';
 import type { ShopPeriodRow } from './shop-history.js';
 import type { PeriodPriceRow } from './prices.js';
-import { SALE_TAX_BASE_PERCENT } from './jobs.js';
+import { SALE_TAX_BASE_PERCENT, SALE_TAX_YEN_PER_PERCENT } from './jobs.js';
 import { addMerchantYen, merchantTime } from './merchant.js';
 import { treeStockBonus } from './tree.js';
-import { newyearInfo, saleTaxStep } from './newyear-state.js';
+import { newyearInfo, newyearTaxStep } from './newyear-state.js';
 import { XMAS_GLOW_EVENT, glowInfo } from './xmas-glow.js';
 
 /** 時間クーポンの保存先 (Shop.user)。配られた週の開始時刻と残り秒 */
@@ -360,12 +360,16 @@ export class Game {
     return count;
   }
 
-  /** 原作 GetUserTaxRate。2.23.0 から職ごとの割引 (行商人) を掛けて、小数は切り捨て。目盛りはお年玉減税の間だけ軽い (2.28.0) */
+  /**
+   * 原作 GetUserTaxRate。職ごとの割引 (行商人、2.23.0) と部屋の割引 (固定家具の合計ランク、2.31.0) を掛けて、最後に小数を切り捨てる。
+   * お年玉減税の間 (2.28.0) は、部屋の割引とは重ねず、軽いほうの率にする
+   */
   userTaxRate(dt: Shop): number {
-    let taxrate = Math.trunc(dt.profitstock / saleTaxStep(this.world));
-    if (taxrate < 0) taxrate = 0;
-    if (taxrate > 50) taxrate = 50;
-    return Math.trunc((taxrate * (SALE_TAX_BASE_PERCENT[dt.job] ?? 100)) / 100);
+    const job = SALE_TAX_BASE_PERCENT[dt.job] ?? 100;
+    const base = (step: number) => Math.min(50, Math.max(0, Math.trunc(dt.profitstock / step))) * job;
+    const room = Math.trunc(afterRoomTaxCut(base(SALE_TAX_YEN_PER_PERCENT), dt.housingRanks) / 100);
+    const cut = newyearTaxStep(this.world);
+    return cut === undefined ? room : Math.min(room, Math.trunc(base(cut) / 100));
   }
 
   /** 原作 GetSaleTax。[税率, 税額] */

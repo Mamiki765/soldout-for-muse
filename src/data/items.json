@@ -2926,7 +2926,7 @@
          "code" : "newyear-tax",
          "endfunc" : null,
          "endfuncparam" : null,
-         "endmsg" : "お年玉減税が終わりました。売上税はいつもの率に戻ります",
+         "endmsg" : "お年玉減税が終わりました。これからは、お部屋の固定家具のランクを上げるほど、基本の売上税率が軽くなります (GET /api/v1/home)",
          "group" : "34",
          "info" : "お年玉減税中です",
          "local_funcend" : null,

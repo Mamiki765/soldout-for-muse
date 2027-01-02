@@ -61,9 +61,9 @@ export function newyearTaxEnd(w: NewyearWorld): number {
   return newyearState(w)?.cleared !== undefined ? NEWYEAR_TIMES.taxEndCleared : NEWYEAR_TIMES.taxEnd;
 }
 
-/** 基本の売上税率の目盛り: ならした利益 何円ごとに1%か。お年玉減税の間だけ軽い */
-export function saleTaxStep(w: NewyearWorld): number {
-  return NEWYEAR_TAX_EVENT in w.events ? NEWYEAR.tax.yen_per_percent : SALE_TAX_YEN_PER_PERCENT;
+/** お年玉減税の目盛り: ならした利益 何円ごとに1%か。減税の間でなければ undefined */
+export function newyearTaxStep(w: NewyearWorld): number | undefined {
+  return NEWYEAR_TAX_EVENT in w.events ? NEWYEAR.tax.yen_per_percent : undefined;
 }
 
 export function newyearPoints(yen: number): number {

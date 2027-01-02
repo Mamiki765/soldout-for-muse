@@ -109,6 +109,31 @@ export function vanityMinutesBefore(ranks: Ranks) {
   if (!(ranks.vanity ?? 0)) return 0;
   return (Math.min(...FIXED.map(f => ranks[f.id] ?? 0)) || 0.5) * 60;
 }
+/** 固定家具13個の合計ランクの上限 (13×5) */
+export const RANK_TOTAL_MAX = FIXED.length * RANK_COST.length;
+/**
+ * 部屋の割引 (2.31.0、リカさん 2027-01-02「部屋ランクの効果で基本税率カット、65でカンスト-33%（2/3）」)。
+ * 基本の売上税率を、合計ランクに比例して引く。上限の合計ランクで 1/ROOM_TAX_CUT_DIV (3分の1) 引き
+ */
+export const ROOM_TAX_CUT_DIV = 3;
+export function rankTotal(ranks: Ranks | undefined) {
+  return FIXED.reduce((a, f) => a + (ranks?.[f.id] ?? 0), 0);
+}
+/** 基本の売上税率 percent から部屋の割引を引いた率。小数は切り捨てない (整数どうしの掛け算を先にして誤差を避ける) */
+export function afterRoomTaxCut(percent: number, ranks: Ranks | undefined) {
+  const full = RANK_TOTAL_MAX * ROOM_TAX_CUT_DIV;
+  return (percent * (full - rankTotal(ranks))) / full;
+}
+/** 見せる用の割引: 合計ランク・今の割引%・次のランクでの割引% (小数1桁)。上限なら next は null */
+export function roomTaxData(ranks: Ranks | undefined) {
+  const total = rankTotal(ranks);
+  const pct = (n: number) => Math.round((n * 1000) / (RANK_TOTAL_MAX * ROOM_TAX_CUT_DIV)) / 10;
+  return { rank_total: total, rank_max: RANK_TOTAL_MAX, cut_percent: pct(total), next_cut_percent: total < RANK_TOTAL_MAX ? pct(total + 1) : null };
+}
+/** 「固定家具の合計ランク12/65で、基本の売上税率が6.2%軽くなっています (次のランクで6.7%)」 */
+export function roomTaxWords(d: ReturnType<typeof roomTaxData>) {
+  return `固定家具の合計ランク${d.rank_total}/${d.rank_max}で、${d.rank_total ? `基本の売上税率が${d.cut_percent}%軽くなっています` : '基本の売上税率の割引はまだありません'}${d.next_cut_percent === null ? ' (上限)' : ` (次のランクで${d.next_cut_percent}%)`}`;
+}
 export function couponBonus(shop: Shop) {
   return Math.round((96 * rank(shop, 'larder') + vanityMinutes(shop.housingRanks ?? {})) * 60);
 }

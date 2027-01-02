@@ -14,7 +14,7 @@ export const MERCHANT_JOB_MULTIPLIER: Readonly<Record<string, number>> = {
   handy: 1.3,
 };
 
-/** 基本の売上税率の目盛り (原作どおり): ならした利益がこの額ごとに1%。お年玉減税の間だけ newyear.json の額になる (newyear-state.ts の saleTaxStep) */
+/** 基本の売上税率の目盛り (原作どおり): ならした利益がこの額ごとに1%。お年玉減税の間は newyear.json の額の率と比べて軽いほうになる (game.ts の userTaxRate) */
 export const SALE_TAX_YEN_PER_PERCENT = 20000;
 
 /**

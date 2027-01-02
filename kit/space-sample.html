@@ -566,9 +566,9 @@ function furnitureView(h) {
     <h2>家具一覧</h2><p class="muted">家具ごとのカタログと材料があれば、相棒に1件ずつ頼めます。カタログが無くても家具カタログ引換券があれば、作るときに自動で引き換えます。${d.work ? '<br>いまは製作中なので、完成してから頼めます。' : ''}</p>
     <div class="home-controls">${groups}</div></div>`;
 }
-function fixedControls(fixed, write) {
+function fixedControls(fixed, write, room) {
   if (!fixed) return '';
-  return `<section class="home-controls"><h3>固定家具</h3>${fixed.map(f => {
+  return `<section class="home-controls"><h3>固定家具</h3>${room ? `<p class="muted">合計ランク ${room.rank_total}/${room.rank_max}　基本の売上税率 ${room.cut_percent}%引き${room.next_cut_percent == null ? ' (上限)' : ` (次のランクで${room.next_cut_percent}%引き)`}</p>` : ''}${fixed.map(f => {
     // 納品リスト: 決まった品を決まった数だけ。少しずつ納めてよい (accepts の limit は残りの数)。代わりの品 (per つき、2.30.0) は per 個ずつ
     const options = f.accepts.map(m => `<option value="${m.item}" data-per="${m.per || 1}">${esc(m.name)}　あと${m.limit}個${m.per ? ` (${m.per}個ずつ)` : ''}</option>`).join('');
     const first = f.accepts[0]?.per || 1;
@@ -639,7 +639,7 @@ function homeView(h) {
     ${visitorsView(h.visitors)}
     ${layoutControls(h,write)}
     ${decorControls(h.decor,write)}
-    ${fixedControls(h.fixed,write)}
+    ${fixedControls(h.fixed,write,h.room_tax)}
     <p><a href="${esc(hg.guide)}" target="_blank" rel="noopener">立ち絵の作り方</a>
     ${hg.furniture_guide ? ` · <a href="${esc(hg.furniture_guide)}" target="_blank" rel="noopener">家具の遊び方</a>` : ''}
     ${hg.furniture_gallery ? ` · <a href="${esc(hg.furniture_gallery)}" target="_blank" rel="noopener">自由家具の画像一覧</a>` : ''}

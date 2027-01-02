@@ -3,7 +3,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { catalogTicketNote } from '../home/catalog-swap.js';
-import { shelfCost } from '../home/fixed.js';
+import { roomTaxData, roomTaxWords, shelfCost, type Ranks } from '../home/fixed.js';
 import { restInfo } from '../engine/rest.js';
 import { BASE_ITEMS, CATALOG, HIDDEN_NAME, MAX_ITEM, isPublicItem, isUnlistedItem, itemNote, itemVisibility, itemVisibilityVersion, makesHiddenItem } from '../data/catalog.js';
 import { APP_VERSION } from '../updates.js';
@@ -64,12 +64,13 @@ export const pct = (rank: number) => Math.trunc(rank / 100);
  * 原作どおり、決算ごとに直近の期の利益をならした額 (profitstock) 2万円につき1%、最大50%
  */
 export const SALE_RATE_NOTE = `基本の売上税率は決算ごとに決まります。最近の期の利益 (売上から仕入れ・維持費などを引いた額) をならして${SALE_TAX_YEN_PER_PERCENT / 10000}万円につき1% (最大50%) で、儲かった期が続くと上がり、利益が減ると下がります`;
-/** 職の割引がある店 (行商人) には、割引を添える (2.23.0)。sale_rate は割引したあとの率 */
-export function saleRateNote(job: string, g?: Game): string {
+/** 職の割引がある店 (行商人、2.23.0) と部屋の割引 (2.31.0) を添える。sale_rate は割引したあとの率 */
+export function saleRateNote(job: string, g?: Game, ranks?: Ranks): string {
   const cut = g && newyearInfo(NEWYEAR_TAX_EVENT, g.world);
-  const now = cut && NEWYEAR_TAX_EVENT in g.world.events ? `。いまは ${cut}` : '';
+  const now = cut && NEWYEAR_TAX_EVENT in g.world.events ? `。いまは ${cut}。部屋の割引とは重ならず、軽いほうの率になります` : '';
+  const room = `。${roomTaxWords(roomTaxData(ranks))}`;
   const pct = SALE_TAX_BASE_PERCENT[job];
-  return pct === undefined ? SALE_RATE_NOTE + now : `${SALE_RATE_NOTE}。${CATALOG.jobTypes[job]}はこの率が${100 - pct}%引きです (sale_rate は引いたあと)${now}`;
+  return pct === undefined ? SALE_RATE_NOTE + room + now : `${SALE_RATE_NOTE}。${CATALOG.jobTypes[job]}はこの率が${100 - pct}%引きです (sale_rate は引いたあと)${room}${now}`;
 }
 
 /** 耐久0%の品に添える一言 (2.6.0、アンケート2回目「壊れたのかまだ使えるのか分からない」) */
@@ -542,7 +543,7 @@ export function meData(g: Game, dt: Shop) {
     pay: { today: dt.paytoday, yesterday: dt.payyesterday },
     cost: { today: Math.trunc(dt.costtoday), yesterday: dt.costyesterday, showcase: shelfCost(dt, CATALOG.showcaseCost[dt.showcasecount - 1] ?? 0) },
     // stock_tax_free: 入金庫の税がかからない額 (100万円＋出金箱のランクごとの加算。2.3.0、目安箱・アンケートの声で)
-    tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: saleRateNote(dt.job, g), stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
+    tax: { sale_rate: g.userTaxRate(dt), sale_rate_note: saleRateNote(dt.job, g, dt.housingRanks), room: roomTaxData(dt.housingRanks), stock_tax: tax, stock_tax_rate: taxrate, stock_tax_free: g.taxFreeLimit(dt) },
     next_period: g.nextPeriodTime(),
     // 宝くじ (2.21.1、目安箱#79・#80)
     lottery: lotteryData(g, dt),
