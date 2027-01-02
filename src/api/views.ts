@@ -694,7 +694,13 @@ export function supplyText(d: ReturnType<typeof supplyData>): string {
 }
 
 /** GET /api/v1/market/history: 何品かの決算ごとの値動き (0.6.0) */
-export function priceHistoryText(list: { item: number; name: string; prices: ReturnType<typeof itemPricesData> }[]): string {
+export function priceHistoryData(g: Game, rows: { item: number; history: PeriodPriceRow[] }[]) {
+  // 同じ応答の間は街が動かない。全店の棚と販売数は、品の数にかかわらず一度だけ集計する。
+  getMarketStatus(g);
+  return rows.map(({ item, history }) => ({ item, name: g.items[item].name, prices: currentItemPrices(g, item, history) }));
+}
+
+export function priceHistoryText(list: ReturnType<typeof priceHistoryData>): string {
   const lines: string[] = [];
   for (const x of list) lines.push(`## ${x.item} ${x.name}`, ...itemPricesLines(x.prices));
   return lines.join('\n') + '\n';
@@ -1094,6 +1100,11 @@ function recipeData(g: Game, tool: number, useNo: number, dt?: Shop) {
  */
 export function itemPricesData(g: Game, itemno: number, history: PeriodPriceRow[] = []) {
   getMarketStatus(g);
+  return currentItemPrices(g, itemno, history);
+}
+
+/** 呼び出し元で集計した相場を使う。リクエスト間では持ち越さない。 */
+function currentItemPrices(g: Game, itemno: number, history: PeriodPriceRow[]) {
   const it = g.items[itemno];
   const wh = wholeStoreCase(g, itemno);
   const bargain = resaleStoreCase(g, itemno);

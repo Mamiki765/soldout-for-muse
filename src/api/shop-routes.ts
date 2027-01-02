@@ -129,11 +129,12 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
         if (!keys.length) throw new HttpError(400, 'item に品番か名前を指定してください (例 ?item=12,13)');
         if (keys.length > 5) throw new HttpError(400, 'item は5品までです');
         const n = clampNum(q.get('n'), 1, PRICE_HISTORY_KEEP, 10);
-        const list = keys.map((key) => {
+        const rows = keys.map((key) => {
           const no = v.findItem(key);
           if (no === undefined || itemVisibility(no) === 'teaser') throw new HttpError(404, `そんなアイテムはないです。(${key})`);
-          return { item: no, name: g.items[no].name, prices: v.itemPricesData(g, no, app.store.priceHistory(no, n)) };
+          return { item: no, history: app.store.priceHistory(no, n) };
         });
+        const list = v.priceHistoryData(g, rows);
         return { status: 200, text: v.priceHistoryText(list), json: { items: list } };
       },
     },
