@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { meData } from '../src/api/views.js';
 import { SALE_TAX_BASE_PERCENT, SALE_TAX_YEN_PER_PERCENT } from '../src/engine/jobs.js';
 import { NEWYEAR, NEWYEAR_TAX_EVENT, NEWYEAR_TIMES } from '../src/engine/newyear-state.js';
-import { FIXED, HOUSING_OPEN, RANK_TOTAL_MAX, rankTotal, roomTaxData, type Ranks } from '../src/home/fixed.js';
+import { FIXED, HOUSING_OPEN, RANK_TOTAL_MAX, ROOM_TAX_CUT_DIV, rankTotal, roomTaxData, type Ranks } from '../src/home/fixed.js';
 import { openOneShop, registerShop, startServer } from './helpers.js';
 
 /** 合計がちょうど total になるランク (前の家具から順に上げる) */
@@ -29,14 +29,14 @@ function shop(job = '') {
   return { g, dt, rate };
 }
 
-test('合計ランク0なら元の率のまま、全部ランク5で3分の2。間は比例 (最後に切り捨て)', () => {
+test('合計ランク0なら元の率のまま、全部最高ランクで割引が上限になる。間は比例 (最後に切り捨て)', () => {
   const { rate } = shop();
   assert.equal(RANK_TOTAL_MAX, FIXED.length * HOUSING_OPEN.rank, 'いま上げられるランクで上限に届く');
   for (const p of [1, 7, 30, 50]) {
     assert.equal(rate(p, 0), p);
-    assert.equal(rate(p, RANK_TOTAL_MAX), Math.floor((p * 2) / 3));
+    assert.equal(rate(p, RANK_TOTAL_MAX), Math.floor((p * (ROOM_TAX_CUT_DIV - 1)) / ROOM_TAX_CUT_DIV));
     for (const n of TOTALS) {
-      const exact = p - (p / 3) * (n / RANK_TOTAL_MAX);
+      const exact = p - (p / ROOM_TAX_CUT_DIV) * (n / RANK_TOTAL_MAX);
       assert.ok(Math.abs(rate(p, n) - exact) < 1 && rate(p, n) <= exact + 1e-9, `${p}% 合計${n}`);
     }
   }
@@ -63,7 +63,7 @@ test('率の上限50%は割引の前に掛かり、利益がどれだけ大き�
 test('行商人の割引とは掛け合わせ、切り捨ては最後の1回だけ', () => {
   const { rate } = shop('peddle');
   for (const p of [7, 30, 50]) for (const n of TOTALS) {
-    const exact = (p * SALE_TAX_BASE_PERCENT.peddle * (RANK_TOTAL_MAX * 3 - n)) / (100 * RANK_TOTAL_MAX * 3);
+    const exact = (p * SALE_TAX_BASE_PERCENT.peddle * (RANK_TOTAL_MAX * ROOM_TAX_CUT_DIV - n)) / (100 * RANK_TOTAL_MAX * ROOM_TAX_CUT_DIV);
     assert.equal(rate(p, n), Math.floor(exact + 1e-9), `${p}% 合計${n}`);
   }
 });
@@ -105,7 +105,7 @@ test('API: GET /home の room_tax と文字版に割引が出て、/me の tax.r
     const home = JSON.parse(await get('/api/v1/home?format=json'));
     assert.equal(home.room_tax.rank_total, 3);
     assert.deepEqual(JSON.parse(await get('/api/v1/me?format=json')).tax.room, home.room_tax);
-    assert.match(await get('/api/v1/home?format=text'), /部屋の割引: 固定家具の合計ランク3\/65/);
+    assert.ok((await get('/api/v1/home?format=text')).includes(`部屋の割引: 固定家具の合計ランク3/${RANK_TOTAL_MAX}`));
   } finally {
     s.server.close();
   }
