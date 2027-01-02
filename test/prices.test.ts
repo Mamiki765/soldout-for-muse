@@ -86,11 +86,16 @@ test('値動き: 期中の最安・最高を行動のたびに更新し、決算
     const dg = await (await fetch(base + '/api/v1/digest', { headers: auth })).text();
     assert.match(dg, /値動き\(前の決算から\) .*相場-\d+%/);
 
-    // まとめて読む
-    r = await fetch(base + `/api/v1/market/history?item=${pick.item},1&n=3&format=json`, { headers: auth });
+    // まとめて読んでも順番と重複はそのまま。相場・在庫・決算の記録は単品の照会と同じ
+    r = await fetch(base + `/api/v1/market/history?item=${pick.item},1,${pick.item}&n=3&format=json`, { headers: auth });
     assert.equal(r.status, 200);
     const mh = (await r.json()) as { items: { item: number; prices: Prices }[] };
-    assert.equal(mh.items.length, 2);
+    assert.deepEqual(mh.items.map((x) => x.item), [pick.item, 1, pick.item]);
+    assert.deepEqual(mh.items[2], mh.items[0]);
+    for (const x of mh.items.slice(0, 2)) {
+      const one = await (await fetch(base + `/api/v1/items/${x.item}?format=json`, { headers: auth })).json() as { prices: Prices };
+      assert.deepEqual(x.prices, one.prices);
+    }
     assert.equal(mh.items[0].prices.history.length, periods);
     r = await fetch(base + '/api/v1/market/history', { headers: auth });
     assert.equal(r.status, 400);
