@@ -19,7 +19,7 @@ import { shelfNoticeOn, tutorialDigest, tutorialDigestLines } from '../engine/tu
 import { onShelf, onShelfLine } from '../engine/onshelf.js';
 import { lotteryData, lotteryInfo, lotteryLine } from '../engine/lottery.js';
 import { inWarehouseLine, inWarehouses } from '../engine/surplus.js';
-import { discardPlan, lastPeriodLossLine, ORDER_CANCEL_RISK_MSG, periodEstimate, shelvesEmptyIn, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
+import { closingAt, discardPlan, lastPeriodLossLine, ORDER_CANCEL_RISK_MSG, periodEstimate, shelvesEmptyIn, WATCH_RULES, type Alert, type peekData } from '../engine/watch.js';
 import { NPC_ORDER_LINE, NPC_ORDER_RULES, npcDeliverable, npcFilled, npcOrders } from '../engine/npc-orders.js';
 import { soloOpen } from '../engine/solo-likes.js';
 import { AUTO_RULES_LINE, autoSlots, ORDER_RULES, ORDER_RULES_LINE, ORDER_RENEW_LINE, orderStats, orderView, orders, renewLabel, thanksHint, wantedFor } from '../engine/orders.js';
@@ -276,7 +276,9 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
   if (ri) {
     warnings.length = 0;
     warnings.push(
-      g.now < ri.reopen_from
+      ri.auto
+        ? `⚠ しばらく行動が無かったので、お店は自動で休業中です。仕入れ・陳列などの行動が1つ成功すると再開します ({"type":"reopen"} だけでも再開)。${jst(ri.until)}までに再開しないと閉店します`
+        : g.now < ri.reopen_from
         ? `改装中 (休業) です。${jst(ri.reopen_from)}の決算が済むと、{"type":"reopen"} かほかの行動で再開できます。${jst(ri.until)}には自動で再開します`
         : `改装中 (休業) です。{"type":"reopen"} かほかの行動で再開できます。${jst(ri.until)}には自動で再開します`,
     );
@@ -285,7 +287,7 @@ export function digestData(g: Game, dt: Shop, n: DigestInput, update: string | n
     shop: dt.shopname,
     rank: rankNo,
     shops: g.shops.length,
-    /** 改装中 (休業) なら {since, reopen_from, until}、営業中は null (1.1.0) */
+    /** 改装中 (休業) なら {since, reopen_from, until, auto}、営業中は null (1.1.0) */
     rest: ri,
     popularity: pct(dt.rank),
     point: dt.point,
@@ -415,7 +417,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     d.new.mail && `郵便${d.new.mail}(${d.mail_from.join(',')}) /api/v1/mail`,
   ].filter(Boolean);
   const lines = [
-    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.time_used.today ? `(今期使用${dur(d.time_used.today)})` : ''}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
+    `${d.shop} ${d.rest ? (d.rest.auto ? '休業中' : '改装中') : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.time_used.today ? `(今期使用${dur(d.time_used.today)})` : ''}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
     `棚 ${shelves}`,
   ];
   // 売り切れ見込み (今期の売れ行きから。0 と見込みなしは出さない。2.7.4)
@@ -551,8 +553,8 @@ export function meData(g: Game, dt: Shop) {
     // 観戦画面の店長室にある項目 (スペースで同じ画面を作れるように。0.5.0)
     wins: dt.rankingcount,
     founded_at: dt.foundation,
-    // 改装中は不在閉店の時計が止まっている。再開してから数え始める
-    closing_at: Math.max(dt.lastlogin, dt.rest?.until ?? 0) + g.config.expireTime + g.expireTimeExtend(dt),
+    // 不在の期限: この時刻を過ぎたあとの決算で自動の休業に入る。自動の休業中は閉店する時刻 (2.31.0)。自分で休んだ間は時計が止まっている
+    closing_at: closingAt(g, dt),
     rest: restInfo(dt),
     tax_paid_today: dt.taxtoday,
     tax_yesterday: dt.taxyesterday,
@@ -573,7 +575,7 @@ const EXP_TOTAL_LINE = (total: number): string => `熟練の合計${total}% (400
 
 export function meText(d: ReturnType<typeof meData>): string {
   const lines = [
-    `店 id${d.id} ${d.shop} 職業${d.job} ${d.rest ? `改装中(${jst(d.rest.until)}まで)` : d.rank + '位'} 人気${d.popularity}% 点${d.point}`,
+    `店 id${d.id} ${d.shop} 職業${d.job} ${d.rest ? `${d.rest.auto ? '休業中' : '改装中'}(${jst(d.rest.until)}まで)` : d.rank + '位'} 人気${d.popularity}% 点${d.point}`,
     `資金${d.money} 入金庫${d.moneystock}(今すぐ入金できる最大${d.deposit_max_now}${d.deposit_time.all_amount ? `、全額${d.deposit_time.all_amount}なら${dur(d.deposit_time.all)}` : ''}) 時間${dur(d.time)}/${dur(d.time_max)}${d.coupon_max ? ` 券${dur(d.coupon)}/${dur(d.coupon_max)}(${jst(d.coupon_reset)}に満タン、${d.coupon_first ? 'クーポン' : '持ち時間'}から先に使う)` : ''}`,
     `今期 売上${d.sale.today} 支払${d.pay.today} 維持費${d.cost.today}+棚${d.cost.showcase} | 前期 売上${d.sale.yesterday} 支払${d.pay.yesterday} 維持費${d.cost.yesterday} (内訳 /api/v1/costs)`,
     `税 売上税率+${d.tax.sale_rate}% 入金庫税${d.tax.stock_tax}(${d.tax.stock_tax_rate}%) 決算${jst(d.next_period)}`,
@@ -1463,7 +1465,7 @@ export function peekText(d: ReturnType<typeof peekData>, fresh: Alert[], cursor:
     lines.push('--- facts');
     lines.push(`人気 ${f.popularity}% 資金 ${f.money} 入金庫 ${f.moneystock} 持ち時間 ${f.time}s (満タンまで ${f.time_full_in}s) クーポン ${f.coupon}s (戻る ${f.coupon_reset})`);
     lines.push(`${p.pending ? '決算(時刻を過ぎて未反映)' : '次の決算'} ${p.next_period} 見込み支払い ${p.total} (維持費${p.cost_projected}+棚${p.showcase_cost}+税${p.tax}) 払える額 ${p.available} 不足 ${p.short}`);
-    lines.push(`不在閉店 ${f.closing_at}`);
+    lines.push(`${f.rest?.auto ? '休業のまま戻らないと閉店' : '不在の期限 (次の決算から自動の休業)'} ${f.closing_at}`);
     for (const sh of f.shelves) {
       lines.push(`棚${sh.slot} ` + (sh.item ? `${sh.name} ￥${sh.price} 残${sh.stock}` + (sh.empty_in !== null ? ` 空くまで${sh.empty_in}s` : '') : '空'));
     }

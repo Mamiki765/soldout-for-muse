@@ -229,10 +229,10 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
     { method: 'GET', path: '/log', viewKey: 'all', handle: ({ dt, q, readonly }) => readLog(app, dt, q, readonly) },
     {
       // 店の一覧 (ランキングと他店を合体し、店主とアイコンを付けたもの。スペースの「店」画面用。0.5.0)
-      // resting: 改装中 (休業) の店。順位の外 (1.1.0)
+      // resting: 改装中 (休業) の店。順位の外 (1.1.0)。auto は経営者不在の自動の休業で、until は再開ではなく閉店の時刻 (2.31.0)
       method: 'GET', path: '/town',
       handle: ({ g }) => {
-        const resting = g.allShops.filter((x) => x.status && x.rest).map((x) => ({ id: x.id, som: app.store.ownerByShop(x.id)?.som ?? null, shop: x.shopname, until: x.rest!.until }));
+        const resting = g.allShops.filter((x) => x.status && x.rest).map((x) => ({ id: x.id, som: app.store.ownerByShop(x.id)?.som ?? null, shop: x.shopname, until: x.rest!.until, auto: !!x.rest!.auto }));
         // tree: ミューズの樹 (2.2.0)。街の税で育ち、全店に同じ恵み
         const d = { people: shownPeople(app.world), events: g.eventMessages, tree: treeData(app.world), base: app.owners.o.assetsBaseUrl + '/', shops: app.owners.townData(g), resting, period: app.world.periodLog };
         return { status: 200, text: townText(d), json: d };
@@ -497,11 +497,14 @@ async function viewLink(app: App, req: IncomingMessage, shopId: number, body: Re
 }
 
 /** GET /api/v1/town の文字版 */
-function townText(d: { people: number; events: string[]; tree?: ReturnType<typeof treeData>; shops: { rank: number; som: string | null; owner_name: string; shop: string; job: string; point: number; popularity: number; icon: string | null }[]; resting?: { id: number; shop: string; until: number }[] }): string {
+function townText(d: { people: number; events: string[]; tree?: ReturnType<typeof treeData>; shops: { rank: number; som: string | null; owner_name: string; shop: string; job: string; point: number; popularity: number; icon: string | null }[]; resting?: { id: number; shop: string; until: number; auto: boolean }[] }): string {
   const lines = [`人口${d.people}` + (d.events.length ? ' イベント ' + d.events.join('/') : '')];
   if (d.tree) lines.push(treeText(d.tree));
   lines.push('# 順位 som 店主名 店名 職業 点 人気% アイコン');
   for (const s of d.shops) lines.push(`${s.rank} ${s.som ?? '-'} ${s.owner_name} ${s.shop} ${s.job || '-'} ${s.point} ${s.popularity} ${s.icon ?? '-'}`);
-  if (d.resting?.length) lines.push('改装中: ' + d.resting.map((r) => `${r.shop}(${v.jst(r.until)}まで)`).join(' / '));
+  for (const auto of [false, true]) {
+    const l = d.resting?.filter((r) => r.auto === auto) ?? [];
+    if (l.length) lines.push((auto ? '休業中: ' : '改装中: ') + l.map((r) => `${r.shop}(${v.jst(r.until)}まで)`).join(' / '));
+  }
   return lines.join('\n') + '\n';
 }
