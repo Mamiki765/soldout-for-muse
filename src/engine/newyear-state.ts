@@ -86,7 +86,7 @@ export function newyearTease(w: NewyearWorld): string | undefined {
   const st = newyearState(w);
   if (st?.cleared === undefined) return undefined;
   const goal = `合計${NEWYEAR.tease_points / 10000}万pt`;
-  return newyearPoints(st.total) < NEWYEAR.tease_points ? `${goal}に届くと、更に……？` : `${goal}に到達！ 何が起きるかは、お楽しみに……`;
+  return newyearPoints(st.total) < NEWYEAR.tease_points ? `${goal}に届くと、更に……？` : `${goal}に到達！ 何が起きたかは、更新履歴の v2.31.0 をどうぞ (GET /api/v1/updates)`;
 }
 
 /** イベント欄の一言。この行事のイベントでなければ undefined */
