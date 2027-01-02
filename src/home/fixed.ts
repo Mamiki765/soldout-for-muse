@@ -132,7 +132,7 @@ export function roomTaxData(ranks: Ranks | undefined) {
 }
 /** 「固定家具の合計ランク12/65で、基本の売上税率が6.2%軽くなっています (次のランクで6.7%)」 */
 export function roomTaxWords(d: ReturnType<typeof roomTaxData>) {
-  return `固定家具の合計ランク${d.rank_total}/${d.rank_max}で、基本の売上税率が${d.cut_percent}%軽くなっています${d.next_cut_percent === null ? ' (上限)' : ` (次のランクで${d.next_cut_percent}%)`}`;
+  return `固定家具の合計ランク${d.rank_total}/${d.rank_max}で、${d.rank_total ? `基本の売上税率が${d.cut_percent}%軽くなっています` : '基本の売上税率の割引はまだありません'}${d.next_cut_percent === null ? ' (上限)' : ` (次のランクで${d.next_cut_percent}%)`}`;
 }
 export function couponBonus(shop: Shop) {
   return Math.round((96 * rank(shop, 'larder') + vanityMinutes(shop.housingRanks ?? {})) * 60);
