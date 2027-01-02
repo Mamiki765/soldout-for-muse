@@ -2,6 +2,7 @@
 // 自分から申し出て、その期の維持費を払ったうえで店を丸ごと休ませる。
 // 休んでいる間は売れず・費用もかからず、街の店数・市場・ランキング・賞から外れる (Game.shops に入らない)。
 // 始めた期の決算が済むまでは再開できない。期限 (最長 REST_MAX_DAYS 日) が来たら自動で再開する。
+// 2.31.0: 経営者不在の期限が来た店は、閉店の前に自動で休業に入る (startAbsentRest)。行動すればすぐ再開し、戻らなければ閉店する。
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import { GameError, type Game } from './game.js';
@@ -16,6 +17,12 @@ export const REST_MAX_DAYS = 30;
 
 /** 改装中でもできる行動 (これ以外の行動は、再開できる時刻を過ぎていれば店を再開してから行う) */
 export const REST_ALLOWED_ACTIONS: ReadonlySet<string> = new Set(['rest', 'reopen', 'alerts', 'tutorial', 'coupon', 'comment', 'rename', 'keep', 'unkeep', 'close', 'reserve']);
+
+/** 経営者不在の自動の休業 (2.31.0) の長さ。これを過ぎても戻らなければ閉店 */
+export const ABSENT_REST_DAYS = REST_MAX_DAYS;
+
+/** 自動の休業のまま行う行動。ほかは、ひとことや見張りの設定でも「戻ってきた」とみて再開してから行う */
+const ABSENT_KEEP_RESTING: ReadonlySet<string> = new Set(['reopen', 'close']);
 
 /**
  * 改装に入る。今期の維持費・棚の維持費・入金庫の税を、決算と同じ式でこの店だけ先に払う。
@@ -42,15 +49,7 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
         '休んでいる間は売れず、ランキングと賞から外れます。よければ "confirm":true を付けて送り直してください',
     );
   }
-  const msgs: string[] = [];
-  for (const o of mine) msgs.push(cancelOrder(g, dt, o.id));
-  msgs.push(...pauseAutoOrdersForRest(g, dt));
-  // 今期ここまでの売れ数は、街の値動きの記録 (決算で書く) に残す。settleShop で店の記録は前期へ移るため
-  const rs = (g.world.restsold ??= {});
-  for (const [k, v] of Object.entries(dt.itemtoday)) rs[Number(k)] = (rs[Number(k)] ?? 0) + v;
-  const rankNo = g.shopIndex(dt.id) + 1;
-  settleShop(g, dt, g.now, rankNo);
-  settleSolo(g, dt, g.now);
+  const msgs = leaveTown(g, dt);
   const min = g.nextPeriodTime();
   const until = Math.max(min, g.now + days * 86400);
   dt.rest = { since: g.now, min, until };
@@ -64,6 +63,38 @@ export function startRest(g: Game, dt: Shop, days: number, by = '', confirm = fa
   return msgs;
 }
 
+/** 休む前の片付け: 募集を下げ (自動募集は休ませ)、今期の維持費などをこの店だけ先に払う */
+function leaveTown(g: Game, dt: Shop): string[] {
+  const mine = orders(g).filter((x) => x.shop === dt.id && !x.keep);
+  const msgs: string[] = [];
+  for (const o of mine) msgs.push(cancelOrder(g, dt, o.id));
+  msgs.push(...pauseAutoOrdersForRest(g, dt));
+  // 今期ここまでの売れ数は、街の値動きの記録 (決算で書く) に残す。settleShop で店の記録は前期へ移るため
+  const rs = (g.world.restsold ??= {});
+  for (const [k, v] of Object.entries(dt.itemtoday)) rs[Number(k)] = (rs[Number(k)] ?? 0) + v;
+  const rankNo = g.shopIndex(dt.id) + 1;
+  settleShop(g, dt, g.now, rankNo);
+  settleSolo(g, dt, g.now);
+  return msgs;
+}
+
+/**
+ * 経営者不在の期限が来た店を、閉店の代わりに休業に入れる (2.31.0、リカさん 2027-01-02)。
+ * 今期の分の払いと募集の片付けは自分で休むときと同じ。違いは、その期の決算を待たずに再開できることと、期限まで戻らなければ閉店すること。
+ * 今期の分を払いきれない店は入れない (false)。入れると休業のせいで倒産させてしまうので、そのまま営業を続け、払えるようになるか決算を待つ
+ */
+export function startAbsentRest(g: Game, dt: Shop): boolean {
+  const escrow = orders(g).reduce((sum, o) => sum + (o.shop === dt.id ? o.escrow : 0), 0);
+  const charge = periodCharge(g, dt);
+  if (charge > dt.money + dt.moneystock + escrow) return false;
+  leaveTown(g, dt);
+  const until = g.now + ABSENT_REST_DAYS * 86400;
+  dt.rest = { since: g.now, min: g.now, until, auto: true };
+  g.writeLog(1, 0, 0, `${dt.shopname}が経営者不在により休業に入りました (${g.clock(until)}まで)`);
+  g.writeLog(0, dt.id, 0, `しばらく行動が無かったので、お店は自動で休業に入りました。今期の維持費など ￥${charge} を払いました。行動が1つ成功すると再開します。${g.clock(until)}までに再開しなければ閉店します`);
+  return true;
+}
+
 /**
  * 改装を終えて営業を再開する。auto のとき (期限が来た) は at を再開の時刻とし、不在閉店の時計もそこから動かす。
  * 再開した期は前期の順位なし (新しく開いた店と同じく、次の決算までランキングの下側)
@@ -74,20 +105,30 @@ export function endRest(g: Game, dt: Shop, at: number = g.now, auto = false): st
   if (!auto && at < r.min) throw new GameError(`改装はこの期の決算 (${g.clock(r.min)}) が済むまで終われません`);
   dt.resttotal = (dt.resttotal ?? 0) + Math.max(0, at - r.since);
   delete dt.rest;
+  const word = r.auto ? '休業' : '改装';
   // 自動再開は街の決算を進めた後に行う。使った時間は実際に営業を再開した期から数える。
   dt.timesince = auto ? g.now : at;
   dt.rankingyesterday = 0;
   dt.pointyesterday = 0;
   if (dt.lastlogin < at) dt.lastlogin = at;
-  g.writeLog(1, 0, 0, `${dt.shopname}が改装を終えて、営業を再開しました`);
+  g.writeLog(1, 0, 0, `${dt.shopname}が${word}を終えて、営業を再開しました`);
   g.sortShops();
-  return '改装を終えて、営業を再開しました';
+  return `${word}を終えて、営業を再開しました`;
 }
 
-/** 期限の来た改装中の店を再開する (時間経過の計算の最初に呼ぶ) */
+/** 期限の来た改装中の店を再開する。経営者不在の自動の休業 (2.31.0) は再開せずに閉店する */
 export function wakeRested(g: Game): void {
   for (const dt of g.allShops) {
-    if (dt.status && dt.rest && dt.rest.until <= g.now) endRest(g, dt, dt.rest.until, true);
+    if (!dt.status || !dt.rest || dt.rest.until > g.now) continue;
+    if (!dt.rest.auto) {
+      endRest(g, dt, dt.rest.until, true);
+      continue;
+    }
+    // 休業の印を外してから閉じる。写しに残すと、救済で店を戻せない (revive.ts)
+    dt.resttotal = (dt.resttotal ?? 0) + g.now - dt.rest.since;
+    delete dt.rest;
+    g.closeShop(dt.id, '経営者不在');
+    g.writeLog(1, 0, 0, dt.shopname + 'が経営者不在により閉店しました');
   }
 }
 
@@ -96,7 +137,7 @@ export function wakeRested(g: Game): void {
  * まだ再開できなければ断る
  */
 export function restGuard(g: Game, dt: Shop, type: string): string[] {
-  if (!dt.rest || REST_ALLOWED_ACTIONS.has(type)) return [];
+  if (!dt.rest || (dt.rest.auto ? ABSENT_KEEP_RESTING : REST_ALLOWED_ACTIONS).has(type)) return [];
   if (g.now < dt.rest.min) {
     throw new GameError(`改装中です。この期の決算 (${g.clock(dt.rest.min)}) のあとに {"type":"reopen"} かほかの行動で再開できます (${g.clock(dt.rest.until)}には自動で再開)`);
   }
@@ -104,6 +145,6 @@ export function restGuard(g: Game, dt: Shop, type: string): string[] {
 }
 
 /** 画面・digest 用 */
-export function restInfo(dt: Shop): { since: number; reopen_from: number; until: number } | null {
-  return dt.rest ? { since: dt.rest.since, reopen_from: dt.rest.min, until: dt.rest.until } : null;
+export function restInfo(dt: Shop): { since: number; reopen_from: number; until: number; auto: boolean } | null {
+  return dt.rest ? { since: dt.rest.since, reopen_from: dt.rest.min, until: dt.rest.until, auto: !!dt.rest.auto } : null;
 }

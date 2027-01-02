@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ABSENT_REST_DAYS } from '../src/engine/rest.js';
 import { DEFAULT_CONFIG, type GameConfig } from '../src/config.js';
 import { CATALOG, itemNoByName, MAX_ITEM } from '../src/data/catalog.js';
 import { itemDetailData } from '../src/api/views.js';
@@ -170,6 +171,9 @@ test('A04: 不在閉店した店のトークンでは管理 API を使えず、P
     assert.equal(r.status, 200);
     // 誰も行動しないまま不在閉店の期限を過ぎ、観戦などのアクセスで街の計算が走る
     now += DEFAULT_CONFIG.expireTime + DEFAULT_CONFIG.expireMaxTime + 3600;
+    await fetch(base + '/api/v1/items');
+    assert.equal(store.shopIdByPartyOwner('o-' + token.slice(4)), shopId, '2.31.0: 閉店の前に自動の休業をはさむ');
+    now += ABSENT_REST_DAYS * 86400 + 1;
     await fetch(base + '/api/v1/items');
     assert.equal(store.shopIdByPartyOwner('o-' + token.slice(4)), undefined, 'Party とのつながりが残っている');
     assert.equal(store.getSetting('admin_shops') ?? '', '');
