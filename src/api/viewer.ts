@@ -40,7 +40,7 @@ import { effectRows, effectWords, eventBook, eventsNow, overlapWord, type EventE
 import { treeData } from '../engine/tree.js';
 import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
-import { newyearData, newyearLine, newyearOpen, newyearTaxLine, newyearTaxOpen } from '../engine/newyear.js';
+import { newyearData, newyearLine, newyearOpen, newyearTaxLine, newyearTaxOpen, newyearTeaseLine } from '../engine/newyear.js';
 import { guestReply, guestTarget, publicView } from './guest-view.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
 
@@ -703,6 +703,8 @@ export function newyearProgress(g: Game): string {
   if (!newyearOpen(g) && !newyearTaxOpen(g)) return '';
   const d = newyearData(g);
   let s = `●お正月の納品「${esc(d.name)}」 <b>${esc(newyearLine(d))}</b>`;
+  const tease = newyearTeaseLine(g);
+  if (tease) s += `<br><b>${esc(tease)}</b>`;
   if (d.tax.open) s += `<br>${esc(newyearTaxLine(d))}`;
   if (d.open) s += `<br><details><summary>街が買い取る品 (ふだんの標準価格の${d.pay_percent / 100}倍)</summary><small>${d.jobs.map((j) => `${esc(j.name)}: ${j.items.map((i) => `${itemIcon(g, i.item)}${esc(i.name)} ￥${comma(i.pay)}`).join('、')}`).join('<br>')}</small></details>`;
   if (d.shops.length) s += `<br><small>納めた店: ${d.shops.map((x) => raw(x)).join(' / ')}</small>`;
