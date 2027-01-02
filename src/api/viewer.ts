@@ -934,8 +934,8 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   const job = jobName(dt) || '不定';
   const td = (a: string, b: string) => `<td>${a}</td><td>${b}</td>`;
   let s = '●店舗情報<hr>';
-  if (dt.rest) s += `改装中 (休業): ${jst(dt.rest.until)}に自動で再開<br>`;
-  s += '未入店自動閉店期限:' + jst(closingAt(g, dt)) + '<br><table>';
+  if (dt.rest) s += dt.rest.auto ? '行動が無かったので自動で休業中 (行動すると再開)<br>' : `改装中 (休業): ${jst(dt.rest.until)}に自動で再開<br>`;
+  s += (dt.rest?.auto ? '自動閉店の期限:' : '行動が無いと自動で休業に入る時刻:') + jst(closingAt(g, dt)) + '<br><table>';
   const ow = app.store.ownerByShop(dt.id);
   s += `<tr>${td('店主', ow ? `${esc(ow.display_name)} <small>${ow.som}</small>` : esc(dt.name))}${td('店名', raw(dt.shopname))}</tr>`;
   s += `<tr>${td('RANK', String(g.shopIndex(dt.id) + 1))}${td('TOP', dt.rankingcount + '回')}</tr>`;

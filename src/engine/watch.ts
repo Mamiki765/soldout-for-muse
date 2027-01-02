@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { CATALOG, EVENTS } from '../data/catalog.js';
 import type { Game } from './game.js';
 import { onShelf } from './onshelf.js';
+import { restInfo } from './rest.js';
 import { ARRIVED_KEEP, orders, ordersEscrow } from './orders.js';
 import { recipeMaterials } from './recipe-materials.js';
 import type { Shop } from './types.js';
@@ -243,8 +244,12 @@ export const AUTO_EVENT_WORDS = ['で納品しました (自動納品', 'で売�
 /** peek の order_closed に出す募集の記録 (DB から先に絞るための言葉。下の正規表現と合わせる) */
 export const ORDER_CLOSED_WORDS = ['を集め終わりました', 'を期限切れで終了'];
 
-/** 最後の行動からの不在閉店の時刻 (原作 turn.cgi 末尾) */
+/**
+ * 最後の行動からの不在の期限 (原作 turn.cgi 末尾)。2.31.0 から、この時刻に閉店ではなく自動の休業に入る。
+ * 自動の休業に入った店では、閉店する時刻
+ */
 export function closingAt(g: Game, dt: Shop): number {
+  if (dt.rest?.auto) return dt.rest.until;
   // 改装中 (休業) は時計が止まっていて、再開した時刻から数え始める (1.1.0)
   return Math.max(dt.lastlogin, dt.rest?.until ?? 0) + g.config.expireTime + g.expireTimeExtend(dt);
 }
@@ -297,7 +302,8 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
   const alerts: Alert[] = [];
   const add = (a: Alert) => {
     // 改装中 (休業) の店は売れず決算もしないので、店の様子の知らせは出さない (1.1.0)。郵便・更新は別に出る
-    if (dt.rest) return;
+    // 経営者不在の自動の休業 (2.31.0) では、閉店の予告だけは出す (戻ってきてもらうため)
+    if (dt.rest && !(dt.rest.auto && a.type === 'closing_soon')) return;
     if (a.type !== 'admin' && on.has(a.type)) alerts.push(a);
   };
 
@@ -347,11 +353,16 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
     const key = `ordercancel:${est.next_period}:${stage(nextPeriod - now, [6 * 3600, 2 * 3600])}`;
     add({ type: 'order_cancel_risk', level: 'high', key, msg: `${ORDER_CANCEL_RISK_MSG} (見込み支払い￥${est.total}、資金+入金庫￥${est.available - est.order_escrow}、募集の預かり￥${est.order_escrow})` });
   }
-  if (closeAt - now <= WATCH_RULES.closingSoon) {
-    // 期限を過ぎていれば、次の街の計算で閉店する。行動がその計算より先に届けば間に合うが、確かではない (監査 A08)
+  if (dt.rest?.auto) {
     const msg = closeAt <= now
-      ? '不在閉店の期限を過ぎています。街の計算が先なら閉店します'
-      : `行動が成功しないままあと${hours(closeAt - now)}で不在閉店します (digest・peek を読むだけでは延びません)`;
+      ? '自動の休業の期限を過ぎています。街の計算が先なら閉店します'
+      : `行動が無かったので、お店は自動で休業中です。あと${hours(closeAt - now)}で閉店します。行動が1つ成功すると再開します (digest・peek を読むだけでは再開しません)`;
+    add({ type: 'closing_soon', level: 'critical', key: `closing:rest:${closeAt}:${closeAt <= now ? 'past' : stage(closeAt - now, [WATCH_RULES.closingSoon, 86400, 6 * 3600])}`, msg });
+  } else if (closeAt - now <= WATCH_RULES.closingSoon) {
+    // 期限を過ぎていれば、次の街の計算で休業に入る。行動がその計算より先に届けば間に合うが、確かではない (監査 A08)
+    const msg = closeAt <= now
+      ? '不在の期限を過ぎています。街の計算が先なら、お店は自動で休業に入ります (行動すれば再開します)'
+      : `行動が成功しないままあと${hours(closeAt - now)}で、お店は自動で休業に入ります。休業のまま戻らないと閉店します (digest・peek を読むだけでは延びません)`;
     add({ type: 'closing_soon', level: 'critical', key: `closing:${dt.lastlogin}:${closeAt <= now ? 'past' : stage(closeAt - now, [86400, 6 * 3600])}`, msg });
   }
   const s1 = shelves[0];
@@ -483,8 +494,9 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
     // 次の週はクーポンが満タンから始まる
     if (g.couponMax(dt) >= WATCH_RULES.couponLeft) timed.push(couponReset + 7 * 86400 - WATCH_RULES.couponSoon);
   }
-  // 改装中は、自動で再開する時刻まで鳴らない
+  // 改装中は、自動で再開する時刻まで鳴らない (経営者不在の自動の休業は、閉店の予告の時刻も)
   if (dt.rest) timed.splice(0, timed.length, dt.rest.until);
+  if (dt.rest?.auto && on.has('closing_soon')) timed.push(closeAt - WATCH_RULES.closingSoon, closeAt - 86400, closeAt - 6 * 3600);
   const nextTimed = timed.filter((t) => t > now).sort((a, b) => a - b)[0] ?? null;
 
   return {
@@ -505,8 +517,8 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
       coupon,
       coupon_reset: couponReset,
       closing_at: closeAt,
-      /** 改装中 (休業) なら {since, reopen_from, until}。営業中は null (1.1.0) */
-      rest: dt.rest ? { since: dt.rest.since, reopen_from: dt.rest.min, until: dt.rest.until } : null,
+      /** 改装中 (休業) なら {since, reopen_from, until, auto}。営業中は null (1.1.0) */
+      rest: restInfo(dt),
       /** pending: 決算の時刻を過ぎたが、まだ計算していない (この見込みは過ぎたほうの決算のもの) */
       period: { ...est, pending: periodPending },
       shelves,

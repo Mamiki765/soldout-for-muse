@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ABSENT_REST_DAYS } from '../src/engine/rest.js';
 import { ICON_SIZE } from '../src/api/owners.js';
 import { PartyAuth } from '../src/api/party.js';
 import { EMERGENCY_AFTER_MIN } from '../src/api/party-outage.js';
@@ -26,7 +27,10 @@ test('保存と読み戻しがともに失敗しても、未確定の閉店で /
   const save = store.saveWorld.bind(store);
   const load = store.loadWorld.bind(store);
   try {
+    // 2.31.0: 先に自動の休業に入り、その期限で閉店する
     now += app.config.updateTime + app.config.expireTime + 1;
+    assert.equal((await fetch(base + '/api/v1/items')).status, 200);
+    now += ABSENT_REST_DAYS * 86400 + 1;
     store.saveWorld = () => { throw new Error('test: write unavailable'); };
     store.loadWorld = () => { throw new Error('test: read unavailable'); };
     assert.equal((await fetch(base + '/api/v1/items')).status, 500);

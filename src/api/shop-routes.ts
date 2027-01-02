@@ -229,10 +229,10 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
     { method: 'GET', path: '/log', viewKey: 'all', handle: ({ dt, q, readonly }) => readLog(app, dt, q, readonly) },
     {
       // 店の一覧 (ランキングと他店を合体し、店主とアイコンを付けたもの。スペースの「店」画面用。0.5.0)
-      // resting: 改装中 (休業) の店。順位の外 (1.1.0)
+      // resting: 改装中 (休業) の店。順位の外 (1.1.0)。auto は経営者不在の自動の休業で、until は再開ではなく閉店の時刻 (2.31.0)
       method: 'GET', path: '/town',
       handle: ({ g }) => {
-        const resting = g.allShops.filter((x) => x.status && x.rest).map((x) => ({ id: x.id, som: app.store.ownerByShop(x.id)?.som ?? null, shop: x.shopname, until: x.rest!.until }));
+        const resting = g.allShops.filter((x) => x.status && x.rest).map((x) => ({ id: x.id, som: app.store.ownerByShop(x.id)?.som ?? null, shop: x.shopname, until: x.rest!.until, auto: !!x.rest!.auto }));
         // tree: ミューズの樹 (2.2.0)。街の税で育ち、全店に同じ恵み
         const d = { people: shownPeople(app.world), events: g.eventMessages, tree: treeData(app.world), base: app.owners.o.assetsBaseUrl + '/', shops: app.owners.townData(g), resting, period: app.world.periodLog };
         return { status: 200, text: townText(d), json: d };
