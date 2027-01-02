@@ -740,7 +740,11 @@ function topPage(app: App, g: Game, guest: boolean): string {
   main += '</div>';
   // 改装中 (休業) の店は順位の外。名前だけ並べる (1.1.0)
   const resting = g.allShops.filter((x) => x.status && x.rest);
-  if (resting.length) main += `<small>改装中のお店 (${resting.length}店): ${resting.map((x) => raw(x.shopname)).join(' / ')}</small>`;
+  // 自分で休んだ店と、来なくて自動で休業に入った店 (2.31.0) は分ける
+  const restLines = ([['改装中', resting.filter((x) => !x.rest!.auto)], ['休業中', resting.filter((x) => x.rest!.auto)]] as const)
+    .filter(([, l]) => l.length)
+    .map(([word, l]) => `${word}のお店 (${l.length}店): ${l.map((x) => raw(x.shopname)).join(' / ')}`);
+  if (restLines.length) main += `<small>${restLines.join('<br>')}</small>`;
   const side = '●最近の出来事 <a href="/view/log">[すべて]</a><br>' + logTable(app.store.readLogs(0, { limit: 15, scope: 'town' }));
   return s + `<div class="top"><div class="main">${main}</div><div class="side">${side}</div></div>`;
 }
@@ -752,7 +756,7 @@ function ownerPublicPage(app: App, g: Game, som: string, guest: boolean): string
   const d = app.owners.ownerDetail(g, ow);
   let s = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${avatar(app, ow, som, 'l')}<div><b style="font-size:20px">${esc(d.owner_name)}</b> <small>${esc(d.som)}</small><br>`;
   s += d.shop
-    ? `${raw(d.shop.shopname)}【${esc(d.shop.job)}】 ${d.shop.resting ? `改装中 (${jst(d.shop.resting.until)}まで)` : `RANK ${d.shop.rank}`} / ${d.shop.point}点 / 人気 ${d.shop.popularity}%<br>${d.shop.comment ? 'コメント: ' + raw(d.shop.comment) + '<br>' : ''}`
+    ? `${raw(d.shop.shopname)}【${esc(d.shop.job)}】 ${d.shop.resting ? `${d.shop.resting.auto ? '休業中' : '改装中'} (${jst(d.shop.resting.until)}まで)` : `RANK ${d.shop.rank}`} / ${d.shop.point}点 / 人気 ${d.shop.popularity}%<br>${d.shop.comment ? 'コメント: ' + raw(d.shop.comment) + '<br>' : ''}`
     : '閉店中<br>';
   const live = ow.shop_id === null ? undefined : g.shopById(ow.shop_id);
   if (live) {
@@ -935,7 +939,7 @@ function ownerPage(app: App, g: Game, dt: Shop): string {
   const td = (a: string, b: string) => `<td>${a}</td><td>${b}</td>`;
   let s = '●店舗情報<hr>';
   if (dt.rest) s += dt.rest.auto ? '行動が無かったので自動で休業中 (行動すると再開)<br>' : `改装中 (休業): ${jst(dt.rest.until)}に自動で再開<br>`;
-  s += (dt.rest?.auto ? '自動閉店の期限:' : '行動が無いと自動で休業に入る時刻:') + jst(closingAt(g, dt)) + '<br><table>';
+  s += (dt.rest?.auto ? '自動閉店の期限:' : '不在の期限 (過ぎると次の決算から自動で休業):') + jst(closingAt(g, dt)) + '<br><table>';
   const ow = app.store.ownerByShop(dt.id);
   s += `<tr>${td('店主', ow ? `${esc(ow.display_name)} <small>${ow.som}</small>` : esc(dt.name))}${td('店名', raw(dt.shopname))}</tr>`;
   s += `<tr>${td('RANK', String(g.shopIndex(dt.id) + 1))}${td('TOP', dt.rankingcount + '回')}</tr>`;

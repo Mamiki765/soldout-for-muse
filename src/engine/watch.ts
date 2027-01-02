@@ -245,7 +245,7 @@ export const AUTO_EVENT_WORDS = ['で納品しました (自動納品', 'で売�
 export const ORDER_CLOSED_WORDS = ['を集め終わりました', 'を期限切れで終了'];
 
 /**
- * 最後の行動からの不在の期限 (原作 turn.cgi 末尾)。2.31.0 から、この時刻に閉店ではなく自動の休業に入る。
+ * 最後の行動からの不在の期限 (原作 turn.cgi 末尾)。2.31.0 から、この時刻に閉店せず、過ぎたあとの決算から自動の休業に入る。
  * 自動の休業に入った店では、閉店する時刻
  */
 export function closingAt(g: Game, dt: Shop): number {
@@ -359,10 +359,10 @@ export function peekData(g: Game, dt: Shop, myLogs: PeekLog[] = []) {
       : `行動が無かったので、お店は自動で休業中です。あと${hours(closeAt - now)}で閉店します。行動が1つ成功すると再開します (digest・peek を読むだけでは再開しません)`;
     add({ type: 'closing_soon', level: 'critical', key: `closing:rest:${closeAt}:${closeAt <= now ? 'past' : stage(closeAt - now, [WATCH_RULES.closingSoon, 86400, 6 * 3600])}`, msg });
   } else if (closeAt - now <= WATCH_RULES.closingSoon) {
-    // 期限を過ぎていれば、次の街の計算で休業に入る。行動がその計算より先に届けば間に合うが、確かではない (監査 A08)
+    // 期限を過ぎていれば、次の決算から休業に入る。それまでに行動が成功すれば入らない
     const msg = closeAt <= now
-      ? '不在の期限を過ぎています。街の計算が先なら、お店は自動で休業に入ります (行動すれば再開します)'
-      : `行動が成功しないままあと${hours(closeAt - now)}で、お店は自動で休業に入ります。休業のまま戻らないと閉店します (digest・peek を読むだけでは延びません)`;
+      ? `不在の期限を過ぎています。行動が成功しないまま次の決算 (${g.clock(nextPeriod)}) を迎えると、お店は自動で休業に入ります`
+      : `行動が成功しないままあと${hours(closeAt - now)}たつと、次の決算からお店は自動で休業に入ります。休業のまま戻らないと閉店します (digest・peek を読むだけでは延びません)`;
     add({ type: 'closing_soon', level: 'critical', key: `closing:${dt.lastlogin}:${closeAt <= now ? 'past' : stage(closeAt - now, [86400, 6 * 3600])}`, msg });
   }
   const s1 = shelves[0];

@@ -151,7 +151,7 @@
       let h = '<button type="button" class="x" id="town-x" aria-label="閉じる">×</button>';
       if (info.shop) {
         const s = info.shop, look = T.lookOf(s), a = addr(town, lot), c = T.homeColors(s.som, s.roof, s.door);
-        h += `<div class="sn">${esc(s.shop)}${s.resting ? ' <small>改装中</small>' : ''}</div><div>${esc(s.owner)}${s.job ? ` 【${esc(s.job)}】` : ''}${s.rank ? ` <small>${s.rank}位</small>` : ''}</div>
+        h += `<div class="sn">${esc(s.shop)}${s.resting ? ' <small>休業</small>' : ''}</div><div>${esc(s.owner)}${s.job ? ` 【${esc(s.job)}】` : ''}${s.rank ? ` <small>${s.rank}位</small>` : ''}</div>
           <div><span class="lbl">住所</span><b>${esc(a.short)}</b> <small>${esc(a.heading)}</small></div>
           <div><span class="lbl">店構え</span>${s.size} (棚${s.shelves}) <span class="lbl">屋根</span><i class="sw" style="background:${look.roof}"></i>${esc(T.ROOFS[c.roof - 1].name)} <span class="lbl">入口</span><i class="sw" style="background:${look.door}"></i>${esc(T.DOORS[c.door - 1].name)}</div>
           ${s.goods && s.goods.length ? `<ul>${s.goods.map((g) => `<li>${esc(g.name)} ${yen(g.price)} ×${g.stock}</li>`).join('')}</ul>` : '<ul><li>(棚は空)</li></ul>'}
@@ -181,7 +181,7 @@
       if (!ls.length) { listEl.innerHTML = ''; return; }
       listEl.innerHTML = `●${esc(d.center ? d.name : addr(town, ls[0]).heading)}のお店<br><table><tr><td>住所</td><td>店</td><td>店主</td><td>職業</td><td>店構え</td></tr>${ls.map((l) => {
         const i = lotInfo(town, l), s = i.shop;
-        const nm = s ? `<a href="#" data-lot="${l.id}">${esc(s.shop)}</a>${s.resting ? ' (改装中)' : ''}` : `<span class="town-dim">${esc(i.title)}</span>`;
+        const nm = s ? `<a href="#" data-lot="${l.id}">${esc(s.shop)}</a>${s.resting ? ' (休業)' : ''}` : `<span class="town-dim">${esc(i.title)}</span>`;
         return `<tr><td class="nw">${esc(addr(town, l).short)}</td><td>${nm}</td><td>${s ? `<a href="${link('view/owner/' + encodeURIComponent(s.som))}">${esc(s.owner)}</a>` : ''}</td><td>${esc(s?.job ?? '')}</td><td>${s ? `${s.size} (棚${s.shelves})` : ''}</td></tr>`;
       }).join('')}</table><small>店の名前を押すと地図がその店へ。</small>`;
       listEl.querySelectorAll('a[data-lot]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); focus(town.lots.get(Number(a.dataset.lot)), Math.max(zoom, 0.9)); win.scrollIntoView({ behavior: 'smooth' }); }));

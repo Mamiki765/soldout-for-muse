@@ -27,8 +27,8 @@ test('保存と読み戻しがともに失敗しても、未確定の閉店で /
   const save = store.saveWorld.bind(store);
   const load = store.loadWorld.bind(store);
   try {
-    // 2.31.0: 先に自動の休業に入り、その期限で閉店する
-    now += app.config.updateTime + app.config.expireTime + 1;
+    // 2.31.0: 先に (次の決算から) 自動の休業に入り、その期限で閉店する
+    now += app.config.expireTime + app.config.oneDayTime;
     assert.equal((await fetch(base + '/api/v1/items')).status, 200);
     now += ABSENT_REST_DAYS * 86400 + 1;
     store.saveWorld = () => { throw new Error('test: write unavailable'); };

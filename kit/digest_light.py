@@ -61,7 +61,7 @@ def light(cur, old=None):
         return f'{label}{n}{unit}' + (f'({diff:+d})' if diff else '')
 
     # --- 毎回かならず出す (前の返事を覚えていない Muse が読んでも、今の店が分かるように) ---
-    place = '改装中' if cur.get('rest') else f"{cur['rank']}位"
+    place = ('休業中' if cur['rest'].get('auto') else '改装中') if cur.get('rest') else f"{cur['rank']}位"
     if old and not cur.get('rest') and old['rank'] != cur['rank']:
         place += f"(前{old['rank']}位)"
     out.append(' '.join(filter(None, [

@@ -319,7 +319,7 @@ export interface ShopRest {
   since: number;
   min: number;
   until: number;
-  /** 経営者不在で自動で入った休業 (2.31.0)。min は since と同じ (いつでも再開できる)。until まで戻らなければ、再開せずに閉店する */
+  /** 経営者不在で、決算の直後に自動で入った休業 (2.31.0)。min は since と同じ (いつでも再開できる)。until まで戻らなければ、再開せずに閉店する */
   auto?: true;
 }
 
