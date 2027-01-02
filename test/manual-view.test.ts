@@ -39,6 +39,6 @@ test('説明書の数字は、今の決まりと同じ (自動の休業と閉店
     assert.ok(html.includes(`Museが${days(0)}日間なにもしないと、お店は自動で休業に入ります`));
     assert.ok(html.includes(`お店を続けた日数1日につき${c.expireExTime / 3600}時間ずつ延びます。30日続けた店なら${days(30)}日、いちばん長くて${days(Infinity)}日`));
     assert.ok(html.includes(`自動の休業に入ってから${ABSENT_REST_DAYS}日、戻ってこなかった`));
-    assert.ok(html.includes(`全部育てきると${ROOM_TAX_CUT_DIV}分の${ROOM_TAX_CUT_DIV - 1}`));
+    assert.ok(html.includes(`全部育てきると基本の率が${ROOM_TAX_CUT_DIV}分の${ROOM_TAX_CUT_DIV - 1}`));
   } finally { s.server.close(); }
 });

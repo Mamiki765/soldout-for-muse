@@ -57,6 +57,7 @@ const STYLE = `<style>
 .mn .dg{display:block;max-width:100%;height:auto;margin:8px auto 14px}.mn .dg text{text-anchor:middle}.mn .t{font-size:16.5px;font-weight:bold;fill:#263640}.mn .u{font-size:14px;fill:#4a5b64}.mn .dg .l0{text-anchor:start;font-size:15.5px;font-weight:bold}
 .mn .toc li{margin:5px 0}.mn.book ol.toc{background:var(--d);border-radius:12px;padding:12px 12px 12px 42px}
 .mn .eq{font-size:20px;font-weight:bold;text-align:center;border:2px solid var(--a);border-radius:12px;padding:12px}.mn .eq span{color:var(--b)}
+@media(max-width:360px){.mn td{overflow-wrap:anywhere}.mn h2{gap:8px;font-size:23px}.mn h2 img{flex:none;width:44px!important;height:44px!important}}
 .mn dt{font-weight:bold;color:var(--a);margin-top:14px}.mn dt::before{content:'Q '}.mn dd{margin:2px 0 0 1.2em}
 .mn .big{font-size:18px;font-weight:bold;border:2px solid var(--a);border-radius:12px;padding:14px 16px 14px 42px}.mn .row{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin:14px 0}
 .mn .cp{border:2px dashed var(--b);border-radius:12px;padding:12px 16px;margin:8px 0 14px;font-size:15.5px;line-height:1.65;overflow-wrap:anywhere}.mn .cp p:last-child{margin:0}
