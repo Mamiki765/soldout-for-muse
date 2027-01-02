@@ -13,7 +13,7 @@ import { GameError, type Game } from './game.js';
 import { SALE_TAX_YEN_PER_PERCENT } from './jobs.js';
 import { assertNotKept } from './keep.js';
 import {
-  NEWYEAR, NEWYEAR_EVENT, NEWYEAR_ITEMS, NEWYEAR_TAX_EVENT, NEWYEAR_TIMES, lastDay, newyearPoints, newyearState, newyearTaxEnd, taxStepWords, type NewyearState,
+  NEWYEAR, NEWYEAR_EVENT, NEWYEAR_ITEMS, NEWYEAR_TAX_EVENT, NEWYEAR_TIMES, lastDay, newyearPoints, newyearState, newyearTaxEnd, newyearTease, taxStepWords, type NewyearState,
 } from './newyear-state.js';
 import type { Shop } from './types.js';
 
@@ -151,6 +151,11 @@ export function newyearLine(d: NewyearData): string {
   return `街のポイント${fmt(d.points)}/${fmt(d.target_points)}pt${d.cleared ? ' 達成！' : ''}${d.my_points !== undefined ? ` (自分の店${fmt(d.my_points)}pt)` : ''}`;
 }
 
+/** 匂わせの1行。納品を受け付けている間だけ出す */
+export function newyearTeaseLine(g: Game): string | undefined {
+  return newyearOpen(g) && g.now < NEWYEAR_TIMES.end ? newyearTease(g.world) : undefined;
+}
+
 /** 減税の1行 */
 export function newyearTaxLine(d: NewyearData): string {
   return `${d.tax.name} ${lastDay(d.tax.ends_at)}まで${d.open && !d.cleared ? ` (目標に届くと${lastDay(d.tax.ends_at_cleared)}まで)` : ''}: 基本の売上税率が${taxStepWords(d.tax.yen_per_percent)} (いつもは${taxStepWords(d.tax.usual_yen_per_percent)})`;
@@ -161,9 +166,10 @@ export function newyearReward(d: NewyearData): string {
   return `納めた店: ふだんの標準価格の${d.pay_percent / 100}倍の代金が入金庫に (売上税あり、量の上限なし)。街全体で目標に届くと、全店の${d.tax.name}が${lastDay(d.tax.ends_at_cleared)}まで延びる。買い取り募集の納品のお礼 (いいね) の対象外`;
 }
 
-export function newyearText(d: NewyearData): string {
+export function newyearText(d: NewyearData, tease?: string): string {
   const lines = [`${d.name} (お正月の納品 ${lastDay(d.starts_at + 1)}〜${lastDay(d.ends_at)}、${d.open ? '開催中' : 'お休み中'})`];
   if (d.open || d.points) lines.push(`${newyearLine(d)} (標準価格${d.point_yen}円ぶんで1pt)`);
+  if (tease) lines.push(tease);
   if (d.tax.open) lines.push(newyearTaxLine(d));
   lines.push('納められる品 (@は1個の買い取り値。職は目安で、どの店でもどれでも納められる):');
   for (const j of d.jobs) lines.push(`${j.name}: ` + j.items.map((i) => `${i.name}(品番${i.item})@${i.pay}${i.have ? ` 手持ち${i.have}` : ''}`).join('、'));

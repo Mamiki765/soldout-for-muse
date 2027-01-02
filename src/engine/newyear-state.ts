@@ -13,6 +13,8 @@ interface NewyearFile {
   pay_percent: number;
   target_yen: number;
   point_yen: number;
+  /** 目標を達成したあとに匂わせる、街のポイントの合計 (円ではない) */
+  tease_points: number;
   tax: { name: string; yen_per_percent: number; days_cleared: number };
   jobs: Record<string, number[]>;
 }
@@ -79,13 +81,21 @@ export function taxStepWords(yen: number): string {
   return `利益${yen / 10000}万円につき1%`;
 }
 
+/** 目標を達成したあとの匂わせ (リカさん 2027-01-02)。中身は書かない。達成前は undefined */
+export function newyearTease(w: NewyearWorld): string | undefined {
+  const st = newyearState(w);
+  if (st?.cleared === undefined) return undefined;
+  const goal = `合計${NEWYEAR.tease_points / 10000}万pt`;
+  return newyearPoints(st.total) < NEWYEAR.tease_points ? `${goal}に届くと、更に……？` : `${goal}に到達！ 何が起きたかは、更新履歴の v2.31.0 をどうぞ (GET /api/v1/updates)`;
+}
+
 /** イベント欄の一言。この行事のイベントでなければ undefined */
 export function newyearInfo(code: string, w: NewyearWorld): string | undefined {
   if (code === NEWYEAR_EVENT) {
     const st = newyearState(w);
     const pt = newyearPoints(st?.total ?? 0).toLocaleString('en-US');
     const target = newyearPoints(NEWYEAR.target_yen).toLocaleString('en-US');
-    return `お正月の納品「${NEWYEAR.name}」(${lastDay(NEWYEAR_TIMES.end)}まで): どの職の品もふだんの標準価格の${NEWYEAR.pay_percent / 100}倍で買い取り、街のポイント${pt}/${target}pt${st?.cleared !== undefined ? ' 達成' : ''} (GET /api/v1/newyear)`;
+    return `お正月の納品「${NEWYEAR.name}」(${lastDay(NEWYEAR_TIMES.end)}まで): どの職の品もふだんの標準価格の${NEWYEAR.pay_percent / 100}倍で買い取り、街のポイント${pt}/${target}pt${st?.cleared !== undefined ? ` 達成。${newyearTease(w)}` : ''} (GET /api/v1/newyear)`;
   }
   if (code === NEWYEAR_TAX_EVENT) {
     return `${NEWYEAR.tax.name} (${lastDay(newyearTaxEnd(w))}まで): 基本の売上税率が${taxStepWords(NEWYEAR.tax.yen_per_percent)} (いつもは${SALE_TAX_YEN_PER_PERCENT / 10000}万円につき1%)`;

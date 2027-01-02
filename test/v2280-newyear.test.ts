@@ -7,8 +7,8 @@ import { enterShop, openShop } from '../src/engine/actions.js';
 import { addReserveAction, createAutoOrder, editAutoDeliver } from '../src/engine/autoorders.js';
 import { staleAt } from '../src/engine/orders.js';
 import { HANDY, JOB_PARENT, SALE_TAX_YEN_PER_PERCENT } from '../src/engine/jobs.js';
-import { deliverNewyear, newyearData, newyearOpen, newyearTaxOpen } from '../src/engine/newyear.js';
-import { NEWYEAR, NEWYEAR_EVENT, NEWYEAR_ITEMS, NEWYEAR_TAX_EVENT, NEWYEAR_TIMES } from '../src/engine/newyear-state.js';
+import { deliverNewyear, newyearData, newyearOpen, newyearTaxOpen, newyearTeaseLine, newyearText } from '../src/engine/newyear.js';
+import { NEWYEAR, NEWYEAR_EVENT, NEWYEAR_ITEMS, NEWYEAR_TAX_EVENT, NEWYEAR_TIMES, newyearInfo, newyearTease } from '../src/engine/newyear-state.js';
 import { seasonsData } from '../src/engine/seasons.js';
 import { turnProc } from '../src/engine/turn.js';
 import { newyearProgress } from '../src/api/viewer.js';
@@ -130,6 +130,36 @@ test('目標に届くと減税の終わりが延び、納品は続けられる�
   const end = step(after.g, T.taxEndCleared + 600);
   assert.ok(!newyearTaxOpen(end.g));
   assert.equal(newyearProgress(end.g), '');
+});
+
+test('匂わせは、目標を達成してから納品が終わるまでだけ出る。届く前と届いた後で文が変わり、中身は明かさない', () => {
+  const { g, dt } = fixture(T.start + HOUR);
+  const st = g.world.newyear!;
+  const goalYen = NEWYEAR.tease_points * NEWYEAR.point_yen;
+  assert.ok(goalYen > NEWYEAR.target_yen, '最初の目標より先');
+  const shown = (x: Game) => [newyearText(newyearData(x, dt), newyearTeaseLine(x)), seasonsData(x, dt)[0].lines.join('\n'), newyearProgress(x), newyearInfo(NEWYEAR_EVENT, x.world)!];
+  assert.equal(newyearTeaseLine(g), undefined, '達成前は出さない');
+  for (const s of shown(g)) assert.ok(!s.includes('undefined') && !s.includes('更に'));
+
+  st.cleared = g.now;
+  g.world.events[NEWYEAR_TAX_EVENT] = T.taxEndCleared;
+  const words = [goalYen - 1, goalYen].map((total) => {
+    st.total = total;
+    const line = newyearTeaseLine(g)!;
+    for (const s of shown(g)) assert.ok(s.includes(line), s);
+    assert.doesNotMatch(line, /税|家具|割引/);
+    return line;
+  });
+  assert.notEqual(words[0], words[1]);
+
+  // 街の計算がまだでも、締切を過ぎたら出さない。減税が続いていても戻らない
+  assert.equal(newyearTeaseLine(new Game(g.world, g.baseConfig, g.rng, T.end)), undefined);
+  const turned = step(g, T.end + 600).g;
+  // イベント欄は Game を作ったときに決まるので、街の計算のあとに作り直して見る
+  const after = new Game(turned.world, turned.baseConfig, turned.rng, turned.now);
+  assert.ok(newyearTaxOpen(after));
+  const tease = newyearTease(after.world)!;
+  for (const s of [seasonsData(after)[0].lines.join('\n'), newyearProgress(after), after.eventMessages.join('\n')]) assert.ok(!s.includes(tease));
 });
 
 test('減税の間だけ基本の売上税率が下がる。最大は同じで、順位に使う利益には触らない', () => {

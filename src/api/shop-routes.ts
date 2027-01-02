@@ -14,7 +14,7 @@ import { taxRankingText, treeData, treeText } from '../engine/tree.js';
 import * as tut from '../engine/tutorial.js';
 import { shownPeople } from '../engine/types.js';
 import * as xmas from '../engine/xmas.js';
-import { newyearData, newyearText } from '../engine/newyear.js';
+import { newyearData, newyearTeaseLine, newyearText } from '../engine/newyear.js';
 import { catalogTicketNote } from '../home/catalog-swap.js';
 import { CATALOG_TICKET, fixedData, fixedInProgress } from '../home/furniture.js';
 import { likeFurnitureData, likeFurnitureText } from '../home/like-furniture.js';
@@ -251,7 +251,7 @@ export function shopGetRoutes(app: App): ShopGetRoute[] {
       method: 'GET', path: '/newyear',
       handle: ({ g, dt }) => {
         const d = newyearData(g, dt);
-        return { status: 200, text: newyearText(d), json: d };
+        return { status: 200, text: newyearText(d, newyearTeaseLine(g)), json: d };
       },
     },
     {
