@@ -2,6 +2,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import type { App } from './app.js';
+import { manualTab } from './manual-view.js';
 import type { Reply } from './viewer.js';
 
 type Settings = { getSetting(key: string): string | undefined; setSetting(key: string, value: string | undefined): void };
@@ -23,7 +24,7 @@ export function setPublicView(store: Pick<Settings, 'setSetting'>, on: boolean):
  */
 const OPEN_PAGES = new Set([
   '/', '/updates', '/view/town', '/view/rooms', '/view/tree', '/view/ranking', '/view/shops', '/view/market',
-  '/view/likes/shop', '/view/items', '/view/orders', '/view/log',
+  '/view/likes/shop', '/view/items', '/view/orders', '/view/log', '/view/manual',
 ]);
 
 /** 公開中に誰でも開ける画面なら、使い回しの見出し (その画面で意味のある指定だけ)。違えば undefined */
@@ -32,6 +33,7 @@ export function guestTarget(url: URL): string | undefined {
   const q = url.searchParams;
   if (path === '/view/rooms') return `${path}?${q.get('sort') === 'new' ? 'new' : 'count'}&${Math.trunc(Number(q.get('page'))) || 1}`;
   if (path === '/view/items') return `${path}?${q.get('tab') === 'events' ? 'events' : ''}`;
+  if (path === '/view/manual') return `${path}?${manualTab(q)}`;
   if (OPEN_PAGES.has(path) || /^\/view\/owner\/som\d{4,}$/.test(path)) return path;
   if (/^\/view\/home\/som\d{4,}$/.test(path)) {
     const mode = q.get('mode');

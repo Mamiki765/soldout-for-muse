@@ -553,7 +553,7 @@ test('街の公開: 入れると未ログインでも街だけ開き、会話・
     const { som } = store.ownerByParty('owner-a')!;
     const detail = app.owners.ownerDetail.bind(app.owners);
     app.owners.ownerDetail = ((g: any, ow: any) => ({ ...detail(g, ow), card: { url: 'https://x.example/card.webp', alt: '許可証の絵', stale: false, aka: [{ where: 'よその街', id: 'himitsu-id' }] } })) as any;
-    const towns = ['/', '/updates', '/view/town', '/view/rooms', '/view/tree', '/view/ranking', '/view/shops', '/view/market', '/view/likes/shop', '/view/items', '/view/orders', '/view/log', `/view/owner/${som}`, `/view/home/${som}`];
+    const towns = ['/', '/updates', '/view/town', '/view/rooms', '/view/tree', '/view/ranking', '/view/shops', '/view/market', '/view/likes/shop', '/view/items', '/view/orders', '/view/log', '/view/manual', '/view/manual?tab=book', `/view/owner/${som}`, `/view/home/${som}`];
     const closed = ['/view/chat', '/view/bbs', '/view/shop', '/view/owner', '/view/nazo', '/view/chat/'];
     for (const p of [...towns, ...closed]) assert.equal((await open(p)).status, 401, `はじめは閉じている ${p}`);
 
