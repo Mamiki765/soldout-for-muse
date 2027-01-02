@@ -3,7 +3,7 @@ import { BASE_ITEMS } from '../data/catalog.js';
 import { Game, GameError } from '../engine/game.js';
 import type { Shop } from '../engine/types.js';
 import type { Store } from '../store.js';
-import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, rankAlt, vanityMinutes, othersAverage, VANITY_STEP, type FixedId, type Ranks } from './fixed.js';
+import { FIXED, RANK_COST, RANK_ITEMS, HOUSING_OPEN, rank, rankAlt, roomTaxData, roomTaxWords, vanityMinutes, othersAverage, VANITY_STEP, type FixedId, type Ranks } from './fixed.js';
 
 /**
  * limited: 配る店を決めている限定の配布品。持っていない店には、あることも知らせない (2.24.1)。
@@ -300,7 +300,8 @@ export function planUpgrade(store: Store, som: string, body: Record<string,unkno
     shop.paytoday += f.fee;
     const next = f.rank+1 < HOUSING_OPEN.rank ? RANK_ITEMS[f.id][f.rank+1] ?? [] : [];
     const nextText = next.length ? `。次のランク${f.rank+2}に納めるのは ${next.map(([want,count]) => `${wantName(want)}${count}個${altNote(f.id,want) && ` (${altNote(f.id,want)})`}`).join('・')}` : '';
-    g.writeLog(0,shop.id,0,`${f.name}をランク${f.rank+1}に強化しました (工賃￥${f.fee})${nextText}`);
+    const room = roomTaxWords(roomTaxData({...store.homeRanks(som), [f.id]: f.rank+1}));
+    g.writeLog(0,shop.id,0,`${f.name}をランク${f.rank+1}に強化しました (工賃￥${f.fee})。${room}${nextText}`);
     if (f.id === 'bed') shop.user._housing_bed_since = String(now);
   }, write: () => {
     store.putHomeFixed(som,f.id,f.rank+1,0,'{}');

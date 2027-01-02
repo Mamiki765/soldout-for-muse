@@ -3,6 +3,7 @@
 
 import type { IncomingMessage } from 'node:http';
 import { GameError } from '../engine/game.js';
+import { roomTaxWords } from '../home/fixed.js';
 import { HOME_WRITES_PER_HOUR, HomeService } from '../home/home.js';
 import type { App } from './app.js';
 import { losesImage } from './confirm-key.js';
@@ -132,6 +133,7 @@ export function homeText(d: ReturnType<HomeService['data']> & { catalog_tickets?
     ...layoutLines(d.layout),
     `自由家具: ${d.decor.owned.map(i => i.design + (i.slot === null ? ' (収納)' : ' 枠' + i.slot)).join('・')}`,
     `固定家具: ${d.fixed.map(f => f.name + ' R' + f.rank).join('・')}`,
+    `部屋の割引: ${roomTaxWords(d.room_tax)}`,
     `家具一覧・材料・枠は JSON、遊び方は ${d.housing_guide.furniture_guide}`,
     ...(d.catalog_tickets ? [d.catalog_tickets.note] : []),
     `rev ${d.rev}`,

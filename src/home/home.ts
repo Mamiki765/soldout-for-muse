@@ -5,6 +5,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import art from './art.json' with { type: 'json' };
+import { roomTaxData } from './fixed.js';
 import { decorData, fixedData, isLimited, limitedArt, decorFiles, planFurniture, planUpgrade } from './furniture.js';
 import { EDITOR_FILE, FRONT_FILES, applyChanges, frontFile, geometry, readSaved, shapeOf, type FreeDesign, type People, type Place, type SavedLayout } from './free-layout.js';
 import { APP_VERSION } from '../updates.js';
@@ -178,6 +179,8 @@ export class HomeService {
       spots: SPOTS,
       decor: layout.layers ? { ...decor, layers: layout.layers } : decor,
       fixed: fixedData(this.store,ow.som),
+      // 部屋の割引 (2.31.0): 合計ランクで基本の売上税率が下がる
+      room_tax: roomTaxData(this.store.homeRanks(ow.som)),
       // 自由配置のときは、立ち位置と重ねる順 (depth) を自由配置のものに替える
       chara: { ...chara, ...layout.moved.chara },
       partner: partner && { ...partner, ...layout.moved.partner },

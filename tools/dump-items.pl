@@ -39,6 +39,7 @@ my %by_no = map { $_->{no} => $_ } @{ $data->{items} };
 #   add_items : [ 品 ]                            品を足す。品番は連番 (今の最後の品番 + 1)
 #   add_uses  : { 品番: [ 使い方 ] }              本・道具の uses の後ろに使い方を足す。no は連番
 #   add_events: [ イベント ]                       イベントを足す。code は今あるものと重ねない (2.3.0)
+#   set_events: { イベントの code: { 欄: 値 } }      今あるイベントの欄 (endmsg など) を書き換える (2.31.0)
 #   add_event_params: { イベントの code: [ {item_no, key, op, value} ] }  今あるイベントの対象に品を足す (2.29.0)。
 #               品を足すときは、似た品が入っているイベント (ブーム・特需・不足など) にも足すか決める (test/v2290-event-items.test.ts)
 #   set_uses  : { 品番: { 使い方番号: { 欄: 値 } } }  今ある使い方の欄 (name・info・okmsg など) を書き換える (2.13.0、カタログの名前の変更)
@@ -95,6 +96,11 @@ sub apply_diff {
 	for my $e (@{ $v->{add_events} // [] }) {
 		die "$file: イベント $e->{code} はもうあります" if grep { $_->{code} eq $e->{code} } @{ $data->{events} };
 		push @{ $data->{events} }, $e;
+	}
+	for my $code (keys %{ $v->{set_events} // {} }) {
+		my ($e) = grep { $_->{code} eq $code } @{ $data->{events} };
+		die "$file: イベント $code がありません" if !$e;
+		$e->{$_} = $v->{set_events}{$code}{$_} for keys %{ $v->{set_events}{$code} };
 	}
 	for my $code (keys %{ $v->{add_event_params} // {} }) {
 		my ($e) = grep { $_->{code} eq $code } @{ $data->{events} };
@@ -188,6 +194,8 @@ apply_diff('v2290-kit-upkeep.json');
 apply_diff('v2290-otoshidama.json');
 # 2.30.0: 近くの鉱山への地図で研磨宝石を磨ける。本職より出来高の少ない作り方の名前に（簡易）
 apply_diff('v2300-simple-recipes.json');
+# 2.31.0: お年玉減税の終わりの知らせに、そのあとは部屋の割引だと書く (文だけ)
+apply_diff('v2310-room-tax.json');
 
 binmode STDOUT, ':raw';
 print JSON::PP->new->canonical->pretty->encode($data);
