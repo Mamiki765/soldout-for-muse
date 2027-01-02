@@ -6,6 +6,7 @@
   "pay_percent": 130,
   "target_yen": 30000000,
   "point_yen": 100,
+  "tease_points": 1000000,
   "tax": {
     "name": "お年玉減税",
     "yen_per_percent": 30000,

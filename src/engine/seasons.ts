@@ -4,7 +4,7 @@
 // This program is free software under the GNU GPL v2 or later. See LICENSE.
 
 import type { Game } from './game.js';
-import { NEWYEAR_HOW, newyearData, newyearLine, newyearOpen, newyearReward, newyearTaxLine, newyearTaxOpen } from './newyear.js';
+import { NEWYEAR_HOW, newyearData, newyearLine, newyearOpen, newyearReward, newyearTaxLine, newyearTaxOpen, newyearTeaseLine } from './newyear.js';
 import type { Shop } from './types.js';
 import { xmasData, xmasGlowLines, xmasOpen, xmasRewardLine } from './xmas.js';
 
@@ -61,6 +61,8 @@ export function seasonsData(g: Game, dt?: Shop): SeasonView[] {
   if (newyearOpen(g) || newyearTaxOpen(g)) {
     const n = newyearData(g, dt);
     const lines = [newyearLine(n)];
+    const tease = newyearTeaseLine(g);
+    if (tease) lines.push(tease);
     if (n.tax.open) lines.push(newyearTaxLine(n));
     const have = n.jobs.flatMap((j) => j.items).filter((i, k, all) => i.have && all.findIndex((x) => x.item === i.item) === k);
     if (n.open && have.length) lines.push(NEWYEAR_HAVE + have.map((i) => `${i.name}(品番${i.item})@${i.pay} 在庫${i.have}`).join('、'));
