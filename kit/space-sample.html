@@ -568,7 +568,10 @@ function furnitureView(h) {
 }
 function fixedControls(fixed, write, room) {
   if (!fixed) return '';
-  return `<section class="home-controls"><h3>固定家具</h3>${room ? `<p class="muted">合計ランク ${room.rank_total}/${room.rank_max}　基本の売上税率 ${room.cut_percent}%引き${room.next_cut_percent == null ? ' (上限)' : ` (次のランクで${room.next_cut_percent}%引き)`}</p>` : ''}${fixed.map(f => {
+  // 部屋の割引 (2.31.0) は GET /home の room_tax だけで書く。お年玉減税 (2027/1/10の24時まで) の間は、重ならず軽いほうの率になる
+  const head = room ? `　合計ランク ${room.rank_total}/${room.rank_max}　基本税 −${room.cut_percent}％` : '';
+  const more = !room ? '' : `<p class="muted">基本の売上税率の割引です${room.next_cut_percent == null ? ' (上限)' : ` (次のランクで −${room.next_cut_percent}％)`}${Date.now() < Date.UTC(2027, 0, 10, 15) ? '。1/10まではお年玉減税と重ならず、軽いほうの率になります' : ''}</p>`;
+  return `<section class="home-controls"><h3>固定家具${head}</h3>${more}${fixed.map(f => {
     // 納品リスト: 決まった品を決まった数だけ。少しずつ納めてよい (accepts の limit は残りの数)。代わりの品 (per つき、2.30.0) は per 個ずつ
     const options = f.accepts.map(m => `<option value="${m.item}" data-per="${m.per || 1}">${esc(m.name)}　あと${m.limit}個${m.per ? ` (${m.per}個ずつ)` : ''}</option>`).join('');
     const first = f.accepts[0]?.per || 1;
