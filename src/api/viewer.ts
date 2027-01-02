@@ -42,6 +42,7 @@ import { xmasData, xmasOpen, xmasRewardLine } from '../engine/xmas.js';
 import { fmtPoints } from '../engine/xmas-glow.js';
 import { newyearData, newyearLine, newyearOpen, newyearTaxLine, newyearTaxOpen } from '../engine/newyear.js';
 import { guestReply, guestTarget, publicView } from './guest-view.js';
+import { manualPage, manualTab } from './manual-view.js';
 import { pickTreeArt, treeArtFiles, treeArtUrls, treePageBody, TREE_STYLE } from './tree-view.js';
 
 export { esc } from './html.js';
@@ -176,7 +177,7 @@ function menuBar(app: App, g: Game, inShop: boolean, member: boolean): string {
   const boards = app.tavern?.internalReady
     ? ` <a href="${esc(app.tavern.viewUrl())}">[${esc(app.tavern.title)}]</a>`
     : ' <a href="/view/chat">[井戸端]</a> <a href="/view/bbs">[掲示板]</a>';
-  return `${esc(title)}${topLink(app, member)} <a href="/">[トップ]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[目録]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/rooms">[お部屋めぐり]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
+  return `${esc(title)}${topLink(app, member)} <a href="/">[トップ]</a> <a href="/view/manual">[説明書]</a> <a href="/view/town">[街の地図]</a> <a href="/updates">[更新履歴]</a> <a href="/view/shops">[他店]</a> <a href="/view/market">[市場]</a> <a href="/view/likes/shop">[いいねショップ]</a> <a href="/view/items">[目録]</a> <a href="/view/orders">[買い取り募集]</a> <a href="/view/log">[最近の出来事]</a> <a href="/view/rooms">[お部屋めぐり]</a> <a href="/view/ranking">[ランキング]</a>${boards}${inShop ? ' <a href="/view/shop">[店長室]</a>' : ''}
 <br>[次回決算 ${jst(next)} まであと${formatHms(Math.trunc((next - g.now) / 60) * 60 + 59)}]`;
 }
 
@@ -385,6 +386,12 @@ async function renderPages(app: App, url: URL, { headers, guest, member, shopId,
       title = '目録';
       body = url.searchParams.get('tab') === 'events' ? eventsPage(g) : itemsPage(g);
       break;
+    case '/view/manual': {
+      const tab = manualTab(url.searchParams);
+      title = tab === 'book' ? '商売の教本' : '説明書';
+      body = await manualPage(tab);
+      break;
+    }
     case '/view/orders':
       title = '買い取り募集';
       body = ordersPage(g);

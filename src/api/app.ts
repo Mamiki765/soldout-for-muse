@@ -34,6 +34,7 @@ import { publicView } from './guest-view.js';
 import { dropViewSessions, renderViewer } from './viewer.js';
 import type { MigrationGiftConfig } from '../engine/migration-gift.js';
 import { treeStatic } from './tree-view.js';
+import { manualStatic } from './manual-view.js';
 import { renderOnboarding, renderWatchGuide } from './onboarding.js';
 import { SourceTree } from './source.js';
 import { EMERGENCY_AFTER_MIN, PARTY_WATCH_MS, PartyOutage, SEEN_KEY_KEEP_MS } from './party-outage.js';
@@ -1045,6 +1046,12 @@ export class App {
     // ミューズの樹の絵 (誰の情報も含まない。2.2.0)
     if (method === 'GET' && path.startsWith('/view/tree/static/')) {
       const f = await treeStatic(path.slice('/view/tree/static/'.length));
+      if (!f) throw new HttpError(404, 'ありません');
+      return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
+    }
+    // 説明書の絵 (誰の情報も含まない。2.31.0)
+    if (method === 'GET' && path.startsWith('/view/manual/static/')) {
+      const f = await manualStatic(path.slice('/view/manual/static/'.length));
       if (!f) throw new HttpError(404, 'ありません');
       return { status: 200, binary: f, headers: { 'cache-control': 'public, max-age=86400' } };
     }
