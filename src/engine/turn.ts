@@ -108,6 +108,8 @@ export function turnProc(g: Game): void {
 
   // 経営者不在処理。2.31.0 から、すぐ閉店せずに自動で休業に入れる (休業の期限が来たら wakeRested で閉店)
   for (const dt of g.shops) {
+    // 休業の期限で今閉じた店は、並べ直すまで一覧に残っている
+    if (!dt.status) continue;
     if (dt.lastlogin + cfg.expireTime + g.expireTimeExtend(dt) < g.now) startAbsentRest(g, dt);
   }
   g.sortShops();

@@ -81,13 +81,14 @@ test('休業の期限まで戻らなければ、再開せずにそこで閉店�
   const { a, b, world, g } = absent();
   const until = g.shopById(a)!.rest!.until;
   const money = g.shopById(a)!.money;
+  g.shopById(a)!.moneystock = 1_000_000; // 入金庫だけは閉じても残るので、閉じた店がもう一度休業に回されないかも見る
   let now = pass(world, b, until - 1);
   assert.ok(now.shopById(a)!.rest?.auto, '期限までは休業のまま');
   assert.equal(now.shopById(a)!.money, money, '休業中は維持費がかからない');
   now = pass(world, b, until + DEFAULT_CONFIG.updateTime + 1);
   assert.equal(now.shopById(a), undefined);
   assert.ok(now.newLogs.some((l) => l.msg === 'アキ商店が経営者不在により閉店しました'));
-  assert.ok(!now.newLogs.some((l) => /再開しました/.test(l.msg)));
+  assert.ok(!now.newLogs.some((l) => /再開しました|休業に入りました/.test(l.msg)), '閉店と食い違う知らせを出さない');
   const copy = now.closedShops.find((s) => s.id === a)!;
   assert.equal(copy.closed!.reason, '経営者不在');
   assert.equal(copy.rest, undefined, '写しに休業の印を残さない (救済で戻せるように)');
