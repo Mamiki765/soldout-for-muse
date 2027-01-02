@@ -14,7 +14,7 @@ import { staleAt, sweepOrders } from './orders.js';
 import { autoOrdersTick, autoTradeHour } from './autoorders.js';
 import { closePeriodPrices, observePrices } from './prices.js';
 import { turnPeriod } from './period.js';
-import { startAbsentRest, wakeRested } from './rest.js';
+import { restAbsentShops, wakeRested } from './rest.js';
 import { EVENT_FUNCS, EVENT_NOW_FUNCS, TURN_FUNCS } from './scripts.js';
 import { specialtyOf } from './specialty.js';
 import { peopleDownShare } from './population.js';
@@ -98,6 +98,8 @@ export function turnProc(g: Game): void {
     if (seconds <= 0) continue;
     turnSpan(g, { from, to: from + seconds, seconds, period, cfg });
     from += seconds;
+    // 経営者不在処理。2.31.0 から、すぐ閉店せずに決算の直後から自動で休業に入れる (休業の期限が来たら wakeRested で閉店)
+    if (period) restAbsentShops(g, from);
   }
   // 今期の相場・市場の単価の最安・最高を更新する (0.6.0)
   observePrices(g);
@@ -105,13 +107,6 @@ export function turnProc(g: Game): void {
   // 期限の来た改装中 (休業) の店を再開する (1.1.0)。売上・決算の計算が済んでから再開するので、
   // 期限から今までの分は休んだまま (間が空いても、休んでいた店がまとめて売れたり決算したりしないように)
   wakeRested(g);
-
-  // 経営者不在処理。2.31.0 から、すぐ閉店せずに自動で休業に入れる (休業の期限が来たら wakeRested で閉店)
-  for (const dt of g.shops) {
-    // 休業の期限で今閉じた店は、並べ直すまで一覧に残っている
-    if (!dt.status) continue;
-    if (dt.lastlogin + cfg.expireTime + g.expireTimeExtend(dt) < g.now) startAbsentRest(g, dt);
-  }
   g.sortShops();
   // 住民の注文: 期限切れを片付けて、空いた枠に次を入れる (2.27.0)
   refillNpcOrders(g);

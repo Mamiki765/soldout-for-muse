@@ -417,7 +417,7 @@ export function digestText(d: ReturnType<typeof digestData>): string {
     d.new.mail && `郵便${d.new.mail}(${d.mail_from.join(',')}) /api/v1/mail`,
   ].filter(Boolean);
   const lines = [
-    `${d.shop} ${d.rest ? '改装中' : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.time_used.today ? `(今期使用${dur(d.time_used.today)})` : ''}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
+    `${d.shop} ${d.rest ? (d.rest.auto ? '休業中' : '改装中') : d.rank + '位'}/${d.shops} 人気${d.popularity}% 点${d.point} 資金${d.money} 入金庫${d.moneystock}${d.moneystock_time ? `(全額引出${dur(d.moneystock_time)})` : ''} 時間${dur(d.time)}${d.time_full_in ? '' : '(満)'}${d.time_used.today ? `(今期使用${dur(d.time_used.today)})` : ''}${d.coupon ? ` 券${dur(d.coupon)}${d.coupon_first ? '(優先)' : ''}` : ''} 決算${jst(d.next_period)}`,
     `棚 ${shelves}`,
   ];
   // 売り切れ見込み (今期の売れ行きから。0 と見込みなしは出さない。2.7.4)
@@ -553,7 +553,7 @@ export function meData(g: Game, dt: Shop) {
     // 観戦画面の店長室にある項目 (スペースで同じ画面を作れるように。0.5.0)
     wins: dt.rankingcount,
     founded_at: dt.foundation,
-    // 不在の期限: 自動の休業に入る時刻。自動の休業中は閉店する時刻 (2.31.0)。自分で休んだ間は時計が止まっている
+    // 不在の期限: この時刻を過ぎたあとの決算で自動の休業に入る。自動の休業中は閉店する時刻 (2.31.0)。自分で休んだ間は時計が止まっている
     closing_at: closingAt(g, dt),
     rest: restInfo(dt),
     tax_paid_today: dt.taxtoday,
@@ -1465,7 +1465,7 @@ export function peekText(d: ReturnType<typeof peekData>, fresh: Alert[], cursor:
     lines.push('--- facts');
     lines.push(`人気 ${f.popularity}% 資金 ${f.money} 入金庫 ${f.moneystock} 持ち時間 ${f.time}s (満タンまで ${f.time_full_in}s) クーポン ${f.coupon}s (戻る ${f.coupon_reset})`);
     lines.push(`${p.pending ? '決算(時刻を過ぎて未反映)' : '次の決算'} ${p.next_period} 見込み支払い ${p.total} (維持費${p.cost_projected}+棚${p.showcase_cost}+税${p.tax}) 払える額 ${p.available} 不足 ${p.short}`);
-    lines.push(`${f.rest?.auto ? '休業のまま戻らないと閉店' : '不在で自動の休業に入る'} ${f.closing_at}`);
+    lines.push(`${f.rest?.auto ? '休業のまま戻らないと閉店' : '不在の期限 (次の決算から自動の休業)'} ${f.closing_at}`);
     for (const sh of f.shelves) {
       lines.push(`棚${sh.slot} ` + (sh.item ? `${sh.name} ￥${sh.price} 残${sh.stock}` + (sh.empty_in !== null ? ` 空くまで${sh.empty_in}s` : '') : '空'));
     }

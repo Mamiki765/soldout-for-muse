@@ -497,11 +497,14 @@ async function viewLink(app: App, req: IncomingMessage, shopId: number, body: Re
 }
 
 /** GET /api/v1/town の文字版 */
-function townText(d: { people: number; events: string[]; tree?: ReturnType<typeof treeData>; shops: { rank: number; som: string | null; owner_name: string; shop: string; job: string; point: number; popularity: number; icon: string | null }[]; resting?: { id: number; shop: string; until: number }[] }): string {
+function townText(d: { people: number; events: string[]; tree?: ReturnType<typeof treeData>; shops: { rank: number; som: string | null; owner_name: string; shop: string; job: string; point: number; popularity: number; icon: string | null }[]; resting?: { id: number; shop: string; until: number; auto: boolean }[] }): string {
   const lines = [`人口${d.people}` + (d.events.length ? ' イベント ' + d.events.join('/') : '')];
   if (d.tree) lines.push(treeText(d.tree));
   lines.push('# 順位 som 店主名 店名 職業 点 人気% アイコン');
   for (const s of d.shops) lines.push(`${s.rank} ${s.som ?? '-'} ${s.owner_name} ${s.shop} ${s.job || '-'} ${s.point} ${s.popularity} ${s.icon ?? '-'}`);
-  if (d.resting?.length) lines.push('改装中: ' + d.resting.map((r) => `${r.shop}(${v.jst(r.until)}まで)`).join(' / '));
+  for (const auto of [false, true]) {
+    const l = d.resting?.filter((r) => r.auto === auto) ?? [];
+    if (l.length) lines.push((auto ? '休業中: ' : '改装中: ') + l.map((r) => `${r.shop}(${v.jst(r.until)}まで)`).join(' / '));
+  }
   return lines.join('\n') + '\n';
 }

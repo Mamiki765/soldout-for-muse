@@ -166,7 +166,7 @@ function makeLabels(map, town, scale) {
       mark.dataset.front = building?.door || 'up';
       mark.lotData = {
         name, owner: shop?.owner_name || '',
-        state: held ? '閉店後の空き家' : vacant ? '入居できる空き区画' : isRest ? '改装中・休業' : '',
+        state: held ? '閉店後の空き家' : vacant ? '入居できる空き区画' : isRest ? (rest?.auto ? '休業中' : '改装中・休業') : '',
         goods: shop?.shelves || [],
       };
       const sign = document.createElement('span');

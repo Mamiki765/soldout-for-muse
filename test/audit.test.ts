@@ -170,7 +170,7 @@ test('A04: 不在閉店した店のトークンでは管理 API を使えず、P
     let r = await fetch(base + '/api/v1/admin/stats', { headers: auth });
     assert.equal(r.status, 200);
     // 誰も行動しないまま不在閉店の期限を過ぎ、観戦などのアクセスで街の計算が走る
-    now += DEFAULT_CONFIG.expireTime + DEFAULT_CONFIG.expireMaxTime + 3600;
+    now += DEFAULT_CONFIG.expireTime + DEFAULT_CONFIG.expireMaxTime + DEFAULT_CONFIG.oneDayTime;
     await fetch(base + '/api/v1/items');
     assert.equal(store.shopIdByPartyOwner('o-' + token.slice(4)), shopId, '2.31.0: 閉店の前に自動の休業をはさむ');
     now += ABSENT_REST_DAYS * 86400 + 1;
